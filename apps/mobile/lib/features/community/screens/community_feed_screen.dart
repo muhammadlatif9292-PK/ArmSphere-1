@@ -254,12 +254,13 @@ class CommunityFeedScreen extends ConsumerStatefulWidget {
 }
 
 class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RouteAware {
   CommunityVideoCategory? _selectedCategory;
   bool _isVerticalClipsMode = false;
   final ValueNotifier<String?> _activeVideoPostId = ValueNotifier<String?>(null);
   final Map<String, GlobalKey> _videoCardKeys = <String, GlobalKey>{};
   GoRouterDelegate? _attachedRouterDelegate;
+  ModalRoute<dynamic>? _subscribedRoute;
 
   static const List<CommunityVideoCategory?> _filterOptions = [
     null, // All
@@ -283,14 +284,32 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     final routerDelegate = _attachedRouterDelegate;
     if (routerDelegate == null) return;
     final currentUri = routerDelegate.currentConfiguration.uri.path;
-    if (currentUri != '/community') {
+    if (currentUri != '/community' && currentUri != '/community/feed') {
       _stopAllActiveVideos();
     }
   }
 
   @override
+  void didPushNext() {
+    _stopAllActiveVideos();
+  }
+
+  @override
+  void didPopNext() {
+    _stopAllActiveVideos();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final modalRoute = ModalRoute.of(context);
+    if (modalRoute != null && modalRoute != _subscribedRoute) {
+      if (_subscribedRoute != null) {
+        appRouteObserver.unsubscribe(this);
+      }
+      _subscribedRoute = modalRoute;
+      appRouteObserver.subscribe(this, modalRoute);
+    }
     final shellScope = MainShellScope.maybeOf(context);
     if (shellScope != null) {
       final tabIndex = shellScope.activeTabIndex;
@@ -365,6 +384,10 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_subscribedRoute != null) {
+      appRouteObserver.unsubscribe(this);
+      _subscribedRoute = null;
+    }
     _attachedRouterDelegate?.removeListener(_handleRouteChanged);
     _attachedRouterDelegate = null;
     _stopAllActiveVideos();
@@ -378,10 +401,11 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     final shellScope = MainShellScope.maybeOf(context);
     final bool insideRootShell = shellScope != null;
     if (shellScope != null &&
-        (shellScope.activeTabIndex != 3 || !shellScope.isRootTab)) {
-      if (_activeVideoPostId.value != null) {
-        _activeVideoPostId.value = null;
-      }
+        (shellScope.activeTabIndex != 3 || !shellScope.isRootTab) &&
+        _activeVideoPostId.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _stopAllActiveVideos();
+      });
     }
     final double bottomDockGap = insideRootShell
         ? (kFloatingDockTotalHeight - 34.0)

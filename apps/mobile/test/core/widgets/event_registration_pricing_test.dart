@@ -30,12 +30,15 @@ class _FakeTournamentNotifier extends TournamentNotifier {
     required String division,
     required String weightClass,
     required String arm,
+    String? divisionId,
     String? notes,
   }) async {
     lastRegistrationPayload = {
       'eventId': eventId,
       'athleteId': athleteId,
       'division': division,
+      if (divisionId != null && divisionId.trim().isNotEmpty)
+        'divisionId': divisionId.trim(),
       'weightClass': weightClass,
       'arm': arm,
     };

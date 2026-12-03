@@ -230,6 +230,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: refreshNotifier,
+    observers: [appRouteObserver],
     redirect: (context, state) {
       final authState = ref.read(authProvider);
       final status = authState.status;

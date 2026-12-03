@@ -2826,7 +2826,9 @@ class _TournamentOperatorDashboardScreenState
         .where((a) => a['weighInStatus'] == 'VERIFIED')
         .length;
     final unmatchWeighInCount = appliedAthletes
-        .where((a) => a['weighInStatus'] == 'UNMATCH')
+        .where((a) =>
+            a['weighInStatus'] == 'UNMATCHED' ||
+            a['weighInStatus'] == 'UNMATCH')
         .length;
 
     int? topElo;

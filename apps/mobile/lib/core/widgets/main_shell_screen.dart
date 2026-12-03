@@ -18,6 +18,12 @@ const double kFloatingDockBottomMargin = 12.0;
 const double kFloatingDockTotalHeight =
     kFloatingDockHeight + kFloatingDockBottomMargin;
 
+/// App-level route observer so root screens inside [MainShellScreen] (such as
+/// [CommunityFeedScreen]) reliably tear down media via [RouteAware] when
+/// child routes or modals are pushed over them.
+final RouteObserver<ModalRoute<dynamic>> appRouteObserver =
+    RouteObserver<ModalRoute<dynamic>>();
+
 /// Calculates dynamic bottom clearance for scrollable views inside or outside [MainShellScreen].
 ///
 /// If inside the shell: returns `kFloatingDockTotalHeight + safeArea.bottom + additionalPadding`.
