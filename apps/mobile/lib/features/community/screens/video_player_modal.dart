@@ -1,4 +1,6 @@
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -215,8 +217,9 @@ String _buildResponsivePlayerHtml({
 
     var player;
     var fallbackTriggered = false;
+    window.__armSphereStopped = false;
     function triggerWatchFallback() {
-      if (fallbackTriggered) return;
+      if (fallbackTriggered || window.__armSphereStopped) return;
       fallbackTriggered = true;
       if (window.ArmSphereVideoBridge) {
         window.ArmSphereVideoBridge.postMessage('FALLBACK_WATCH');
@@ -226,6 +229,7 @@ String _buildResponsivePlayerHtml({
     }
 
     function onYouTubeIframeAPIReady() {
+      if (window.__armSphereStopped) return;
       try {
         player = new YT.Player('yt-player', {
           width: '100%',
@@ -243,6 +247,10 @@ String _buildResponsivePlayerHtml({
           },
           events: {
             'onReady': function(event) {
+              if (window.__armSphereStopped) {
+                try { event.target.stopVideo(); } catch (_) {}
+                return;
+              }
               try {
                 event.target.unMute();
                 event.target.setVolume(100);
@@ -257,14 +265,15 @@ String _buildResponsivePlayerHtml({
             }
           }
         });
+        window.__armSphereYtPlayer = player;
       } catch (e) {
         triggerWatchFallback();
       }
     }
 
     // Safety fallback if iframe_api script fails to initialize within 4.5s
-    setTimeout(function() {
-      if (!player && !fallbackTriggered) {
+    window.__armSphereFallbackTimer = setTimeout(function() {
+      if (!player && !fallbackTriggered && !window.__armSphereStopped) {
         triggerWatchFallback();
       }
     }, 4500);
@@ -350,6 +359,61 @@ String _buildResponsivePlayerHtml({
 </body>
 </html>
 ''';
+}
+
+const String _kHardStopMediaScript = r'''
+(function() {
+  try {
+    window.__armSphereStopped = true;
+    if (window.__armSphereTheaterInterval) {
+      clearInterval(window.__armSphereTheaterInterval);
+      window.__armSphereTheaterInterval = null;
+    }
+    if (window.__armSphereFallbackTimer) {
+      clearTimeout(window.__armSphereFallbackTimer);
+      window.__armSphereFallbackTimer = null;
+    }
+    if (window.__armSphereYtPlayer) {
+      try { window.__armSphereYtPlayer.mute(); } catch (_) {}
+      try { window.__armSphereYtPlayer.pauseVideo(); } catch (_) {}
+      try { window.__armSphereYtPlayer.stopVideo(); } catch (_) {}
+      try { window.__armSphereYtPlayer.destroy(); } catch (_) {}
+      window.__armSphereYtPlayer = null;
+    }
+    var mediaNodes = document.querySelectorAll('video, audio');
+    for (var i = 0; i < mediaNodes.length; i++) {
+      try {
+        mediaNodes[i].muted = true;
+        mediaNodes[i].pause();
+        mediaNodes[i].removeAttribute('src');
+        mediaNodes[i].srcObject = null;
+        mediaNodes[i].load();
+        mediaNodes[i].remove();
+      } catch (_) {}
+    }
+    var iframes = document.querySelectorAll('iframe');
+    for (var j = 0; j < iframes.length; j++) {
+      try {
+        if (iframes[j].contentWindow) {
+          iframes[j].contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}', '*');
+          iframes[j].contentWindow.postMessage('{"event":"command","func":"stopVideo","args":""}', '*');
+        }
+        iframes[j].src = 'about:blank';
+        iframes[j].remove();
+      } catch (_) {}
+    }
+  } catch (_) {}
+})();
+''';
+
+void _hardTeardownWebViewController(WebViewController? controller) {
+  if (controller == null) return;
+  try {
+    controller.runJavaScript(_kHardStopMediaScript).catchError((_) {});
+  } catch (_) {}
+  try {
+    controller.loadRequest(Uri.parse('about:blank')).catchError((_) {});
+  } catch (_) {}
 }
 
 void _configureAndroidGestureFreePlayback(WebViewController controller) {
@@ -445,6 +509,14 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
   }
 
   @override
+  void deactivate() {
+    if (_webViewController != null) {
+      _disposeWebView();
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
     widget.activePostIdNotifier.removeListener(_handleActivePostChanged);
     _disposeWebView();
@@ -465,10 +537,9 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
   }
 
   void _disposeWebView() {
-    try {
-      _webViewController?.loadRequest(Uri.parse('about:blank'));
-    } catch (_) {}
+    final controller = _webViewController;
     _webViewController = null;
+    _hardTeardownWebViewController(controller);
     _isLoading = true;
     _hasError = false;
     _errorMessage = '';
@@ -653,8 +724,11 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
 
   void _stopInlinePlayback() {
     HapticFeedback.selectionClick();
+    _disposeWebView();
     if (widget.activePostIdNotifier.value == widget.postId) {
       widget.activePostIdNotifier.value = null;
+    } else if (mounted) {
+      setState(() {});
     }
   }
 
@@ -1079,8 +1153,14 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (!_hasError && _webViewController != null)
-          WebViewWidget(controller: _webViewController!),
+        if (_isActive && !_hasError && _webViewController != null)
+          WebViewWidget(
+            key: ValueKey('inline_video_wv_${widget.postId}'),
+            controller: _webViewController!,
+            // Do not claim vertical drag gestures so Flutter's ListView owns feed scrolling cleanly
+            // and texture-backed Android composition clips smoothly without SurfaceView tearing.
+            gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{},
+          ),
 
         if (_isLoading && !_hasError)
           Container(
@@ -1374,6 +1454,12 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
           caption: widget.caption,
         );
     _initController();
+  }
+
+  @override
+  void dispose() {
+    _hardTeardownWebViewController(_webViewController);
+    super.dispose();
   }
 
   bool _isDirectYouTubeWatchOrShortsUrl(String url) {
@@ -1674,7 +1760,10 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
                   IconButton(
                     icon: Icon(Icons.close, color: AppTheme.textPrimary.withValues(alpha: 0.8)),
                     tooltip: 'Close video',
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () {
+                      _hardTeardownWebViewController(_webViewController);
+                      Navigator.pop(context);
+                    },
                   ),
                 ],
               ),

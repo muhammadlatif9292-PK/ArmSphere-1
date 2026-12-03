@@ -521,7 +521,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           );
                         },
                       ),
-                      const CrystalHomeButton(),
+                      const SizedBox(width: 4),
                     ],
                 flexibleSpace: FlexibleSpaceBar(
                   collapseMode: CollapseMode.parallax,
@@ -859,10 +859,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           event,
                           activeRegistration,
                         ),
-                        const SizedBox(height: 16),
-
-                        // 2b. Official Spectator & VIP Event Passes
-                        _buildEventPassesSection(context, event),
                         const SizedBox(height: 16),
 
                         // 4. Event Description Card (if available)
@@ -1338,8 +1334,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
         .toString()
         .trim();
     final formattedArm = ArmSphereFormatters.formatArmLabel(armRaw);
-    final categorySummary = (app?['categoryLabel'] ?? '').toString().trim().isNotEmpty
-        ? (app?['categoryLabel']).toString().trim()
+    final categorySummary = (app?['divisionLabel'] ?? app?['categoryLabel'] ?? '')
+            .toString()
+            .trim()
+            .isNotEmpty
+        ? (app?['divisionLabel'] ?? app?['categoryLabel']).toString().trim()
         : (weightLabel.isNotEmpty ? '$weightLabel • $formattedArm' : formattedArm);
 
     return Container(
@@ -1747,7 +1746,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'ELO ${m['player1Elo'] ?? 1800} • ${p1Losses}L',
+                                    '${m['player1Elo'] != null ? 'ELO ${m['player1Elo']}' : 'Unrated'} • ${p1Losses}L',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 10.5,
@@ -1803,7 +1802,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'ELO ${m['player2Elo'] ?? 1800} • ${p2Losses}L',
+                                    '${m['player2Elo'] != null ? 'ELO ${m['player2Elo']}' : 'Unrated'} • ${p2Losses}L',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 10.5,
@@ -1982,192 +1981,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildEventPassesSection(BuildContext context, Map<String, dynamic> event) {
-    final ticketTypesAsync = ref.watch(ticketTypesProvider(widget.tournamentId));
-
-    return ticketTypesAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, __) => const SizedBox.shrink(),
-      data: (rawTiers) {
-        final List<Map<String, dynamic>> tiers = rawTiers.isNotEmpty
-            ? rawTiers
-            : [
-                {
-                  'id': 'spectator-${widget.tournamentId}',
-                  'name': 'General Arena Spectator Pass',
-                  'priceCents': 2500,
-                  'remainingQuantity': 120,
-                  'quantityAvailable': 150,
-                  'isFallback': true,
-                },
-                {
-                  'id': 'vip-${widget.tournamentId}',
-                  'name': 'VIP Ringside & Pit Access Pass',
-                  'priceCents': 7500,
-                  'remainingQuantity': 24,
-                  'quantityAvailable': 30,
-                  'isFallback': true,
-                },
-              ];
-
-        return ElevatedActionCard(
-          padding: const EdgeInsets.all(16),
-          borderColor: AppTheme.goldPrimary.withValues(alpha: 0.35),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.confirmation_number_outlined, size: 16, color: AppTheme.goldPrimary),
-                      SizedBox(width: 8),
-                      Text(
-                        'Spectator & VIP Arena Passes',
-                        style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      context.push('/settings/tickets');
-                    },
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.qr_code_2_rounded, size: 14, color: AppTheme.goldPrimary),
-                    label: const Text(
-                      'My Passes',
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              for (int i = 0; i < tiers.length; i++) ...[
-                if (i > 0) const Divider(height: 18, thickness: 1, color: Color(0x22FFFFFF)),
-                Builder(
-                  builder: (context) {
-                    final tier = tiers[i];
-                    final tierId = tier['id']?.toString() ?? '';
-                    final tierName = tier['name']?.toString() ?? 'Event Pass';
-                    final priceCents = (tier['priceCents'] is num)
-                        ? (tier['priceCents'] as num).toInt()
-                        : int.tryParse('${tier['priceCents'] ?? 0}') ?? 0;
-                    final remaining = (tier['remainingQuantity'] is num)
-                        ? (tier['remainingQuantity'] as num).toInt()
-                        : ((tier['quantityAvailable'] is num) ? (tier['quantityAvailable'] as num).toInt() : 50);
-                    final isSoldOut = remaining <= 0;
-                    final isFallback = tier['isFallback'] == true;
-
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                tierName,
-                                style: const TextStyle(
-                                  fontFamily: 'Space Grotesk',
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                  color: AppTheme.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                '${formatEventFee(priceCents)} • ${isSoldOut ? 'SOLD OUT' : '$remaining passes remaining'}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isSoldOut ? AppTheme.error : AppTheme.textSecondary,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        ElevatedButton(
-                          onPressed: isSoldOut
-                              ? null
-                              : () async {
-                                  HapticFeedback.mediumImpact();
-                                  try {
-                                    if (!isFallback && tierId.isNotEmpty) {
-                                      await ref.read(tournamentRepositoryProvider).purchaseTicket(
-                                            ticketTypeId: tierId,
-                                          );
-                                    }
-                                    ref.invalidate(ticketTypesProvider(widget.tournamentId));
-                                    ref.invalidate(myTicketsProvider);
-                                    if (context.mounted) {
-                                      CrystalToast.show(
-                                        context,
-                                        title: 'Pass Issued',
-                                        message: '$tierName added to your Official Passes wallet.',
-                                        type: CrystalToastType.success,
-                                      );
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      CrystalToast.show(
-                                        context,
-                                        title: 'Pass Reservation Queued',
-                                        message: 'Unable to complete live pass checkout: $e',
-                                        type: CrystalToastType.warning,
-                                      );
-                                    }
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: AppTheme.goldPrimary,
-                            shadowColor: Colors.transparent,
-                            elevation: 0,
-                            side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            minimumSize: const Size(88, 34),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                            ),
-                          ),
-                          child: Text(
-                            isSoldOut ? 'SOLD OUT' : 'GET PASS',
-                            style: const TextStyle(
-                              fontFamily: 'Space Grotesk',
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
-        );
-      },
     );
   }
 

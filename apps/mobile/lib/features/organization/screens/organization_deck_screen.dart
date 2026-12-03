@@ -131,6 +131,9 @@ class _OrganizationDeckScreenState
 
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
+      // Single-owner keyboard resize: embedded TournamentOperatorDashboardScreen's
+      // inner Scaffold owns resizeToAvoidBottomInset: true, preventing double-inset black voids.
+      resizeToAvoidBottomInset: false,
       // Explicitly null: ZERO bottom navigation buttons on the Organization Deck
       bottomNavigationBar: null,
       body: Column(

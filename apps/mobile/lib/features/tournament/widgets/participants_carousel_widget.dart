@@ -25,20 +25,37 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
         if (item is Map) {
           final user = (item['user'] is Map) ? item['user'] as Map : item;
           final athlete = (item['athlete'] is Map) ? item['athlete'] as Map : {};
+          final rawElo =
+              item['elo'] ??
+              item['eloRating'] ??
+              athlete['currentElo'] ??
+              athlete['rightArmElo'] ??
+              user['elo'];
+          final int? parsedElo = rawElo is num
+              ? rawElo.round()
+              : int.tryParse(rawElo?.toString() ?? '');
+          final rawClub = (item['clubName'] ?? athlete['clubName'] ?? athlete['club'] ?? user['club'])
+              ?.toString()
+              .trim();
+          final clubLabel = (rawClub != null &&
+                  rawClub.isNotEmpty &&
+                  rawClub.toLowerCase() != 'armsphere club')
+              ? rawClub
+              : 'Unaffiliated';
           return {
             'id': item['id']?.toString() ?? user['id']?.toString() ?? '',
-            'name': user['displayName'] ?? user['name'] ?? 'Athlete',
-            'province': user['province'] ?? athlete['province'] ?? 'Pakistan',
-            'club': athlete['club'] ?? user['club'] ?? 'Independent',
-            'elo': athlete['currentElo'] ?? user['elo'] ?? 1500,
+            'name': item['athleteName'] ?? item['fullName'] ?? user['displayName'] ?? user['name'] ?? 'Athlete',
+            'province': user['province'] ?? athlete['province'] ?? '',
+            'club': clubLabel,
+            'elo': parsedElo,
             'leagueBadge': athlete['rankTitle'] ?? 'COMPETITOR',
             'leagueColor': AppTheme.goldPrimary,
             'isVerified': user['isVerified'] ?? true,
             'photoUrl': user['avatarUrl'] ?? '',
-            'category': item['weightClass'] ?? item['category'] ?? '-80kg',
+            'category': item['divisionLabel'] ?? item['weightClass'] ?? item['category'] ?? '',
             'rank': athlete['rank'] != null ? '#${athlete['rank']}' : 'Unranked',
             'winLoss': '${athlete['wins'] ?? 0}W - ${athlete['losses'] ?? 0}L',
-            'armPreference': athlete['preferredArm'] ?? 'Right Arm',
+            'armPreference': item['armLabel'] ?? athlete['preferredArm'] ?? 'Right Arm',
             'bio': user['bio'] ?? '',
           };
         }
@@ -426,7 +443,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
                                       ),
                                       const SizedBox(width: 2),
                                       Text(
-                                        '${athlete['elo']} ELO',
+                                        athlete['elo'] != null ? '${athlete['elo']} ELO' : 'Unrated',
                                         style: const TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 9,
@@ -621,7 +638,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
                                   Expanded(
                                     child: _buildProfileMetricTile(
                                       'ELO RATING',
-                                      '${athlete['elo']}',
+                                      athlete['elo'] != null ? '${athlete['elo']}' : 'Unrated',
                                       Icons.bolt_rounded,
                                       AppTheme.goldPrimary,
                                     ),

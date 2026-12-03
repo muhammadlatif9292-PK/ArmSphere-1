@@ -847,6 +847,7 @@ class TournamentRepository extends BaseRepository {
     required String division,
     required String weightClass,
     required String arm,
+    String? divisionId,
     String? notes,
     bool allowUpdate = true,
     CancelToken? cancelToken,
@@ -857,6 +858,8 @@ class TournamentRepository extends BaseRepository {
       'division': division,
       'weightClass': weightClass,
       'arm': arm,
+      if (divisionId != null && divisionId.trim().isNotEmpty)
+        'divisionId': divisionId.trim(),
       'allowUpdate': allowUpdate,
       if (notes != null) 'notes': notes,
     };

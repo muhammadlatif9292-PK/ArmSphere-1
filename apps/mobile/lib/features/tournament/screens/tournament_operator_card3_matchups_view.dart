@@ -7,6 +7,7 @@ import '../../../core/widgets/crystal_horizontal_chip_strip.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../services/tournament_offline_store.dart';
 import 'tournament_operator_hub_cards_views.dart';
 
 /// Card 3 — Matchups & Brackets Screen (Operator Tournament Hub)
@@ -90,6 +91,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           };
 
     _ensureInitialMatchupsSeededForCategories(categories);
+    _sanitizeDuplicateOrSoloMatchesForAllCategories(categories);
     _synchronizeDynamicFreeTableActiveSlots(_selectedCategory);
   }
 
@@ -102,6 +104,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       );
     }
     _athletes = _normalizeAthletesWithPrAndMaxLift(widget.appliedAthletes);
+    _sanitizeDuplicateOrSoloMatchesForAllCategories(_availableCategoryLabels());
   }
 
   bool get _isSuperfights {
@@ -214,63 +217,106 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     return 'PKR $cashPkr';
   }
 
+  String _canonicalAthleteKey(Map<String, dynamic> a) {
+    final key = (a['athleteId'] ?? a['userId'] ?? a['id'] ?? '').toString().trim();
+    return key;
+  }
+
+  String _formatAthleteStatLine(Map<String, dynamic> athlete) {
+    final elo = resolveAthleteElo(athlete);
+    final prKg = resolveAthletePrKg(athlete);
+    final eloPart = elo != null ? '$elo ELO' : 'Unrated';
+    if (prKg != null) {
+      return '$eloPart • PR ${prKg.toStringAsFixed(0)}kg';
+    }
+    return eloPart;
+  }
+
   List<Map<String, dynamic>> _normalizeAthletesWithPrAndMaxLift(
     List<Map<String, dynamic>> source,
   ) {
-    return source.map((a) {
-      final elo = (a['eloRating'] as num?)?.toInt() ?? 1550;
-      final existingPr = (a['prKg'] as num?)?.toDouble();
-      final existingMaxLift = (a['maxLiftKg'] as num?)?.toDouble();
-      final derivedPr =
-          existingPr ?? double.parse(((elo - 1100) * 0.085).toStringAsFixed(1));
-      final derivedMax = existingMaxLift ??
-          double.parse((derivedPr * 1.12).toStringAsFixed(1));
-      return <String, dynamic>{
+    final seen = <String>{};
+    final deduped = <Map<String, dynamic>>[];
+    for (final a in source) {
+      final key = _canonicalAthleteKey(a);
+      if (key.isNotEmpty && !seen.add(key)) continue;
+      final int? elo = resolveAthleteElo(a);
+      final double? existingPr = resolveAthletePrKg(a);
+      final rawMax = a['maxLiftKg'];
+      final double? existingMaxLift = rawMax is num && rawMax.toDouble() > 0
+          ? rawMax.toDouble()
+          : (double.tryParse(rawMax?.toString() ?? '') != null &&
+                  (double.tryParse(rawMax?.toString() ?? '') ?? 0) > 0
+              ? double.tryParse(rawMax?.toString() ?? '')
+              : null);
+      deduped.add(<String, dynamic>{
         ...a,
         'eloRating': elo,
-        'prKg': derivedPr,
-        'maxLiftKg': derivedMax,
+        'elo': elo,
+        'clubName': resolveAthleteClub(a),
+        'prKg': existingPr,
+        'maxLiftKg': existingMaxLift,
         'lossesCount': (a['lossesCount'] as num?)?.toInt() ?? 0,
-      };
-    }).toList();
+      });
+    }
+    return deduped;
   }
 
   List<String> _availableCategoryLabels() {
     final labels = <String>[];
-    for (final d in widget.separatedDivisions) {
+    final canonicalDivs = widget.separatedDivisions.isNotEmpty
+        ? widget.separatedDivisions
+        : TournamentOfflineStore.extractRealTournamentDivisions(
+            widget.tournament,
+          );
+    for (final d in canonicalDivs) {
       final l = (d['label'] ?? '').trim();
       if (l.isNotEmpty && !labels.contains(l)) {
         labels.add(l);
       }
     }
-    for (final a in _athletes) {
-      final l = (a['categoryLabel'] ?? '').toString().trim();
-      if (l.isNotEmpty && !labels.contains(l)) {
-        labels.add(l);
-      }
-    }
     if (labels.isEmpty) {
-      labels.addAll(const [
-        '70 kg • Right Arm',
-        '70 kg • Left Arm',
-        '80 kg • Right Arm',
-      ]);
+      for (final a in _athletes) {
+        final l = (a['divisionLabel'] ?? a['categoryLabel'] ?? '')
+            .toString()
+            .trim();
+        if (l.isNotEmpty && !labels.contains(l)) {
+          labels.add(l);
+        }
+      }
     }
     return labels;
   }
 
   List<Map<String, dynamic>> _athletesInCategory(String categoryLabel) {
-    return _athletes
-        .where((a) =>
-            (a['categoryLabel'] ?? '').toString().trim() == categoryLabel &&
-            a['weighInStatus'] != 'UNMATCHED_OUT')
-        .toList();
+    final seen = <String>{};
+    final result = <Map<String, dynamic>>[];
+    for (final a in _athletes) {
+      if (a['weighInStatus'] == 'UNMATCHED_OUT') continue;
+      final rawCat = (a['divisionLabel'] ?? a['categoryLabel'] ?? '')
+          .toString()
+          .trim();
+      final matches = rawCat == categoryLabel ||
+          TournamentOfflineStore.divisionsMatch(
+            labelA: categoryLabel,
+            weightB:
+                (a['weightClass'] ?? a['registeredWeightLabel'] ?? '').toString(),
+            armB: (a['armCode'] ?? a['arm'] ?? '').toString(),
+            labelB: rawCat,
+          );
+      if (!matches) continue;
+      final key = _canonicalAthleteKey(a);
+      if (key.isNotEmpty && !seen.add(key)) continue;
+      result.add(a);
+    }
+    return result;
   }
 
   double _compositeSmartScore(Map<String, dynamic> athlete) {
-    final elo = (athlete['eloRating'] as num?)?.toDouble() ?? 1500.0;
-    final pr = (athlete['prKg'] as num?)?.toDouble() ?? 55.0;
-    final maxLift = (athlete['maxLiftKg'] as num?)?.toDouble() ?? 62.0;
+    final elo = (resolveAthleteElo(athlete) ?? 1000).toDouble();
+    final pr = resolveAthletePrKg(athlete) ?? 0.0;
+    final rawMax = athlete['maxLiftKg'];
+    final maxLift = rawMax is num && rawMax.toDouble() > 0 ? rawMax.toDouble() : 0.0;
     return elo + (pr * 4.5) + (maxLift * 3.5);
   }
 
@@ -379,17 +425,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     for (int r = 1; r <= finalRoundCount; r++) {
       String label;
       if (r == 1) {
-        label = 'First Round / First Matchups';
+        label = 'Round 1';
       } else if (r == finalRoundCount) {
         label = 'Final';
       } else if (r == finalRoundCount - 1 && finalRoundCount >= 3) {
-        label = 'Semi-Final (Round $r)';
-      } else if (r == 2) {
-        label = 'Second Round Matches';
-      } else if (r == 3) {
-        label = 'Third Round Matches';
+        label = 'Round $r • Semi-Final';
       } else {
-        label = 'Round $r Matches';
+        label = 'Round $r';
       }
       tabs.add({'round': r, 'label': label});
     }
@@ -398,14 +440,67 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
 
   void _ensureInitialMatchupsSeededForCategories(List<String> categories) {
     for (final cat in categories) {
+      final catAthletes = _athletesInCategory(cat);
+      if (catAthletes.length < 2) {
+        // Never seed bouts or BYEs for a division with fewer than 2 athletes.
+        continue;
+      }
       final existing = _getMatchesForCategory(cat);
       if (existing.isEmpty) {
         final built = _generateSmartRandomMatchupsList(
           categoryLabel: cat,
           roundNumber: 1,
-          candidates: _athletesInCategory(cat),
+          candidates: catAthletes,
         );
         _setMatchesForCategory(cat, built);
+      }
+    }
+  }
+
+  /// Removes any duplicate bouts/BYEs for the same athlete within the same
+  /// `(categoryLabel, roundNumber)` and purges invalid solo-athlete BYEs when
+  /// fewer than 2 athletes exist in that division.
+  void _sanitizeDuplicateOrSoloMatchesForAllCategories(List<String> categories) {
+    for (final cat in categories) {
+      final catAthletes = _athletesInCategory(cat);
+      final existing = _getMatchesForCategory(cat);
+      if (existing.isEmpty) continue;
+
+      if (catAthletes.length < 2) {
+        final nonByeMatches =
+            existing.where((m) => m['isBye'] != true).toList();
+        if (nonByeMatches.length != existing.length) {
+          _setMatchesForCategory(cat, nonByeMatches);
+        }
+        continue;
+      }
+
+      final seenByRound = <int, Set<String>>{};
+      final cleaned = <Map<String, dynamic>>[];
+      for (final m in existing) {
+        final r = (m['roundNumber'] as num?)?.toInt() ?? 1;
+        final roundSeen = seenByRound.putIfAbsent(r, () => <String>{});
+        final aId = (m['athleteAAthleteId'] ?? m['athleteAId'] ?? '')
+            .toString()
+            .trim();
+        final isBye = m['isBye'] == true;
+        final bId = isBye
+            ? ''
+            : (m['athleteBAthleteId'] ?? m['athleteBId'] ?? '')
+                .toString()
+                .trim();
+
+        // Skip duplicate bout or duplicate BYE for an athlete already paired in this round
+        if (aId.isNotEmpty && roundSeen.contains(aId)) continue;
+        if (!isBye && bId.isNotEmpty && roundSeen.contains(bId)) continue;
+
+        if (aId.isNotEmpty) roundSeen.add(aId);
+        if (!isBye && bId.isNotEmpty) roundSeen.add(bId);
+        cleaned.add(m);
+      }
+
+      if (cleaned.length != existing.length) {
+        _setMatchesForCategory(cat, cleaned);
       }
     }
   }
@@ -466,23 +561,35 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   }
 
   /// Builds smart matchups ordered by composite Elo + PR + Max Lift,
-  /// and handles odd numbers of athletes with a clean "BYE (Auto-Advance to Next Round)".
+  /// and handles odd numbers of athletes (when >= 3) with a single idempotent
+  /// "BYE (Auto-Advance to Next Round)". Never creates bouts or BYEs when < 2 athletes exist.
   List<Map<String, dynamic>> _generateSmartRandomMatchupsList({
     required String categoryLabel,
     required int roundNumber,
     required List<Map<String, dynamic>> candidates,
     String? forcedByeAthleteId,
   }) {
-    if (candidates.isEmpty) return <Map<String, dynamic>>[];
+    // Deduplicate candidates strictly by canonical athlete key so one athlete
+    // can NEVER receive two bouts or two BYEs in the same round.
+    final seenKeys = <String>{};
+    final uniqueCandidates = <Map<String, dynamic>>[];
+    for (final c in candidates) {
+      final key = _canonicalAthleteKey(c);
+      if (key.isNotEmpty && !seenKeys.add(key)) continue;
+      uniqueCandidates.add(c);
+    }
 
-    final sorted = List<Map<String, dynamic>>.from(candidates)
+    // Strict guard: require at least 2 distinct athletes to generate any matchups or BYE.
+    if (uniqueCandidates.length < 2) return <Map<String, dynamic>>[];
+
+    final sorted = List<Map<String, dynamic>>.from(uniqueCandidates)
       ..sort((a, b) =>
           _compositeSmartScore(b).compareTo(_compositeSmartScore(a)));
 
     Map<String, dynamic>? byeAthlete;
     final pool = List<Map<String, dynamic>>.from(sorted);
 
-    // Odd Number of Athletes ("BYE" Auto-Advance Rule)
+    // Odd Number of Athletes (3, 5, 7, ...): exactly 1 BYE Auto-Advance
     if (pool.length % 2 == 1) {
       if (forcedByeAthleteId != null) {
         final idx =
@@ -519,16 +626,18 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'queueOrderRank': matchIndex * 10,
         'isBye': false,
         'athleteAId': a['id'].toString(),
+        'athleteAAthleteId': _canonicalAthleteKey(a),
         'athleteAName': a['athleteName'].toString(),
-        'athleteAElo': (a['eloRating'] as num?)?.toInt() ?? 1500,
-        'athleteAPrKg': (a['prKg'] as num?)?.toDouble() ?? 55.0,
-        'athleteAMaxLiftKg': (a['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+        'athleteAElo': resolveAthleteElo(a),
+        'athleteAPrKg': resolveAthletePrKg(a),
+        'athleteAMaxLiftKg': (a['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (a['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': b['id'].toString(),
+        'athleteBAthleteId': _canonicalAthleteKey(b),
         'athleteBName': b['athleteName'].toString(),
-        'athleteBElo': (b['eloRating'] as num?)?.toInt() ?? 1500,
-        'athleteBPrKg': (b['prKg'] as num?)?.toDouble() ?? 55.0,
-        'athleteBMaxLiftKg': (b['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+        'athleteBElo': resolveAthleteElo(b),
+        'athleteBPrKg': resolveAthletePrKg(b),
+        'athleteBMaxLiftKg': (b['maxLiftKg'] as num?)?.toDouble(),
         'athleteBLosses': (b['lossesCount'] as num?)?.toInt() ?? 0,
         'assignedTable': table,
         'tableQueueStatus':
@@ -555,17 +664,17 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'queueOrderRank': matchIndex * 10,
         'isBye': true,
         'athleteAId': byeAthlete['id'].toString(),
+        'athleteAAthleteId': _canonicalAthleteKey(byeAthlete),
         'athleteAName': byeAthlete['athleteName'].toString(),
-        'athleteAElo': (byeAthlete['eloRating'] as num?)?.toInt() ?? 1500,
-        'athleteAPrKg': (byeAthlete['prKg'] as num?)?.toDouble() ?? 55.0,
-        'athleteAMaxLiftKg':
-            (byeAthlete['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+        'athleteAElo': resolveAthleteElo(byeAthlete),
+        'athleteAPrKg': resolveAthletePrKg(byeAthlete),
+        'athleteAMaxLiftKg': (byeAthlete['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (byeAthlete['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': 'BYE',
         'athleteBName': 'BYE (Auto-Advance to Next Round)',
-        'athleteBElo': 0,
-        'athleteBPrKg': 0.0,
-        'athleteBMaxLiftKg': 0.0,
+        'athleteBElo': null,
+        'athleteBPrKg': null,
+        'athleteBMaxLiftKg': null,
         'athleteBLosses': 0,
         'assignedTable': table,
         'tableQueueStatus': 'COMPLETED_TABLE_FREED',
@@ -919,6 +1028,20 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
 
   /// Operator Override: "Next Round Matchups (and Cancel Any Left Pending)"
   Future<void> _handleNextRoundAndCancelPendingOverride() async {
+    final catAthletes = _athletesInCategory(_selectedCategory);
+    if (catAthletes.length < 2) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text(
+            'Need at least 2 athletes in this division to generate matchups.',
+          ),
+          backgroundColor: AppTheme.warning,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     HapticFeedback.heavyImpact();
     final currentRound = _selectedRound;
     final nextRound = currentRound + 1;
@@ -1007,8 +1130,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     final bId = match['athleteBId'].toString();
     final loserId = (winnerId == aId) ? bId : aId;
 
-    final aElo = (match['athleteAElo'] as num?)?.toInt() ?? 1500;
-    final bElo = (match['athleteBElo'] as num?)?.toInt() ?? 1500;
+    final aElo = (match['athleteAElo'] as num?)?.toInt() ?? 1000;
+    final bElo = (match['athleteBElo'] as num?)?.toInt() ?? 1000;
     final winnerElo = (winnerId == aId) ? aElo : bElo;
     final loserElo = (winnerId == aId) ? bElo : aElo;
 
@@ -1023,7 +1146,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       if (id == winnerId) {
         return <String, dynamic>{
           ...a,
-          'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1500) + eloDelta,
+          'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1000) + eloDelta,
         };
       }
       if (id == loserId) {
@@ -1032,7 +1155,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         return <String, dynamic>{
           ...a,
           'eloRating': math.max(
-              1000, ((a['eloRating'] as num?)?.toInt() ?? 1500) - eloDelta),
+              1000, ((a['eloRating'] as num?)?.toInt() ?? 1000) - eloDelta),
           'lossesCount': nextLosses,
         };
       }
@@ -1276,10 +1399,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'title': entry.$2,
         'athleteId': ath['id']?.toString() ?? '',
         'athleteName': ath['athleteName']?.toString() ?? 'Athlete',
-        'clubName': ath['clubName']?.toString() ?? 'ArmSphere Club',
-        'eloRating': (ath['eloRating'] as num?)?.toInt() ?? 1500,
-        'prKg': (ath['prKg'] as num?)?.toDouble() ?? 55.0,
-        'maxLiftKg': (ath['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+        'clubName': resolveAthleteClub(ath),
+        'eloRating': resolveAthleteElo(ath),
+        'prKg': resolveAthletePrKg(ath),
+        'maxLiftKg': (ath['maxLiftKg'] as num?)?.toDouble(),
         'lossesCount': (ath['lossesCount'] as num?)?.toInt() ?? 0,
         'prizeDescription': _formatPrizeForPosition(entry.$1),
       });
@@ -1321,16 +1444,18 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       'queueOrderRank': 10,
       'isBye': false,
       'athleteAId': finalistA['id'].toString(),
+      'athleteAAthleteId': _canonicalAthleteKey(finalistA),
       'athleteAName': finalistA['athleteName'].toString(),
-      'athleteAElo': ((finalistA['eloRating'] as num?)?.toInt() ?? 1000) + 18,
-      'athleteAPrKg': (finalistA['prKg'] as num?)?.toDouble() ?? 65.0,
-      'athleteAMaxLiftKg': (finalistA['maxLiftKg'] as num?)?.toDouble() ?? 73.0,
+      'athleteAElo': ((resolveAthleteElo(finalistA) ?? 1000)) + 18,
+      'athleteAPrKg': resolveAthletePrKg(finalistA),
+      'athleteAMaxLiftKg': (finalistA['maxLiftKg'] as num?)?.toDouble(),
       'athleteALosses': 0,
       'athleteBId': finalistB['id'].toString(),
+      'athleteBAthleteId': _canonicalAthleteKey(finalistB),
       'athleteBName': finalistB['athleteName'].toString(),
-      'athleteBElo': ((finalistB['eloRating'] as num?)?.toInt() ?? 1000) - 18,
-      'athleteBPrKg': (finalistB['prKg'] as num?)?.toDouble() ?? 62.0,
-      'athleteBMaxLiftKg': (finalistB['maxLiftKg'] as num?)?.toDouble() ?? 70.0,
+      'athleteBElo': math.max(1000, ((resolveAthleteElo(finalistB) ?? 1000)) - 18),
+      'athleteBPrKg': resolveAthletePrKg(finalistB),
+      'athleteBMaxLiftKg': (finalistB['maxLiftKg'] as num?)?.toDouble(),
       'athleteBLosses': _maxLossesBeforeElimination,
       'assignedTable': tableName,
       'tableQueueStatus': 'COMPLETED_TABLE_FREED',
@@ -1414,7 +1539,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       DropdownMenuItem(
                         value: a['id'].toString(),
                         child: Text(
-                          '${a['athleteName']} (${a['eloRating']} ELO • PR ${a['prKg']}kg)',
+                          '${a['athleteName']} (${_formatAthleteStatLine(a)})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1449,7 +1574,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         DropdownMenuItem(
                           value: b['id'].toString(),
                           child: Text(
-                            '${b['athleteName']} (${b['eloRating']} ELO • PR ${b['prKg']}kg)',
+                            '${b['athleteName']} (${_formatAthleteStatLine(b)})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -1538,21 +1663,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       'queueOrderRank': nextIdx * 10,
       'isBye': isBye,
       'athleteAId': athA['id'].toString(),
+      'athleteAAthleteId': _canonicalAthleteKey(athA),
       'athleteAName': athA['athleteName'].toString(),
-      'athleteAElo': (athA['eloRating'] as num?)?.toInt() ?? 1500,
-      'athleteAPrKg': (athA['prKg'] as num?)?.toDouble() ?? 55.0,
-      'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+      'athleteAElo': resolveAthleteElo(athA),
+      'athleteAPrKg': resolveAthletePrKg(athA),
+      'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble(),
       'athleteALosses': (athA['lossesCount'] as num?)?.toInt() ?? 0,
       'athleteBId': isBye ? 'BYE' : athB!['id'].toString(),
+      if (!isBye) 'athleteBAthleteId': _canonicalAthleteKey(athB!),
       'athleteBName': isBye
           ? 'BYE (Auto-Advance to Next Round)'
           : athB!['athleteName'].toString(),
-      'athleteBElo':
-          isBye ? 0 : ((athB!['eloRating'] as num?)?.toInt() ?? 1500),
-      'athleteBPrKg':
-          isBye ? 0.0 : ((athB!['prKg'] as num?)?.toDouble() ?? 55.0),
+      'athleteBElo': isBye ? null : resolveAthleteElo(athB!),
+      'athleteBPrKg': isBye ? null : resolveAthletePrKg(athB!),
       'athleteBMaxLiftKg':
-          isBye ? 0.0 : ((athB!['maxLiftKg'] as num?)?.toDouble() ?? 62.0),
+          isBye ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
       'athleteBLosses':
           isBye ? 0 : ((athB!['lossesCount'] as num?)?.toInt() ?? 0),
       'assignedTable': selectedTable,
@@ -1645,7 +1770,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       DropdownMenuItem(
                         value: a['id'].toString(),
                         child: Text(
-                          '${a['athleteName']} (${a['eloRating']} ELO • PR ${a['prKg']}kg)',
+                          '${a['athleteName']} (${_formatAthleteStatLine(a)})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1679,7 +1804,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       DropdownMenuItem(
                         value: b['id'].toString(),
                         child: Text(
-                          '${b['athleteName']} (${b['eloRating']} ELO • PR ${b['prKg']}kg)',
+                          '${b['athleteName']} (${_formatAthleteStatLine(b)})',
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -1758,21 +1883,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         ...m,
         'isBye': isBye,
         'athleteAId': athA['id'].toString(),
+        'athleteAAthleteId': _canonicalAthleteKey(athA),
         'athleteAName': athA['athleteName'].toString(),
-        'athleteAElo': (athA['eloRating'] as num?)?.toInt() ?? 1500,
-        'athleteAPrKg': (athA['prKg'] as num?)?.toDouble() ?? 55.0,
-        'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble() ?? 62.0,
+        'athleteAElo': resolveAthleteElo(athA),
+        'athleteAPrKg': resolveAthletePrKg(athA),
+        'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (athA['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': isBye ? 'BYE' : athB!['id'].toString(),
+        if (!isBye) 'athleteBAthleteId': _canonicalAthleteKey(athB!),
         'athleteBName': isBye
             ? 'BYE (Auto-Advance to Next Round)'
             : athB!['athleteName'].toString(),
-        'athleteBElo':
-            isBye ? 0 : ((athB!['eloRating'] as num?)?.toInt() ?? 1500),
-        'athleteBPrKg':
-            isBye ? 0.0 : ((athB!['prKg'] as num?)?.toDouble() ?? 55.0),
+        'athleteBElo': isBye ? null : resolveAthleteElo(athB!),
+        'athleteBPrKg': isBye ? null : resolveAthletePrKg(athB!),
         'athleteBMaxLiftKg':
-            isBye ? 0.0 : ((athB!['maxLiftKg'] as num?)?.toDouble() ?? 62.0),
+            isBye ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
         'athleteBLosses':
             isBye ? 0 : ((athB!['lossesCount'] as num?)?.toInt() ?? 0),
         'assignedTable': selectedTable,
@@ -1878,9 +2003,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         ? _computeCategoryPodium(_selectedCategory)
         : const <Map<String, dynamic>>[];
 
-    final formatBadgeText = _isSuperfights
-        ? 'SUPERFIGHTS'
-        : _eliminationSubFormat.replaceAll('_', ' ');
+    final formatDisplayLabel = _isSuperfights
+        ? 'Superfights'
+        : _eliminationSubFormat
+            .split('_')
+            .where((part) => part.isNotEmpty)
+            .map((part) =>
+                '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}')
+            .join(' ');
+    final pullerCountLabel =
+        catAthletes.length == 1 ? '1 Puller' : '${catAthletes.length} Pullers';
+    final canAdvanceRound = !_isSuperfights &&
+        catAthletes.length >= 2 &&
+        _selectedRound < roundTabs.length &&
+        roundMatches.isNotEmpty &&
+        doneInRoundCount > 0;
 
     String compactDiv(String raw) {
       String w = raw.split('•').first.trim().replaceAll(' ', '');
@@ -1890,6 +2027,60 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       return raw;
     }
 
+    Widget buildHighContrastPill({
+      Key? key,
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+      Color activeBorderColor = AppTheme.goldPrimary,
+      Color activeTextColor = Colors.white,
+    }) {
+      return InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected
+                ? activeBorderColor.withValues(alpha: 0.2)
+                : const Color(0xFF131722),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? activeBorderColor : const Color(0x28FFFFFF),
+              width: selected ? 1.3 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                Icon(
+                  Icons.check_rounded,
+                  size: 13,
+                  color: activeTextColor,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? activeTextColor : AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -1897,101 +2088,535 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppTheme.space16,
-          12,
+          10,
           AppTheme.space16,
           48,
         ),
         children: [
           // =====================================================================
-          // 0. SLEEK FORGED-CRYSTAL STAGE SUMMARY BAR (NO DUPLICATE < HUB BUTTON)
+          // ZONE 1 — DIVISION SELECTOR STRIP (TOP, GENEROUS END PADDING)
           // =====================================================================
-          HoldToInspectText(
-            title: 'Matchups & Brackets Summary',
-            fullText:
-                '$formatBadgeText • $_selectedCategory • ${catAthletes.length} Pullers • $doneInRoundCount Done / $pendingInRoundCount Pending',
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF171C26), Color(0xFF0C0F16)],
+          CrystalHorizontalChipStrip(
+            key: const ValueKey('card3_weight_category_filter_bar'),
+            padding: const EdgeInsets.only(left: 2, right: 20),
+            spacing: 8,
+            children: [
+              for (final cat in categories)
+                InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _selectedCategory = cat;
+                      _selectedRound = 1;
+                      _synchronizeDynamicFreeTableActiveSlots(cat);
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 8.5,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: _selectedCategory == cat
+                          ? const LinearGradient(
+                              colors: [Color(0xFF2D2412), Color(0xFF151109)],
+                            )
+                          : const LinearGradient(
+                              colors: [Color(0xFF151923), Color(0xFF0C0F16)],
+                            ),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: _selectedCategory == cat
+                            ? AppTheme.goldPrimary
+                            : const Color(0x28FFFFFF),
+                        width: _selectedCategory == cat ? 1.35 : 1.0,
+                      ),
+                    ),
+                    child: Text(
+                      '${_isCategoryFinalCompleted(cat) ? "🏆 " : ""}${compactDiv(cat)} (${_athletesInCategory(cat).length})',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        color: _selectedCategory == cat
+                            ? AppTheme.goldPrimary
+                            : AppTheme.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                  width: 1.2,
-                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // =====================================================================
+          // ZONE 2 — COMPACT DIVISION COMMAND CARD
+          // =====================================================================
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF161C27), Color(0xFF0C1017)],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$formatBadgeText • ${compactDiv(_selectedCategory)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13,
-                            color: AppTheme.textPrimary,
-                            letterSpacing: 0.4,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppTheme.goldPrimary.withValues(alpha: 0.42),
+                width: 1.15,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top Row: Format & Singular/Plural Puller Count + Compact Gold Podium Pill
+                Row(
+                  children: [
+                    Expanded(
+                      child: HoldToInspectText(
+                        title: 'Division Command Summary',
+                        fullText:
+                            '$formatDisplayLabel • $pullerCountLabel • $doneInRoundCount Done / $pendingInRoundCount Pending',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$formatDisplayLabel • $pullerCountLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13.5,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            if (roundMatches.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '$doneInRoundCount Done • $pendingInRoundCount Pending',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.emerald,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (!isFinalDoneForSelectedCategory) ...[
+                      const SizedBox(width: 8),
+                      InkWell(
+                        key: const ValueKey('card3_complete_final_podium_button'),
+                        borderRadius: BorderRadius.circular(9),
+                        onTap: _handleCompleteFinalAndCertifyPodiumNow,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.65),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.emoji_events_rounded,
+                                size: 13,
+                                color: AppTheme.goldPrimary,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Podium',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${catAthletes.length} Pullers • $doneInRoundCount Done / $pendingInRoundCount Pending',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.emerald,
+                      ),
+                    ],
+                  ],
+                ),
+
+                if (catAthletes.length < 2) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 8.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.warning.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppTheme.warning.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 16,
+                          color: AppTheme.warning,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Need at least 2 athletes in this division to generate matchups',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPrimary,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (!isFinalDoneForSelectedCategory)
-                    InkWell(
-                      key: const ValueKey('card3_complete_final_podium_button'),
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: _handleCompleteFinalAndCertifyPodiumNow,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(9),
-                          border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.65),
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.emoji_events_rounded,
-                              size: 13,
-                              color: AppTheme.goldPrimary,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'PODIUM',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                color: AppTheme.goldPrimary,
+                ],
+
+                const SizedBox(height: 12),
+
+                // Primary Actions Row: Equal-width Smart Pair & + Manual Bout
+                Row(
+                  children: [
+                    Expanded(
+                      child: HoldToInspectText(
+                        title: 'Smart Pair',
+                        fullText: catAthletes.length < 2
+                            ? 'Need at least 2 athletes in this division to generate matchups.'
+                            : 'Automatically pair athletes in $_selectedCategory by ELO and PR.',
+                        child: Opacity(
+                          opacity: catAthletes.length < 2 ? 0.42 : 1.0,
+                          child: GestureDetector(
+                            key: const ValueKey(
+                                'card3_smart_random_matchups_button'),
+                            onTap: catAthletes.length < 2
+                                ? null
+                                : _handleSmartRandomMatchupsForCurrentRound,
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF3A1216), Color(0xFF1C080B)],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: catAthletes.length < 2
+                                      ? const Color(0x44FFFFFF)
+                                      : const Color(0xFFE23B3B),
+                                  width: 1.25,
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.bolt_rounded,
+                                    size: 17,
+                                    color: AppTheme.goldPrimary,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      'Smart Pair',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: HoldToInspectText(
+                        title: 'Manual Bout',
+                        fullText: catAthletes.length < 2
+                            ? 'Need at least 2 athletes in this division to create a bout.'
+                            : 'Manually pair two athletes or assign a BYE advancement.',
+                        child: Opacity(
+                          opacity: catAthletes.length < 2 ? 0.42 : 1.0,
+                          child: GestureDetector(
+                            key: const ValueKey('card3_manual_pair_button'),
+                            onTap: catAthletes.length < 2
+                                ? null
+                                : () => _openManualPairOrByeDialog(),
+                            child: Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF2B2210), Color(0xFF141008)],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: catAthletes.length < 2
+                                      ? const Color(0x44FFFFFF)
+                                      : AppTheme.goldPrimary,
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.add_rounded,
+                                    size: 17,
+                                    color: AppTheme.goldPrimary,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'Manual Bout',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppTheme.goldPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // BYE Rule Segmented Control (Strictly Constrained, Zero Overflow, Crisp Active White/Gold Indicator)
+                if (catAthletes.length >= 3 && catAthletes.length % 2 == 1) ...[
+                  const SizedBox(height: 11),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.fast_forward_rounded,
+                        size: 14,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      const SizedBox(width: 5),
+                      const Text(
+                        'BYE Rule',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A0D14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0x28FFFFFF)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _byeAssignmentPolicy =
+                                        'HIGHEST_ELO_PR');
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _byeAssignmentPolicy ==
+                                              'HIGHEST_ELO_PR'
+                                          ? AppTheme.goldPrimary
+                                              .withValues(alpha: 0.22)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: _byeAssignmentPolicy ==
+                                                'HIGHEST_ELO_PR'
+                                            ? AppTheme.goldPrimary
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        if (_byeAssignmentPolicy ==
+                                            'HIGHEST_ELO_PR') ...[
+                                          const Icon(
+                                            Icons.check_rounded,
+                                            size: 13,
+                                            color: AppTheme.goldPrimary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            'Top ELO',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: _byeAssignmentPolicy ==
+                                                      'HIGHEST_ELO_PR'
+                                                  ? Colors.white
+                                                  : AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() =>
+                                        _byeAssignmentPolicy = 'RANDOM');
+                                  },
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 150),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _byeAssignmentPolicy == 'RANDOM'
+                                          ? AppTheme.goldPrimary
+                                              .withValues(alpha: 0.22)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: _byeAssignmentPolicy == 'RANDOM'
+                                            ? AppTheme.goldPrimary
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        if (_byeAssignmentPolicy ==
+                                            'RANDOM') ...[
+                                          const Icon(
+                                            Icons.check_rounded,
+                                            size: 13,
+                                            color: AppTheme.goldPrimary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            'Random',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              color: _byeAssignmentPolicy ==
+                                                      'RANDOM'
+                                                  ? Colors.white
+                                                  : AppTheme.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
-              ),
+
+                // Advance Round CTA — ONLY shown when current round has completed valid matchups
+                if (canAdvanceRound) ...[
+                  const SizedBox(height: 11),
+                  GestureDetector(
+                    key: const ValueKey(
+                        'card3_next_round_cancel_pending_override_button'),
+                    onTap: _handleNextRoundAndCancelPendingOverride,
+                    child: Container(
+                      height: 42,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF102B22), Color(0xFF081712)],
+                        ),
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: AppTheme.emerald,
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          pendingInRoundCount > 0
+                              ? 'Advance to Round ${_selectedRound + 1} (Override $pendingInRoundCount Pending) →'
+                              : 'Advance to Round ${_selectedRound + 1} →',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.emerald,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -2016,488 +2641,151 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           ],
 
           // =====================================================================
-          // 1. TOP COMMAND ACTION BAR
+          // CLEAN, NON-CLIPPING ROUND & STATUS FILTER STRIPS
           // =====================================================================
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF171D29), Color(0xFF0C1017)],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          if (!_isSuperfights) ...[
+            CrystalHorizontalChipStrip(
+              key: const ValueKey('card3_elimination_round_filter_bar'),
+              padding: const EdgeInsets.only(left: 2, right: 20),
+              spacing: 0,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: HoldToInspectText(
-                        title: 'Smart Random Pairing',
-                        fullText:
-                            'Automatically pair athletes in $_selectedCategory by ELO, PR, and Max Lift.',
-                        child: GestureDetector(
-                          key: const ValueKey(
-                              'card3_smart_random_matchups_button'),
-                          onTap: _handleSmartRandomMatchupsForCurrentRound,
-                          child: Container(
-                            height: 46,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF3A1216), Color(0xFF1C080B)],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: const Color(0xFFE23B3B),
-                                width: 1.3,
-                              ),
+                for (int i = 0; i < roundTabs.length; i++) ...[
+                  if (i > 0)
+                    Container(
+                      width: 14,
+                      height: 2,
+                      color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                    ),
+                  Builder(
+                    builder: (_) {
+                      final rt = roundTabs[i];
+                      final rNum = rt['round'] as int;
+                      final isSel = _selectedRound == rNum;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _selectedRound = rNum;
+                            _synchronizeDynamicFreeTableActiveSlots(
+                                _selectedCategory);
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSel
+                                ? AppTheme.goldPrimary.withValues(alpha: 0.2)
+                                : const Color(0xFF131722),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSel
+                                  ? AppTheme.goldPrimary
+                                  : const Color(0x28FFFFFF),
+                              width: isSel ? 1.3 : 1.0,
                             ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.bolt_rounded,
-                                  size: 18,
-                                  color: AppTheme.goldPrimary,
-                                ),
-                                SizedBox(width: 6),
-                                Flexible(
-                                  child: Text(
-                                    'SMART RANDOM PAIRING',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppTheme.textPrimary,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          ),
+                          child: Text(
+                            rt['label'].toString(),
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 11.5,
+                              color: isSel
+                                  ? AppTheme.goldPrimary
+                                  : AppTheme.textSecondary,
                             ),
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 2,
-                      child: HoldToInspectText(
-                        title: 'Manual Bout Creation',
-                        fullText:
-                            'Manually pair two athletes or assign an automatic BYE advancement.',
-                        child: GestureDetector(
-                          key: const ValueKey('card3_manual_pair_button'),
-                          onTap: () => _openManualPairOrByeDialog(),
-                          child: Container(
-                            height: 46,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF2B2210), Color(0xFF141008)],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppTheme.goldPrimary,
-                                width: 1.2,
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.add_rounded,
-                                  size: 17,
-                                  color: AppTheme.goldPrimary,
-                                ),
-                                SizedBox(width: 4),
-                                Flexible(
-                                  child: Text(
-                                    'MANUAL BOUT',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppTheme.goldPrimary,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              if (catAthletes.length % 2 == 1) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.fast_forward_rounded,
-                      size: 14,
-                      color: AppTheme.goldPrimary,
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'ODD ROSTER BYE:',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      label: const Text(
-                        'Top ELO/PR',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
-                      ),
-                      selected: _byeAssignmentPolicy == 'HIGHEST_ELO_PR',
-                      onSelected: (_) => setState(
-                          () => _byeAssignmentPolicy = 'HIGHEST_ELO_PR'),
-                    ),
-                    const SizedBox(width: 6),
-                    ChoiceChip(
-                      label: const Text(
-                        'Random BYE',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
-                      ),
-                      selected: _byeAssignmentPolicy == 'RANDOM',
-                      onSelected: (_) =>
-                          setState(() => _byeAssignmentPolicy = 'RANDOM'),
-                    ),
-                  ],
-                ),
-              ],
-              if (!_isSuperfights &&
-                  _selectedRound < roundTabs.length &&
-                  (doneInRoundCount > 0 || pendingInRoundCount > 0)) ...[
-                const SizedBox(height: 10),
-                GestureDetector(
-                  key: const ValueKey(
-                      'card3_next_round_cancel_pending_override_button'),
-                  onTap: _handleNextRoundAndCancelPendingOverride,
-                  child: Container(
-                    height: 42,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF102B22), Color(0xFF081712)],
-                      ),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: AppTheme.emerald,
-                        width: 1.2,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        pendingInRoundCount > 0
-                            ? '⏭ ADVANCE TO NEXT ROUND (OVERRIDE $pendingInRoundCount PENDING)'
-                            : '⏭ ADVANCE TO NEXT ROUND (ROUND ${_selectedRound + 1}) →',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: AppTheme.emerald,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // =====================================================================
-        // 2. CLEAN CONTEXT-AWARE FILTER STRIPS (ZERO CLUTTER)
-        // =====================================================================
-        // Row 1: Horizontal Weight & Arm Division chips (70kg R, 70kg L, 80kg R...)
-        CrystalHorizontalChipStrip(
-          key: const ValueKey('card3_weight_category_filter_bar'),
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          spacing: 8,
-          children: [
-            for (final cat in categories)
-              InkWell(
-                borderRadius: BorderRadius.circular(10),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() {
-                    _selectedCategory = cat;
-                    _selectedRound = 1;
-                    _synchronizeDynamicFreeTableActiveSlots(cat);
-                  });
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: _selectedCategory == cat
-                        ? const LinearGradient(
-                            colors: [Color(0xFF2B2210), Color(0xFF141008)],
-                          )
-                        : const LinearGradient(
-                            colors: [Color(0xFF151923), Color(0xFF0C0F16)],
-                          ),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _selectedCategory == cat
-                          ? AppTheme.goldPrimary
-                          : const Color(0x28FFFFFF),
-                      width: _selectedCategory == cat ? 1.3 : 1.0,
-                    ),
-                  ),
-                  child: Text(
-                    '${_isCategoryFinalCompleted(cat) ? "🏆 " : ""}${compactDiv(cat)} (${_athletesInCategory(cat).length})',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 11.5,
-                      color: _selectedCategory == cat
-                          ? AppTheme.goldPrimary
-                          : AppTheme.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-
-        // Row 2: Compact Segmented Bar for [ Matched ] vs [ Unmatched ] + Status Pills (All, Pending, Completed)
-        CrystalHorizontalChipStrip(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          spacing: 6,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0D1017),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0x28FFFFFF)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    key: const ValueKey('card3_filter_matched_up'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () =>
-                        setState(() => _pairingFilter = 'MATCHED_UP'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _pairingFilter == 'MATCHED_UP'
-                            ? const Color(0xFFE23B3B).withValues(alpha: 0.22)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        border: _pairingFilter == 'MATCHED_UP'
-                            ? Border.all(color: const Color(0xFFE23B3B))
-                            : null,
-                      ),
-                      child: Text(
-                        'Matched (${roundMatches.length})',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: _pairingFilter == 'MATCHED_UP'
-                              ? AppTheme.textPrimary
-                              : AppTheme.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  InkWell(
-                    key: const ValueKey('card3_filter_non_matched_up'),
-                    borderRadius: BorderRadius.circular(8),
-                    onTap: () =>
-                        setState(() => _pairingFilter = 'NON_MATCHED_UP'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _pairingFilter == 'NON_MATCHED_UP'
-                            ? AppTheme.warning.withValues(alpha: 0.22)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                        border: _pairingFilter == 'NON_MATCHED_UP'
-                            ? Border.all(color: AppTheme.warning)
-                            : null,
-                      ),
-                      child: Text(
-                        'Unmatched (${nonMatchedAthletes.length})',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: _pairingFilter == 'NON_MATCHED_UP'
-                              ? AppTheme.warning
-                              : AppTheme.textSecondary,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
-              ),
-            ),
-            if (_pairingFilter == 'MATCHED_UP')
-              for (final comp in [
-                ('ALL', 'All (${roundMatches.length})'),
-                ('PENDING', 'Pending ($pendingInRoundCount)'),
-                ('DONE', 'Completed ($doneInRoundCount)'),
-              ])
-                ChoiceChip(
-                  key: ValueKey('card3_completion_filter_${comp.$1}'),
-                  label: Text(
-                    comp.$2,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  selected: _completionFilter == comp.$1,
-                  onSelected: (_) =>
-                      setState(() => _completionFilter = comp.$1),
-                ),
-          ],
-        ),
-
-        // Row 3 (Shown ONLY for Elimination): Round Progression Pills with Connecting Line
-        if (!_isSuperfights) ...[
-          const SizedBox(height: 8),
-          CrystalHorizontalChipStrip(
-            key: const ValueKey('card3_elimination_round_filter_bar'),
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            spacing: 0,
-            children: [
-              for (int i = 0; i < roundTabs.length; i++) ...[
-                if (i > 0)
-                  Container(
-                    width: 14,
-                    height: 2,
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                  ),
-                Builder(
-                  builder: (_) {
-                    final rt = roundTabs[i];
-                    final rNum = rt['round'] as int;
-                    final isSel = _selectedRound == rNum;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() {
-                          _selectedRound = rNum;
-                          _synchronizeDynamicFreeTableActiveSlots(
-                              _selectedCategory);
-                        });
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSel
-                              ? AppTheme.goldPrimary.withValues(alpha: 0.2)
-                              : const Color(0xFF131722),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSel
-                                ? AppTheme.goldPrimary
-                                : const Color(0x28FFFFFF),
-                            width: isSel ? 1.3 : 1.0,
-                          ),
-                        ),
-                        child: Text(
-                          rt['label'].toString(),
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 11,
-                            color: isSel
-                                ? AppTheme.goldPrimary
-                                : AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
               ],
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 8),
+          ],
 
-        // Row 4 (Shown ONLY when Tables > 1): Table Filter Pills
-        if (_tableCount > 1) ...[
-          const SizedBox(height: 8),
+          // Status Filter Strip (Generous end padding so "Pending" / "Completed" never clip!)
           CrystalHorizontalChipStrip(
-            key: const ValueKey('card3_table_filter_bar'),
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            spacing: 6,
+            padding: const EdgeInsets.only(left: 2, right: 20),
+            spacing: 7,
             children: [
-              ChoiceChip(
-                label: const Text(
-                  'All Tables',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                selected: _selectedTableFilter == 'ALL',
-                onSelected: (_) =>
-                    setState(() => _selectedTableFilter = 'ALL'),
+              buildHighContrastPill(
+                key: const ValueKey('card3_completion_filter_ALL'),
+                label: 'All (${roundMatches.length})',
+                selected:
+                    _pairingFilter == 'MATCHED_UP' && _completionFilter == 'ALL',
+                activeBorderColor: AppTheme.goldPrimary,
+                activeTextColor: Colors.white,
+                onTap: () => setState(() {
+                  _pairingFilter = 'MATCHED_UP';
+                  _completionFilter = 'ALL';
+                }),
               ),
-              for (final tName in _tableNames)
-                ChoiceChip(
-                  label: Text(
-                    tName,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  selected: _selectedTableFilter == tName,
-                  onSelected: (_) =>
-                      setState(() => _selectedTableFilter = tName),
-                ),
+              buildHighContrastPill(
+                key: const ValueKey('card3_filter_non_matched_up'),
+                label: 'Unmatched (${nonMatchedAthletes.length})',
+                selected: _pairingFilter == 'NON_MATCHED_UP',
+                activeBorderColor: AppTheme.warning,
+                activeTextColor: AppTheme.warning,
+                onTap: () => setState(() => _pairingFilter = 'NON_MATCHED_UP'),
+              ),
+              buildHighContrastPill(
+                key: const ValueKey('card3_completion_filter_PENDING'),
+                label: 'Pending ($pendingInRoundCount)',
+                selected: _pairingFilter == 'MATCHED_UP' &&
+                    _completionFilter == 'PENDING',
+                activeBorderColor: AppTheme.goldPrimary,
+                activeTextColor: AppTheme.goldPrimary,
+                onTap: () => setState(() {
+                  _pairingFilter = 'MATCHED_UP';
+                  _completionFilter = 'PENDING';
+                }),
+              ),
+              buildHighContrastPill(
+                key: const ValueKey('card3_completion_filter_DONE'),
+                label: 'Completed ($doneInRoundCount)',
+                selected: _pairingFilter == 'MATCHED_UP' &&
+                    _completionFilter == 'DONE',
+                activeBorderColor: AppTheme.emerald,
+                activeTextColor: AppTheme.emerald,
+                onTap: () => setState(() {
+                  _pairingFilter = 'MATCHED_UP';
+                  _completionFilter = 'DONE';
+                }),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          _buildDynamicFreeTableQueuePanel(roundMatches),
-        ],
-        const SizedBox(height: 12),
+
+          // Multi-Table Filter Strip (Shown ONLY when Tables > 1)
+          if (_tableCount > 1) ...[
+            const SizedBox(height: 8),
+            CrystalHorizontalChipStrip(
+              key: const ValueKey('card3_table_filter_bar'),
+              padding: const EdgeInsets.only(left: 2, right: 20),
+              spacing: 7,
+              children: [
+                buildHighContrastPill(
+                  label: 'All Tables',
+                  selected: _selectedTableFilter == 'ALL',
+                  onTap: () => setState(() => _selectedTableFilter = 'ALL'),
+                ),
+                for (final tName in _tableNames)
+                  buildHighContrastPill(
+                    label: tName,
+                    selected: _selectedTableFilter == tName,
+                    onTap: () => setState(() => _selectedTableFilter = tName),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _buildDynamicFreeTableQueuePanel(roundMatches),
+          ],
+          const SizedBox(height: 12),
 
         // Unlock Override Pill if viewing a locked future round
         if (!_isSuperfights && !isCurrentRoundSubmissionAllowed) ...[
@@ -2956,7 +3244,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               ),
                             ),
                             Text(
-                              'ELO ${p['eloRating']} • PR ${p['prKg']}kg',
+                              _formatAthleteStatLine(p),
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 color: AppTheme.textSecondary,
@@ -3124,7 +3412,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'ELO ${a['eloRating']} • PR ${a['prKg']}kg • Lift ${a['maxLiftKg']}kg',
+                        _formatAthleteStatLine(a),
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppTheme.goldPrimary,
@@ -3361,155 +3649,120 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
 
           const SizedBox(height: 10),
 
-          // 2. CENTER FACE-OFF ROW: Red Corner vs. Medallion vs. White/Gold Corner
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          // 2. FULL-WIDTH STACKED FACE-OFF: Red Corner → Compact VS Divider → Gold Corner / BYE
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // LEFT ATHLETE (RED CORNER — 3px Competition Crimson #E23B3B left edge bar)
-              Expanded(
-                child: _buildCornerColumn(
-                  isLeftCorner: true,
-                  name: (match['athleteAName'] ?? 'Athlete A').toString(),
-                  elo: (match['athleteAElo'] as num?)?.toInt() ?? 1500,
-                  prKg: (match['athleteAPrKg'] as num?)?.toDouble() ?? 55.0,
-                  maxLiftKg:
-                      (match['athleteAMaxLiftKg'] as num?)?.toDouble() ?? 62.0,
-                  losses: (match['athleteALosses'] as num?)?.toInt() ?? 0,
-                  isDone: isDone,
-                  isWinner: aIsWinner,
-                  isBye: isBye,
-                  eloDelta: eloDelta,
-                ),
+              _buildCornerColumn(
+                isLeftCorner: true,
+                name: (match['athleteAName'] ?? 'Athlete A').toString(),
+                elo: (match['athleteAElo'] as num?)?.toInt(),
+                prKg: (match['athleteAPrKg'] as num?)?.toDouble(),
+                maxLiftKg: (match['athleteAMaxLiftKg'] as num?)?.toDouble(),
+                losses: (match['athleteALosses'] as num?)?.toInt() ?? 0,
+                isDone: isDone,
+                isWinner: aIsWinner,
+                isBye: isBye,
+                eloDelta: eloDelta,
               ),
-
-              // CENTER VS MEDALLION (or +16 / -16 ELO delta once completed)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
                   children: [
+                    const Expanded(
+                      child: Divider(color: Color(0x22FFFFFF), height: 1),
+                    ),
+                    const SizedBox(width: 8),
                     Container(
-                      width: 38,
-                      height: 38,
-                      alignment: Alignment.center,
-                      decoration: ShapeDecoration(
-                        color: const Color(0x3305070C),
-                        shape: BeveledRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          side: BorderSide(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.85),
-                            width: 1.2,
-                          ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0D1119),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppTheme.goldPrimary.withValues(alpha: 0.7),
+                          width: 1.0,
                         ),
                       ),
                       child: Text(
-                        isBye ? 'BYE' : 'VS',
+                        isBye
+                            ? 'BYE'
+                            : (isDone
+                                ? 'VS  •  +$eloDelta / -$eloDelta ELO'
+                                : 'VS'),
                         style: const TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
+                          fontSize: 10,
                           fontWeight: FontWeight.w900,
                           color: AppTheme.goldPrimary,
+                          letterSpacing: 0.6,
                         ),
                       ),
                     ),
-                    if (isDone && !isBye) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.obsidian,
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        child: Text(
-                          '+$eloDelta / -$eloDelta ELO',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w900,
-                            color: AppTheme.goldPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Divider(color: Color(0x22FFFFFF), height: 1),
+                    ),
                   ],
                 ),
               ),
-
-              // RIGHT ATHLETE (WHITE/GOLD CORNER — 3px 24k Gold/Titanium right edge bar, or BYE badge)
-              Expanded(
-                child: isBye
-                    ? Container(
-                        padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(11),
-                          border: const Border(
-                            right: BorderSide(
-                              color: AppTheme.goldPrimary,
-                              width: 3.0,
-                            ),
-                            top: BorderSide(
-                              color: Color(0x66D4AF37),
-                              width: 1.0,
-                            ),
-                            bottom: BorderSide(
-                              color: Color(0x66D4AF37),
-                              width: 1.0,
-                            ),
-                            left: BorderSide(
-                              color: Color(0x66D4AF37),
-                              width: 1.0,
-                            ),
+              isBye
+                  ? Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.goldPrimary.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: const Border(
+                          left: BorderSide(
+                            color: AppTheme.goldPrimary,
+                            width: 3.0,
                           ),
+                          top: BorderSide(color: Color(0x55D4AF37), width: 1.0),
+                          bottom: BorderSide(color: Color(0x55D4AF37), width: 1.0),
+                          right: BorderSide(color: Color(0x55D4AF37), width: 1.0),
                         ),
-                        child: const Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'BYE • AUTO-ADVANCE',
-                              textAlign: TextAlign.right,
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(
+                            Icons.fast_forward_rounded,
+                            size: 16,
+                            color: AppTheme.goldPrimary,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'BYE • Auto-advances to next round',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
                                 color: AppTheme.goldPrimary,
                               ),
                             ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Advances to next round',
-                              textAlign: TextAlign.right,
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : _buildCornerColumn(
-                        isLeftCorner: false,
-                        name: (match['athleteBName'] ?? 'Athlete B').toString(),
-                        elo: (match['athleteBElo'] as num?)?.toInt() ?? 1500,
-                        prKg:
-                            (match['athleteBPrKg'] as num?)?.toDouble() ?? 55.0,
-                        maxLiftKg: (match['athleteBMaxLiftKg'] as num?)
-                                ?.toDouble() ??
-                            62.0,
-                        losses:
-                            (match['athleteBLosses'] as num?)?.toInt() ?? 0,
-                        isDone: isDone,
-                        isWinner: bIsWinner,
-                        isBye: false,
-                        eloDelta: eloDelta,
+                          ),
+                        ],
                       ),
-              ),
+                    )
+                  : _buildCornerColumn(
+                      isLeftCorner: false,
+                      name: (match['athleteBName'] ?? 'Athlete B').toString(),
+                      elo: (match['athleteBElo'] as num?)?.toInt(),
+                      prKg: (match['athleteBPrKg'] as num?)?.toDouble(),
+                      maxLiftKg:
+                          (match['athleteBMaxLiftKg'] as num?)?.toDouble(),
+                      losses:
+                          (match['athleteBLosses'] as num?)?.toInt() ?? 0,
+                      isDone: isDone,
+                      isWinner: bIsWinner,
+                      isBye: false,
+                      eloDelta: eloDelta,
+                    ),
             ],
           ),
 
@@ -3693,185 +3946,183 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   Widget _buildCornerColumn({
     required bool isLeftCorner,
     required String name,
-    required int elo,
-    required double prKg,
-    required double maxLiftKg,
+    required int? elo,
+    required double? prKg,
+    required double? maxLiftKg,
     required int losses,
     required bool isDone,
     required bool isWinner,
     required bool isBye,
     required int eloDelta,
   }) {
-    final align =
-        isLeftCorner ? CrossAxisAlignment.start : CrossAxisAlignment.end;
-    final textAlign = isLeftCorner ? TextAlign.left : TextAlign.right;
     final isEliminated =
         !_isSuperfights && losses >= _maxLossesBeforeElimination;
 
-    // Red Corner (#E23B3B) on Left, 24k Gold (#D4AF37) on Right
+    // Red Corner (#E23B3B) vs. Gold Corner (#D4AF37)
     final Color cornerEdgeColor = isLeftCorner
         ? const Color(0xFFE23B3B)
         : const Color(0xFFD4AF37);
 
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         color: isDone
             ? (isWinner
-                ? AppTheme.emerald.withValues(alpha: 0.16)
-                : AppTheme.crimson.withValues(alpha: 0.10))
-            : const Color(0x4D04060B),
+                ? AppTheme.emerald.withValues(alpha: 0.14)
+                : AppTheme.crimson.withValues(alpha: 0.08))
+            : const Color(0x52070A12),
         borderRadius: BorderRadius.circular(12),
         border: Border(
           left: BorderSide(
-            color: isLeftCorner ? cornerEdgeColor : const Color(0x28FFFFFF),
-            width: isLeftCorner ? 3.0 : 1.0,
+            color: cornerEdgeColor,
+            width: 3.0,
           ),
           right: BorderSide(
-            color: !isLeftCorner ? cornerEdgeColor : const Color(0x28FFFFFF),
-            width: !isLeftCorner ? 3.0 : 1.0,
+            color: isDone && isWinner
+                ? AppTheme.emerald
+                : const Color(0x24FFFFFF),
+            width: 1.0,
           ),
           top: BorderSide(
             color: isDone && isWinner
                 ? AppTheme.emerald
-                : const Color(0x28FFFFFF),
+                : const Color(0x24FFFFFF),
             width: 1.0,
           ),
           bottom: BorderSide(
             color: isDone && isWinner
                 ? AppTheme.emerald
-                : const Color(0x28FFFFFF),
+                : const Color(0x24FFFFFF),
             width: 1.0,
           ),
         ),
       ),
       child: Column(
-        crossAxisAlignment: align,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: isLeftCorner
-                ? MainAxisAlignment.start
-                : MainAxisAlignment.end,
             children: [
               Text(
                 isLeftCorner ? 'RED CORNER' : 'GOLD CORNER',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
-                  fontSize: 8.5,
+                  fontSize: 9.5,
                   fontWeight: FontWeight.w900,
                   color: cornerEdgeColor,
-                  letterSpacing: 0.6,
+                  letterSpacing: 0.7,
                 ),
               ),
               if (isDone) ...[
-                const SizedBox(width: 5),
+                const SizedBox(width: 6),
                 Text(
                   isWinner ? '• WIN ✓' : '• LOSS',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 8.5,
+                    fontSize: 9.5,
                     fontWeight: FontWeight.w900,
                     color: isWinner ? AppTheme.emerald : AppTheme.crimson,
                   ),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            name,
-            textAlign: textAlign,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            alignment:
-                isLeftCorner ? WrapAlignment.start : WrapAlignment.end,
-            children: [
+              const Spacer(),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
                   color: AppTheme.obsidian,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: AppTheme.goldPrimary.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Text(
-                  'ELO $elo',
+                  formatAthleteEloLabel(elo),
                   style: const TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 9.5,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w900,
                     color: AppTheme.goldPrimary,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.obsidian,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                    color: AppTheme.cyan.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Text(
-                  'PR ${prKg.toStringAsFixed(0)}kg',
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.cyan,
-                  ),
-                ),
-              ),
-              if (!_isSuperfights)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: isEliminated
-                        ? AppTheme.crimson.withValues(alpha: 0.2)
-                        : (losses == 0
-                            ? AppTheme.emerald.withValues(alpha: 0.16)
-                            : AppTheme.warning.withValues(alpha: 0.18)),
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(
-                      color: isEliminated
-                          ? AppTheme.crimson
-                          : (losses == 0
-                              ? AppTheme.emerald
-                              : AppTheme.warning),
-                    ),
-                  ),
-                  child: Text(
-                    isEliminated ? '${losses}L / ELIMINATED' : '${losses}L',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                      color: isEliminated
-                          ? AppTheme.crimson
-                          : (losses == 0
-                              ? AppTheme.emerald
-                              : AppTheme.warning),
-                    ),
-                  ),
-                ),
             ],
           ),
+          const SizedBox(height: 5),
+          Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 15.5,
+              height: 1.25,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          if ((prKg != null && prKg > 0) || (!_isSuperfights && losses > 0)) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (prKg != null && prKg > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.obsidian,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: AppTheme.cyan.withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: Text(
+                      'PR ${prKg.toStringAsFixed(0)}kg',
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.cyan,
+                      ),
+                    ),
+                  ),
+                if (!_isSuperfights && losses > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isEliminated
+                          ? AppTheme.crimson.withValues(alpha: 0.18)
+                          : AppTheme.warning.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isEliminated
+                            ? AppTheme.crimson
+                            : AppTheme.warning,
+                      ),
+                    ),
+                    child: Text(
+                      isEliminated
+                          ? '$losses ${losses == 1 ? "Loss" : "Losses"} • Eliminated'
+                          : '$losses ${losses == 1 ? "Loss" : "Losses"}',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: isEliminated
+                            ? AppTheme.crimson
+                            : AppTheme.warning,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

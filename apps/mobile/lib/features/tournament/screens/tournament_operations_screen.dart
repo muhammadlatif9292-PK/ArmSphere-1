@@ -2554,7 +2554,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
       final id = r['id']?.toString() ?? '';
       final name = (r['athleteName']?.toString() ?? 'Athlete').replaceAll(',', ' ');
       final div = r['division']?.toString() ?? 'SENIOR';
-      final wc = r['weightClass']?.toString() ?? '-85kg';
+      final wc = (r['weightClass'] ?? r['registeredWeightLabel'] ?? '').toString();
       final arm = r['arm']?.toString() ?? 'RIGHT';
       final status = r['status']?.toString() ?? 'PENDING';
       final paid = r['paymentConfirmedByOrganizer'] == true ? 'YES' : 'NO';
@@ -2608,7 +2608,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
           'athleteId': regs[i]['athleteId']?.toString() ?? 'ath_${i + 1}',
           'athleteName': regs[i]['athleteName']?.toString() ?? 'Athlete ${i + 1}',
           'division': regs[i]['division']?.toString() ?? 'SENIOR',
-          'weightClass': regs[i]['weightClass']?.toString() ?? '-85kg',
+          'weightClass': (regs[i]['weightClass'] ?? regs[i]['registeredWeightLabel'] ?? '').toString(),
           'arm': regs[i]['arm']?.toString() ?? 'RIGHT',
         });
       }
@@ -2843,7 +2843,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final enteredKg = double.tryParse(scaleWeightCtrl.text.trim()) ?? 0.0;
-          final rawWc = scannedReg?['weightClass']?.toString() ?? '-85kg';
+          final rawWc = (scannedReg?['weightClass'] ?? scannedReg?['registeredWeightLabel'] ?? '').toString();
           final ceilingKg = parseCeiling(rawWc);
           final withinCeiling = enteredKg > 0 && enteredKg <= ceilingKg;
           final bumpTargetWc = nextWeightClassUp(rawWc);
@@ -2948,7 +2948,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
                                   ),
                                   onPressed: () {
                                     HapticFeedback.selectionClick();
-                                    final wc = r['weightClass']?.toString() ?? '-85kg';
+                                    final wc = (r['weightClass'] ?? r['registeredWeightLabel'] ?? '').toString();
                                     final c = parseCeiling(wc);
                                     setModalState(() {
                                       scannedReg = r;
@@ -2994,8 +2994,10 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
                                           res['registration'] as Map,
                                         )
                                       : null;
-                                  final wc = matched?['weightClass']?.toString() ??
-                                      '-85kg';
+                                  final wc = (matched?['weightClass'] ??
+                                          matched?['registeredWeightLabel'] ??
+                                          '')
+                                      .toString();
                                   final c = parseCeiling(wc);
                                   setModalState(() {
                                     signatureVerified = res['verified'] == true;

@@ -256,6 +256,127 @@ class TournamentOfflineStore {
     return expandSeparatedDivisions(realCategories);
   }
 
+  /// Canonical weight token normalization so `"80 kg"`, `"-80kg"`, and `"80kg"`
+  /// always map to the exact same token `"80kg"` (and `"Open"` -> `"open"`).
+  static String normalizeWeightToken(String? raw) {
+    final trimmed = (raw ?? '').trim().toLowerCase();
+    if (trimmed.isEmpty) return '';
+    final stripped = trimmed.replaceAll(RegExp(r'\s+'), '');
+    if (stripped == 'open' || stripped == 'openweight') return 'open';
+    final withoutLeadingDash =
+        stripped.startsWith('-') ? stripped.substring(1) : stripped;
+    if (RegExp(r'^\d+(\.\d+)?$').hasMatch(withoutLeadingDash)) {
+      return '${withoutLeadingDash}kg';
+    }
+    return withoutLeadingDash;
+  }
+
+  /// Canonical arm code (`'LEFT'`, `'RIGHT'`, or `'BOTH'`).
+  static String normalizeArmCode(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    if (upper == 'L' || upper.contains('LEFT')) return 'LEFT';
+    if (upper.contains('BOTH')) return 'BOTH';
+    return 'RIGHT';
+  }
+
+  /// Extracts normalized `(weightToken, armCode)` from a division label or fields.
+  static ({String weightToken, String armCode}) parseDivisionSignature({
+    String? weightClass,
+    String? arm,
+    String? categoryLabel,
+  }) {
+    String rawWeight = (weightClass ?? '').trim();
+    String rawArm = (arm ?? '').trim();
+    final label = (categoryLabel ?? '').trim();
+    if (label.isNotEmpty) {
+      if (label.contains('•')) {
+        final parts = label.split('•');
+        if (rawWeight.isEmpty) rawWeight = parts.first.trim();
+        if (rawArm.isEmpty && parts.length > 1) rawArm = parts.last.trim();
+      } else {
+        final upper = label.toUpperCase();
+        if (rawArm.isEmpty) {
+          if (upper.endsWith(' L') || upper.contains('LEFT')) {
+            rawArm = 'LEFT';
+          } else if (upper.endsWith(' R') || upper.contains('RIGHT')) {
+            rawArm = 'RIGHT';
+          }
+        }
+        if (rawWeight.isEmpty) {
+          rawWeight = label
+              .replaceAll(RegExp(r'\b(right|left)\s*arm\b', caseSensitive: false), '')
+              .replaceAll(RegExp(r'\s+[RL]$', caseSensitive: false), '')
+              .trim();
+        }
+      }
+    }
+    return (
+      weightToken: normalizeWeightToken(rawWeight),
+      armCode: normalizeArmCode(rawArm.isEmpty ? label : rawArm),
+    );
+  }
+
+  /// Returns true if two division representations refer to the exact same
+  /// `(weightToken, armCode)` regardless of spacing or leading `-` formatting.
+  static bool divisionsMatch({
+    String? weightA,
+    String? armA,
+    String? labelA,
+    String? weightB,
+    String? armB,
+    String? labelB,
+  }) {
+    final sigA = parseDivisionSignature(
+      weightClass: weightA,
+      arm: armA,
+      categoryLabel: labelA,
+    );
+    final sigB = parseDivisionSignature(
+      weightClass: weightB,
+      arm: armB,
+      categoryLabel: labelB,
+    );
+    if (sigA.weightToken.isEmpty || sigB.weightToken.isEmpty) return false;
+    if (sigA.weightToken != sigB.weightToken) return false;
+    if (sigA.armCode == 'BOTH' || sigB.armCode == 'BOTH') return true;
+    return sigA.armCode == sigB.armCode;
+  }
+
+  /// Matches an athlete registration or filter key against the tournament's
+  /// canonical created divisions (`extractRealTournamentDivisions`).
+  static Map<String, String>? matchCanonicalDivision(
+    Map<String, dynamic> tournament, {
+    String? divisionId,
+    String? weightClass,
+    String? arm,
+    String? categoryLabel,
+  }) {
+    final divisions = extractRealTournamentDivisions(tournament);
+    if (divisions.isEmpty) return null;
+    final cleanDivId = (divisionId ?? '').trim();
+    if (cleanDivId.isNotEmpty) {
+      for (final d in divisions) {
+        if ((d['divisionId'] ?? '').trim().toLowerCase() ==
+            cleanDivId.toLowerCase()) {
+          return d;
+        }
+      }
+    }
+    for (final d in divisions) {
+      if (divisionsMatch(
+        weightA: d['weightClass'],
+        armA: d['armCode'] ?? d['arm'],
+        labelA: d['label'],
+        weightB: weightClass,
+        armB: arm,
+        labelB: categoryLabel,
+      )) {
+        return d;
+      }
+    }
+    return null;
+  }
+
   static Map<String, dynamic> _ensureNormalizedTournament(
     Map<String, dynamic> raw,
   ) {
@@ -268,23 +389,50 @@ class TournamentOfflineStore {
     };
 
     final id = (merged['id'] ?? 'tourney_released_01').toString();
-    final tableCount = ((merged['tableCount'] ?? merged['tablesCount'] ?? 2) as num)
+    final tableCount = ((merged['tableCount'] ?? merged['tablesCount'] ?? 1) as num)
         .toInt()
         .clamp(1, 12);
 
     final weightCategories = extractRealWeightCategories(merged);
 
-    final existingTables = (merged['tables'] is List)
-        ? (merged['tables'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : <Map<String, dynamic>>[];
+    final rawTables = (raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+        ? (raw['tables'] as List)
+        : (step1['tables'] is List ? (step1['tables'] as List) : const []);
+    final existingTables = rawTables
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
 
     final tables = <Map<String, dynamic>>[];
+    final aggregatedRefIds = <String>[];
+    final aggregatedRefsById = <String, Map<String, dynamic>>{};
+
     for (int i = 1; i <= tableCount; i++) {
       final found =
           existingTables.where((t) => t['tableNumber'] == i).firstOrNull;
+      final refIds = found?['assignedRefereeIds'] is List
+          ? List<String>.from(found!['assignedRefereeIds'] as List)
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList()
+          : <String>[];
+      final refNames = found?['assignedRefereeNames'] is List
+          ? List<String>.from(found!['assignedRefereeNames'] as List)
+          : <String>[];
+      final refObjects = found?['assignedReferees'] is List
+          ? (found!['assignedReferees'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+      for (final rid in refIds) {
+        if (!aggregatedRefIds.contains(rid)) aggregatedRefIds.add(rid);
+      }
+      for (final ro in refObjects) {
+        final rid = (ro['id'] ?? '').toString().trim();
+        if (rid.isNotEmpty) aggregatedRefsById[rid] = ro;
+      }
       tables.add({
         'tableNumber': i,
         'tableName': found?['tableName']?.toString() ?? 'Table $i',
@@ -293,13 +441,36 @@ class TournamentOfflineStore {
                 ? List<String>.from(
                     found!['assignedCategoryDivisionIds'] as List)
                 : <String>[],
-        'assignedRefereeIds': found?['assignedRefereeIds'] is List
-            ? List<String>.from(found!['assignedRefereeIds'] as List)
-            : <String>[],
-        'assignedRefereeNames': found?['assignedRefereeNames'] is List
-            ? List<String>.from(found!['assignedRefereeNames'] as List)
-            : <String>[],
+        'assignedRefereeIds': refIds,
+        'assignedRefereeNames': refNames,
+        if (refObjects.isNotEmpty) 'assignedReferees': refObjects,
       });
+    }
+
+    if (merged['assignedReferees'] is List) {
+      for (final item in (merged['assignedReferees'] as List).whereType<Map>()) {
+        final m = Map<String, dynamic>.from(item);
+        final rid = (m['id'] ?? '').toString().trim();
+        if (rid.isNotEmpty) {
+          aggregatedRefsById.putIfAbsent(rid, () => m);
+          if (!aggregatedRefIds.contains(rid)) aggregatedRefIds.add(rid);
+        }
+      }
+    }
+    if (merged['assignedRefereeIds'] is List) {
+      for (final item in (merged['assignedRefereeIds'] as List)) {
+        final rid = item?.toString().trim() ?? '';
+        if (rid.isNotEmpty && !aggregatedRefIds.contains(rid)) {
+          aggregatedRefIds.add(rid);
+        }
+      }
+    }
+    // Preserve top-level assignedReferees metadata back on merged map
+    if (aggregatedRefIds.isNotEmpty) {
+      merged['assignedRefereeIds'] = aggregatedRefIds;
+    }
+    if (aggregatedRefsById.isNotEmpty) {
+      merged['assignedReferees'] = aggregatedRefsById.values.toList();
     }
 
     final awardsConfig = (merged['awardsConfig'] is Map)
@@ -472,10 +643,26 @@ class TournamentOfflineStore {
     if (tableNames.isEmpty) tableNames.add('Table 1');
 
     for (final cat in divLabels) {
-      final catAthletes = appliedAthletes
-          .where((a) => (a['categoryLabel'] ?? '').toString() == cat)
-          .toList();
-      if (catAthletes.isEmpty) continue;
+      final seenAthleteKeys = <String>{};
+      final catAthletes = <Map<String, dynamic>>[];
+      for (final a in appliedAthletes) {
+        if (!divisionsMatch(
+          labelA: cat,
+          weightB: (a['weightClass'] ?? a['weightCategory'] ?? '').toString(),
+          armB: (a['armCode'] ?? a['arm'] ?? '').toString(),
+          labelB: (a['categoryLabel'] ?? '').toString(),
+        )) {
+          continue;
+        }
+        final canonicalKey =
+            (a['athleteId'] ?? a['userId'] ?? a['id'] ?? '').toString().trim();
+        if (canonicalKey.isNotEmpty && !seenAthleteKeys.add(canonicalKey)) {
+          continue;
+        }
+        catAthletes.add(a);
+      }
+      // Need at least 2 athletes in a division before generating any bouts or BYEs.
+      if (catAthletes.length < 2) continue;
 
       final matches = <Map<String, dynamic>>[];
       int matchIdx = 1;
@@ -494,16 +681,20 @@ class TournamentOfflineStore {
           'athleteAId': a['id'].toString(),
           'athleteAAthleteId': a['athleteId']?.toString() ?? a['id'].toString(),
           'athleteAName': a['athleteName'].toString(),
-          'athleteAElo': (a['eloRating'] as num?)?.toInt() ?? 1000,
-          'athleteAPrKg': (a['prKg'] as num?)?.toDouble() ?? 62.0,
-          'athleteAMaxLiftKg': (a['maxLiftKg'] as num?)?.toDouble() ?? 70.0,
+          'athleteAElo': (a['eloRating'] as num?)?.toInt() ??
+              (a['elo'] as num?)?.toInt() ??
+              1000,
+          'athleteAPrKg': (a['prKg'] as num?)?.toDouble(),
+          'athleteAMaxLiftKg': (a['maxLiftKg'] as num?)?.toDouble(),
           'athleteALosses': (a['lossesCount'] as num?)?.toInt() ?? 0,
           'athleteBId': b['id'].toString(),
           'athleteBAthleteId': b['athleteId']?.toString() ?? b['id'].toString(),
           'athleteBName': b['athleteName'].toString(),
-          'athleteBElo': (b['eloRating'] as num?)?.toInt() ?? 1000,
-          'athleteBPrKg': (b['prKg'] as num?)?.toDouble() ?? 60.0,
-          'athleteBMaxLiftKg': (b['maxLiftKg'] as num?)?.toDouble() ?? 68.0,
+          'athleteBElo': (b['eloRating'] as num?)?.toInt() ??
+              (b['elo'] as num?)?.toInt() ??
+              1000,
+          'athleteBPrKg': (b['prKg'] as num?)?.toDouble(),
+          'athleteBMaxLiftKg': (b['maxLiftKg'] as num?)?.toDouble(),
           'athleteBLosses': (b['lossesCount'] as num?)?.toInt() ?? 0,
           'assignedTable': assignedTable,
           'tableQueueStatus':
@@ -532,15 +723,17 @@ class TournamentOfflineStore {
           'athleteAAthleteId':
               byeAth['athleteId']?.toString() ?? byeAth['id'].toString(),
           'athleteAName': byeAth['athleteName'].toString(),
-          'athleteAElo': (byeAth['eloRating'] as num?)?.toInt() ?? 1650,
-          'athleteAPrKg': (byeAth['prKg'] as num?)?.toDouble() ?? 58.5,
-          'athleteAMaxLiftKg': (byeAth['maxLiftKg'] as num?)?.toDouble() ?? 65.0,
+          'athleteAElo': (byeAth['eloRating'] as num?)?.toInt() ??
+              (byeAth['elo'] as num?)?.toInt() ??
+              1000,
+          'athleteAPrKg': (byeAth['prKg'] as num?)?.toDouble(),
+          'athleteAMaxLiftKg': (byeAth['maxLiftKg'] as num?)?.toDouble(),
           'athleteALosses': 0,
           'athleteBId': 'BYE',
           'athleteBName': 'BYE (Auto-Advance to Next Round)',
           'athleteBElo': 0,
-          'athleteBPrKg': 0.0,
-          'athleteBMaxLiftKg': 0.0,
+          'athleteBPrKg': null,
+          'athleteBMaxLiftKg': null,
           'athleteBLosses': 0,
           'assignedTable': assignedTable,
           'tableQueueStatus': 'COMPLETED_TABLE_FREED',
@@ -1755,8 +1948,8 @@ class TournamentOfflineStore {
             ? resolvedMatch['athleteBName']
             : resolvedMatch['athleteAName']);
 
-    final aElo = (resolvedMatch['athleteAElo'] as num?)?.toInt() ?? 1500;
-    final bElo = (resolvedMatch['athleteBElo'] as num?)?.toInt() ?? 1500;
+    final aElo = (resolvedMatch['athleteAElo'] as num?)?.toInt() ?? 1000;
+    final bElo = (resolvedMatch['athleteBElo'] as num?)?.toInt() ?? 1000;
     final winnerElo = (winnerId == aId) ? aElo : bElo;
     final loserElo = (winnerId == aId) ? bElo : aElo;
     final expectedWin =
@@ -1779,7 +1972,7 @@ class TournamentOfflineStore {
       if (id == winnerId) {
         return <String, dynamic>{
           ...a,
-          'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1500) + eloDelta,
+          'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1000) + eloDelta,
         };
       }
       if (id == resolvedLoserId) {
@@ -1788,7 +1981,7 @@ class TournamentOfflineStore {
         return <String, dynamic>{
           ...a,
           'eloRating': math.max(
-              1000, ((a['eloRating'] as num?)?.toInt() ?? 1500) - eloDelta),
+              1000, ((a['eloRating'] as num?)?.toInt() ?? 1000) - eloDelta),
           'lossesCount': nextLosses,
         };
       }
@@ -1955,19 +2148,17 @@ class TournamentOfflineStore {
             'athleteAAthleteId':
                 sA['athleteId']?.toString() ?? sA['id'].toString(),
             'athleteAName': sA['athleteName'].toString(),
-            'athleteAElo': (sA['eloRating'] as num?)?.toInt() ?? 1700,
-            'athleteAPrKg': (sA['prKg'] as num?)?.toDouble() ?? 60.0,
-            'athleteAMaxLiftKg':
-                (sA['maxLiftKg'] as num?)?.toDouble() ?? 68.0,
+            'athleteAElo': (sA['eloRating'] as num?)?.toInt() ?? 1000,
+            'athleteAPrKg': (sA['prKg'] as num?)?.toDouble(),
+            'athleteAMaxLiftKg': (sA['maxLiftKg'] as num?)?.toDouble(),
             'athleteALosses': (sA['lossesCount'] as num?)?.toInt() ?? 0,
             'athleteBId': sB['id'].toString(),
             'athleteBAthleteId':
                 sB['athleteId']?.toString() ?? sB['id'].toString(),
             'athleteBName': sB['athleteName'].toString(),
-            'athleteBElo': (sB['eloRating'] as num?)?.toInt() ?? 1700,
-            'athleteBPrKg': (sB['prKg'] as num?)?.toDouble() ?? 60.0,
-            'athleteBMaxLiftKg':
-                (sB['maxLiftKg'] as num?)?.toDouble() ?? 68.0,
+            'athleteBElo': (sB['eloRating'] as num?)?.toInt() ?? 1000,
+            'athleteBPrKg': (sB['prKg'] as num?)?.toDouble(),
+            'athleteBMaxLiftKg': (sB['maxLiftKg'] as num?)?.toDouble(),
             'athleteBLosses': (sB['lossesCount'] as num?)?.toInt() ?? 0,
             'assignedTable': freedTable,
             'tableQueueStatus': 'ACTIVE_AT_TABLE',
@@ -1994,16 +2185,15 @@ class TournamentOfflineStore {
             'athleteAAthleteId':
                 byeS['athleteId']?.toString() ?? byeS['id'].toString(),
             'athleteAName': byeS['athleteName'].toString(),
-            'athleteAElo': (byeS['eloRating'] as num?)?.toInt() ?? 1700,
-            'athleteAPrKg': (byeS['prKg'] as num?)?.toDouble() ?? 60.0,
-            'athleteAMaxLiftKg':
-                (byeS['maxLiftKg'] as num?)?.toDouble() ?? 68.0,
+            'athleteAElo': (byeS['eloRating'] as num?)?.toInt() ?? 1000,
+            'athleteAPrKg': (byeS['prKg'] as num?)?.toDouble(),
+            'athleteAMaxLiftKg': (byeS['maxLiftKg'] as num?)?.toDouble(),
             'athleteALosses': (byeS['lossesCount'] as num?)?.toInt() ?? 0,
             'athleteBId': 'BYE',
             'athleteBName': 'BYE (Auto-Advance to Next Round)',
             'athleteBElo': 0,
-            'athleteBPrKg': 0.0,
-            'athleteBMaxLiftKg': 0.0,
+            'athleteBPrKg': null,
+            'athleteBMaxLiftKg': null,
             'athleteBLosses': 0,
             'assignedTable': freedTable,
             'tableQueueStatus': 'COMPLETED_TABLE_FREED',
@@ -2189,33 +2379,58 @@ class TournamentOfflineStore {
     }
 
     Map<String, dynamic> normalizeFound(Map<String, dynamic> raw) {
-      final wc = (raw['weightClass'] ??
+      final rawWc = (raw['weightClass'] ??
               raw['weightCategory'] ??
               raw['registeredWeightLabel'] ??
               '')
           .toString()
           .trim();
       final rawArm =
-          (raw['arm'] ?? raw['registeredArm'] ?? 'RIGHT').toString().trim();
-      final armUpper = rawArm.toUpperCase();
-      final armCode = armUpper.contains('LEFT')
-          ? 'LEFT'
-          : (armUpper.contains('BOTH') ? 'BOTH' : 'RIGHT');
+          (raw['armCode'] ?? raw['arm'] ?? raw['registeredArm'] ?? 'RIGHT')
+              .toString()
+              .trim();
+      final rawDivId = (raw['divisionId'] ?? '').toString().trim();
+      final rawCatLabel = (raw['divisionLabel'] ?? raw['categoryLabel'] ?? '')
+          .toString()
+          .trim();
+
+      final canonical = matchCanonicalDivision(
+        resolvedTournament,
+        divisionId: rawDivId,
+        weightClass: rawWc,
+        arm: rawArm,
+        categoryLabel: rawCatLabel,
+      );
+
+      final wc = canonical != null
+          ? (canonical['weightClass'] ?? rawWc)
+          : rawWc;
+      final armCode = canonical != null
+          ? normalizeArmCode(canonical['armCode'] ?? canonical['arm'])
+          : normalizeArmCode(rawArm);
       final armFormatted = armCode == 'LEFT'
           ? 'Left Arm'
           : (armCode == 'BOTH' ? 'Both Arms' : 'Right Arm');
-      final categoryLabel = (raw['categoryLabel'] != null &&
-              raw['categoryLabel'].toString().trim().isNotEmpty)
-          ? raw['categoryLabel'].toString().trim()
-          : (wc.isNotEmpty ? '$wc • $armFormatted' : armFormatted);
+      final categoryLabel = canonical != null
+          ? (canonical['label'] ?? '$wc • $armFormatted')
+          : (rawCatLabel.isNotEmpty
+              ? rawCatLabel
+              : (wc.isNotEmpty ? '$wc • $armFormatted' : armFormatted));
       return <String, dynamic>{
         ...raw,
         'eventId': (raw['eventId'] ?? resolvedTournamentId).toString(),
+        if (canonical != null && (canonical['divisionId'] ?? '').isNotEmpty)
+          'divisionId': canonical['divisionId'],
         'weightClass': wc,
         'weightCategory': wc,
+        'registeredWeightLabel': wc,
         'arm': armFormatted,
         'armCode': armCode,
-        'division': (raw['division'] ?? 'SENIOR').toString().toUpperCase(),
+        'registeredArm': armFormatted,
+        'division': (canonical?['division'] ?? raw['division'] ?? 'SENIOR')
+            .toString()
+            .toUpperCase(),
+        'divisionLabel': categoryLabel,
         'categoryLabel': categoryLabel,
       };
     }
@@ -2283,7 +2498,7 @@ class TournamentOfflineStore {
     String? userId,
     required String athleteName,
     String? profileQrCode,
-    String clubName = 'ArmSphere Official Athlete',
+    String? clubName,
     String? division,
     String? divisionId,
     String? weightClass,
@@ -2292,29 +2507,40 @@ class TournamentOfflineStore {
     required int guestCount,
     int? eloRating,
     int? elo,
-    double prKg = 62.0,
-    double maxLiftKg = 70.0,
+    double? prKg,
+    double? maxLiftKg,
   }) async {
     final tournament = Map<String, dynamic>.from(
       getReleasedTournamentById(hive: hive, tournamentId: tournamentId) ??
           <String, dynamic>{'id': tournamentId},
     );
+    final canonical = matchCanonicalDivision(
+      tournament,
+      divisionId: divisionId,
+      weightClass: weightClass ?? weightCategory,
+      arm: arm,
+    );
     final realCats = extractRealWeightCategories(tournament);
     final fallbackWeight = realCats.isNotEmpty
         ? (realCats.first['label']?.toString() ?? 'Open')
         : 'Open';
-    final effectiveWeightClass =
-        (weightClass ?? weightCategory ?? fallbackWeight).trim();
-    final effectiveDivision = (division ?? 'SENIOR').trim().toUpperCase();
-    final effectiveElo = eloRating ?? elo ?? 1680;
-    final armUpper = arm.toUpperCase();
-    final armCode = armUpper.contains('LEFT')
-        ? 'LEFT'
-        : (armUpper.contains('BOTH') ? 'BOTH' : 'RIGHT');
+    final effectiveWeightClass = canonical != null
+        ? (canonical['weightClass'] ?? fallbackWeight).trim()
+        : (weightClass ?? weightCategory ?? fallbackWeight).trim();
+    final effectiveDivision =
+        (canonical?['division'] ?? division ?? 'SENIOR').trim().toUpperCase();
+    final effectiveDivisionId =
+        (canonical?['divisionId'] ?? divisionId ?? '').trim();
+    final int? effectiveElo = eloRating ?? elo;
+    final cleanClub = (clubName ?? '').trim();
+    final armCode = canonical != null
+        ? normalizeArmCode(canonical['armCode'] ?? canonical['arm'])
+        : normalizeArmCode(arm);
     final armFormatted = armCode == 'LEFT'
         ? 'Left Arm'
         : (armCode == 'BOTH' ? 'Both Arms' : 'Right Arm');
-    final categoryLabel = '$effectiveWeightClass • $armFormatted';
+    final categoryLabel =
+        canonical?['label'] ?? '$effectiveWeightClass • $armFormatted';
 
     final canonicalProfileQr = (profileQrCode != null && profileQrCode.trim().isNotEmpty)
         ? profileQrCode.trim()
@@ -2358,10 +2584,10 @@ class TournamentOfflineStore {
       if (userId != null && userId.trim().isNotEmpty) 'userId': userId.trim(),
       'athleteName': athleteName,
       'fullName': athleteName,
-      'clubName': clubName,
+      'clubName': cleanClub.isNotEmpty ? cleanClub : null,
       'division': effectiveDivision,
-      if (divisionId != null && divisionId.trim().isNotEmpty)
-        'divisionId': divisionId.trim(),
+      if (effectiveDivisionId.isNotEmpty) 'divisionId': effectiveDivisionId,
+      'divisionLabel': categoryLabel,
       'categoryLabel': categoryLabel,
       'weightClass': effectiveWeightClass,
       'weightCategory': effectiveWeightClass,
@@ -2370,8 +2596,9 @@ class TournamentOfflineStore {
       'armCode': armCode,
       'registeredArm': armFormatted,
       'eloRating': effectiveElo,
-      'prKg': prKg,
-      'maxLiftKg': maxLiftKg,
+      'elo': effectiveElo,
+      'prKg': (prKg != null && prKg > 0) ? prKg : null,
+      'maxLiftKg': (maxLiftKg != null && maxLiftKg > 0) ? maxLiftKg : null,
       'lossesCount': previousEntry?['lossesCount'] ?? 0,
       'weighInStatus': previousEntry?['weighInStatus'] ?? 'PENDING',
       'measuredWeightKg': previousEntry?['measuredWeightKg'],

@@ -13,6 +13,7 @@ import '../../../core/providers/organization_session_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
@@ -150,11 +151,13 @@ class _TournamentOperatorDashboardScreenState
 
   String? _effectiveOrgName(OrganizationSessionState orgSession) {
     final explicit = widget.organizationName?.trim();
-    if (explicit != null && explicit.isNotEmpty) return explicit;
+    if (explicit != null && explicit.isNotEmpty) {
+      return ArmSphereFormatters.formatOrganizationName(explicit);
+    }
     if (orgSession.isAuthenticated &&
         orgSession.orgName != null &&
         orgSession.orgName!.trim().isNotEmpty) {
-      return orgSession.orgName!.trim();
+      return ArmSphereFormatters.formatOrganizationName(orgSession.orgName);
     }
     return null;
   }
@@ -324,25 +327,106 @@ class _TournamentOperatorDashboardScreenState
           ];
 
     final int tableCount = ((merged['tableCount'] as num?)?.toInt() ?? 1).clamp(1, 12);
-    final existingTables = (merged['tables'] is List)
-        ? (merged['tables'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList()
-        : <Map<String, dynamic>>[];
+    final rawTables = (raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+        ? (raw['tables'] as List)
+        : (step1['tables'] is List ? (step1['tables'] as List) : const []);
+    final existingTables = rawTables
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    final topLevelRefMap = <String, Map<String, dynamic>>{};
+    for (final src in [raw['assignedReferees'], step1['assignedReferees']]) {
+      if (src is List) {
+        for (final item in src.whereType<Map>()) {
+          final m = Map<String, dynamic>.from(item);
+          final rid = (m['id'] ?? '').toString().trim();
+          if (rid.isNotEmpty) topLevelRefMap[rid] = m;
+        }
+      }
+    }
+
+    final topLevelRefIds = <String>[];
+    for (final src in [raw['assignedRefereeIds'], step1['assignedRefereeIds']]) {
+      if (src is List) {
+        for (final item in src) {
+          final rid = item?.toString().trim() ?? '';
+          if (rid.isNotEmpty && !topLevelRefIds.contains(rid)) {
+            topLevelRefIds.add(rid);
+          }
+        }
+      }
+    }
 
     final normalizedTables = <Map<String, dynamic>>[];
+    final aggregatedRefIds = <String>[];
+    final aggregatedRefsById = <String, Map<String, dynamic>>{...topLevelRefMap};
+
     for (int i = 1; i <= tableCount; i++) {
       final found = existingTables.where((t) => t['tableNumber'] == i).firstOrNull;
+      var refIds = found?['assignedRefereeIds'] is List
+          ? List<String>.from(found!['assignedRefereeIds'] as List)
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList()
+          : <String>[];
+      // Hydrate table 1 from top-level assignedRefereeIds if table array lost IDs
+      if (refIds.isEmpty && i == 1 && existingTables.every((t) {
+        final ids = t['assignedRefereeIds'];
+        return ids is! List || ids.isEmpty;
+      }) && topLevelRefIds.isNotEmpty) {
+        refIds = List<String>.from(topLevelRefIds);
+      }
+      final refObjs = <Map<String, dynamic>>[];
+      if (found?['assignedReferees'] is List) {
+        for (final item in (found!['assignedReferees'] as List).whereType<Map>()) {
+          final m = Map<String, dynamic>.from(item);
+          final rid = (m['id'] ?? '').toString().trim();
+          if (rid.isNotEmpty) {
+            aggregatedRefsById[rid] = m;
+          }
+        }
+      }
+      final existingNames = found?['assignedRefereeNames'] is List
+          ? List<String>.from(found!['assignedRefereeNames'] as List)
+          : <String>[];
+      final refNames = <String>[];
+      for (int idx = 0; idx < refIds.length; idx++) {
+        final rid = refIds[idx];
+        if (!aggregatedRefIds.contains(rid)) aggregatedRefIds.add(rid);
+        final hydrated = aggregatedRefsById[rid];
+        final nameFromHydrated =
+            (hydrated?['fullName'] ?? hydrated?['name'] ?? '').toString().trim();
+        final nameFromList = idx < existingNames.length ? existingNames[idx].trim() : '';
+        final resolvedName = nameFromHydrated.isNotEmpty
+            ? nameFromHydrated
+            : (nameFromList.isNotEmpty ? nameFromList : rid);
+        refNames.add(resolvedName);
+        if (hydrated != null) {
+          refObjs.add(hydrated);
+        } else if (nameFromList.isNotEmpty && nameFromList != rid) {
+          final obj = <String, dynamic>{'id': rid, 'fullName': nameFromList, 'name': nameFromList};
+          aggregatedRefsById[rid] = obj;
+          refObjs.add(obj);
+        }
+      }
       normalizedTables.add({
         'tableNumber': i,
         'tableName': found?['tableName']?.toString() ?? 'Table $i',
         'assignedCategoryDivisionIds': found?['assignedCategoryDivisionIds'] is List
             ? List<String>.from(found!['assignedCategoryDivisionIds'] as List)
             : <String>[],
-        'assignedRefereeIds': found?['assignedRefereeIds'] is List
-            ? List<String>.from(found!['assignedRefereeIds'] as List)
-            : <String>[],
+        'assignedRefereeIds': refIds,
+        'assignedRefereeNames': refNames,
+        if (refObjs.isNotEmpty) 'assignedReferees': refObjs,
       });
+    }
+    if (aggregatedRefIds.isNotEmpty) {
+      merged['assignedRefereeIds'] = aggregatedRefIds;
+    }
+    if (aggregatedRefsById.isNotEmpty) {
+      merged['assignedReferees'] = aggregatedRefsById.values.toList();
     }
 
     final feeCents = (merged['registrationFeeCents'] as num?)?.toInt();
@@ -671,31 +755,74 @@ class _TournamentOperatorDashboardScreenState
             .toList() ??
         <Map<String, dynamic>>[];
 
+    final topLevelRefMap = <String, Map<String, dynamic>>{};
+    if (updated['assignedReferees'] is List) {
+      for (final item in (updated['assignedReferees'] as List).whereType<Map>()) {
+        final m = Map<String, dynamic>.from(item);
+        final rid = (m['id'] ?? '').toString().trim();
+        if (rid.isNotEmpty) topLevelRefMap[rid] = m;
+      }
+    }
+
     final syncedTables = <Map<String, dynamic>>[];
+    final aggregatedRefIds = <String>[];
+    final aggregatedRefsById = <String, Map<String, dynamic>>{...topLevelRefMap};
+
     for (int i = 1; i <= tableCount; i++) {
       final found = existingTables.where((t) => t['tableNumber'] == i).firstOrNull;
       final refIds = found?['assignedRefereeIds'] is List
           ? List<String>.from(found!['assignedRefereeIds'] as List)
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toSet()
+              .toList()
           : <String>[];
       final existingNames = found?['assignedRefereeNames'] is List
           ? List<String>.from(found!['assignedRefereeNames'] as List)
           : <String>[];
+      if (found?['assignedReferees'] is List) {
+        for (final item in (found!['assignedReferees'] as List).whereType<Map>()) {
+          final m = Map<String, dynamic>.from(item);
+          final rid = (m['id'] ?? '').toString().trim();
+          if (rid.isNotEmpty) aggregatedRefsById[rid] = m;
+        }
+      }
       final appliedAthletes = (updated['appliedAthletes'] is List)
           ? (updated['appliedAthletes'] as List).whereType<Map>()
           : const <Map>[];
-      final refNames = refIds.asMap().entries.map((entry) {
-        if (entry.key < existingNames.length && existingNames[entry.key].trim().isNotEmpty) {
-          return existingNames[entry.key].trim();
+      final refNames = <String>[];
+      final refObjs = <Map<String, dynamic>>[];
+      for (int idx = 0; idx < refIds.length; idx++) {
+        final rid = refIds[idx];
+        if (!aggregatedRefIds.contains(rid)) aggregatedRefIds.add(rid);
+        final existingObj = aggregatedRefsById[rid];
+        String resolvedName =
+            (existingObj?['fullName'] ?? existingObj?['name'] ?? '').toString().trim();
+        if (resolvedName.isEmpty &&
+            idx < existingNames.length &&
+            existingNames[idx].trim().isNotEmpty) {
+          resolvedName = existingNames[idx].trim();
         }
-        final match = appliedAthletes
-            .where((a) => (a['athleteId'] ?? a['id'] ?? '').toString() == entry.value)
-            .firstOrNull;
-        if (match != null) {
-          final n = (match['athleteName'] ?? match['name'] ?? '').toString().trim();
-          if (n.isNotEmpty) return n;
+        if (resolvedName.isEmpty) {
+          final match = appliedAthletes
+              .where((a) => (a['athleteId'] ?? a['id'] ?? '').toString() == rid)
+              .firstOrNull;
+          if (match != null) {
+            final n = (match['athleteName'] ?? match['name'] ?? '').toString().trim();
+            if (n.isNotEmpty) resolvedName = n;
+          }
         }
-        return entry.value;
-      }).toList();
+        if (resolvedName.isEmpty) resolvedName = rid;
+        refNames.add(resolvedName);
+        final obj = <String, dynamic>{
+          if (existingObj != null) ...existingObj,
+          'id': rid,
+          'fullName': resolvedName,
+          'name': resolvedName,
+        };
+        aggregatedRefsById[rid] = obj;
+        refObjs.add(obj);
+      }
       syncedTables.add({
         'tableNumber': i,
         'tableName': found?['tableName']?.toString() ?? 'Table $i',
@@ -704,6 +831,7 @@ class _TournamentOperatorDashboardScreenState
             : <String>[],
         'assignedRefereeIds': refIds,
         'assignedRefereeNames': refNames,
+        'assignedReferees': refObjs,
       });
     }
 
@@ -715,6 +843,8 @@ class _TournamentOperatorDashboardScreenState
           ? 'SINGLE_TABLE_DEFAULT'
           : (updated['tableAssignmentMode'] ?? '').toString(),
       'tables': syncedTables,
+      'assignedRefereeIds': aggregatedRefIds,
+      'assignedReferees': aggregatedRefsById.values.toList(),
       // Strict Rule: Auto-saving Card 1 NEVER releases automatically
       'isReleased': updated['isReleased'] == true,
       'status': updated['isReleased'] == true
@@ -754,11 +884,50 @@ class _TournamentOperatorDashboardScreenState
             'eliminationSubFormat': recordToSave['eliminationSubFormat'],
             'tableCount': recordToSave['tableCount'],
             'tableAssignmentMode': recordToSave['tableAssignmentMode'],
+            'tables': syncedTables,
+            'assignedRefereeIds': aggregatedRefIds,
+            'assignedReferees': aggregatedRefsById.values.toList(),
           },
           method: 'POST',
           idempotencyKey: 'idem_${actionType.toLowerCase()}_$eventId',
         );
         ref.read(offlineSyncManagerProvider).syncQueue();
+
+        // Persist Stage 01 edits (including tables & assigned referees) directly to PostgreSQL
+        // for any event that already has a server UUID so re-entering never resets referees.
+        if (!eventId.startsWith('draft_') && eventId.trim().isNotEmpty) {
+          final feePkr = (recordToSave['entryFeePkr'] as num?)?.toInt() ?? 0;
+          final patchData = <String, dynamic>{
+            if ((recordToSave['name'] ?? '').toString().trim().isNotEmpty)
+              'name': recordToSave['name'],
+            if ((recordToSave['province'] ?? '').toString().trim().isNotEmpty)
+              'province': recordToSave['province'],
+            if ((recordToSave['city'] ?? '').toString().trim().isNotEmpty)
+              'city': recordToSave['city'],
+            if ((recordToSave['venue'] ?? '').toString().trim().isNotEmpty)
+              'venue': recordToSave['venue'],
+            if (recordToSave['capacity'] is num)
+              'capacity': (recordToSave['capacity'] as num).toInt(),
+            'entryFeePkr': feePkr,
+            'registrationFeeCents': feePkr * 100,
+            'weightCategories': recordToSave['weightCategories'],
+            'formatCategory': recordToSave['formatCategory'],
+            'eliminationSubFormat': recordToSave['eliminationSubFormat'],
+            'tableCount': tableCount,
+            'tableAssignmentMode': recordToSave['tableAssignmentMode'],
+            'tables': syncedTables,
+            'assignedRefereeIds': aggregatedRefIds,
+            'assignedReferees': aggregatedRefsById.values.toList(),
+            'awardsConfig': recordToSave['awardsConfig'],
+            'spectatorGateConfig': recordToSave['spectatorGateConfig'],
+            'step1Config': recordToSave,
+          };
+          unawaited(
+            ref
+                .read(tournamentProvider.notifier)
+                .patchEvent(eventId: eventId, data: patchData),
+          );
+        }
       }
     } catch (_) {}
 
@@ -867,71 +1036,124 @@ class _TournamentOperatorDashboardScreenState
       final regStart = now.subtract(const Duration(minutes: 5));
       final regEnd = startDt.subtract(const Duration(hours: 2));
 
+      final savedLocalRecord =
+          _loadOperatorLocalMap(operatorId)[eventId] ?? releasedRecord;
+      final savedTables = savedLocalRecord['tables'] ?? releasedRecord['tables'];
+      final savedRefIds =
+          savedLocalRecord['assignedRefereeIds'] ?? releasedRecord['assignedRefereeIds'];
+      final savedRefObjs =
+          savedLocalRecord['assignedReferees'] ?? releasedRecord['assignedReferees'];
+
       if (wasAlreadyReleased) {
         await ref.read(tournamentProvider.notifier).patchEvent(
               eventId: eventId,
               data: {
-                'name': releasedRecord['name'],
-                'province': releasedRecord['province'] ?? 'Punjab',
-                'city': releasedRecord['city'] ?? 'Lahore',
-                'venue': releasedRecord['venue'],
-                if (releasedRecord['latitude'] is num)
-                  'latitude': (releasedRecord['latitude'] as num).toDouble(),
-                if (releasedRecord['longitude'] is num)
-                  'longitude': (releasedRecord['longitude'] as num).toDouble(),
-                'capacity': releasedRecord['capacity'] ?? 64,
+                'name': savedLocalRecord['name'],
+                'province': savedLocalRecord['province'] ?? 'Punjab',
+                'city': savedLocalRecord['city'] ?? 'Lahore',
+                'venue': savedLocalRecord['venue'],
+                if (savedLocalRecord['latitude'] is num)
+                  'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
+                if (savedLocalRecord['longitude'] is num)
+                  'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
+                'capacity': savedLocalRecord['capacity'] ?? 64,
                 'registrationFeeCents': feePkr * 100,
                 'startDate': startDt.toUtc().toIso8601String(),
                 'endDate': endDt.toUtc().toIso8601String(),
-                'weightCategories': releasedRecord['weightCategories'],
-                'formatCategory': releasedRecord['formatCategory'],
-                'eliminationSubFormat': releasedRecord['eliminationSubFormat'],
+                'weightCategories': savedLocalRecord['weightCategories'],
+                'formatCategory': savedLocalRecord['formatCategory'],
+                'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
+                'tableCount': savedLocalRecord['tableCount'] ?? 1,
+                'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
+                'tables': savedTables,
+                if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
+                if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
                 'entryFeePkr': feePkr,
-                'awardsConfig': releasedRecord['awardsConfig'],
-                'spectatorGateConfig': releasedRecord['spectatorGateConfig'],
-                'step1Config': releasedRecord,
+                'awardsConfig': savedLocalRecord['awardsConfig'],
+                'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
+                'step1Config': savedLocalRecord,
               },
             );
       } else {
         final created = await ref.read(tournamentProvider.notifier).createEvent(
               data: {
-                'name': releasedRecord['name'],
-                'organizationName': releasedRecord['organizationName'],
+                'name': savedLocalRecord['name'],
+                'organizationName': savedLocalRecord['organizationName'],
                 'organizerId': operatorId,
-                'province': releasedRecord['province'] ?? 'Punjab',
-                'city': releasedRecord['city'] ?? 'Lahore',
-                'venue': releasedRecord['venue'],
-                if (releasedRecord['latitude'] is num)
-                  'latitude': (releasedRecord['latitude'] as num).toDouble(),
-                if (releasedRecord['longitude'] is num)
-                  'longitude': (releasedRecord['longitude'] as num).toDouble(),
-                'capacity': releasedRecord['capacity'] ?? 64,
+                'province': savedLocalRecord['province'] ?? 'Punjab',
+                'city': savedLocalRecord['city'] ?? 'Lahore',
+                'venue': savedLocalRecord['venue'],
+                if (savedLocalRecord['latitude'] is num)
+                  'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
+                if (savedLocalRecord['longitude'] is num)
+                  'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
+                'capacity': savedLocalRecord['capacity'] ?? 64,
                 'registrationFeeCents': feePkr * 100,
                 'registrationStart': regStart.toUtc().toIso8601String(),
                 'registrationEnd': regEnd.toUtc().toIso8601String(),
                 'startDate': startDt.toUtc().toIso8601String(),
                 'endDate': endDt.toUtc().toIso8601String(),
                 'status': 'REGISTRATION_OPEN',
-                'weightCategories': releasedRecord['weightCategories'],
-                'formatCategory': releasedRecord['formatCategory'],
-                'eliminationSubFormat': releasedRecord['eliminationSubFormat'],
+                'weightCategories': savedLocalRecord['weightCategories'],
+                'formatCategory': savedLocalRecord['formatCategory'],
+                'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
+                'tableCount': savedLocalRecord['tableCount'] ?? 1,
+                'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
+                'tables': savedTables,
+                if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
+                if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
                 'entryFeePkr': feePkr,
-                'awardsConfig': releasedRecord['awardsConfig'],
-                'spectatorGateConfig': releasedRecord['spectatorGateConfig'],
-                'step1Config': releasedRecord,
+                'awardsConfig': savedLocalRecord['awardsConfig'],
+                'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
+                'step1Config': savedLocalRecord,
               },
               publishImmediately: true,
             );
-        final serverId = created?['id']?.toString().trim() ?? '';
+        final serverId = created['id']?.toString().trim() ?? '';
         if (serverId.isNotEmpty) {
-          final hive = ref.read(hiveStorageProvider);
-          await TournamentOfflineStore.upsertReleasedTournament(hive, {
-            ...releasedRecord,
-            ...?created,
+          final mergedWithServer = <String, dynamic>{
+            ...savedLocalRecord,
+            ...created,
             'id': serverId,
-            'weightCategories': releasedRecord['weightCategories'],
-            'step1Config': releasedRecord,
-          });
+            'tables': (created['tables'] is List &&
+                    (created['tables'] as List).any((t) =>
+                        t is Map &&
+                        t['assignedRefereeIds'] is List &&
+                        (t['assignedRefereeIds'] as List).isNotEmpty))
+                ? created['tables']
+                : savedTables,
+            if (savedRefIds != null)
+              'assignedRefereeIds': (created['assignedRefereeIds'] is List &&
+                      (created['assignedRefereeIds'] as List).isNotEmpty)
+                  ? created['assignedRefereeIds']
+                  : savedRefIds,
+            if (savedRefObjs != null)
+              'assignedReferees': (created['assignedReferees'] is List &&
+                      (created['assignedReferees'] as List).isNotEmpty)
+                  ? created['assignedReferees']
+                  : savedRefObjs,
+            'weightCategories': savedLocalRecord['weightCategories'],
+            'step1Config': <String, dynamic>{
+              ...savedLocalRecord,
+              'id': serverId,
+            },
+          };
+          final localMap = _loadOperatorLocalMap(operatorId);
+          if (eventId != serverId) {
+            localMap.remove(eventId);
+          }
+          localMap[serverId] = mergedWithServer;
+          await _persistOperatorLocalMap(operatorId);
+          final hive = ref.read(hiveStorageProvider);
+          await TournamentOfflineStore.upsertReleasedTournament(
+            hive,
+            mergedWithServer,
+          );
+          if (mounted && _selectedTournamentId == eventId) {
+            setState(() {
+              _selectedTournamentId = serverId;
+            });
+          }
         }
       }
     } catch (_) {
@@ -1298,6 +1520,22 @@ class _TournamentOperatorDashboardScreenState
     final localMap = _loadOperatorLocalMap(operatorId);
     final combinedById = <String, Map<String, dynamic>>{};
 
+    bool hasAssignedReferees(Map<String, dynamic>? rec) {
+      if (rec == null) return false;
+      final tables = rec['tables'];
+      if (tables is List) {
+        for (final t in tables) {
+          if (t is Map &&
+              t['assignedRefereeIds'] is List &&
+              (t['assignedRefereeIds'] as List).isNotEmpty) {
+            return true;
+          }
+        }
+      }
+      final topIds = rec['assignedRefereeIds'];
+      return topIds is List && topIds.isNotEmpty;
+    }
+
     for (final s in permittedServer) {
       final norm = _normalizeTournamentRecord(s, operatorId);
       final id = norm['id'].toString();
@@ -1313,6 +1551,29 @@ class _TournamentOperatorDashboardScreenState
       hive = ref.read(hiveStorageProvider);
     } catch (_) {}
 
+    // Also hydrate any server event from TournamentOfflineStore if server lacked tables/referees
+    for (final entry in combinedById.entries.toList()) {
+      final storeCopy = TournamentOfflineStore.getReleasedTournamentById(
+        hive: hive,
+        tournamentId: entry.key,
+      );
+      if (storeCopy != null &&
+          !hasAssignedReferees(entry.value) &&
+          hasAssignedReferees(storeCopy)) {
+        combinedById[entry.key] = _normalizeTournamentRecord(
+          <String, dynamic>{
+            ...entry.value,
+            'tables': storeCopy['tables'],
+            if (storeCopy['assignedRefereeIds'] != null)
+              'assignedRefereeIds': storeCopy['assignedRefereeIds'],
+            if (storeCopy['assignedReferees'] != null)
+              'assignedReferees': storeCopy['assignedReferees'],
+          },
+          operatorId,
+        );
+      }
+    }
+
     for (final entry in localMap.entries) {
       if (TournamentOfflineStore.isTournamentDeleted(entry.key)) continue;
       var norm = _normalizeTournamentRecord(entry.value, operatorId);
@@ -1320,6 +1581,18 @@ class _TournamentOperatorDashboardScreenState
       if (TournamentOfflineStore.isTournamentDeleted(id)) continue;
       final status = (norm['status'] ?? '').toString().toUpperCase();
       if (status == 'CANCELLED' || status == 'DELETED') continue;
+
+      final serverVersion = combinedById[entry.key];
+      if (!hasAssignedReferees(norm) && hasAssignedReferees(serverVersion)) {
+        norm = <String, dynamic>{
+          ...norm,
+          'tables': serverVersion!['tables'],
+          if (serverVersion['assignedRefereeIds'] != null)
+            'assignedRefereeIds': serverVersion['assignedRefereeIds'],
+          if (serverVersion['assignedReferees'] != null)
+            'assignedReferees': serverVersion['assignedReferees'],
+        };
+      }
 
       if (norm['isReleased'] == true) {
         final storeCopy = TournamentOfflineStore.getReleasedTournamentById(
@@ -1335,6 +1608,13 @@ class _TournamentOperatorDashboardScreenState
               'appliedAthletes': storeCopy['appliedAthletes'],
             if (storeCopy['matchups'] != null)
               'matchups': storeCopy['matchups'],
+            if (!hasAssignedReferees(norm) && hasAssignedReferees(storeCopy)) ...{
+              'tables': storeCopy['tables'],
+              if (storeCopy['assignedRefereeIds'] != null)
+                'assignedRefereeIds': storeCopy['assignedRefereeIds'],
+              if (storeCopy['assignedReferees'] != null)
+                'assignedReferees': storeCopy['assignedReferees'],
+            },
           };
           localMap[entry.key] = norm;
         }
@@ -1439,7 +1719,7 @@ class _TournamentOperatorDashboardScreenState
       );
     }
 
-    // Stage 2: ONLY show one back button, "+ Athlete" button on top-left, and "Athlete Registry" text
+    // Stage 2: Standard ArmSphere chrome — < (left), crisp title, compact + Add pill (far right)
     if (_activeView == _OperatorSubView.card2AppliedAthletes) {
       return AppBar(
         backgroundColor: Colors.transparent,
@@ -1447,119 +1727,117 @@ class _TournamentOperatorDashboardScreenState
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: _buildSingleBackNavButton(context),
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            if (currentTournament != null) ...[
-              HoldToInspectText(
-                title: 'Add Athlete',
-                fullText: 'Register a new athlete into this tournament',
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    key: const ValueKey('card2_register_athlete_button'),
-                    onTap: () {
-                      FocusManager.instance.primaryFocus?.unfocus();
-                      HapticFeedback.selectionClick();
-                      final currentAthletes =
-                          (currentTournament['appliedAthletes'] is List)
-                              ? (currentTournament['appliedAthletes'] as List)
-                                  .whereType<Map>()
-                                  .map((e) => Map<String, dynamic>.from(e))
-                                  .toList()
-                              : _seedDefaultAppliedAthletes(currentTournament);
-                      Card2AppliedAthletesView.showRegisterAthleteModal(
-                        context: context,
-                        ref: ref,
-                        tournament: currentTournament,
-                        separatedDivisions:
-                            _expandSeparatedDivisions(currentTournament),
-                        appliedAthletes: currentAthletes,
-                        onUpdateAthletes: (updatedAthletes) async {
-                          final updatedTournament = <String, dynamic>{
-                            ...currentTournament,
-                            'appliedAthletes': updatedAthletes,
-                          };
-                          await _enqueueAndPersistHubAction(
-                            updatedTournament: updatedTournament,
-                            operatorId: operatorId,
-                            actionType: 'SUBMIT_ATHLETE_APPLICATION',
-                            endpoint: '/tournaments/registrations',
-                            syncPayload: {
-                              'eventId': currentTournament['id'],
-                              'athleteCount': updatedAthletes.length,
-                            },
-                            bannerMessage:
-                                'Saved / Done • Applied Athletes Roster Cached',
-                          );
-                        },
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0x38D4AF37),
-                            Color(0xE6070A11),
+        titleSpacing: 4,
+        title: const HoldToInspectText(
+          title: 'Stage 02 Header',
+          fullText: 'Athlete Registry',
+          child: Text(
+            'Athlete Registry',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+        ),
+        actions: [
+          if (currentTournament != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Center(
+                child: HoldToInspectText(
+                  title: 'Add Athlete',
+                  fullText: 'Register a new athlete into this tournament',
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: const ValueKey('card2_register_athlete_button'),
+                      onTap: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        HapticFeedback.selectionClick();
+                        final currentAthletes =
+                            (currentTournament['appliedAthletes'] is List)
+                                ? (currentTournament['appliedAthletes'] as List)
+                                    .whereType<Map>()
+                                    .map((e) => Map<String, dynamic>.from(e))
+                                    .toList()
+                                : _seedDefaultAppliedAthletes(currentTournament);
+                        Card2AppliedAthletesView.showRegisterAthleteModal(
+                          context: context,
+                          ref: ref,
+                          tournament: currentTournament,
+                          separatedDivisions:
+                              _expandSeparatedDivisions(currentTournament),
+                          appliedAthletes: currentAthletes,
+                          onUpdateAthletes: (updatedAthletes) async {
+                            final updatedTournament = <String, dynamic>{
+                              ...currentTournament,
+                              'appliedAthletes': updatedAthletes,
+                            };
+                            await _enqueueAndPersistHubAction(
+                              updatedTournament: updatedTournament,
+                              operatorId: operatorId,
+                              actionType: 'SUBMIT_ATHLETE_APPLICATION',
+                              endpoint: '/tournaments/registrations',
+                              syncPayload: {
+                                'eventId': currentTournament['id'],
+                                'athleteCount': updatedAthletes.length,
+                              },
+                              bannerMessage:
+                                  'Saved / Done • Applied Athletes Roster Cached',
+                            );
+                          },
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6.5,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0x38D4AF37),
+                              Color(0xE6070A11),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppTheme.goldPrimary,
+                            width: 1.2,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.add_rounded,
+                              size: 15,
+                              color: AppTheme.goldPrimary,
+                            ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Add',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: AppTheme.goldPrimary,
-                          width: 1.2,
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_add_alt_1_rounded,
-                            size: 14,
-                            color: AppTheme.goldPrimary,
-                          ),
-                          SizedBox(width: 5),
-                          Text(
-                            '+ Athlete',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w900,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-            ],
-            const Expanded(
-              child: HoldToInspectText(
-                title: 'Stage 02 Header',
-                fullText: 'Athlete Registry',
-                child: Text(
-                  'Athlete Registry',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 17.5,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.textPrimary,
-                  ),
-                ),
-              ),
             ),
-          ],
-        ),
-        actions: const [],
+        ],
       );
     }
 
@@ -1623,30 +1901,38 @@ class _TournamentOperatorDashboardScreenState
       );
     }
 
-    String subtitle = 'ARENA OPERATIONS';
-    if (_activeView == _OperatorSubView.tournamentHub) {
-      subtitle = 'TOURNAMENT HUB • 4-STAGE DECK';
-    }
+    final cleanOperatorName = ArmSphereFormatters.formatOrganizationName(
+      operatorName,
+      fallback: 'Tournament Operator',
+    );
+    final isTournamentHub = _activeView == _OperatorSubView.tournamentHub;
+    final subtitle = isTournamentHub ? 'TOURNAMENT HUB' : 'ARENA OPERATIONS';
+    final tournamentTitle = (currentTournament?['name'] ?? '').toString().trim();
+    final headerTitle = (isTournamentHub && tournamentTitle.isNotEmpty)
+        ? tournamentTitle
+        : cleanOperatorName;
 
     return AppBar(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      titleSpacing: 4,
       leading: _activeView != _OperatorSubView.mainList
           ? _buildSingleBackNavButton(context)
           : CrystalBackButton.maybeForInnerScreen(context),
       title: HoldToInspectText(
         title: subtitle,
-        fullText: '$subtitle\n$operatorName',
+        fullText: '$subtitle\n$headerTitle',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
                 Container(
-                  width: 7,
-                  height: 7,
+                  width: 6,
+                  height: 6,
                   decoration: const BoxDecoration(
                     shape: BoxShape.circle,
                     color: AppTheme.goldPrimary,
@@ -1660,8 +1946,8 @@ class _TournamentOperatorDashboardScreenState
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      letterSpacing: 1.0,
+                      fontSize: 10,
+                      letterSpacing: 0.9,
                       fontWeight: FontWeight.w800,
                       color: AppTheme.goldPrimary,
                     ),
@@ -1669,14 +1955,14 @@ class _TournamentOperatorDashboardScreenState
                 ),
               ],
             ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 1),
             Text(
-              operatorName,
+              headerTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: AppTheme.fontDisplay,
-                fontSize: 17.5,
+                fontSize: 16.5,
                 fontWeight: FontWeight.w900,
                 color: AppTheme.textPrimary,
               ),
@@ -1702,7 +1988,6 @@ class _TournamentOperatorDashboardScreenState
           tooltip: 'Account Roles',
           onPressed: () => context.push('/settings/roles'),
         ),
-        if (!MainShellScope.isInsideShell(context)) const CrystalHomeButton(),
         const SizedBox(width: 6),
       ],
     );
@@ -2544,12 +2829,15 @@ class _TournamentOperatorDashboardScreenState
         .where((a) => a['weighInStatus'] == 'UNMATCH')
         .length;
 
-    int topElo = 1000;
+    int? topElo;
     for (final a in appliedAthletes) {
-      final elo = (a['elo'] as num?)?.toInt() ??
-          (a['eloRating'] as num?)?.toInt() ??
-          1000;
-      if (elo > topElo) topElo = elo;
+      final rawElo = a['elo'] ?? a['eloRating'];
+      final int? elo = rawElo is num
+          ? rawElo.toInt()
+          : int.tryParse(rawElo?.toString() ?? '');
+      if (elo != null && elo > 0 && (topElo == null || elo > topElo)) {
+        topElo = elo;
+      }
     }
 
     final gateMode = (tournament['spectatorGateConfig']?['spectatorAccessMode'] ?? 'FREE')
@@ -2717,7 +3005,7 @@ class _TournamentOperatorDashboardScreenState
           telemetryPills: [
             '${appliedAthletes.length} Athletes',
             '$divisionsCount Categories',
-            appliedAthletes.isEmpty ? 'No ELO Yet' : 'Top ELO $topElo',
+            if (appliedAthletes.isNotEmpty && topElo != null) 'Top ELO $topElo',
           ],
           onTap: () {
             if (!areCards2To4Unlocked) {
@@ -3279,7 +3567,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
       text: (widget.tournament['name'] ?? '').toString(),
     );
     _orgCtrl = TextEditingController(
-      text: (widget.tournament['organizationName'] ?? '').toString(),
+      text: ArmSphereFormatters.formatOrganizationName(
+        widget.tournament['organizationName']?.toString(),
+        fallback: '',
+      ),
     );
     _venueCtrl = TextEditingController(
       text: (widget.tournament['venue'] ?? '').toString(),
@@ -3425,6 +3716,54 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
   List<Map<String, String>> _buildAthleteRefereePool() {
     final byId = <String, Map<String, String>>{};
 
+    // 0. Seed from already-persisted hydrated referees on this tournament/tables
+    void ingestSavedRef(Map rawRef) {
+      final id = (rawRef['id'] ?? '').toString().trim();
+      if (id.isEmpty) return;
+      final name = (rawRef['fullName'] ?? rawRef['name'] ?? '').toString().trim();
+      final city = (rawRef['city'] ?? rawRef['club'] ?? '').toString().trim();
+      final eloRaw = rawRef['elo'] ?? rawRef['rightArmElo'] ?? rawRef['eloRating'];
+      final eloStr = eloRaw != null ? eloRaw.toString() : '';
+      byId[id] = {
+        'id': id,
+        'name': name.isNotEmpty ? name : id,
+        'club': city.isNotEmpty ? city : 'Certified Referee',
+        if (eloStr.isNotEmpty) 'elo': eloStr,
+        'badge': city.isNotEmpty ? 'Certified Referee • $city' : 'Certified Referee',
+      };
+    }
+
+    if (widget.tournament['assignedReferees'] is List) {
+      for (final raw in (widget.tournament['assignedReferees'] as List).whereType<Map>()) {
+        ingestSavedRef(raw);
+      }
+    }
+    if (widget.tournament['tables'] is List) {
+      for (final tbl in (widget.tournament['tables'] as List).whereType<Map>()) {
+        if (tbl['assignedReferees'] is List) {
+          for (final raw in (tbl['assignedReferees'] as List).whereType<Map>()) {
+            ingestSavedRef(raw);
+          }
+        }
+        final ids = tbl['assignedRefereeIds'];
+        final names = tbl['assignedRefereeNames'];
+        if (ids is List && names is List) {
+          for (int i = 0; i < ids.length; i++) {
+            final rid = ids[i]?.toString().trim() ?? '';
+            final rname = i < names.length ? (names[i]?.toString().trim() ?? '') : '';
+            if (rid.isNotEmpty && !byId.containsKey(rid) && rname.isNotEmpty && rname != rid) {
+              byId[rid] = {
+                'id': rid,
+                'name': rname,
+                'club': 'Certified Referee',
+                'badge': 'Certified Referee',
+              };
+            }
+          }
+        }
+      }
+    }
+
     // 1. Dynamic search results from database
     for (final r in _dynamicRefereeSearchResults) {
       final id = (r['id'] ?? '').trim();
@@ -3443,15 +3782,17 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
       final id = (raw['athleteId'] ?? raw['id'] ?? '').toString().trim();
       final name = (raw['athleteName'] ?? raw['name'] ?? '').toString().trim();
       if (id.isEmpty || name.isEmpty) continue;
-      final club =
-          (raw['clubName'] ?? raw['club'] ?? 'ArmSphere Club').toString();
-      final elo = (raw['eloRating'] ?? raw['elo'] ?? 1700).toString();
+      final club = (raw['clubName'] ?? raw['club'] ?? '').toString().trim();
+      final rawElo = raw['eloRating'] ?? raw['elo'];
+      final eloStr = rawElo != null ? rawElo.toString() : '';
       byId[id] = {
         'id': id,
         'name': name,
-        'club': club,
-        'elo': elo,
-        'badge': 'Athlete & Certified Referee • $club',
+        'club': club.isNotEmpty ? club : 'Independent',
+        if (eloStr.isNotEmpty) 'elo': eloStr,
+        'badge': club.isNotEmpty
+            ? 'Athlete & Certified Referee • $club'
+            : 'Athlete & Certified Referee',
       };
     }
 
@@ -3467,9 +3808,8 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     return {
       'id': refId,
       'name': refId.replaceAll('ref-pk-', 'Official #').replaceAll('ath-pk-', 'Athlete #'),
-      'club': 'ArmSphere Certified Referee',
-      'elo': '1700',
-      'badge': 'Certified Athlete-Referee',
+      'club': 'Certified Referee',
+      'badge': 'Certified Referee',
     };
   }
 
@@ -3610,11 +3950,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
         Expanded(
           child: ListView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.fromLTRB(
+            padding: const EdgeInsets.fromLTRB(
               AppTheme.space16,
               14,
               AppTheme.space16,
-              MediaQuery.viewInsetsOf(context).bottom + 120,
+              32,
             ),
             children: [
               // SECTION 1: EVENT & VENUE INFO
@@ -3628,7 +3968,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                     children: [
                       TextField(
                         controller: _nameCtrl,
-                        scrollPadding: const EdgeInsets.only(bottom: 140),
+                        scrollPadding: const EdgeInsets.only(bottom: 80),
                         onTapOutside: (_) =>
                             FocusManager.instance.primaryFocus?.unfocus(),
                         style: const TextStyle(fontSize: 14.5),
@@ -3643,17 +3983,24 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       const SizedBox(height: 10),
                       TextField(
                         controller: _orgCtrl,
-                        scrollPadding: const EdgeInsets.only(bottom: 140),
+                        minLines: 1,
+                        maxLines: 2,
+                        scrollPadding: const EdgeInsets.only(bottom: 80),
                         onTapOutside: (_) =>
                             FocusManager.instance.primaryFocus?.unfocus(),
-                        style: const TextStyle(fontSize: 14.5),
+                        style: const TextStyle(fontSize: 14, height: 1.3),
                         decoration: const InputDecoration(
                           labelText: 'Organization *',
                           hintText: 'e.g. Regional Armwrestling League',
                           prefixIcon: Icon(Icons.shield_outlined, size: 18),
                         ),
-                        onChanged: (val) =>
-                            _emitPatch({'organizationName': val}),
+                        onChanged: (val) => _emitPatch({
+                          'organizationName':
+                              ArmSphereFormatters.formatOrganizationName(
+                            val,
+                            fallback: val,
+                          ),
+                        }),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -3751,7 +4098,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           Expanded(
                             child: TextField(
                               controller: _cityCtrl,
-                              scrollPadding: const EdgeInsets.only(bottom: 140),
+                              scrollPadding: const EdgeInsets.only(bottom: 80),
                               onTapOutside: (_) =>
                                   FocusManager.instance.primaryFocus?.unfocus(),
                               style: const TextStyle(fontSize: 14.5),
@@ -3765,7 +4112,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       const SizedBox(height: 10),
                       TextField(
                         controller: _venueCtrl,
-                        scrollPadding: const EdgeInsets.only(bottom: 140),
+                        scrollPadding: const EdgeInsets.only(bottom: 80),
                         onTapOutside: (_) =>
                             FocusManager.instance.primaryFocus?.unfocus(),
                         style: const TextStyle(fontSize: 14.5),
@@ -3881,7 +4228,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                                   'Max Athletes Capacity: ${_maxAthletesCtrl.text}',
                               child: TextField(
                                 controller: _maxAthletesCtrl,
-                                scrollPadding: const EdgeInsets.only(bottom: 140),
+                                scrollPadding: const EdgeInsets.only(bottom: 80),
                                 onTapOutside: (_) => FocusManager
                                     .instance.primaryFocus
                                     ?.unfocus(),
@@ -3988,7 +4335,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           Expanded(
                             child: TextField(
                               controller: _customWeightCtrl,
-                              scrollPadding: const EdgeInsets.only(bottom: 140),
+                              scrollPadding: const EdgeInsets.only(bottom: 80),
                               onTapOutside: (_) =>
                                   FocusManager.instance.primaryFocus?.unfocus(),
                               style: const TextStyle(fontSize: 14),
@@ -4387,7 +4734,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       const SizedBox(height: 10),
                       TextField(
                         controller: _entryFeeCtrl,
-                        scrollPadding: const EdgeInsets.only(bottom: 140),
+                        scrollPadding: const EdgeInsets.only(bottom: 80),
                         onTapOutside: (_) =>
                             FocusManager.instance.primaryFocus?.unfocus(),
                         keyboardType: TextInputType.number,
@@ -4964,7 +5311,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
             const SizedBox(height: 10),
             TextField(
               controller: searchCtrl,
-              scrollPadding: const EdgeInsets.only(bottom: 140),
+              scrollPadding: const EdgeInsets.only(bottom: 80),
               onTapOutside: (_) =>
                   FocusManager.instance.primaryFocus?.unfocus(),
               style: const TextStyle(fontSize: 13.5),
@@ -5297,6 +5644,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     bool select,
   ) {
     HapticFeedback.selectionClick();
+    final pool = _buildAthleteRefereePool();
     final nextTables =
         tables.map((e) => Map<String, dynamic>.from(e)).toList();
     final refIds = List<String>.from(
@@ -5307,8 +5655,46 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     } else {
       refIds.remove(refId);
     }
+    final refNames = <String>[];
+    final refObjs = <Map<String, dynamic>>[];
+    for (final id in refIds) {
+      final info = _resolveRefereeById(id, pool);
+      final resolvedName = (info['name'] ?? id).trim();
+      refNames.add(resolvedName);
+      final parsedElo = int.tryParse((info['elo'] ?? '').trim());
+      refObjs.add({
+        'id': id,
+        'fullName': resolvedName,
+        'name': resolvedName,
+        if ((info['club'] ?? '').trim().isNotEmpty) 'city': info['club']!.trim(),
+        if (parsedElo != null) 'elo': parsedElo,
+      });
+    }
     nextTables[tableIndex]['assignedRefereeIds'] = refIds;
-    _emitPatch({'tables': nextTables});
+    nextTables[tableIndex]['assignedRefereeNames'] = refNames;
+    nextTables[tableIndex]['assignedReferees'] = refObjs;
+
+    final allRefIds = <String>[];
+    final allRefsById = <String, Map<String, dynamic>>{};
+    for (final t in nextTables) {
+      final tIds = (t['assignedRefereeIds'] as List?) ?? const [];
+      for (final rawId in tIds) {
+        final rid = rawId?.toString().trim() ?? '';
+        if (rid.isNotEmpty && !allRefIds.contains(rid)) allRefIds.add(rid);
+      }
+      final tObjs = (t['assignedReferees'] as List?) ?? const [];
+      for (final rawObj in tObjs.whereType<Map>()) {
+        final m = Map<String, dynamic>.from(rawObj);
+        final rid = (m['id'] ?? '').toString().trim();
+        if (rid.isNotEmpty) allRefsById[rid] = m;
+      }
+    }
+
+    _emitPatch({
+      'tables': nextTables,
+      'assignedRefereeIds': allRefIds,
+      'assignedReferees': allRefsById.values.toList(),
+    });
   }
 
   Widget _buildSelectableFormatTile({

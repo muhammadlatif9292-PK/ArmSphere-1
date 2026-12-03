@@ -181,7 +181,11 @@ class MyCompetitionsScreen extends ConsumerWidget {
                                 'Sanctioned Tournament #$eventId')
                             .toString();
                         final div = (reg['division'] ?? 'SENIOR').toString();
-                        final wt = (reg['weightClass'] ?? '-85kg').toString();
+                        final wt = (reg['weightClass'] ??
+                                reg['weightCategory'] ??
+                                reg['registeredWeightLabel'] ??
+                                '')
+                            .toString();
                         final arm = (reg['arm'] ?? 'RIGHT').toString();
                         final status = (reg['status'] ?? 'CONFIRMED')
                             .toString()

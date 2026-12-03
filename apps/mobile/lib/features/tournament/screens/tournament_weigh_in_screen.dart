@@ -373,7 +373,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
           );
           _selectedRegId ??= selected['id']?.toString();
 
-          final weightClassStr = selected['weightClass']?.toString() ?? '-85kg';
+          final weightClassStr = (selected['weightClass'] ??
+                  selected['registeredWeightLabel'] ??
+                  '')
+              .toString();
           final ceiling = _parseClassCeiling(weightClassStr);
           final measured = _currentEnteredWeight;
           final isOverweight = measured != null && ceiling < 999.0 && measured > ceiling;

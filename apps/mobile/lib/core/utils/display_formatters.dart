@@ -68,9 +68,14 @@ class ArmSphereFormatters {
   static String formatOrganizationName(String? raw, {String fallback = 'Organization'}) {
     if (raw == null || raw.trim().isEmpty) return fallback;
     var text = raw.trim();
-    text = text.replaceAll(
+    text = text.replaceAllMapped(
       RegExp(r'ARMWRESLING', caseSensitive: false),
-      text == text.toUpperCase() ? 'ARMWRESTLING' : 'Armwrestling',
+      (m) {
+        final token = m.group(0) ?? '';
+        if (token == token.toUpperCase()) return 'ARMWRESTLING';
+        if (token == token.toLowerCase()) return 'armwrestling';
+        return 'Armwrestling';
+      },
     );
     return text;
   }

@@ -163,16 +163,42 @@ String resolveAthleteWeightLimitLabel(Map<String, dynamic> athlete) {
   return '80 kg';
 }
 
-int resolveAthleteElo(Map<String, dynamic> athlete) {
-  final v = athlete['eloRating'] ?? athlete['elo'];
-  if (v is num) return v.toInt();
-  return int.tryParse(v?.toString() ?? '') ?? 1500;
+int? resolveAthleteElo(Map<String, dynamic> athlete) {
+  final armUpper =
+      (athlete['armCode'] ?? athlete['arm'] ?? athlete['categoryLabel'] ?? '')
+          .toString()
+          .toUpperCase();
+  final dynamic v = armUpper.contains('LEFT')
+      ? (athlete['leftArmElo'] ?? athlete['eloRating'] ?? athlete['elo'])
+      : (athlete['rightArmElo'] ?? athlete['eloRating'] ?? athlete['elo']);
+  if (v is num) return v.toInt() > 0 ? v.toInt() : null;
+  final parsed = int.tryParse(v?.toString() ?? '');
+  return (parsed != null && parsed > 0) ? parsed : null;
 }
 
-String resolveAthleteClub(Map<String, dynamic> athlete) {
+String formatAthleteEloLabel(int? elo) {
+  return elo != null ? 'ELO $elo' : 'Unrated';
+}
+
+String? resolveAthleteClub(Map<String, dynamic> athlete) {
   final c = (athlete['clubName'] ?? athlete['club'] ?? '').toString().trim();
-  if (c.isNotEmpty && c.toLowerCase() != 'null') return c;
-  return 'ArmSphere Club';
+  if (c.isEmpty ||
+      c.toLowerCase() == 'null' ||
+      c.toLowerCase() == 'armsphere club' ||
+      c.toLowerCase() == 'armsphere official athlete') {
+    return null;
+  }
+  return c;
+}
+
+double? resolveAthletePrKg(Map<String, dynamic> athlete) {
+  final dynamic raw = athlete['prKg'] ?? athlete['maxLiftKg'];
+  if (raw is num) {
+    final val = raw.toDouble();
+    return val > 0 ? val : null;
+  }
+  final parsed = double.tryParse(raw?.toString() ?? '');
+  return (parsed != null && parsed > 0) ? parsed : null;
 }
 
 String resolveAthleteQr(Map<String, dynamic> athlete) {
@@ -254,10 +280,10 @@ class Card2AppliedAthletesView extends StatefulWidget {
     WidgetRef? ref,
   }) async {
     final nameCtrl = TextEditingController();
-    final clubCtrl = TextEditingController(text: 'ArmSphere Club');
-    final eloCtrl = TextEditingController(text: '1600');
-    final prCtrl = TextEditingController(text: '60 kg Max Lift');
-    final maxLiftCtrl = TextEditingController(text: '60');
+    final clubCtrl = TextEditingController();
+    final eloCtrl = TextEditingController();
+    final prCtrl = TextEditingController();
+    final maxLiftCtrl = TextEditingController();
     String? selectedAthleteId;
     String? selectedProfileQrCode;
     List<Map<String, dynamic>> searchMatches = [];
@@ -445,8 +471,9 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             itemBuilder: (ctx, idx) {
                               final athlete = searchMatches[idx];
                               final aName = (athlete['displayName'] ?? athlete['fullName'] ?? athlete['name'] ?? '').toString();
-                              final aClub = (athlete['clubName'] ?? athlete['club'] ?? athlete['city'] ?? 'ArmSphere Club').toString();
-                              final aElo = (athlete['eloRating'] ?? athlete['elo'] ?? 1600).toString();
+                              final aClub = (athlete['clubName'] ?? athlete['club'] ?? athlete['city'] ?? '').toString().trim();
+                              final rawElo = athlete['eloRating'] ?? athlete['rightArmElo'] ?? athlete['elo'];
+                              final aElo = rawElo != null ? rawElo.toString() : '';
                               return InkWell(
                                 borderRadius: BorderRadius.circular(8),
                                 onTap: () {
@@ -477,13 +504,14 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          '$aName • $aClub',
+                                          aClub.isNotEmpty ? '$aName • $aClub' : aName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
                                         ),
                                       ),
-                                      Text('ELO $aElo', style: const TextStyle(fontFamily: AppTheme.fontMono, fontSize: 11, color: AppTheme.goldPrimary)),
+                                      if (aElo.isNotEmpty)
+                                        Text('ELO $aElo', style: const TextStyle(fontFamily: AppTheme.fontMono, fontSize: 11, color: AppTheme.goldPrimary)),
                                     ],
                                   ),
                                 ),
@@ -679,18 +707,23 @@ class Card2AppliedAthletesView extends StatefulWidget {
                         onTap: () {
                           final name = nameCtrl.text.trim();
                           if (name.isEmpty) return;
-                          final elo = int.tryParse(eloCtrl.text.trim()) ?? 1550;
+                          final elo = int.tryParse(eloCtrl.text.trim());
                           final maxLiftKg =
-                              double.tryParse(maxLiftCtrl.text.trim()) ?? 62.0;
-                          final prSummary = prCtrl.text.trim().isEmpty
-                              ? '${maxLiftKg.toStringAsFixed(0)} kg Max Lift'
-                              : prCtrl.text.trim();
+                              double.tryParse(maxLiftCtrl.text.trim());
+                          final cleanClub = clubCtrl.text.trim();
+                          final prSummary = prCtrl.text.trim().isNotEmpty
+                              ? prCtrl.text.trim()
+                              : (maxLiftKg != null && maxLiftKg > 0
+                                  ? '${maxLiftKg.toStringAsFixed(0)} kg Max Lift'
+                                  : null);
                           final rawDivLabel =
                               selectedDiv['label'] ?? '80 kg • Right Arm';
                           final weightPart =
-                              selectedDiv['weightLabel'] ??
+                              selectedDiv['weightClass'] ??
+                                  selectedDiv['weightLabel'] ??
                                   rawDivLabel.split('•').first.trim();
-                          final armPart = selectedDiv['arm'] ??
+                          final armPart = selectedDiv['armCode'] ??
+                              selectedDiv['arm'] ??
                               (rawDivLabel.toUpperCase().contains('LEFT')
                                   ? 'LEFT'
                                   : 'RIGHT');
@@ -711,21 +744,24 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             'userId': effectiveAthleteId,
                             'athleteId': effectiveAthleteId,
                             'athleteName': name,
-                            'club': clubCtrl.text.trim().isEmpty
-                                ? 'Independent'
-                                : clubCtrl.text.trim(),
-                            'clubName': clubCtrl.text.trim().isEmpty
-                                ? 'Independent'
-                                : clubCtrl.text.trim(),
+                            'club': cleanClub.isEmpty ? null : cleanClub,
+                            'clubName': cleanClub.isEmpty ? null : cleanClub,
                             'elo': elo,
                             'eloRating': elo,
-                            'prSummary': prSummary,
-                            'prKg': maxLiftKg,
-                            'maxLiftKg': maxLiftKg,
+                            if (prSummary != null) 'prSummary': prSummary,
+                            'prKg': (maxLiftKg != null && maxLiftKg > 0)
+                                ? maxLiftKg
+                                : null,
+                            'maxLiftKg': (maxLiftKg != null && maxLiftKg > 0)
+                                ? maxLiftKg
+                                : null,
+                            if (selectedDiv['divisionId'] != null)
+                              'divisionId': selectedDiv['divisionId'],
                             'registeredWeightLabel': weightPart,
                             'weightClass': weightPart,
                             'registeredArm': armPart,
                             'arm': armPart,
+                            'divisionLabel': rawDivLabel,
                             'categoryLabel': rawDivLabel,
                             'profileQrCode': canonicalProfileQr,
                             'settingsIdentityQr': canonicalProfileQr,
@@ -809,11 +845,49 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
   String _selectedCategoryFilter = 'ALL'; // 'ALL' or categoryLabel
   String _searchQuery = '';
 
+  bool _athleteMatchesDivisionLabel(
+    Map<String, dynamic> athlete,
+    String targetLabel,
+  ) {
+    final rawCat = (athlete['divisionLabel'] ?? athlete['categoryLabel'] ?? '')
+        .toString()
+        .trim();
+    if (rawCat == targetLabel) return true;
+    return TournamentOfflineStore.divisionsMatch(
+      labelA: targetLabel,
+      weightB:
+          (athlete['weightClass'] ?? athlete['registeredWeightLabel'] ?? '')
+              .toString(),
+      armB: (athlete['armCode'] ?? athlete['arm'] ?? '').toString(),
+      labelB: rawCat,
+    );
+  }
+
+  String _canonicalLabelForAthlete(
+    Map<String, dynamic> athlete,
+    List<String> canonicalLabels,
+  ) {
+    for (final lbl in canonicalLabels) {
+      if (_athleteMatchesDivisionLabel(athlete, lbl)) {
+        return lbl;
+      }
+    }
+    return (athlete['divisionLabel'] ?? athlete['categoryLabel'] ?? '')
+        .toString()
+        .trim();
+  }
+
   List<Map<String, String>> _buildCategoryChipsData() {
     final countsByLabel = <String, int>{};
     final orderedLabels = <String>[];
 
-    for (final div in widget.separatedDivisions) {
+    final canonicalDivs = widget.separatedDivisions.isNotEmpty
+        ? widget.separatedDivisions
+        : TournamentOfflineStore.extractRealTournamentDivisions(
+            widget.tournament,
+          );
+
+    for (final div in canonicalDivs) {
       final lbl = (div['label'] ?? '').trim();
       if (lbl.isNotEmpty && !orderedLabels.contains(lbl)) {
         orderedLabels.add(lbl);
@@ -822,12 +896,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
     }
 
     for (final a in widget.appliedAthletes) {
-      final lbl = (a['categoryLabel'] ?? '').toString().trim();
-      if (lbl.isEmpty) continue;
-      if (!orderedLabels.contains(lbl)) {
-        orderedLabels.add(lbl);
+      final matched = _canonicalLabelForAthlete(a, orderedLabels);
+      if (matched.isEmpty) continue;
+      if (countsByLabel.containsKey(matched)) {
+        countsByLabel[matched] = (countsByLabel[matched] ?? 0) + 1;
+      } else if (orderedLabels.isEmpty) {
+        orderedLabels.add(matched);
+        countsByLabel[matched] = 1;
       }
-      countsByLabel[lbl] = (countsByLabel[lbl] ?? 0) + 1;
     }
 
     return [
@@ -851,14 +927,17 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
     final q = _searchQuery.trim().toLowerCase();
     return widget.appliedAthletes.where((a) {
       if (_selectedCategoryFilter != 'ALL') {
-        final cat = (a['categoryLabel'] ?? '').toString().trim();
-        if (cat != _selectedCategoryFilter) return false;
+        if (!_athleteMatchesDivisionLabel(a, _selectedCategoryFilter)) {
+          return false;
+        }
       }
       if (q.isNotEmpty) {
         final name = (a['athleteName'] ?? '').toString().toLowerCase();
         final qr = resolveAthleteQr(a).toLowerCase();
-        final club = resolveAthleteClub(a).toLowerCase();
-        final cat = (a['categoryLabel'] ?? '').toString().toLowerCase();
+        final club = (resolveAthleteClub(a) ?? '').toLowerCase();
+        final cat = (a['divisionLabel'] ?? a['categoryLabel'] ?? '')
+            .toString()
+            .toLowerCase();
         return name.contains(q) ||
             qr.contains(q) ||
             club.contains(q) ||
@@ -872,14 +951,12 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
     final base = _selectedCategoryFilter == 'ALL'
         ? List<Map<String, dynamic>>.from(widget.appliedAthletes)
         : widget.appliedAthletes
-            .where((a) =>
-                (a['categoryLabel'] ?? '').toString().trim() ==
-                _selectedCategoryFilter)
+            .where((a) => _athleteMatchesDivisionLabel(a, _selectedCategoryFilter))
             .toList();
 
     base.sort((a, b) {
-      final eloA = resolveAthleteElo(a);
-      final eloB = resolveAthleteElo(b);
+      final eloA = resolveAthleteElo(a) ?? 0;
+      final eloB = resolveAthleteElo(b) ?? 0;
       return eloB.compareTo(eloA);
     });
     return base;
@@ -1001,255 +1078,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
           ),
           const SizedBox(height: 12),
 
-          // 2. Top Seeded ELO Horizontal Carousel
-          Container(
-            key: const ValueKey('card2_elo_ranking_carousel'),
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            decoration: BoxDecoration(
-              color: const Color(0x4D04060B),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.workspace_premium_rounded,
-                      color: AppTheme.goldPrimary,
-                      size: 16,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: HoldToInspectText(
-                        title: 'Seeded ELO Rankings',
-                        fullText: _selectedCategoryFilter == 'ALL'
-                            ? 'Top Seeded ELO Rankings • All Divisions (${eloRanked.length} Seeds)'
-                            : 'Top Seeded ELO • $_selectedCategoryFilter (${eloRanked.length} Seeds)',
-                        child: Text(
-                          _selectedCategoryFilter == 'ALL'
-                              ? 'TOP SEEDED ELO RANKINGS • ALL DIVISIONS'
-                              : 'TOP SEEDED ELO • ${compactDivisionTag(_selectedCategoryFilter).toUpperCase()}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 11,
-                            letterSpacing: 0.7,
-                            color: AppTheme.goldPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      '${eloRanked.length} SEEDS',
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (eloRanked.isEmpty)
-                  const SizedBox(
-                    height: 76,
-                    child: Center(
-                      child: Text(
-                        'No athletes registered in this division yet.',
-                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                      ),
-                    ),
-                  )
-                else
-                  SizedBox(
-                    height: 118,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: eloRanked.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final athlete = eloRanked[index];
-                        final rank = index + 1;
-                        final elo = resolveAthleteElo(athlete);
-                        final clubName = resolveAthleteClub(athlete);
-                        final athleteName =
-                            (athlete['athleteName'] ?? 'Athlete').toString();
-                        final fullCat =
-                            (athlete['categoryLabel'] ?? '').toString();
-                        final divCompact = compactDivisionTag(fullCat);
-
-                        final Color seedColor = rank == 1
-                            ? const Color(0xFFD4AF37) // #1 SEED 24k Gold
-                            : rank == 2
-                                ? const Color(0xFFE2E8F0) // #2 SEED Silver
-                                : rank == 3
-                                    ? const Color(0xFFCD7F32) // #3 SEED Bronze
-                                    : const Color(0xFF94A3B8); // #4+ Titanium
-
-                        return HoldToInspectText(
-                          title: 'Seed #$rank Athlete Details',
-                          fullText:
-                              '$athleteName\nSeed #$rank • ELO $elo\nDivision: $fullCat\nClub: $clubName',
-                          child: Container(
-                            width: 196,
-                            padding: const EdgeInsets.all(11),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: rank == 1
-                                    ? const [
-                                        Color(0xFF282010),
-                                        Color(0xFF110E08),
-                                      ]
-                                    : const [
-                                        Color(0xFF171C27),
-                                        Color(0xFF0D1017),
-                                      ],
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: seedColor.withValues(
-                                  alpha: rank <= 3 ? 0.8 : 0.35,
-                                ),
-                                width: rank == 1 ? 1.5 : 1.1,
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            seedColor.withValues(alpha: 0.16),
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color:
-                                              seedColor.withValues(alpha: 0.65),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '#$rank SEED',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 10,
-                                          color: seedColor,
-                                          letterSpacing: 0.4,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.obsidian,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(
-                                          color: AppTheme.goldPrimary
-                                              .withValues(alpha: 0.55),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        'ELO $elo',
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 10.5,
-                                          color: AppTheme.goldPrimary,
-                                          fontFeatures: [
-                                            FontFeature.tabularFigures()
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  athleteName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 13.5,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF1E2433),
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        divCompact,
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        clubName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 10,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // 3. Compact Roster Search Bar (Unfocuses on tap outside)
+          // 2. Compact Roster Search Bar (Unfocuses on tap outside)
           TextField(
             onChanged: (v) => setState(() => _searchQuery = v),
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13),
+            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13.5),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Search name, club, division',
+              hintText: 'Search name, club, or division',
               prefixIcon: const Icon(
                 Icons.search_rounded,
                 size: 18,
@@ -1266,9 +1102,9 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                   : null,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-          // 4. Clean Division Roster List (ForgedCrystalRow Bars)
+          // 3. Clean Division Roster List (Gold-Standard G1 Rhythm)
           if (filteredAthletes.isEmpty)
             Container(
               padding: const EdgeInsets.all(22),
@@ -1292,17 +1128,22 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                   final id = (athlete['id'] ?? '').toString();
                   final seedNum = seedIndexById[id] ?? (idx + 1);
                   final elo = resolveAthleteElo(athlete);
+                  final eloText = formatAthleteEloLabel(elo);
                   final clubName = resolveAthleteClub(athlete);
-                  final maxLift =
-                      (athlete['maxLiftKg'] as num?)?.toDouble() ?? 60.0;
+                  final prKg = resolveAthletePrKg(athlete);
                   final weighStatus =
                       (athlete['weighInStatus'] ?? 'PENDING').toString();
                   final isVerified = weighStatus == 'VERIFIED';
                   final isUnmatched = weighStatus == 'UNMATCHED' ||
                       weighStatus == 'UNMATCH';
                   final qrCode = resolveAthleteQr(athlete);
+                  final canonicalLabels = chips
+                      .where((c) => c['key'] != 'ALL')
+                      .map((c) => c['key'] ?? '')
+                      .where((k) => k.isNotEmpty)
+                      .toList();
                   final fullCat =
-                      (athlete['categoryLabel'] ?? '').toString();
+                      _canonicalLabelForAthlete(athlete, canonicalLabels);
                   final divTag = compactDivisionTag(fullCat);
                   final athleteName =
                       (athlete['athleteName'] ?? 'Athlete').toString();
@@ -1313,176 +1154,189 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                           ? AppTheme.crimson
                           : AppTheme.warning;
                   final String statusLabel = isVerified
-                      ? 'VERIFIED ✓'
+                      ? 'Verified'
                       : isUnmatched
-                          ? 'UNMATCH ⚠'
-                          : 'AWAITING SCALE';
+                          ? 'Unmatched'
+                          : 'Awaiting Scale';
 
                   return HoldToInspectText(
                     title: athleteName,
                     fullText:
-                        'Seed #$seedNum • $athleteName\nDivision: $fullCat\nClub: $clubName\nELO: $elo • Max Lift PR: ${maxLift.toStringAsFixed(0)} kg\nWeigh-In Status: $statusLabel',
+                        'Seed #$seedNum • $athleteName\nDivision: $fullCat${clubName != null ? '\nClub: $clubName' : ''}\n$eloText${prKg != null ? ' • PR: ${prKg.toStringAsFixed(0)} kg' : ''}\nWeigh-In Status: $statusLabel',
                     child: Container(
-                      margin: const EdgeInsets.only(bottom: 8),
+                      margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
+                        horizontal: 14,
+                        vertical: 13,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0x4D04060B),
+                        color: const Color(0x52070A12),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isVerified
-                              ? AppTheme.emerald.withValues(alpha: 0.55)
+                              ? AppTheme.emerald.withValues(alpha: 0.5)
                               : isUnmatched
-                                  ? AppTheme.crimson.withValues(alpha: 0.65)
-                                  : const Color(0x38FFFFFF),
+                                  ? AppTheme.crimson.withValues(alpha: 0.6)
+                                  : const Color(0x2EFFFFFF),
                           width: 1.0,
                         ),
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Seed # Badge
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: seedNum <= 3
-                                  ? AppTheme.goldPrimary.withValues(alpha: 0.16)
-                                  : AppTheme.obsidian,
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(
-                                color: seedNum <= 3
-                                    ? AppTheme.goldPrimary
-                                        .withValues(alpha: 0.65)
-                                    : const Color(0x33FFFFFF),
-                              ),
-                            ),
-                            child: Text(
-                              '#$seedNum',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 11.5,
-                                color: seedNum <= 3
-                                    ? AppTheme.goldPrimary
-                                    : AppTheme.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          // Athlete Name, Club/City, Weight & Arm tag, ELO + PR badge
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        athleteName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 13.5,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF232938),
-                                        borderRadius: BorderRadius.circular(5),
-                                        border: Border.all(
-                                          color: AppTheme.goldPrimary
-                                              .withValues(alpha: 0.4),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        divTag,
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                          // Top row: Seed #, Full Athlete Name (maxLines: 2, full breathing room), Right-aligned Weigh-in Status
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 32,
+                                height: 32,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: seedNum <= 3
+                                      ? AppTheme.goldPrimary.withValues(alpha: 0.14)
+                                      : AppTheme.obsidian,
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(
+                                    color: seedNum <= 3
+                                        ? AppTheme.goldPrimary.withValues(alpha: 0.6)
+                                        : const Color(0x2EFFFFFF),
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      clubName,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                    Text(
-                                      '• ELO $elo',
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                    ),
-                                    Text(
-                                      '• PR ${maxLift.toStringAsFixed(0)}kg',
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.cyan,
-                                      ),
-                                    ),
-                                  ],
+                                child: Text(
+                                  '#$seedNum',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 11.5,
+                                    color: seedNum <= 3
+                                        ? AppTheme.goldPrimary
+                                        : AppTheme.textSecondary,
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          // Weigh-In Status Pill (Tappable to jump to Card 4 Scale)
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => widget.onOpenWeighInForAthlete(
-                              id.isNotEmpty ? id : qrCode,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 5,
                               ),
-                              decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.14),
+                              const SizedBox(width: 11),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    athleteName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14.5,
+                                      height: 1.25,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              InkWell(
                                 borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: statusColor.withValues(alpha: 0.65),
+                                onTap: () => widget.onOpenWeighInForAthlete(
+                                  id.isNotEmpty ? id : qrCode,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.13),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: statusColor.withValues(alpha: 0.55),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (isVerified) ...[
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 12,
+                                          color: statusColor,
+                                        ),
+                                        const SizedBox(width: 3),
+                                      ],
+                                      Text(
+                                        statusLabel,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: statusColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                statusLabel,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: statusColor,
-                                  letterSpacing: 0.3,
+                            ],
+                          ),
+                          const SizedBox(height: 9),
+                          // Bottom metadata row: Real registered division pill, real ELO, optional real club, optional real PR
+                          Padding(
+                            padding: const EdgeInsets.only(left: 43),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF1B2130),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    divTag,
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.goldPrimary,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                Text(
+                                  eloText,
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.textPrimary,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                                if (clubName != null)
+                                  Text(
+                                    '• $clubName',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                if (prKg != null)
+                                  Text(
+                                    '• PR ${prKg.toStringAsFixed(0)}kg',
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.cyan,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                         ],
@@ -1787,10 +1641,16 @@ class _Card4WeighInVerificationViewState
 
     for (final d in divisions) {
       final dLbl = (d['label'] ?? '').toString();
-      final dWeight = d['weightLabel'] ?? dLbl.split('•').first.trim();
+      final dWeight =
+          d['weightClass'] ?? d['weightLabel'] ?? dLbl.split('•').first.trim();
       final ceil = parseWeightClassCeilingKg(dWeight);
       if (ceil >= measured &&
-          dLbl != (athlete['categoryLabel'] ?? '').toString()) {
+          !TournamentOfflineStore.divisionsMatch(
+            labelA: dLbl,
+            weightB: (athlete['weightClass'] ?? '').toString(),
+            armB: (athlete['armCode'] ?? athlete['arm'] ?? '').toString(),
+            labelB: (athlete['categoryLabel'] ?? '').toString(),
+          )) {
         return {
           ...d,
           'weightLabel': dWeight,
@@ -1799,8 +1659,14 @@ class _Card4WeighInVerificationViewState
     }
     for (final d in divisions) {
       final dLbl = (d['label'] ?? '').toString();
-      final dWeight = d['weightLabel'] ?? dLbl.split('•').first.trim();
-      if (dLbl != (athlete['categoryLabel'] ?? '').toString()) {
+      final dWeight =
+          d['weightClass'] ?? d['weightLabel'] ?? dLbl.split('•').first.trim();
+      if (!TournamentOfflineStore.divisionsMatch(
+        labelA: dLbl,
+        weightB: (athlete['weightClass'] ?? '').toString(),
+        armB: (athlete['armCode'] ?? athlete['arm'] ?? '').toString(),
+        labelB: (athlete['categoryLabel'] ?? '').toString(),
+      )) {
         return {
           ...d,
           'weightLabel': dWeight,
@@ -1928,7 +1794,7 @@ class _Card4WeighInVerificationViewState
           AppTheme.space16,
           8,
           AppTheme.space16,
-          120,
+          32,
         ),
         children: [
           // 1. Top Ringside QR Scanner Console + Scale Verification Drawer
@@ -2051,7 +1917,7 @@ class _Card4WeighInVerificationViewState
                       // Full-width QR / Name input so text is never squished or cut off
                       TextField(
                         controller: _qrScanController,
-                        scrollPadding: const EdgeInsets.only(bottom: 140),
+                        scrollPadding: const EdgeInsets.only(bottom: 80),
                         onTapOutside: (_) =>
                             FocusManager.instance.primaryFocus?.unfocus(),
                         style: const TextStyle(
@@ -2193,7 +2059,7 @@ class _Card4WeighInVerificationViewState
                         TextField(
                           key: const ValueKey('card4_measured_weight_input'),
                           controller: _measuredWeightController,
-                          scrollPadding: const EdgeInsets.only(bottom: 140),
+                          scrollPadding: const EdgeInsets.only(bottom: 80),
                           keyboardType:
                               const TextInputType.numberWithOptions(
                             decimal: true,
@@ -2415,7 +2281,7 @@ class _Card4WeighInVerificationViewState
 
           // 2. Searchable Athlete Weigh-In Roster + Status Filter Pills
           TextField(
-            scrollPadding: const EdgeInsets.only(bottom: 140),
+            scrollPadding: const EdgeInsets.only(bottom: 80),
             onChanged: (v) => setState(() => _manualSearchQuery = v),
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13),

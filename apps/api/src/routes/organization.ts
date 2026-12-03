@@ -54,6 +54,7 @@ organizationRouter.get("/:id/officials", OrganizationCertificationController.lis
 
 // Public: List official sanctioned events for this organization
 organizationRouter.get("/:id/events", OrganizationController.listEventsForOrganization);
+organizationRouter.get("/:id/tournaments", OrganizationController.listEventsForOrganization);
 
 // Public: List official championship belts & titleholders for this organization
 organizationRouter.get("/:id/champions", OrganizationController.listChampionsForOrganization);

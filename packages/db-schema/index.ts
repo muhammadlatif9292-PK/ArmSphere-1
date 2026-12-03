@@ -342,6 +342,7 @@ export const events = pgTable("events", {
   organizerId: uuid("organizer_id").references(() => users.id),
   organizationId: uuid("organization_id").references(() => organizations.id),
   paymentMethod: varchar("payment_method", { length: 50 }).notNull().default("STRIPE"),
+  step1Config: jsonb("step1_config"),
   latitude: real("latitude"),
   longitude: real("longitude"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

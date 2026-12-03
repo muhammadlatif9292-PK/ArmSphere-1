@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, not, isNull, sql, inArray, or } from "drizzle-orm";
+import { eq, and, desc, asc, not, isNull, isNotNull, sql, inArray, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../config/db.js";
 import crypto from "crypto";
@@ -14,6 +14,7 @@ import {
   tournamentTableQueue,
   athleteProfiles,
   athleteClubs,
+  communityPosts,
   users,
   auditLogs,
   payments,
@@ -32,16 +33,251 @@ import { UserRoleService } from "./userRole.js";
 
 const eventStep1ConfigMap = new Map<string, Record<string, any>>();
 
+export interface CanonicalEventDivision {
+  id: string;
+  divisionId: string;
+  division: string;
+  weightClass: string;
+  arm: "LEFT" | "RIGHT" | "BOTH";
+  armLabel: string;
+  label: string;
+  divisionLabel: string;
+  categoryLabel: string;
+  compactLabel: string;
+}
+
+export function normalizeArmCode(armRaw: string | null | undefined): "LEFT" | "RIGHT" | "BOTH" {
+  const upper = (armRaw || "RIGHT").toString().trim().toUpperCase();
+  if (upper === "BOTH" || upper.includes("BOTH") || upper === "L/R" || upper === "LEFT & RIGHT") {
+    return "BOTH";
+  }
+  if (upper === "LEFT" || upper.includes("LEFT") || upper === "L") {
+    return "LEFT";
+  }
+  return "RIGHT";
+}
+
+function formatArmDisplayLabel(armRaw: string | null | undefined): string {
+  const code = normalizeArmCode(armRaw);
+  if (code === "LEFT") return "Left Arm";
+  if (code === "BOTH") return "Both Arms";
+  return "Right Arm";
+}
+
+function formatArmShortTag(armRaw: string | null | undefined): string {
+  const code = normalizeArmCode(armRaw);
+  if (code === "LEFT") return "L";
+  if (code === "BOTH") return "L/R";
+  return "R";
+}
+
+export function normalizeWeightClassToken(raw: string | null | undefined): string {
+  const trimmed = (raw || "").toString().trim().toLowerCase();
+  if (!trimmed) return "";
+  if (trimmed.includes("open") || trimmed.includes("absolute")) return "open";
+  const hasPlus = trimmed.includes("+") || trimmed.includes("over");
+  const numMatch = trimmed.match(/(\d+(?:\.\d+)?)/);
+  if (numMatch) {
+    const num = numMatch[1];
+    return hasPlus ? `${num}kg+` : `${num}kg`;
+  }
+  return trimmed.replace(/[\s_-]+/g, "");
+}
+
+function formatCleanWeightDisplay(raw: string | null | undefined): string {
+  const trimmed = (raw || "").toString().trim();
+  if (!trimmed) return "";
+  if (/^open$/i.test(trimmed)) return "Open";
+  return trimmed.replace(/\s+/g, " ");
+}
+
+function extractCanonicalEventDivisions(
+  step1Config: Record<string, any> | null | undefined,
+  eventBrackets: any[] = []
+): CanonicalEventDivision[] {
+  const result: CanonicalEventDivision[] = [];
+  const seenKeys = new Set<string>();
+
+  const pushDivision = (opts: {
+    id?: string;
+    division?: string;
+    weightClass: string;
+    arm: "LEFT" | "RIGHT" | "BOTH";
+  }) => {
+    const cleanWeight = formatCleanWeightDisplay(opts.weightClass);
+    if (!cleanWeight) return;
+    const armCode = normalizeArmCode(opts.arm);
+    const key = `${normalizeWeightClassToken(cleanWeight)}|${armCode}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+
+    const armLabel = formatArmDisplayLabel(armCode);
+    const shortTag = formatArmShortTag(armCode);
+    const compactWeight = cleanWeight.replace(/\s+kg$/i, "kg");
+    const divId =
+      opts.id && opts.id.trim().length > 0
+        ? opts.id.trim()
+        : `div_${normalizeWeightClassToken(cleanWeight)}_${armCode.toLowerCase()}`;
+    const divisionLabel = `${cleanWeight} • ${armLabel}`;
+    const compactLabel = `${compactWeight} ${shortTag}`;
+    result.push({
+      id: divId,
+      divisionId: divId,
+      division: (opts.division || "SENIOR").toString().trim().toUpperCase(),
+      weightClass: cleanWeight,
+      arm: armCode,
+      armLabel,
+      label: divisionLabel,
+      divisionLabel,
+      categoryLabel: divisionLabel,
+      compactLabel,
+    });
+  };
+
+  const rawCategories = Array.isArray(step1Config?.weightCategories)
+    ? step1Config!.weightCategories
+    : [];
+
+  for (let i = 0; i < rawCategories.length; i++) {
+    const cat = rawCategories[i];
+    if (!cat || typeof cat !== "object") continue;
+    if (cat.enabled === false) continue;
+    const rawWeight = (cat.label ?? cat.weightLabel ?? cat.weightClass ?? "").toString().trim();
+    if (!rawWeight) continue;
+    const division = (cat.division ?? "SENIOR").toString().trim().toUpperCase();
+    const baseId = (cat.id ?? `wc-${i}`).toString().trim();
+
+    if (typeof cat.arm === "string" && cat.arm.trim().length > 0) {
+      const armCode = normalizeArmCode(cat.arm);
+      if (armCode === "BOTH") {
+        pushDivision({ id: `${baseId}_right`, division, weightClass: rawWeight, arm: "RIGHT" });
+        pushDivision({ id: `${baseId}_left`, division, weightClass: rawWeight, arm: "LEFT" });
+      } else {
+        pushDivision({ id: baseId, division, weightClass: rawWeight, arm: armCode });
+      }
+      continue;
+    }
+
+    const rightEnabled = cat.rightArmEnabled !== false;
+    const leftEnabled = cat.leftArmEnabled === true;
+    if (rightEnabled) {
+      pushDivision({
+        id: `${baseId}_right`,
+        division,
+        weightClass: rawWeight,
+        arm: "RIGHT",
+      });
+    }
+    if (leftEnabled) {
+      pushDivision({
+        id: `${baseId}_left`,
+        division,
+        weightClass: rawWeight,
+        arm: "LEFT",
+      });
+    }
+    if (!rightEnabled && !leftEnabled) {
+      pushDivision({
+        id: `${baseId}_right`,
+        division,
+        weightClass: rawWeight,
+        arm: "RIGHT",
+      });
+    }
+  }
+
+  for (let i = 0; i < eventBrackets.length; i++) {
+    const b = eventBrackets[i];
+    if (!b) continue;
+    const rawWeight = (b.weightClass ?? b.name ?? "").toString().trim();
+    if (!rawWeight) continue;
+    pushDivision({
+      id: b.id?.toString(),
+      division: b.division?.toString() || "SENIOR",
+      weightClass: rawWeight,
+      arm: normalizeArmCode(b.arm),
+    });
+  }
+
+  return result;
+}
+
+function resolveCanonicalDivisionForEvent(
+  divisions: CanonicalEventDivision[],
+  requested: { divisionId?: string | null; weightClass?: string | null; arm?: string | null }
+): CanonicalEventDivision | null {
+  if (divisions.length === 0) return null;
+
+  const reqDivId = (requested.divisionId || "").toString().trim();
+  if (reqDivId) {
+    const byId = divisions.find((d) => d.divisionId === reqDivId || d.id === reqDivId);
+    if (byId) return byId;
+  }
+
+  const reqWeightToken = normalizeWeightClassToken(requested.weightClass);
+  const reqArm = normalizeArmCode(requested.arm);
+  if (!reqWeightToken) return null;
+
+  const exact = divisions.find(
+    (d) => normalizeWeightClassToken(d.weightClass) === reqWeightToken && d.arm === reqArm
+  );
+  if (exact) return exact;
+
+  // If athlete submitted BOTH and tournament defines that weight class for both arms, accept match on weight
+  if (reqArm === "BOTH") {
+    const matchingArms = divisions.filter(
+      (d) => normalizeWeightClassToken(d.weightClass) === reqWeightToken
+    );
+    if (matchingArms.length > 0) return matchingArms[0];
+  }
+
+  return null;
+}
+
+function collectRefereeIdsFromStep1(step1: Record<string, any> | null | undefined): string[] {
+  if (!step1 || typeof step1 !== "object") return [];
+  const ids = new Set<string>();
+  const addId = (val: unknown) => {
+    if (typeof val === "string" && val.trim().length > 0) {
+      ids.add(val.trim());
+    }
+  };
+  if (Array.isArray(step1.assignedRefereeIds)) {
+    for (const id of step1.assignedRefereeIds) addId(id);
+  }
+  if (Array.isArray(step1.assignedReferees)) {
+    for (const refObj of step1.assignedReferees) {
+      if (refObj && typeof refObj === "object") addId((refObj as any).id);
+    }
+  }
+  if (Array.isArray(step1.tables)) {
+    for (const t of step1.tables) {
+      if (!t || typeof t !== "object") continue;
+      if (Array.isArray((t as any).assignedRefereeIds)) {
+        for (const id of (t as any).assignedRefereeIds) addId(id);
+      }
+      if (Array.isArray((t as any).assignedReferees)) {
+        for (const refObj of (t as any).assignedReferees) {
+          if (refObj && typeof refObj === "object") addId((refObj as any).id);
+        }
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
 function buildNormalizedStep1Config(
   existing: Record<string, any> | undefined,
   incoming: Record<string, any> | undefined
 ): Record<string, any> | undefined {
   if (!existing && !incoming) return undefined;
+  const incomingStep1 =
+    incoming?.step1Config && typeof incoming.step1Config === "object"
+      ? incoming.step1Config
+      : {};
   const base: Record<string, any> = {
     ...(existing || {}),
-    ...(incoming?.step1Config && typeof incoming.step1Config === "object"
-      ? incoming.step1Config
-      : {}),
+    ...incomingStep1,
   };
   const topKeys = [
     "weightCategories",
@@ -51,7 +287,10 @@ function buildNormalizedStep1Config(
     "awardsConfig",
     "spectatorGateConfig",
     "tableCount",
+    "tableAssignmentMode",
     "tables",
+    "assignedRefereeIds",
+    "assignedReferees",
     "appliedAthletes",
   ];
   if (incoming) {
@@ -61,70 +300,339 @@ function buildNormalizedStep1Config(
       }
     }
   }
+
+  // Normalize tables array so each table retains assignedRefereeIds & assignedReferees cleanly
+  if (Array.isArray(base.tables)) {
+    base.tables = base.tables.map((rawTable: any, idx: number) => {
+      const t = rawTable && typeof rawTable === "object" ? { ...rawTable } : {};
+      const tableRefIds = new Set<string>();
+      if (Array.isArray(t.assignedRefereeIds)) {
+        for (const id of t.assignedRefereeIds) {
+          if (typeof id === "string" && id.trim().length > 0) tableRefIds.add(id.trim());
+        }
+      }
+      if (Array.isArray(t.assignedReferees)) {
+        for (const r of t.assignedReferees) {
+          if (r && typeof r === "object" && typeof r.id === "string" && r.id.trim().length > 0) {
+            tableRefIds.add(r.id.trim());
+          }
+        }
+      }
+      return {
+        ...t,
+        id: t.id || `table_${idx + 1}`,
+        name: t.name || `Table ${idx + 1}`,
+        assignedRefereeIds: Array.from(tableRefIds),
+      };
+    });
+    if (base.tableCount === undefined || base.tableCount === null) {
+      base.tableCount = base.tables.length;
+    }
+  }
+
+  // Aggregate unique assignedRefereeIds across tables and top-level field
+  const allRefIds = collectRefereeIdsFromStep1(base);
+  if (allRefIds.length > 0 || base.assignedRefereeIds !== undefined || Array.isArray(base.tables)) {
+    base.assignedRefereeIds = allRefIds;
+  }
+
   return Object.keys(base).length > 0 ? base : undefined;
 }
 
-function formatArmDisplayLabel(armRaw: string | null | undefined): string {
-  const upper = (armRaw || "RIGHT").toString().trim().toUpperCase();
-  if (upper === "LEFT" || upper.includes("LEFT")) return "Left Arm";
-  if (upper === "BOTH" || upper.includes("BOTH")) return "Both Arms";
-  return "Right Arm";
+interface AthleteRealStats {
+  profile: any | null;
+  user: any | null;
+  clubName: string | null;
+  prKg: number | null;
 }
 
 export class TournamentService {
+  private static async loadAthleteRealStats(
+    athleteIds: string[]
+  ): Promise<Map<string, AthleteRealStats>> {
+    const statsMap = new Map<string, AthleteRealStats>();
+    const uniqueIds = Array.from(new Set(athleteIds.filter((id) => typeof id === "string" && id.length > 0)));
+    if (uniqueIds.length === 0) return statsMap;
+
+    const profiles = await db
+      .select()
+      .from(athleteProfiles)
+      .where(inArray(athleteProfiles.id, uniqueIds));
+
+    const userIds = Array.from(
+      new Set(profiles.map((p) => p.userId).filter((id): id is string => typeof id === "string" && id.length > 0))
+    );
+    const clubIds = Array.from(
+      new Set(profiles.map((p) => p.clubId).filter((id): id is string => typeof id === "string" && id.length > 0))
+    );
+
+    const [userRows, clubRows, prRows] = await Promise.all([
+      userIds.length > 0
+        ? db.select().from(users).where(inArray(users.id, userIds))
+        : Promise.resolve([]),
+      clubIds.length > 0
+        ? db.select().from(athleteClubs).where(inArray(athleteClubs.id, clubIds))
+        : Promise.resolve([]),
+      db
+        .select({
+          athleteId: communityPosts.athleteId,
+          weightKg: communityPosts.weightKg,
+        })
+        .from(communityPosts)
+        .where(
+          and(
+            inArray(communityPosts.athleteId, uniqueIds),
+            eq(communityPosts.isDeleted, false),
+            isNotNull(communityPosts.weightKg)
+          )
+        ),
+    ]);
+
+    const userById = new Map<string, any>();
+    for (const u of userRows) userById.set(u.id, u);
+
+    const clubById = new Map<string, any>();
+    for (const c of clubRows) clubById.set(c.id, c);
+
+    const maxPrByAthleteId = new Map<string, number>();
+    for (const post of prRows) {
+      if (!post.athleteId || post.weightKg === null || post.weightKg === undefined) continue;
+      const numericWeight = Number(post.weightKg);
+      if (!Number.isFinite(numericWeight) || numericWeight <= 0) continue;
+      const prev = maxPrByAthleteId.get(post.athleteId);
+      if (prev === undefined || numericWeight > prev) {
+        maxPrByAthleteId.set(post.athleteId, numericWeight);
+      }
+    }
+
+    for (const p of profiles) {
+      const club = p.clubId ? clubById.get(p.clubId) : null;
+      statsMap.set(p.id, {
+        profile: p,
+        user: p.userId ? userById.get(p.userId) ?? null : null,
+        clubName: club?.name?.trim() || null,
+        prKg: maxPrByAthleteId.get(p.id) ?? null,
+      });
+    }
+
+    return statsMap;
+  }
+
+  private static resolveArmAwareElo(profile: any | null | undefined, armRaw: string | null | undefined): number | null {
+    if (!profile) return null;
+    const armCode = normalizeArmCode(armRaw);
+    const leftElo = typeof profile.leftArmElo === "number" ? profile.leftArmElo : null;
+    const rightElo = typeof profile.rightArmElo === "number" ? profile.rightArmElo : null;
+    if (armCode === "LEFT") return leftElo ?? 1000;
+    if (armCode === "BOTH") {
+      if (leftElo !== null && rightElo !== null) return Math.max(leftElo, rightElo);
+      return rightElo ?? leftElo ?? 1000;
+    }
+    return rightElo ?? 1000;
+  }
+
+  private static async hydrateAssignedReferees(
+    refereeIds: string[],
+    existingHydratedList?: any[]
+  ): Promise<Map<string, { id: string; fullName: string; name: string; city: string; elo: number | null; rightArmElo: number | null; leftArmElo: number | null }>> {
+    const refMap = new Map<
+      string,
+      { id: string; fullName: string; name: string; city: string; elo: number | null; rightArmElo: number | null; leftArmElo: number | null }
+    >();
+    const existingById = new Map<string, any>();
+    if (Array.isArray(existingHydratedList)) {
+      for (const item of existingHydratedList) {
+        if (item && typeof item === "object" && typeof item.id === "string") {
+          existingById.set(item.id, item);
+        }
+      }
+    }
+
+    const uniqueIds = Array.from(new Set(refereeIds.filter((id) => typeof id === "string" && id.trim().length > 0)));
+    if (uniqueIds.length === 0) return refMap;
+
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuidIds = uniqueIds.filter((id) => uuidRe.test(id));
+
+    if (uuidIds.length > 0) {
+      try {
+        const [userRows, profileRows] = await Promise.all([
+          db.select().from(users).where(inArray(users.id, uuidIds)),
+          db
+            .select()
+            .from(athleteProfiles)
+            .where(or(inArray(athleteProfiles.userId, uuidIds), inArray(athleteProfiles.id, uuidIds))),
+        ]);
+        const userById = new Map<string, any>();
+        for (const u of userRows) userById.set(u.id, u);
+
+        const profileByKey = new Map<string, any>();
+        for (const p of profileRows) {
+          if (p.userId) profileByKey.set(p.userId, p);
+          if (p.id) profileByKey.set(p.id, p);
+        }
+
+        for (const id of uuidIds) {
+          const u = userById.get(id);
+          const p = profileByKey.get(id);
+          const fallback = existingById.get(id);
+          const resolvedName =
+            p?.displayName ||
+            u?.fullName ||
+            fallback?.fullName ||
+            fallback?.name ||
+            "Certified Referee";
+          const rightArmElo = typeof p?.rightArmElo === "number" ? p.rightArmElo : null;
+          const leftArmElo = typeof p?.leftArmElo === "number" ? p.leftArmElo : null;
+          const elo =
+            rightArmElo ??
+            leftArmElo ??
+            (typeof fallback?.elo === "number" ? fallback.elo : null);
+          refMap.set(id, {
+            id,
+            fullName: resolvedName,
+            name: resolvedName,
+            city: p?.city || u?.city || fallback?.city || "",
+            elo,
+            rightArmElo,
+            leftArmElo,
+          });
+        }
+      } catch (_) {}
+    }
+
+    for (const id of uniqueIds) {
+      if (!refMap.has(id)) {
+        const fallback = existingById.get(id);
+        const resolvedName = fallback?.fullName || fallback?.name || "Certified Referee";
+        refMap.set(id, {
+          id,
+          fullName: resolvedName,
+          name: resolvedName,
+          city: fallback?.city || "",
+          elo: typeof fallback?.elo === "number" ? fallback.elo : null,
+          rightArmElo: typeof fallback?.rightArmElo === "number" ? fallback.rightArmElo : null,
+          leftArmElo: typeof fallback?.leftArmElo === "number" ? fallback.leftArmElo : null,
+        });
+      }
+    }
+
+    return refMap;
+  }
+
   private static async enrichEventPayload(
     event: any,
     viewerUserId?: string
   ): Promise<any> {
     if (!event || !event.id) return event;
-    const step1 = eventStep1ConfigMap.get(event.id);
+
+    // Authoritative persisted PostgreSQL step1Config column (in-memory map only fallback for legacy rows)
+    const persistedStep1 =
+      event.step1Config && typeof event.step1Config === "object"
+        ? (event.step1Config as Record<string, any>)
+        : undefined;
+    const step1 = persistedStep1
+      ? buildNormalizedStep1Config(undefined, persistedStep1)
+      : buildNormalizedStep1Config(undefined, eventStep1ConfigMap.get(event.id));
+
     if (step1) {
-      event.step1Config = step1;
-      if (Array.isArray(step1.weightCategories) && !Array.isArray(event.weightCategories)) {
-        event.weightCategories = step1.weightCategories;
+      eventStep1ConfigMap.set(event.id, step1);
+
+      // Hydrate assigned referee metadata from PostgreSQL
+      const allRefIds = collectRefereeIdsFromStep1(step1);
+      const existingHydrated: any[] = [];
+      if (Array.isArray(step1.assignedReferees)) existingHydrated.push(...step1.assignedReferees);
+      if (Array.isArray(step1.tables)) {
+        for (const t of step1.tables) {
+          if (Array.isArray(t?.assignedReferees)) existingHydrated.push(...t.assignedReferees);
+        }
       }
-      if (step1.formatCategory !== undefined && event.formatCategory === undefined) {
-        event.formatCategory = step1.formatCategory;
+      const hydratedRefMap = await this.hydrateAssignedReferees(allRefIds, existingHydrated);
+      const hydratedAllReferees = allRefIds
+        .map((id) => hydratedRefMap.get(id))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r));
+
+      const hydratedTables = Array.isArray(step1.tables)
+        ? step1.tables.map((t: any, idx: number) => {
+            const ids: string[] = Array.isArray(t?.assignedRefereeIds)
+              ? t.assignedRefereeIds.filter((v: any) => typeof v === "string" && v.trim().length > 0)
+              : [];
+            const refs = ids
+              .map((id) => hydratedRefMap.get(id))
+              .filter((r): r is NonNullable<typeof r> => Boolean(r));
+            return {
+              ...t,
+              id: t?.id || `table_${idx + 1}`,
+              name: t?.name || `Table ${idx + 1}`,
+              assignedRefereeIds: ids,
+              assignedRefereeNames: refs.map((r) => r.fullName),
+              assignedReferees: refs,
+            };
+          })
+        : undefined;
+
+      const enrichedStep1: Record<string, any> = {
+        ...step1,
+        assignedRefereeIds: allRefIds,
+        assignedReferees: hydratedAllReferees,
+        ...(hydratedTables ? { tables: hydratedTables } : {}),
+      };
+
+      event.step1Config = enrichedStep1;
+      event.assignedRefereeIds = allRefIds;
+      event.assignedReferees = hydratedAllReferees;
+      if (Array.isArray(enrichedStep1.weightCategories) && !Array.isArray(event.weightCategories)) {
+        event.weightCategories = enrichedStep1.weightCategories;
       }
-      if (step1.eliminationSubFormat !== undefined && event.eliminationSubFormat === undefined) {
-        event.eliminationSubFormat = step1.eliminationSubFormat;
+      if (enrichedStep1.formatCategory !== undefined && event.formatCategory === undefined) {
+        event.formatCategory = enrichedStep1.formatCategory;
       }
-      if (step1.entryFeePkr !== undefined && event.entryFeePkr === undefined) {
-        event.entryFeePkr = step1.entryFeePkr;
+      if (enrichedStep1.eliminationSubFormat !== undefined && event.eliminationSubFormat === undefined) {
+        event.eliminationSubFormat = enrichedStep1.eliminationSubFormat;
       }
-      if (step1.awardsConfig !== undefined && event.awardsConfig === undefined) {
-        event.awardsConfig = step1.awardsConfig;
+      if (enrichedStep1.entryFeePkr !== undefined && event.entryFeePkr === undefined) {
+        event.entryFeePkr = enrichedStep1.entryFeePkr;
       }
-      if (step1.spectatorGateConfig !== undefined && event.spectatorGateConfig === undefined) {
-        event.spectatorGateConfig = step1.spectatorGateConfig;
+      if (enrichedStep1.awardsConfig !== undefined && event.awardsConfig === undefined) {
+        event.awardsConfig = enrichedStep1.awardsConfig;
       }
-      if (step1.tableCount !== undefined && event.tableCount === undefined) {
-        event.tableCount = step1.tableCount;
+      if (enrichedStep1.spectatorGateConfig !== undefined && event.spectatorGateConfig === undefined) {
+        event.spectatorGateConfig = enrichedStep1.spectatorGateConfig;
       }
-      if (Array.isArray(step1.tables) && !Array.isArray(event.tables)) {
-        event.tables = step1.tables;
+      if (enrichedStep1.tableCount !== undefined && event.tableCount === undefined) {
+        event.tableCount = enrichedStep1.tableCount;
+      }
+      if (enrichedStep1.tableAssignmentMode !== undefined && event.tableAssignmentMode === undefined) {
+        event.tableAssignmentMode = enrichedStep1.tableAssignmentMode;
+      }
+      if (Array.isArray(enrichedStep1.tables)) {
+        event.tables = enrichedStep1.tables;
       }
     }
 
+    let eventBrackets: any[] = [];
     try {
-      if (!Array.isArray(event.weightCategories) || event.weightCategories.length === 0) {
-        const eventBrackets = await db
-          .select()
-          .from(brackets)
-          .where(eq(brackets.eventId, event.id));
-        if (Array.isArray(eventBrackets) && eventBrackets.length > 0) {
-          event.weightCategories = eventBrackets.map((b: any, idx: number) => ({
-            id: b.id?.toString() || `wc-${idx}`,
-            label: b.weightClass?.toString() || b.name?.toString() || `Division ${idx + 1}`,
-            weightLabel: b.weightClass?.toString() || b.name?.toString() || `Division ${idx + 1}`,
-            division: b.division?.toString() || "SENIOR",
-            enabled: true,
-            arm: (b.arm?.toString() || "RIGHT").toUpperCase(),
-            format: b.format?.toString(),
-          }));
-        }
+      eventBrackets = await db
+        .select()
+        .from(brackets)
+        .where(eq(brackets.eventId, event.id));
+      if ((!Array.isArray(event.weightCategories) || event.weightCategories.length === 0) && eventBrackets.length > 0) {
+        event.weightCategories = eventBrackets.map((b: any, idx: number) => ({
+          id: b.id?.toString() || `wc-${idx}`,
+          label: b.weightClass?.toString() || b.name?.toString() || `Division ${idx + 1}`,
+          weightLabel: b.weightClass?.toString() || b.name?.toString() || `Division ${idx + 1}`,
+          division: b.division?.toString() || "SENIOR",
+          enabled: true,
+          arm: normalizeArmCode(b.arm),
+          format: b.format?.toString(),
+        }));
       }
     } catch (_) {}
+
+    const canonicalDivisions = extractCanonicalEventDivisions(event.step1Config ?? event, eventBrackets);
+    if (canonicalDivisions.length > 0) {
+      event.divisions = canonicalDivisions;
+    }
 
     try {
       const regRows = await db
@@ -144,30 +652,31 @@ export class TournamentService {
               .filter((aid): aid is string => typeof aid === "string" && aid.length > 0)
           )
         );
-        const profileByAthleteId = new Map<string, any>();
-        if (athleteIds.length > 0) {
-          try {
-            const profiles = await db
-              .select()
-              .from(athleteProfiles)
-              .where(inArray(athleteProfiles.id, athleteIds));
-            for (const p of profiles) {
-              profileByAthleteId.set(p.id, p);
-            }
-          } catch (_) {}
-        }
+        const statsByAthleteId = await this.loadAthleteRealStats(athleteIds);
 
         const mappedRegs = regRows.map((r: any) => {
-          const prof = profileByAthleteId.get(r.athleteId);
+          const stats = statsByAthleteId.get(r.athleteId);
+          const prof = stats?.profile ?? null;
           const ownerUserId = prof?.userId ?? r.athleteId;
-          const armFormatted = formatArmDisplayLabel(r.arm);
+          const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+            weightClass: r.weightClass,
+            arm: r.arm,
+          });
+          const canonicalWeightClass = matchedDiv?.weightClass ?? r.weightClass;
+          const canonicalArm = matchedDiv?.arm ?? normalizeArmCode(r.arm);
+          const armFormatted = formatArmDisplayLabel(canonicalArm);
+          const divisionLabel = matchedDiv?.divisionLabel ?? `${canonicalWeightClass} • ${armFormatted}`;
+          const compactDivisionLabel = matchedDiv?.compactLabel ?? `${canonicalWeightClass.replace(/\s+kg$/i, "kg")} ${formatArmShortTag(canonicalArm)}`;
           const fullName =
             r.athleteFullName ||
             prof?.displayName ||
+            stats?.user?.fullName ||
             "ArmSphere Athlete";
           const qrCode =
             r.profileQrCode ||
+            stats?.user?.profileQrCode ||
             (ownerUserId ? `ARMSPHERE-ATHLETE-QR:${ownerUserId}` : null);
+          const realElo = this.resolveArmAwareElo(prof, canonicalArm);
           return {
             id: r.id,
             registrationId: r.id,
@@ -177,10 +686,20 @@ export class TournamentService {
             athleteName: fullName,
             fullName,
             profileQrCode: qrCode,
-            division: r.division,
-            weightClass: r.weightClass,
-            arm: r.arm,
-            categoryLabel: `${r.weightClass} • ${armFormatted}`,
+            division: matchedDiv?.division ?? r.division,
+            divisionId: matchedDiv?.divisionId ?? null,
+            weightClass: canonicalWeightClass,
+            arm: canonicalArm,
+            armLabel: armFormatted,
+            divisionLabel,
+            categoryLabel: divisionLabel,
+            compactDivisionLabel,
+            eloRating: realElo,
+            leftArmElo: typeof prof?.leftArmElo === "number" ? prof.leftArmElo : null,
+            rightArmElo: typeof prof?.rightArmElo === "number" ? prof.rightArmElo : null,
+            clubName: stats?.clubName ?? null,
+            prKg: stats?.prKg ?? null,
+            maxLiftKg: stats?.prKg ?? null,
             status: r.status,
             notes: r.notes ?? null,
             createdAt: r.createdAt,
@@ -355,7 +874,29 @@ export class TournamentService {
       };
     }
 
-    const armFormatted = formatArmDisplayLabel(reg.arm);
+    const eventBrackets = await db
+      .select()
+      .from(brackets)
+      .where(eq(brackets.eventId, eventId));
+    const persistedStep1 =
+      (event as any).step1Config && typeof (event as any).step1Config === "object"
+        ? (event as any).step1Config
+        : eventStep1ConfigMap.get(eventId);
+    const canonicalDivisions = extractCanonicalEventDivisions(persistedStep1, eventBrackets);
+    const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+      weightClass: reg.weightClass,
+      arm: reg.arm,
+    });
+    const canonicalWeightClass = matchedDiv?.weightClass ?? reg.weightClass;
+    const canonicalArm = matchedDiv?.arm ?? normalizeArmCode(reg.arm);
+    const armFormatted = formatArmDisplayLabel(canonicalArm);
+    const divisionLabel = matchedDiv?.divisionLabel ?? `${canonicalWeightClass} • ${armFormatted}`;
+    const compactDivisionLabel =
+      matchedDiv?.compactLabel ?? `${canonicalWeightClass.replace(/\s+kg$/i, "kg")} ${formatArmShortTag(canonicalArm)}`;
+    const statsMap = await this.loadAthleteRealStats([reg.athleteId]);
+    const stats = statsMap.get(reg.athleteId);
+    const realElo = this.resolveArmAwareElo(stats?.profile ?? profile, canonicalArm);
+
     return {
       eventId,
       isRegistered: true,
@@ -367,10 +908,19 @@ export class TournamentService {
         userId: profile?.userId ?? userId,
         athleteName: reg.athleteFullName || profile?.displayName || "ArmSphere Athlete",
         profileQrCode: reg.profileQrCode || `ARMSPHERE-ATHLETE-QR:${profile?.userId ?? userId}`,
-        division: reg.division,
-        weightClass: reg.weightClass,
-        arm: reg.arm,
-        categoryLabel: `${reg.weightClass} • ${armFormatted}`,
+        division: matchedDiv?.division ?? reg.division,
+        divisionId: matchedDiv?.divisionId ?? null,
+        weightClass: canonicalWeightClass,
+        arm: canonicalArm,
+        armLabel: armFormatted,
+        divisionLabel,
+        categoryLabel: divisionLabel,
+        compactDivisionLabel,
+        elo: realElo,
+        eloRating: realElo,
+        clubName: stats?.clubName ?? null,
+        prKg: stats?.prKg ?? null,
+        maxLiftKg: stats?.prKg ?? null,
         status: reg.status,
         notes: reg.notes ?? null,
         createdAt: reg.createdAt,
@@ -465,6 +1015,8 @@ export class TournamentService {
     const finalOrganizationId = isOrgActor ? effectiveActorId : ((data as any).organizationId || null);
     const finalOrganizerId = isOrgActor ? null : (data.organizerId || actorId || null);
 
+    const mergedStep1 = buildNormalizedStep1Config(undefined, data as any);
+
     const [newEvent] = await db
       .insert(events)
       .values({
@@ -483,14 +1035,16 @@ export class TournamentService {
         organizationId: finalOrganizationId,
         paymentMethod: data.paymentMethod || "STRIPE",
         paymentQrImageUrl: data.paymentQrImageUrl || null,
+        step1Config: mergedStep1 ?? null,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
       })
       .returning();
 
-    const mergedStep1 = buildNormalizedStep1Config(undefined, data as any);
     if (mergedStep1 && newEvent?.id) {
       eventStep1ConfigMap.set(newEvent.id, mergedStep1);
+    }
+    if (newEvent?.id) {
       await this.enrichEventPayload(newEvent, actorId);
     }
 
@@ -703,24 +1257,30 @@ export class TournamentService {
       awardsConfig: _awardsConfig,
       spectatorGateConfig: _spectatorGateConfig,
       tableCount: _tableCount,
+      tableAssignmentMode: _tableAssignmentMode,
       tables: _tables,
+      assignedRefereeIds: _assignedRefereeIds,
+      assignedReferees: _assignedReferees,
       appliedAthletes: _appliedAthletes,
       ...dbColumns
     } = data as any;
+
+    const existingStep1 =
+      (event as any).step1Config && typeof (event as any).step1Config === "object"
+        ? (event as any).step1Config
+        : eventStep1ConfigMap.get(id);
+    const mergedStep1 = buildNormalizedStep1Config(existingStep1, data as any);
 
     const [updatedEvent] = await db
       .update(events)
       .set({
         ...dbColumns,
+        ...(mergedStep1 !== undefined ? { step1Config: mergedStep1 } : {}),
         updatedAt: new Date()
       })
       .where(eq(events.id, id))
       .returning();
 
-    const mergedStep1 = buildNormalizedStep1Config(
-      eventStep1ConfigMap.get(id),
-      data as any
-    );
     if (mergedStep1 && updatedEvent?.id) {
       eventStep1ConfigMap.set(updatedEvent.id, mergedStep1);
     }
@@ -931,6 +1491,7 @@ export class TournamentService {
 
   static async registerAthlete(eventId: string, athleteId: string, data: {
     division: string;
+    divisionId?: string;
     weightClass: string;
     arm: string;
     notes?: string;
@@ -957,6 +1518,38 @@ export class TournamentService {
         throw new BadRequestError("Registration window is currently closed for this event.");
       }
 
+      // Strict canonical division validation against the tournament's real created divisions
+      const eventBrackets = await tx.select().from(brackets).where(eq(brackets.eventId, eventId));
+      const persistedStep1 =
+        (event as any).step1Config && typeof (event as any).step1Config === "object"
+          ? (event as any).step1Config
+          : eventStep1ConfigMap.get(eventId);
+      const canonicalDivisions = extractCanonicalEventDivisions(persistedStep1, eventBrackets);
+
+      let canonicalDivision = data.division;
+      let canonicalWeightClass = data.weightClass;
+      let canonicalArm = normalizeArmCode(data.arm);
+      let canonicalDivisionId: string | null = data.divisionId ?? null;
+      let canonicalDivisionLabel = `${data.weightClass} • ${formatArmDisplayLabel(canonicalArm)}`;
+
+      if (canonicalDivisions.length > 0) {
+        const matched = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+          divisionId: data.divisionId,
+          weightClass: data.weightClass,
+          arm: data.arm,
+        });
+        if (!matched) {
+          throw new BadRequestError(
+            `Division "${data.weightClass} • ${formatArmDisplayLabel(canonicalArm)}" is not offered in this tournament. Choose from: ${canonicalDivisions.map((d) => d.compactLabel).join(", ")}.`
+          );
+        }
+        canonicalDivision = data.division || matched.division;
+        canonicalWeightClass = matched.weightClass;
+        canonicalArm = matched.arm;
+        canonicalDivisionId = matched.divisionId;
+        canonicalDivisionLabel = matched.divisionLabel;
+      }
+
       // Eligibility profile check (resolve by either athleteProfiles.id or athleteProfiles.userId)
       let [athlete] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, athleteId)).limit(1);
       if (!athlete) {
@@ -979,7 +1572,7 @@ export class TournamentService {
       }
 
       // Gender profile check alignment
-      if (data.division.toUpperCase() === "FEMALE" && athlete.gender?.toUpperCase() === "MALE") {
+      if (canonicalDivision.toUpperCase() === "FEMALE" && athlete.gender?.toUpperCase() === "MALE") {
         throw new BadRequestError("Athlete is not eligible for Female division based on profile gender.");
       }
 
@@ -1010,9 +1603,9 @@ export class TournamentService {
         .limit(1);
       if (existingReg) {
         const isSameSelection =
-          existingReg.division === data.division &&
-          existingReg.weightClass === data.weightClass &&
-          existingReg.arm === data.arm;
+          existingReg.division === canonicalDivision &&
+          existingReg.weightClass === canonicalWeightClass &&
+          existingReg.arm === canonicalArm;
         if (isSameSelection && !data.allowUpdate) {
           throw new BadRequestError("Athlete is already registered in this event.");
         }
@@ -1020,9 +1613,9 @@ export class TournamentService {
         const [updatedReg] = await tx
           .update(eventRegistrations)
           .set({
-            division: data.division,
-            weightClass: data.weightClass,
-            arm: data.arm,
+            division: canonicalDivision,
+            weightClass: canonicalWeightClass,
+            arm: canonicalArm,
             notes: data.notes !== undefined ? data.notes : existingReg.notes,
             profileQrCode: canonicalProfileQr,
             athleteFullName: athleteSnapshotName,
@@ -1033,6 +1626,9 @@ export class TournamentService {
 
         return {
           ...updatedReg,
+          divisionId: canonicalDivisionId,
+          divisionLabel: canonicalDivisionLabel,
+          categoryLabel: canonicalDivisionLabel,
           updated: true,
         };
       }
@@ -1059,15 +1655,22 @@ export class TournamentService {
         .values({
           eventId,
           athleteId: canonicalAthleteId,
-          division: data.division,
-          weightClass: data.weightClass,
-          arm: data.arm,
+          division: canonicalDivision,
+          weightClass: canonicalWeightClass,
+          arm: canonicalArm,
           notes: data.notes,
           profileQrCode: canonicalProfileQr,
           athleteFullName: athleteSnapshotName,
           status
         })
         .returning();
+
+      const enrichedNewReg = {
+        ...newReg,
+        divisionId: canonicalDivisionId,
+        divisionLabel: canonicalDivisionLabel,
+        categoryLabel: canonicalDivisionLabel,
+      };
 
       let clientSecret: string | null = null;
 
@@ -1098,11 +1701,11 @@ export class TournamentService {
 
       if (clientSecret) {
         return {
-          ...newReg,
+          ...enrichedNewReg,
           clientSecret
         };
       }
-      return newReg;
+      return enrichedNewReg;
     });
   }
 
@@ -1260,11 +1863,35 @@ export class TournamentService {
       throw new BadRequestError("Weigh-in is certified and locked. Cannot reassign division.");
     }
 
+    let resolvedDivision = newDivision;
+    let resolvedWeightClass = newWeightClass;
+    if (event) {
+      const eventBrackets = await db.select().from(brackets).where(eq(brackets.eventId, event.id));
+      const persistedStep1 =
+        (event as any).step1Config && typeof (event as any).step1Config === "object"
+          ? (event as any).step1Config
+          : eventStep1ConfigMap.get(event.id);
+      const canonicalDivisions = extractCanonicalEventDivisions(persistedStep1, eventBrackets);
+      if (canonicalDivisions.length > 0) {
+        const matched = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+          weightClass: newWeightClass,
+          arm: reg.arm,
+        });
+        if (!matched) {
+          throw new BadRequestError(
+            `Target weight class "${newWeightClass}" is not one of the tournament's created divisions.`
+          );
+        }
+        resolvedWeightClass = matched.weightClass;
+        resolvedDivision = newDivision || matched.division;
+      }
+    }
+
     const [updatedReg] = await db
       .update(eventRegistrations)
       .set({
-        division: newDivision,
-        weightClass: newWeightClass,
+        division: resolvedDivision,
+        weightClass: resolvedWeightClass,
         updatedAt: new Date()
       })
       .where(eq(eventRegistrations.id, registrationId))
@@ -1276,8 +1903,8 @@ export class TournamentService {
       await db
         .update(officialWeighins)
         .set({
-          reassignedDivision: newDivision,
-          reassignedWeightClass: newWeightClass,
+          reassignedDivision: resolvedDivision,
+          reassignedWeightClass: resolvedWeightClass,
           updatedAt: new Date()
         })
         .where(eq(officialWeighins.id, sorted[0].id));
@@ -1579,8 +2206,8 @@ export class TournamentService {
       .where(eq(bracketSeeds.bracketId, bracketId))
       .orderBy(asc(bracketSeeds.seedPosition));
 
-    if (seeds.length === 0) {
-      throw new BadRequestError("Cannot generate a bracket with zero seeded athletes.");
+    if (seeds.length < 2) {
+      throw new BadRequestError("Need at least 2 athletes in this division to generate matchups.");
     }
 
     // Wipe any older draft matches
@@ -3125,65 +3752,166 @@ export class TournamentService {
 
   static async getEventRegistrations(eventId: string) {
     logger.info({ eventId }, "Getting all registrations for tournament event");
-    return db
-      .select({
-        id: eventRegistrations.id,
-        eventId: eventRegistrations.eventId,
-        athleteId: eventRegistrations.athleteId,
-        userId: athleteProfiles.userId,
-        athleteName: sql<string>`COALESCE(NULLIF(btrim(${eventRegistrations.athleteFullName}), ''), ${athleteProfiles.displayName})`,
-        profileQrCode: sql<string>`COALESCE(NULLIF(btrim(${eventRegistrations.profileQrCode}), ''), ${users.profileQrCode}, 'ARMSPHERE-ATHLETE-QR:' || ${athleteProfiles.userId}::text)`,
-        division: eventRegistrations.division,
-        weightClass: eventRegistrations.weightClass,
-        arm: eventRegistrations.arm,
-        status: eventRegistrations.status,
-        paymentConfirmedByOrganizer: eventRegistrations.paymentConfirmedByOrganizer,
-        paymentConfirmedAt: eventRegistrations.paymentConfirmedAt,
-        checkedInAt: eventRegistrations.checkedInAt,
-        checkedInBy: eventRegistrations.checkedInBy,
-        createdAt: eventRegistrations.createdAt,
-        updatedAt: eventRegistrations.updatedAt
-      })
+    const [event] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+    const eventBrackets = await db.select().from(brackets).where(eq(brackets.eventId, eventId));
+    const persistedStep1 =
+      (event as any)?.step1Config && typeof (event as any).step1Config === "object"
+        ? (event as any).step1Config
+        : eventStep1ConfigMap.get(eventId);
+    const canonicalDivisions = extractCanonicalEventDivisions(persistedStep1, eventBrackets);
+
+    const rows = await db
+      .select()
       .from(eventRegistrations)
-      .innerJoin(athleteProfiles, eq(athleteProfiles.id, eventRegistrations.athleteId))
-      .leftJoin(users, eq(users.id, athleteProfiles.userId))
       .where(eq(eventRegistrations.eventId, eventId));
+
+    const athleteIds = Array.from(
+      new Set(rows.map((r) => r.athleteId).filter((id): id is string => typeof id === "string" && id.length > 0))
+    );
+    const statsByAthleteId = await this.loadAthleteRealStats(athleteIds);
+
+    return rows.map((r) => {
+      const stats = statsByAthleteId.get(r.athleteId);
+      const prof = stats?.profile ?? null;
+      const usr = stats?.user ?? null;
+      const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+        weightClass: r.weightClass,
+        arm: r.arm,
+      });
+      const canonicalWeightClass = matchedDiv?.weightClass ?? r.weightClass;
+      const canonicalArm = matchedDiv?.arm ?? normalizeArmCode(r.arm);
+      const armFormatted = formatArmDisplayLabel(canonicalArm);
+      const divisionLabel = matchedDiv?.divisionLabel ?? `${canonicalWeightClass} • ${armFormatted}`;
+      const compactDivisionLabel =
+        matchedDiv?.compactLabel ?? `${canonicalWeightClass.replace(/\s+kg$/i, "kg")} ${formatArmShortTag(canonicalArm)}`;
+      const ownerUserId = prof?.userId ?? r.athleteId;
+      const fullName =
+        (r.athleteFullName && r.athleteFullName.trim()) ||
+        prof?.displayName ||
+        usr?.fullName ||
+        "ArmSphere Athlete";
+      const qrCode =
+        (r.profileQrCode && r.profileQrCode.trim()) ||
+        usr?.profileQrCode ||
+        `ARMSPHERE-ATHLETE-QR:${ownerUserId}`;
+      const realElo = this.resolveArmAwareElo(prof, canonicalArm);
+
+      return {
+        id: r.id,
+        eventId: r.eventId,
+        athleteId: r.athleteId,
+        userId: ownerUserId,
+        athleteName: fullName,
+        fullName,
+        profileQrCode: qrCode,
+        division: matchedDiv?.division ?? r.division,
+        divisionId: matchedDiv?.divisionId ?? null,
+        weightClass: canonicalWeightClass,
+        arm: canonicalArm,
+        armLabel: armFormatted,
+        divisionLabel,
+        categoryLabel: divisionLabel,
+        compactDivisionLabel,
+        elo: realElo,
+        eloRating: realElo,
+        leftArmElo: typeof prof?.leftArmElo === "number" ? prof.leftArmElo : null,
+        rightArmElo: typeof prof?.rightArmElo === "number" ? prof.rightArmElo : null,
+        clubName: stats?.clubName ?? null,
+        prKg: stats?.prKg ?? null,
+        maxLiftKg: stats?.prKg ?? null,
+        status: r.status,
+        paymentConfirmedByOrganizer: r.paymentConfirmedByOrganizer,
+        paymentConfirmedAt: r.paymentConfirmedAt,
+        checkedInAt: r.checkedInAt,
+        checkedInBy: r.checkedInBy,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      };
+    });
   }
 
-  /// Every bracket match across one event, with athlete display names and the
-  /// bracket category — powers the operator match-day board and referee
-  /// assignment views without N+1 bracket fetches.
+  /// Every bracket match across one event, with real athlete display names,
+  /// real ELO/club/PR stats, and canonical bracket division labels.
   static async getEventMatches(eventId: string) {
     logger.info({ eventId }, "Getting all bracket matches for tournament event");
-    const athleteA = alias(athleteProfiles, "athlete_a");
-    const athleteB = alias(athleteProfiles, "athlete_b");
-    return db
-      .select({
-        id: tournamentMatches.id,
-        bracketId: tournamentMatches.bracketId,
-        bracketName: brackets.name,
-        division: brackets.division,
-        weightClass: brackets.weightClass,
-        arm: brackets.arm,
-        round: tournamentMatches.round,
-        matchIndex: tournamentMatches.matchIndex,
-        bracketType: tournamentMatches.bracketType,
-        athleteAId: tournamentMatches.athleteAId,
-        athleteBId: tournamentMatches.athleteBId,
-        athleteAName: athleteA.displayName,
-        athleteBName: athleteB.displayName,
-        winnerId: tournamentMatches.winnerId,
-        scoreLine: tournamentMatches.scoreLine,
-        status: tournamentMatches.status,
-        tableId: tournamentMatches.tableId,
-        refereeId: tournamentMatches.refereeId
-      })
+    const [event] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+    const eventBrackets = await db.select().from(brackets).where(eq(brackets.eventId, eventId));
+    if (eventBrackets.length === 0) return [];
+
+    const persistedStep1 =
+      (event as any)?.step1Config && typeof (event as any).step1Config === "object"
+        ? (event as any).step1Config
+        : eventStep1ConfigMap.get(eventId);
+    const canonicalDivisions = extractCanonicalEventDivisions(persistedStep1, eventBrackets);
+
+    const bracketById = new Map<string, any>();
+    for (const b of eventBrackets) bracketById.set(b.id, b);
+    const bracketIds = eventBrackets.map((b) => b.id);
+
+    const rawMatches = await db
+      .select()
       .from(tournamentMatches)
-      .innerJoin(brackets, eq(brackets.id, tournamentMatches.bracketId))
-      .leftJoin(athleteA, eq(athleteA.id, tournamentMatches.athleteAId))
-      .leftJoin(athleteB, eq(athleteB.id, tournamentMatches.athleteBId))
-      .where(eq(brackets.eventId, eventId))
+      .where(inArray(tournamentMatches.bracketId, bracketIds))
       .orderBy(asc(tournamentMatches.round), asc(tournamentMatches.matchIndex));
+
+    const athleteIds = Array.from(
+      new Set(
+        rawMatches
+          .flatMap((m) => [m.athleteAId, m.athleteBId])
+          .filter((id): id is string => typeof id === "string" && id.length > 0)
+      )
+    );
+    const statsByAthleteId = await this.loadAthleteRealStats(athleteIds);
+
+    return rawMatches.map((m) => {
+      const b = bracketById.get(m.bracketId);
+      const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
+        divisionId: b?.id,
+        weightClass: b?.weightClass,
+        arm: b?.arm,
+      });
+      const canonicalWeightClass = matchedDiv?.weightClass ?? b?.weightClass ?? "";
+      const canonicalArm = matchedDiv?.arm ?? normalizeArmCode(b?.arm);
+      const armFormatted = formatArmDisplayLabel(canonicalArm);
+      const divisionLabel = matchedDiv?.divisionLabel ?? `${canonicalWeightClass} • ${armFormatted}`;
+
+      const statsA = m.athleteAId ? statsByAthleteId.get(m.athleteAId) : undefined;
+      const statsB = m.athleteBId ? statsByAthleteId.get(m.athleteBId) : undefined;
+      const eloA = this.resolveArmAwareElo(statsA?.profile, canonicalArm);
+      const eloB = this.resolveArmAwareElo(statsB?.profile, canonicalArm);
+
+      return {
+        id: m.id,
+        bracketId: m.bracketId,
+        bracketName: b?.name ?? divisionLabel,
+        division: matchedDiv?.division ?? b?.division ?? "SENIOR",
+        divisionId: matchedDiv?.divisionId ?? b?.id ?? null,
+        weightClass: canonicalWeightClass,
+        arm: canonicalArm,
+        divisionLabel,
+        categoryLabel: divisionLabel,
+        round: m.round,
+        matchIndex: m.matchIndex,
+        bracketType: m.bracketType,
+        athleteAId: m.athleteAId,
+        athleteBId: m.athleteBId,
+        athleteAName: statsA?.profile?.displayName ?? null,
+        athleteBName: statsB?.profile?.displayName ?? null,
+        athleteAElo: eloA,
+        athleteBElo: eloB,
+        player1Elo: eloA,
+        player2Elo: eloB,
+        athleteAClubName: statsA?.clubName ?? null,
+        athleteBClubName: statsB?.clubName ?? null,
+        athleteAPrKg: statsA?.prKg ?? null,
+        athleteBPrKg: statsB?.prKg ?? null,
+        winnerId: m.winnerId,
+        scoreLine: m.scoreLine,
+        status: m.status,
+        tableId: m.tableId,
+        refereeId: m.refereeId,
+      };
+    });
   }
 
   static async confirmManualPayment(registrationId: string, actorId: string, actorRole: string) {

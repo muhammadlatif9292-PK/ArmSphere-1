@@ -253,10 +253,13 @@ class CommunityFeedScreen extends ConsumerStatefulWidget {
   ConsumerState<CommunityFeedScreen> createState() => _CommunityFeedScreenState();
 }
 
-class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
+class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
+    with WidgetsBindingObserver {
   CommunityVideoCategory? _selectedCategory;
   bool _isVerticalClipsMode = false;
   final ValueNotifier<String?> _activeVideoPostId = ValueNotifier<String?>(null);
+  final Map<String, GlobalKey> _videoCardKeys = <String, GlobalKey>{};
+  GoRouterDelegate? _attachedRouterDelegate;
 
   static const List<CommunityVideoCategory?> _filterOptions = [
     null, // All
@@ -264,7 +267,107 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _stopAllActiveVideos() {
+    if (_activeVideoPostId.value != null) {
+      _activeVideoPostId.value = null;
+    }
+  }
+
+  void _handleRouteChanged() {
+    if (!mounted) return;
+    final routerDelegate = _attachedRouterDelegate;
+    if (routerDelegate == null) return;
+    final currentUri = routerDelegate.currentConfiguration.uri.path;
+    if (currentUri != '/community') {
+      _stopAllActiveVideos();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shellScope = MainShellScope.maybeOf(context);
+    if (shellScope != null) {
+      final tabIndex = shellScope.activeTabIndex;
+      if (tabIndex != 3 || !shellScope.isRootTab) {
+        _stopAllActiveVideos();
+      }
+    }
+    try {
+      final routerDelegate = GoRouter.of(context).routerDelegate;
+      if (_attachedRouterDelegate != routerDelegate) {
+        _attachedRouterDelegate?.removeListener(_handleRouteChanged);
+        _attachedRouterDelegate = routerDelegate;
+        _attachedRouterDelegate!.addListener(_handleRouteChanged);
+      }
+    } catch (_) {
+      // Gracefully ignore when rendered outside GoRouter (e.g. isolated widget tests)
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      _stopAllActiveVideos();
+    }
+  }
+
+  GlobalKey _keyForPost(String postId) {
+    return _videoCardKeys.putIfAbsent(postId, () => GlobalKey());
+  }
+
+  void _checkActiveVideoVisibilityOnScroll(ScrollNotification scrollInfo) {
+    final activeId = _activeVideoPostId.value;
+    if (activeId == null) return;
+
+    // Immediately pause/unmount on fast drags so Android PlatformView never tears
+    if (scrollInfo is ScrollUpdateNotification) {
+      final delta = (scrollInfo.scrollDelta ?? 0.0).abs();
+      if (delta > 22.0) {
+        _stopAllActiveVideos();
+        return;
+      }
+    }
+
+    final cardContext = _videoCardKeys[activeId]?.currentContext;
+    if (cardContext == null) {
+      _stopAllActiveVideos();
+      return;
+    }
+    final renderObj = cardContext.findRenderObject();
+    if (renderObj is! RenderBox || !renderObj.attached || !renderObj.hasSize) {
+      return;
+    }
+    final cardTop = renderObj.localToGlobal(Offset.zero).dy;
+    final cardHeight = renderObj.size.height;
+    if (cardHeight <= 0) return;
+    final cardBottom = cardTop + cardHeight;
+    final media = MediaQuery.of(context);
+    final viewportTop = media.padding.top + 96.0;
+    final viewportBottom = media.size.height - kFloatingDockTotalHeight;
+    final visibleTop = cardTop < viewportTop ? viewportTop : cardTop;
+    final visibleBottom = cardBottom > viewportBottom ? viewportBottom : cardBottom;
+    final visibleHeight = (visibleBottom - visibleTop).clamp(0.0, cardHeight);
+    final visibleFraction = visibleHeight / cardHeight;
+    if (visibleFraction < 0.60) {
+      _stopAllActiveVideos();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _attachedRouterDelegate?.removeListener(_handleRouteChanged);
+    _attachedRouterDelegate = null;
+    _stopAllActiveVideos();
     _activeVideoPostId.dispose();
     super.dispose();
   }
@@ -272,7 +375,14 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final feedAsync = ref.watch(communityFeedProvider);
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final shellScope = MainShellScope.maybeOf(context);
+    final bool insideRootShell = shellScope != null;
+    if (shellScope != null &&
+        (shellScope.activeTabIndex != 3 || !shellScope.isRootTab)) {
+      if (_activeVideoPostId.value != null) {
+        _activeVideoPostId.value = null;
+      }
+    }
     final double bottomDockGap = insideRootShell
         ? (kFloatingDockTotalHeight - 34.0)
         : 0.0;
@@ -378,6 +488,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                         iconSize: 18,
                         onPressed: () {
                           HapticFeedback.selectionClick();
+                          _stopAllActiveVideos();
                           context.push('/messages');
                         },
                       ),
@@ -394,7 +505,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                             : AppTheme.textPure,
                         iconSize: 18,
                         onPressed: () {
-                          _activeVideoPostId.value = null;
+                          _stopAllActiveVideos();
                           setState(() {
                             _isVerticalClipsMode = !_isVerticalClipsMode;
                           });
@@ -404,7 +515,10 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                       CrystalHeaderActionPill(
                         label: 'POST CLIP',
                         icon: Icons.add,
-                        onTap: () => context.push('/community/post/create'),
+                        onTap: () {
+                          _stopAllActiveVideos();
+                          context.push('/community/post/create');
+                        },
                       ),
                     ],
                   ),
@@ -583,6 +697,9 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                                 child:
                                     NotificationListener<ScrollNotification>(
                                   onNotification: (scrollInfo) {
+                                    _checkActiveVideoVisibilityOnScroll(
+                                      scrollInfo,
+                                    );
                                     if (scrollInfo.metrics.pixels >=
                                         scrollInfo.metrics.maxScrollExtent -
                                             400) {
@@ -603,9 +720,13 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
                                         const SizedBox(height: 16),
                                     itemBuilder: (context, index) {
                                       final post = posts[index];
-                                      return _TacticalFeedCard(
-                                        post: post,
-                                        activeVideoPostId: _activeVideoPostId,
+                                      final pid = post['id']?.toString() ?? 'idx_$index';
+                                      return KeyedSubtree(
+                                        key: _keyForPost(pid),
+                                        child: _TacticalFeedCard(
+                                          post: post,
+                                          activeVideoPostId: _activeVideoPostId,
+                                        ),
                                       );
                                     },
                                   ),
@@ -676,6 +797,7 @@ class _TacticalFeedCard extends ConsumerWidget {
                           ? null
                           : () {
                               HapticFeedback.selectionClick();
+                              activeVideoPostId.value = null;
                               context.push('/athlete/public/$athleteId');
                             },
                       borderRadius: BorderRadius.circular(8),

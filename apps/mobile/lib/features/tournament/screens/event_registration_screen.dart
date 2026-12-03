@@ -278,6 +278,27 @@ class _EventRegistrationScreenState
       authProfile ?? <String, dynamic>{'id': effectiveUserId},
     );
 
+    final athleteProf = ref.read(athleteProfileProvider).valueOrNull;
+    final rawClub = (athleteProf?['clubName'] ??
+            authProfile?['clubName'] ??
+            authProfile?['club'] ??
+            '')
+        .toString()
+        .trim();
+    final int? armAwareElo = _armChoice == 'LEFT'
+        ? ((athleteProf?['leftArmElo'] as num?)?.toInt() ??
+            (authProfile?['leftArmElo'] as num?)?.toInt() ??
+            (athleteProf?['eloRating'] as num?)?.toInt() ??
+            (authProfile?['eloRating'] as num?)?.toInt() ??
+            (authProfile?['elo'] as num?)?.toInt())
+        : ((athleteProf?['rightArmElo'] as num?)?.toInt() ??
+            (authProfile?['rightArmElo'] as num?)?.toInt() ??
+            (athleteProf?['eloRating'] as num?)?.toInt() ??
+            (authProfile?['eloRating'] as num?)?.toInt() ??
+            (authProfile?['elo'] as num?)?.toInt());
+    final double? realPrKg = (athleteProf?['prKg'] as num?)?.toDouble() ??
+        (authProfile?['prKg'] as num?)?.toDouble();
+
     final localEntry =
         await TournamentOfflineStore.submitAthleteApplicationOfflineSafe(
           hive: hive,
@@ -287,15 +308,15 @@ class _EventRegistrationScreenState
           userId: effectiveUserId,
           profileQrCode: canonicalProfileQr,
           athleteName: athleteName,
+          clubName: rawClub.isNotEmpty ? rawClub : null,
+          weightClass: _selectedWeightClass,
           weightCategory: _selectedWeightClass,
           arm: _armChoice,
           division: _selectedDivision,
           divisionId: _selectedDivisionId,
           guestCount: _guestCount,
-          elo:
-              (authProfile?['eloRating'] as num?)?.toInt() ??
-              (authProfile?['elo'] as num?)?.toInt() ??
-              1000,
+          elo: armAwareElo,
+          prKg: realPrKg,
         );
 
     try {
@@ -305,6 +326,7 @@ class _EventRegistrationScreenState
             eventId: widget.tournamentId,
             athleteId: athleteId,
             division: _selectedDivision,
+            divisionId: _selectedDivisionId,
             weightClass: _selectedWeightClass,
             arm: _armChoice,
           );
@@ -605,12 +627,11 @@ class _EventRegistrationScreenState
               children: [
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
+                    padding: const EdgeInsets.fromLTRB(
                       AppTheme.space16,
                       AppTheme.space16,
                       AppTheme.space16,
-                      MediaQuery.viewInsetsOf(context).bottom +
-                          AppTheme.space24,
+                      AppTheme.space24,
                     ),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,

@@ -17,6 +17,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
     required String division,
     required String weightClass,
     required String arm,
+    String? divisionId,
     String? notes,
   }) async {
     final repo = ref.read(tournamentRepositoryProvider);
@@ -26,6 +27,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       division: division,
       weightClass: weightClass,
       arm: arm,
+      divisionId: divisionId,
       notes: notes,
     );
     try {
@@ -39,6 +41,8 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
         'eventId': eventId,
         'athleteId': athleteId,
         'division': division,
+        if (divisionId != null && divisionId.trim().isNotEmpty)
+          'divisionId': divisionId.trim(),
         'weightClass': weightClass,
         'arm': arm,
         'status': response['status'] ?? 'PENDING_WEIGH_IN',
