@@ -34,6 +34,14 @@ const createEventSchema = z.object({
   assignedRefereeIds: z.array(z.string()).optional(),
   assignedReferees: z.array(z.any()).optional(),
   appliedAthletes: z.array(z.any()).optional(),
+  scheduleMilestones: z.record(z.any()).optional(),
+  registrationOpensAt: z.string().optional(),
+  registrationClosesAt: z.string().optional(),
+  weighInDate: z.string().optional(),
+  weighInStartTime: z.string().optional(),
+  weighInEndTime: z.string().optional(),
+  competitionStartAt: z.string().optional(),
+  finalsAwardsAt: z.string().optional(),
   idempotencyKey: z.string().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
@@ -68,6 +76,14 @@ const editEventSchema = z.object({
   assignedRefereeIds: z.array(z.string()).optional(),
   assignedReferees: z.array(z.any()).optional(),
   appliedAthletes: z.array(z.any()).optional(),
+  scheduleMilestones: z.record(z.any()).optional(),
+  registrationOpensAt: z.string().optional(),
+  registrationClosesAt: z.string().optional(),
+  weighInDate: z.string().optional(),
+  weighInStartTime: z.string().optional(),
+  weighInEndTime: z.string().optional(),
+  competitionStartAt: z.string().optional(),
+  finalsAwardsAt: z.string().optional(),
   idempotencyKey: z.string().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
@@ -108,8 +124,9 @@ const verifyProfileQrSchema = z.object({
 
 const reassignSchema = z.object({
   registrationId: z.string().uuid("Registration ID must be valid"),
-  newDivision: z.string().min(2, "New division is required"),
-  newWeightClass: z.string().min(2, "New weight class is required")
+  newDivision: z.string().min(2, "New division must be at least 2 characters").optional(),
+  newWeightClass: z.string().min(2, "New weight class is required"),
+  newArm: z.enum(["LEFT", "RIGHT", "BOTH"]).optional(),
 });
 
 const createBracketSchema = z.object({
@@ -355,7 +372,8 @@ export class TournamentController {
         validated.registrationId,
         validated.newDivision,
         validated.newWeightClass,
-        req.user!.id
+        req.user!.id,
+        validated.newArm
       );
       res.json(registration);
     } catch (error) {

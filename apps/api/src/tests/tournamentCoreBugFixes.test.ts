@@ -418,4 +418,174 @@ describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats &
 
     expect(testDbStore.tournamentMatches.length).toBe(0);
   });
+
+  // =========================================================================
+  // PART 1 & PART 2: 5 SCHEDULE MILESTONES + PUBLISH ROUND-TRIP PERSISTENCE
+  // =========================================================================
+  it("persists all 5 schedule milestones and Stage 01 tables/referees through create, patch, publish, detail, and org list", async () => {
+    const milestonesPayload = {
+      registrationOpensAt: "2026-11-22T04:00:00.000Z",
+      registrationClosesAt: "2026-12-05T18:59:00.000Z",
+      weighInDate: "2026-12-06",
+      weighInStartTime: "08:00",
+      weighInEndTime: "10:00",
+      competitionStartAt: "2026-12-06T05:30:00.000Z",
+      finalsAwardsAt: "2026-12-06T13:00:00.000Z",
+    };
+
+    const createRes = await request(app)
+      .post("/tournaments/events")
+      .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR, UUID_DIRECTOR))
+      .send({
+        name: "Tigers Championship",
+        organizationId: UUID_ORG,
+        registrationStart: milestonesPayload.registrationOpensAt,
+        registrationEnd: milestonesPayload.registrationClosesAt,
+        startDate: milestonesPayload.competitionStartAt,
+        endDate: milestonesPayload.finalsAwardsAt,
+        scheduleMilestones: milestonesPayload,
+        province: "Punjab",
+        city: "Lahore",
+        venue: "Malikabad Arena",
+        capacity: 120,
+        tableCount: 2,
+        tables: [
+          {
+            id: "table_1",
+            name: "Table 1",
+            assignedRefereeIds: [UUID_REF_1],
+          },
+          {
+            id: "table_2",
+            name: "Table 2",
+            assignedRefereeIds: [UUID_REF_2],
+          },
+        ],
+        assignedRefereeIds: [UUID_REF_1, UUID_REF_2],
+        weightCategories: [
+          { id: "wc_70", label: "70 kg", division: "SENIOR", rightArmEnabled: true, leftArmEnabled: true },
+          { id: "wc_80", label: "80 kg", division: "SENIOR", rightArmEnabled: true, leftArmEnabled: true },
+          { id: "wc_90", label: "90 kg", division: "SENIOR", rightArmEnabled: true, leftArmEnabled: false },
+        ],
+      });
+
+    expect(createRes.status).toBe(201);
+    const eventId = createRes.body.id;
+    expect(createRes.body.scheduleMilestones).toMatchObject({
+      weighInDate: "2026-12-06T00:00:00.000Z",
+      weighInStartTime: "08:00",
+      weighInEndTime: "10:00",
+    });
+
+    // Update weigh-in window via PATCH and verify persistence
+    const patchRes = await request(app)
+      .patch(`/tournaments/events/${eventId}`)
+      .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR, UUID_DIRECTOR))
+      .send({
+        scheduleMilestones: {
+          ...milestonesPayload,
+          weighInStartTime: "08:30",
+          weighInEndTime: "10:30",
+        },
+      });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.scheduleMilestones.weighInStartTime).toBe("08:30");
+    expect(patchRes.body.scheduleMilestones.weighInEndTime).toBe("10:30");
+
+    // Publish event — MUST return enriched Stage 01 tables (with tableNumber), referees, and scheduleMilestones
+    const publishRes = await request(app)
+      .post(`/tournaments/events/${eventId}/publish`)
+      .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR, UUID_DIRECTOR));
+    expect(publishRes.status).toBe(200);
+    expect(publishRes.body.status).toBe("PUBLISHED");
+    expect(publishRes.body.assignedRefereeIds).toEqual(
+      expect.arrayContaining([UUID_REF_1, UUID_REF_2])
+    );
+    expect(publishRes.body.tables[0].tableNumber).toBe(1);
+    expect(publishRes.body.tables[1].tableNumber).toBe(2);
+    expect(publishRes.body.scheduleMilestones.weighInStartTime).toBe("08:30");
+
+    // Verify BOTH detail endpoint and organization list endpoint return full Stage 01 + 5 milestones
+    const detailRes = await request(app).get(`/tournaments/events/${eventId}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.assignedRefereeIds).toEqual(
+      expect.arrayContaining([UUID_REF_1, UUID_REF_2])
+    );
+    expect(detailRes.body.assignedReferees.length).toBe(2);
+    expect(detailRes.body.tables[0].tableNumber).toBe(1);
+    expect(detailRes.body.scheduleMilestones).toMatchObject({
+      weighInDate: "2026-12-06T00:00:00.000Z",
+      weighInStartTime: "08:30",
+      weighInEndTime: "10:30",
+    });
+
+    const orgListRes = await request(app).get(`/organizations/${UUID_ORG}/tournaments`);
+    expect(orgListRes.status).toBe(200);
+    const listed = orgListRes.body.data.find((e: any) => e.id === eventId);
+    expect(listed).toBeDefined();
+    expect(listed.assignedRefereeIds).toEqual(
+      expect.arrayContaining([UUID_REF_1, UUID_REF_2])
+    );
+    expect(listed.tables[0].tableNumber).toBe(1);
+    expect(listed.scheduleMilestones).toMatchObject({
+      weighInDate: "2026-12-06T00:00:00.000Z",
+      weighInStartTime: "08:30",
+      weighInEndTime: "10:30",
+    });
+  });
+
+  // =========================================================================
+  // PART 4: WEIGH-IN REASSIGNMENT WITH OPTIONAL ARM SUPPORT
+  // =========================================================================
+  it("reassigns overweight registration to the next eligible same-arm division via /tournaments/registrations/reassign", async () => {
+    const createRes = await request(app)
+      .post("/tournaments/events")
+      .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR, UUID_DIRECTOR))
+      .send({
+        name: "Scale Reassign Cup",
+        organizationId: UUID_ORG,
+        registrationStart: "2026-01-01T00:00:00Z",
+        registrationEnd: "2027-07-20T23:59:59Z",
+        startDate: "2027-08-01T08:00:00Z",
+        endDate: "2027-08-02T18:00:00Z",
+        province: "Punjab",
+        city: "Lahore",
+        venue: "Arena Hall",
+        capacity: 64,
+        weightCategories: [
+          { id: "wc_80", label: "80 kg", division: "SENIOR", rightArmEnabled: true, leftArmEnabled: true },
+          { id: "wc_90", label: "90 kg", division: "SENIOR", rightArmEnabled: true, leftArmEnabled: true },
+        ],
+      });
+    expect(createRes.status).toBe(201);
+    const eventId = createRes.body.id;
+    const storedEvent = testDbStore.events.find((e) => e.id === eventId);
+    storedEvent.status = "PUBLISHED";
+
+    const regRes = await request(app)
+      .post("/tournaments/registrations")
+      .set("Authorization", authHeader(UserRole.ATHLETE, UUID_USER_A))
+      .send({
+        eventId,
+        athleteId: UUID_ATHLETE_A,
+        division: "SENIOR",
+        weightClass: "80 kg",
+        arm: "RIGHT",
+      });
+    expect(regRes.status).toBe(201);
+    const registrationId = regRes.body.id;
+
+    const reassignRes = await request(app)
+      .post("/tournaments/registrations/reassign")
+      .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR, UUID_DIRECTOR))
+      .send({
+        registrationId,
+        newWeightClass: "90 kg",
+        newArm: "RIGHT",
+      });
+    expect(reassignRes.status).toBe(200);
+    expect(reassignRes.body.weightClass).toBe("90 kg");
+    expect(reassignRes.body.arm).toBe("RIGHT");
+  });
 });
+

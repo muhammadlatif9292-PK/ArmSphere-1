@@ -204,6 +204,13 @@
       "when": 1787432519277,
       "tag": "0028_fix_organization_armwrestling_typo",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1787432519278,
+      "tag": "0029_event_schedule_milestones",
+      "breakpoints": true
     }
   ]
 }

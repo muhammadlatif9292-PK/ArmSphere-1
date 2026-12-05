@@ -377,16 +377,54 @@ class TournamentOfflineStore {
     return null;
   }
 
+  static bool _isEmptyOverlayValue(dynamic val) {
+    if (val == null) return true;
+    if (val is String) return val.trim().isEmpty;
+    if (val is List) return val.isEmpty;
+    if (val is Map) return val.isEmpty;
+    return false;
+  }
+
+  static bool _hasTableReferees(dynamic rawTables) {
+    if (rawTables is! List) return false;
+    for (final t in rawTables) {
+      if (t is Map &&
+          t['assignedRefereeIds'] is List &&
+          (t['assignedRefereeIds'] as List).isNotEmpty) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static Map<String, dynamic> _ensureNormalizedTournament(
     Map<String, dynamic> raw,
   ) {
     final step1 = raw['step1Config'] is Map
         ? Map<String, dynamic>.from(raw['step1Config'] as Map)
         : const <String, dynamic>{};
-    final merged = <String, dynamic>{
-      ...step1,
-      ...raw,
+    final merged = <String, dynamic>{...step1};
+    const protectedKeys = <String>{
+      'tables',
+      'assignedRefereeIds',
+      'assignedReferees',
+      'weightCategories',
+      'awardsConfig',
+      'scheduleMilestones',
+      'organizationName',
+      'entryFeePkr',
+      'entryFeeConfigured',
     };
+    raw.forEach((key, value) {
+      if (protectedKeys.contains(key) &&
+          _isEmptyOverlayValue(value) &&
+          !_isEmptyOverlayValue(merged[key])) {
+        return;
+      }
+      if (value != null || !merged.containsKey(key)) {
+        merged[key] = value;
+      }
+    });
 
     final id = (merged['id'] ?? 'tourney_released_01').toString();
     final tableCount = ((merged['tableCount'] ?? merged['tablesCount'] ?? 1) as num)
@@ -395,9 +433,13 @@ class TournamentOfflineStore {
 
     final weightCategories = extractRealWeightCategories(merged);
 
-    final rawTables = (raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+    final rawTables = _hasTableReferees(raw['tables'])
         ? (raw['tables'] as List)
-        : (step1['tables'] is List ? (step1['tables'] as List) : const []);
+        : (_hasTableReferees(step1['tables'])
+            ? (step1['tables'] as List)
+            : ((raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+                ? (raw['tables'] as List)
+                : (step1['tables'] is List ? (step1['tables'] as List) : const [])));
     final existingTables = rawTables
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -409,7 +451,8 @@ class TournamentOfflineStore {
 
     for (int i = 1; i <= tableCount; i++) {
       final found =
-          existingTables.where((t) => t['tableNumber'] == i).firstOrNull;
+          existingTables.where((t) => (t['tableNumber'] as num?)?.toInt() == i).firstOrNull ??
+              (i - 1 < existingTables.length ? existingTables[i - 1] : null);
       final refIds = found?['assignedRefereeIds'] is List
           ? List<String>.from(found!['assignedRefereeIds'] as List)
               .map((s) => s.trim())
@@ -435,7 +478,7 @@ class TournamentOfflineStore {
       }
       tables.add({
         'tableNumber': i,
-        'tableName': found?['tableName']?.toString() ?? 'Table $i',
+        'tableName': (found?['tableName'] ?? found?['name'])?.toString() ?? 'Table $i',
         'assignedCategoryDivisionIds':
             found?['assignedCategoryDivisionIds'] is List
                 ? List<String>.from(
@@ -465,12 +508,34 @@ class TournamentOfflineStore {
         }
       }
     }
+    // Hydrate table 1 if top-level assignedRefereeIds exist but table list lost them
+    if (tables.isNotEmpty &&
+        !_hasTableReferees(tables) &&
+        aggregatedRefIds.isNotEmpty) {
+      tables[0]['assignedRefereeIds'] = List<String>.from(aggregatedRefIds);
+      tables[0]['assignedRefereeNames'] = aggregatedRefIds.map((rid) {
+        final ro = aggregatedRefsById[rid];
+        final name = (ro?['fullName'] ?? ro?['name'] ?? '').toString().trim();
+        return name.isNotEmpty ? name : rid;
+      }).toList();
+      if (aggregatedRefsById.isNotEmpty) {
+        tables[0]['assignedReferees'] = aggregatedRefsById.values.toList();
+      }
+    }
     // Preserve top-level assignedReferees metadata back on merged map
     if (aggregatedRefIds.isNotEmpty) {
       merged['assignedRefereeIds'] = aggregatedRefIds;
     }
     if (aggregatedRefsById.isNotEmpty) {
       merged['assignedReferees'] = aggregatedRefsById.values.toList();
+    }
+    final rawMilestones = raw['scheduleMilestones'] is Map
+        ? Map<String, dynamic>.from(raw['scheduleMilestones'] as Map)
+        : (step1['scheduleMilestones'] is Map
+            ? Map<String, dynamic>.from(step1['scheduleMilestones'] as Map)
+            : null);
+    if (rawMilestones != null && rawMilestones.isNotEmpty) {
+      merged['scheduleMilestones'] = rawMilestones;
     }
 
     final awardsConfig = (merged['awardsConfig'] is Map)
@@ -901,9 +966,60 @@ class TournamentOfflineStore {
   }) {
     final combined = <String, dynamic>{
       if (existingLocal != null) ...existingLocal,
-      ...incoming,
-      'id': tournamentId,
     };
+    const protectedStage1Keys = <String>{
+      'step1Config',
+      'tables',
+      'assignedRefereeIds',
+      'assignedReferees',
+      'awardsConfig',
+      'scheduleMilestones',
+      'entryFeePkr',
+      'entryFeeConfigured',
+      'organizationName',
+    };
+    incoming.forEach((key, value) {
+      if (key == 'tables') {
+        if (_hasTableReferees(value) ||
+            (!_hasTableReferees(combined['tables']) && !_isEmptyOverlayValue(value))) {
+          combined[key] = value;
+        }
+        return;
+      }
+      if (protectedStage1Keys.contains(key) &&
+          _isEmptyOverlayValue(value) &&
+          !_isEmptyOverlayValue(combined[key])) {
+        return;
+      }
+      if (value != null || !combined.containsKey(key)) {
+        combined[key] = value;
+      }
+    });
+    if (existingLocal?['step1Config'] is Map && incoming['step1Config'] is Map) {
+      final mergedStep1 = <String, dynamic>{
+        ...Map<String, dynamic>.from(existingLocal!['step1Config'] as Map),
+      };
+      (incoming['step1Config'] as Map).forEach((k, v) {
+        final ks = k.toString();
+        if (ks == 'tables') {
+          if (_hasTableReferees(v) ||
+              (!_hasTableReferees(mergedStep1['tables']) && !_isEmptyOverlayValue(v))) {
+            mergedStep1[ks] = v;
+          }
+          return;
+        }
+        if (protectedStage1Keys.contains(ks) &&
+            _isEmptyOverlayValue(v) &&
+            !_isEmptyOverlayValue(mergedStep1[ks])) {
+          return;
+        }
+        if (v != null || !mergedStep1.containsKey(ks)) {
+          mergedStep1[ks] = v;
+        }
+      });
+      combined['step1Config'] = mergedStep1;
+    }
+    combined['id'] = tournamentId;
 
     final incomingCats = extractRealWeightCategories(incoming);
     final localCats = existingLocal != null
@@ -922,10 +1038,23 @@ class TournamentOfflineStore {
         (existing) => _isSameAthleteRegistration(existing, entry),
       );
       if (idx != -1) {
-        mergedAthletes[idx] = <String, dynamic>{
-          ...mergedAthletes[idx],
+        final prev = mergedAthletes[idx];
+        final prevStatus = (prev['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
+        final nextStatus = (entry['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
+        final mergedEntry = <String, dynamic>{
+          ...prev,
           ...entry,
         };
+        if (prevStatus != 'PENDING' && nextStatus == 'PENDING') {
+          mergedEntry['weighInStatus'] = prev['weighInStatus'];
+          if (prev['measuredWeightKg'] != null && entry['measuredWeightKg'] == null) {
+            mergedEntry['measuredWeightKg'] = prev['measuredWeightKg'];
+          }
+          if (prev['weighedInAt'] != null && entry['weighedInAt'] == null) {
+            mergedEntry['weighedInAt'] = prev['weighedInAt'];
+          }
+        }
+        mergedAthletes[idx] = mergedEntry;
       } else {
         mergedAthletes.add(entry);
       }

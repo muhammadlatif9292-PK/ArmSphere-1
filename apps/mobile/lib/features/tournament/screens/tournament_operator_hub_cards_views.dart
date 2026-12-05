@@ -1399,12 +1399,9 @@ class Card4WeighInVerificationView extends StatefulWidget {
 
 class _Card4WeighInVerificationViewState
     extends State<Card4WeighInVerificationView> {
-  late final TextEditingController _qrScanController;
-  late final TextEditingController _measuredWeightController;
+  late final TextEditingController _searchController;
   late List<Map<String, dynamic>> _athletesList;
-  String _manualSearchQuery = '';
-  String _statusFilter = 'ALL'; // ALL, PENDING, VERIFIED, UNMATCHED
-  Map<String, dynamic>? _activeScannedAthlete;
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -1412,29 +1409,26 @@ class _Card4WeighInVerificationViewState
     _athletesList = widget.appliedAthletes
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    _qrScanController =
-        TextEditingController(text: widget.initialScannedQrCode ?? '');
-    _measuredWeightController = TextEditingController();
+    _searchController = TextEditingController();
 
-    if (widget.initialScannedQrCode != null &&
-        widget.initialScannedQrCode!.trim().isNotEmpty) {
-      _resolveQrScan(widget.initialScannedQrCode!.trim(), showToast: false);
-    } else if (widget.initialSelectedAthleteId != null &&
-        widget.initialSelectedAthleteId!.trim().isNotEmpty) {
-      final target = widget.initialSelectedAthleteId!.trim();
-      final found = _athletesList
-          .where((a) =>
-              a['id']?.toString() == target ||
-              a['athleteId']?.toString() == target ||
-              resolveAthleteQr(a) == target)
-          .firstOrNull;
-      if (found != null) {
-        _selectAthleteForWeighIn(found);
-      } else if (_athletesList.isNotEmpty) {
-        _selectAthleteForWeighIn(_athletesList.first);
-      }
-    } else if (_athletesList.isNotEmpty) {
-      _selectAthleteForWeighIn(_athletesList.first);
+    // Never auto-select any athlete or pre-fill a scale weight on initial entry.
+    // Only auto-open the weigh-in sheet when explicitly launched with a scanned
+    // QR code or selected athlete ID shortcut from Athlete Registry.
+    final initialQr = (widget.initialScannedQrCode ?? '').trim();
+    final initialId = (widget.initialSelectedAthleteId ?? '').trim();
+    if (initialQr.isNotEmpty || initialId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Map<String, dynamic>? target;
+        if (initialQr.isNotEmpty) {
+          target = _findAthleteByQrOrId(initialQr);
+        } else if (initialId.isNotEmpty) {
+          target = _findAthleteByQrOrId(initialId);
+        }
+        if (target != null) {
+          _openWeighInBottomSheet(target);
+        }
+      });
     }
   }
 
@@ -1444,343 +1438,1342 @@ class _Card4WeighInVerificationViewState
     _athletesList = widget.appliedAthletes
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    if (_activeScannedAthlete != null) {
-      final activeId = _activeScannedAthlete!['id'];
-      final updatedActive =
-          _athletesList.where((a) => a['id'] == activeId).firstOrNull;
-      if (updatedActive != null) {
-        _activeScannedAthlete = updatedActive;
-      }
-    }
   }
 
   @override
   void dispose() {
-    _qrScanController.dispose();
-    _measuredWeightController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  void _emitAthletesUpdate(
-    List<Map<String, dynamic>> updatedList, {
-    required String actionType,
-    required Map<String, dynamic> syncPayload,
-    required String bannerMessage,
-  }) {
-    setState(() {
-      _athletesList = updatedList;
+  String _athleteDisplayName(Map<String, dynamic> athlete) {
+    final name = (athlete['athleteName'] ??
+            athlete['fullName'] ??
+            athlete['displayName'] ??
+            athlete['name'] ??
+            'Athlete')
+        .toString()
+        .trim();
+    return name.isEmpty ? 'Athlete' : name;
+  }
+
+  String _athleteDivisionLabel(Map<String, dynamic> athlete) {
+    final cat = (athlete['categoryLabel'] ?? athlete['divisionLabel'] ?? '')
+        .toString()
+        .trim();
+    if (cat.isNotEmpty && cat.toLowerCase() != 'null') return cat;
+    final weight = resolveAthleteWeightLimitLabel(athlete);
+    final arm = _athleteArmLabel(athlete);
+    return '$weight • $arm';
+  }
+
+  String _athleteArmUpper(Map<String, dynamic> athlete) {
+    final raw = (athlete['armCode'] ??
+            athlete['arm'] ??
+            athlete['registeredArm'] ??
+            athlete['categoryLabel'] ??
+            'RIGHT')
+        .toString()
+        .toUpperCase();
+    return raw.contains('LEFT') ? 'LEFT' : 'RIGHT';
+  }
+
+  String _athleteArmLabel(Map<String, dynamic> athlete) {
+    return _athleteArmUpper(athlete) == 'LEFT' ? 'Left Arm' : 'Right Arm';
+  }
+
+  String _athleteKey(Map<String, dynamic> athlete) {
+    return (athlete['id'] ??
+            athlete['registrationId'] ??
+            athlete['athleteId'] ??
+            athlete['athleteName'] ??
+            athlete['fullName'] ??
+            '')
+        .toString()
+        .trim();
+  }
+
+  bool _isRealTournamentDivision(Map<String, dynamic> athlete) {
+    if (widget.separatedDivisions.isEmpty) return true;
+    final currentLabel = _athleteDivisionLabel(athlete);
+    final currentWeight = resolveAthleteWeightLimitLabel(athlete);
+    final currentArm = _athleteArmUpper(athlete);
+    return widget.separatedDivisions.any((d) {
+      final dLabel = (d['label'] ?? '').trim();
+      final dWeight = (d['weightLabel'] ?? '').trim();
+      final dArm = (d['arm'] ?? '').toUpperCase().contains('LEFT')
+          ? 'LEFT'
+          : 'RIGHT';
+      if (dLabel.isNotEmpty &&
+          TournamentOfflineStore.divisionsMatch(currentLabel, dLabel)) {
+        return true;
+      }
+      if (dArm != currentArm) return false;
+      final aCeil = parseWeightClassCeilingKg(currentWeight);
+      final dCeil = parseWeightClassCeilingKg(dWeight);
+      return (aCeil - dCeil).abs() < 0.05;
     });
-    if (widget.onUpdateAthletes != null) {
-      widget.onUpdateAthletes!(updatedList);
-    }
-    if (widget.onCommitWeighInAction != null) {
-      widget.onCommitWeighInAction!(
-        updatedAthletes: updatedList,
-        actionType: actionType,
-        syncPayload: syncPayload,
-        bannerMessage: bannerMessage,
-      );
-    }
   }
 
-  void _selectAthleteForWeighIn(Map<String, dynamic> athlete) {
-    final existingWeight = athlete['measuredWeightKg'];
-    final weightLabel = resolveAthleteWeightLimitLabel(athlete);
-    final ceiling = parseWeightClassCeilingKg(weightLabel);
-    setState(() {
-      _activeScannedAthlete = athlete;
-      _qrScanController.text = resolveAthleteQr(athlete);
-      if (existingWeight != null) {
-        _measuredWeightController.text = existingWeight.toString();
-      } else if (ceiling < 500) {
-        _measuredWeightController.text = (ceiling - 1.2).toStringAsFixed(1);
-      } else {
-        _measuredWeightController.text = '98.5';
-      }
-    });
-  }
-
-  void _resolveQrScan(String rawInput, {bool showToast = true}) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    final query = rawInput.trim().toLowerCase();
-    if (query.isEmpty) return;
-
-    Map<String, dynamic>? matched =
-        TournamentOfflineStore.resolveAthleteFromQrOrQuery(
-      tournament: <String, dynamic>{'appliedAthletes': _athletesList},
-      rawInput: rawInput,
-    );
-    if (matched == null) {
-      for (final a in _athletesList) {
-        final qr = resolveAthleteQr(a).toLowerCase();
-        final id = (a['id'] ?? '').toString().toLowerCase();
-        final userId = (a['userId'] ?? '').toString().toLowerCase();
-        final name = (a['athleteName'] ?? '').toString().toLowerCase();
-        if (qr == query ||
-            id == query ||
-            userId == query ||
-            qr.contains(query) ||
-            name.contains(query)) {
-          matched = a;
-          break;
-        }
-      }
-    }
-
-    if (matched != null) {
-      HapticFeedback.mediumImpact();
-      _selectAthleteForWeighIn(matched);
-      if (showToast && mounted) {
-        CrystalToast.show(
-          context,
-          title: 'Profile QR Verified on Scale',
-          message:
-              'Loaded ${matched['athleteName']} (${matched['categoryLabel']}) for scale verification.',
-          type: CrystalToastType.success,
-        );
-      }
-    } else if (showToast && mounted) {
-      CrystalToast.show(
-        context,
-        title: 'Athlete Not Found',
-        message: 'Select any athlete from the roster below to verify weight.',
-        type: CrystalToastType.warning,
-      );
-    }
-  }
-
-  void _commitWeighInDecision({
-    required Map<String, dynamic> athlete,
-    required double measuredKg,
-    required String targetStatus, // 'VERIFIED' or 'UNMATCHED'
-    String? unmatchReason,
+  Map<String, String>? _findBestEligibleDivisionForWeight({
+    required double weightKg,
+    required String armUpper,
+    String? excludeLabel,
   }) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    HapticFeedback.heavyImpact();
-    final id = athlete['id'];
-    final weightLimitStr = resolveAthleteWeightLimitLabel(athlete);
-    final updatedList = _athletesList.map((a) {
-      if (a['id'] != id) return a;
-      final copy = Map<String, dynamic>.from(a);
-      copy['measuredWeightKg'] = measuredKg;
-      copy['weighInStatus'] = targetStatus;
-      copy['weighedInAt'] = DateTime.now().toIso8601String();
-      if (targetStatus == 'UNMATCHED') {
-        copy['unmatchReason'] = unmatchReason ??
-            'Scale weight $measuredKg kg exceeds limit ($weightLimitStr)';
-      } else {
-        copy.remove('unmatchReason');
-      }
-      return copy;
+    final sameArm = widget.separatedDivisions.where((d) {
+      final dArm = (d['arm'] ?? d['label'] ?? '').toUpperCase().contains('LEFT')
+          ? 'LEFT'
+          : 'RIGHT';
+      return dArm == armUpper;
     }).toList();
 
-    final refreshed = updatedList.firstWhere(
-      (a) => a['id'] == id,
-      orElse: () => athlete,
-    );
-    setState(() {
-      _activeScannedAthlete = refreshed;
-    });
+    final candidates = sameArm.where((d) {
+      final label = (d['label'] ?? '').trim();
+      if (excludeLabel != null &&
+          excludeLabel.isNotEmpty &&
+          TournamentOfflineStore.divisionsMatch(label, excludeLabel)) {
+        return false;
+      }
+      final weightText = (d['weightLabel'] ?? label).trim();
+      final ceiling = parseWeightClassCeilingKg(weightText);
+      return ceiling >= 999.0 || weightKg <= ceiling;
+    }).toList();
 
+    if (candidates.isEmpty) return null;
+
+    candidates.sort((a, b) {
+      final aCeil = parseWeightClassCeilingKg(a['weightLabel'] ?? a['label']);
+      final bCeil = parseWeightClassCeilingKg(b['weightLabel'] ?? b['label']);
+      return aCeil.compareTo(bCeil);
+    });
+    return candidates.first;
+  }
+
+  Map<String, dynamic>? _findAthleteByQrOrId(String rawQuery) {
+    final trimmed = rawQuery.trim();
+    if (trimmed.isEmpty) return null;
+
+    final resolved = TournamentOfflineStore.resolveAthleteFromQrOrQuery(
+      athletes: _athletesList,
+      rawQuery: trimmed,
+    );
+    if (resolved != null) return resolved;
+
+    final lower = trimmed.toLowerCase();
+    for (final athlete in _athletesList) {
+      final id = (athlete['id'] ?? '').toString().trim().toLowerCase();
+      final regId = (athlete['registrationId'] ?? '').toString().trim().toLowerCase();
+      final athId = (athlete['athleteId'] ?? '').toString().trim().toLowerCase();
+      final userId = (athlete['userId'] ?? '').toString().trim().toLowerCase();
+      final qr = resolveAthleteQr(athlete).toLowerCase();
+      final name = _athleteDisplayName(athlete).toLowerCase();
+      if (id == lower ||
+          regId == lower ||
+          athId == lower ||
+          userId == lower ||
+          (qr.isNotEmpty && (qr == lower || qr.contains(lower) || lower.contains(qr))) ||
+          name == lower) {
+        return athlete;
+      }
+    }
+    return null;
+  }
+
+  void _emitAthletesUpdate(
+    List<Map<String, dynamic>> nextList, {
+    String actionType = 'VERIFY_WEIGH_IN',
+    Map<String, dynamic>? syncPayload,
+    String? bannerMessage,
+  }) {
+    setState(() {
+      _athletesList = nextList;
+    });
+    widget.onUpdateAthletes?.call(nextList);
+    if (widget.onCommitWeighInAction != null && syncPayload != null) {
+      widget.onCommitWeighInAction!(
+        updatedAthletes: nextList,
+        actionType: actionType,
+        syncPayload: syncPayload,
+        bannerMessage: bannerMessage ?? 'Saved / Done • Weigh-In Updated',
+      );
+    }
+  }
+
+  void _verifyAthleteWeight({
+    required Map<String, dynamic> athlete,
+    required double weightKg,
+  }) {
+    final targetKey = _athleteKey(athlete);
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final nextList = _athletesList.map((a) {
+      if (_athleteKey(a) != targetKey) return a;
+      return <String, dynamic>{
+        ...a,
+        'measuredWeightKg': weightKg,
+        'weighInStatus': 'VERIFIED',
+        'weighedInAt': nowIso,
+      };
+    }).toList();
+
+    final name = _athleteDisplayName(athlete);
+    final weightStr = weightKg.toStringAsFixed(1);
     _emitAthletesUpdate(
-      updatedList,
+      nextList,
       actionType: 'VERIFY_WEIGH_IN',
       syncPayload: {
         'eventId': widget.tournament['id'],
-        'athleteId': id,
-        'measuredWeightKg': measuredKg,
-        'weighInStatus': targetStatus,
+        'registrationId': athlete['registrationId'] ?? athlete['id'],
+        'athleteId': athlete['athleteId'] ?? athlete['id'],
+        'measuredWeightKg': weightKg,
+        'weighInStatus': 'VERIFIED',
       },
-      bannerMessage: targetStatus == 'VERIFIED'
-          ? 'Weight Verified (${measuredKg.toStringAsFixed(1)} kg)'
-          : 'Marked Unmatched (${measuredKg.toStringAsFixed(1)} kg)',
+      bannerMessage: 'Saved / Done • $name ($weightStr kg)',
     );
 
-    if (mounted) {
-      CrystalToast.show(
-        context,
-        title: targetStatus == 'VERIFIED'
-            ? 'Weight Verified ✓'
-            : 'Marked Unmatch ⚠',
-        message: targetStatus == 'VERIFIED'
-            ? '${athlete['athleteName']} verified at ${measuredKg.toStringAsFixed(1)} kg.'
-            : '${athlete['athleteName']} marked UNMATCH at ${measuredKg.toStringAsFixed(1)} kg.',
-        type: targetStatus == 'VERIFIED'
-            ? CrystalToastType.success
-            : CrystalToastType.warning,
-      );
-    }
+    CrystalToast.show(
+      context,
+      title: 'Weight Verified',
+      message: 'Verified • $name ($weightStr kg)',
+      type: CrystalToastType.success,
+    );
   }
 
-  Map<String, String> _resolveRecommendedNextDivision(
-      Map<String, dynamic> athlete) {
-    final weightLimitStr = resolveAthleteWeightLimitLabel(athlete);
-    final measured = (athlete['measuredWeightKg'] as num?)?.toDouble() ??
-        (parseWeightClassCeilingKg(weightLimitStr) + 3.0);
-    final currentArm =
-        (athlete['registeredArm'] ?? athlete['arm'] ?? 'RIGHT').toString();
-    final divisions = widget.separatedDivisions.isNotEmpty
-        ? widget.separatedDivisions
-        : <Map<String, String>>[
-            {
-              'weightLabel': '80 kg',
-              'arm': currentArm,
-              'label': '80 kg • $currentArm Arm',
-            },
-            {
-              'weightLabel': '90 kg',
-              'arm': currentArm,
-              'label': '90 kg • $currentArm Arm',
-            },
-            {
-              'weightLabel': 'Open',
-              'arm': currentArm,
-              'label': 'Open • $currentArm Arm',
-            },
-          ];
+  void _recordAthleteOverweight({
+    required Map<String, dynamic> athlete,
+    required double weightKg,
+  }) {
+    final targetKey = _athleteKey(athlete);
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final nextList = _athletesList.map((a) {
+      if (_athleteKey(a) != targetKey) return a;
+      return <String, dynamic>{
+        ...a,
+        'measuredWeightKg': weightKg,
+        'weighInStatus': 'OVERWEIGHT',
+        'weighedInAt': nowIso,
+      };
+    }).toList();
 
-    for (final d in divisions) {
-      final dLbl = (d['label'] ?? '').toString();
-      final dWeight =
-          d['weightClass'] ?? d['weightLabel'] ?? dLbl.split('•').first.trim();
-      final ceil = parseWeightClassCeilingKg(dWeight);
-      if (ceil >= measured &&
-          !TournamentOfflineStore.divisionsMatch(
-            labelA: dLbl,
-            weightB: (athlete['weightClass'] ?? '').toString(),
-            armB: (athlete['armCode'] ?? athlete['arm'] ?? '').toString(),
-            labelB: (athlete['categoryLabel'] ?? '').toString(),
-          )) {
-        return {
-          ...d,
-          'weightLabel': dWeight,
-        };
-      }
-    }
-    for (final d in divisions) {
-      final dLbl = (d['label'] ?? '').toString();
-      final dWeight =
-          d['weightClass'] ?? d['weightLabel'] ?? dLbl.split('•').first.trim();
-      if (!TournamentOfflineStore.divisionsMatch(
-        labelA: dLbl,
-        weightB: (athlete['weightClass'] ?? '').toString(),
-        armB: (athlete['armCode'] ?? athlete['arm'] ?? '').toString(),
-        labelB: (athlete['categoryLabel'] ?? '').toString(),
-      )) {
-        return {
-          ...d,
-          'weightLabel': dWeight,
-        };
-      }
-    }
-    final first = divisions.first;
-    final firstW =
-        first['weightLabel'] ?? (first['label'] ?? '80 kg').split('•').first.trim();
-    return {
-      ...first,
-      'weightLabel': firstW,
+    final name = _athleteDisplayName(athlete);
+    final weightStr = weightKg.toStringAsFixed(1);
+    _emitAthletesUpdate(
+      nextList,
+      actionType: 'RECORD_OVERWEIGHT',
+      syncPayload: {
+        'eventId': widget.tournament['id'],
+        'registrationId': athlete['registrationId'] ?? athlete['id'],
+        'athleteId': athlete['athleteId'] ?? athlete['id'],
+        'measuredWeightKg': weightKg,
+        'weighInStatus': 'OVERWEIGHT',
+      },
+      bannerMessage: 'Recorded Overweight • $name ($weightStr kg)',
+    );
+
+    CrystalToast.show(
+      context,
+      title: 'Overweight Recorded',
+      message: '$name ($weightStr kg) marked not eligible for current class.',
+      type: CrystalToastType.warning,
+    );
+  }
+
+  void _moveDivisionAndVerify({
+    required Map<String, dynamic> athlete,
+    required double weightKg,
+    required Map<String, String> targetDivision,
+  }) {
+    final newWeightLabel = (targetDivision['weightLabel'] ?? 'Open').trim();
+    final newArmLabel = (targetDivision['arm'] ?? _athleteArmLabel(athlete)).trim();
+    final newArmUpper = newArmLabel.toUpperCase().contains('LEFT') ? 'LEFT' : 'RIGHT';
+    final newCategoryLabel =
+        (targetDivision['label'] ?? '$newWeightLabel • $newArmLabel').trim();
+    final targetKey = _athleteKey(athlete);
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    final updatedAthlete = <String, dynamic>{
+      ...athlete,
+      'weightClass': newWeightLabel,
+      'registeredWeightLabel': newWeightLabel,
+      'arm': newArmUpper,
+      'armCode': newArmUpper,
+      'registeredArm': newArmLabel,
+      'categoryLabel': newCategoryLabel,
+      'measuredWeightKg': weightKg,
+      'weighInStatus': 'VERIFIED',
+      'weighedInAt': nowIso,
+      'reassignedFromUnmatch': true,
     };
-  }
 
-  void _quickMoveAndPairOneTap(
-    Map<String, dynamic> athlete,
-    Map<String, String> targetDiv,
-  ) {
-    HapticFeedback.heavyImpact();
-    final newLbl = targetDiv['label'] ?? '80 kg • Right Arm';
-    final newW = targetDiv['weightLabel'] ?? newLbl.split('•').first.trim();
-    final newArm = targetDiv['arm'] ??
-        (newLbl.toUpperCase().contains('LEFT') ? 'LEFT' : 'RIGHT');
+    final nextList = _athletesList
+        .map((a) => _athleteKey(a) == targetKey ? updatedAthlete : a)
+        .toList();
+
+    setState(() {
+      _athletesList = nextList;
+    });
 
     if (widget.onSwitchCategoryAndPairInMatchups != null) {
       widget.onSwitchCategoryAndPairInMatchups!(
-        athlete: athlete,
-        newWeightLabel: newW,
-        newArm: newArm,
-        newCategoryLabel: newLbl,
-        autoPairInNewCategory: true,
+        athlete: updatedAthlete,
+        newWeightLabel: newWeightLabel,
+        newArm: newArmLabel,
+        newCategoryLabel: newCategoryLabel,
+        autoPairInNewCategory: false,
       );
     } else {
-      final id = athlete['id'];
-      final next = _athletesList.map((a) {
-        if (a['id'] != id) return a;
-        return <String, dynamic>{
-          ...a,
-          'registeredWeightLabel': newW,
-          'weightClass': newW,
-          'registeredArm': newArm,
-          'arm': newArm,
-          'categoryLabel': newLbl,
-          'weighInStatus': 'VERIFIED',
-          'reassignedFromUnmatch': true,
-        };
-      }).toList();
-      _emitAthletesUpdate(
-        next,
-        actionType: 'REASSIGN_UNMATCH_CATEGORY',
-        syncPayload: {
-          'eventId': widget.tournament['id'],
-          'athleteId': id,
-          'newCategoryLabel': newLbl,
-        },
-        bannerMessage: 'Moved to $newLbl & Verified',
-      );
+      widget.onUpdateAthletes?.call(nextList);
     }
 
-    if (mounted) {
-      CrystalToast.show(
-        context,
-        title: 'Moved to $newW & Paired ✓',
-        message: '${athlete['athleteName']} moved to $newLbl & verified.',
-        type: CrystalToastType.success,
-      );
+    final name = _athleteDisplayName(athlete);
+    final weightStr = weightKg.toStringAsFixed(1);
+    final compactNew = compactDivisionTag(newCategoryLabel);
+    CrystalToast.show(
+      context,
+      title: 'Moved & Verified',
+      message: 'Verified • $name ($weightStr kg) in $compactNew',
+      type: CrystalToastType.success,
+    );
+  }
+
+  Future<void> _openProfileQrScannerSheet() async {
+    HapticFeedback.selectionClick();
+    final qrController = TextEditingController();
+    String? errorText;
+
+    final Map<String, dynamic>? matchedAthlete =
+        await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            void attemptLookup() {
+              final raw = qrController.text.trim();
+              if (raw.isEmpty) {
+                setSheetState(() {
+                  errorText = 'Scan or enter an athlete Profile QR code.';
+                });
+                return;
+              }
+              final found = _findAthleteByQrOrId(raw);
+              if (found == null) {
+                HapticFeedback.heavyImpact();
+                setSheetState(() {
+                  errorText = 'No registered athlete matched that QR code.';
+                });
+                return;
+              }
+              HapticFeedback.mediumImpact();
+              Navigator.of(sheetCtx).pop(found);
+            }
+
+            final bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF101520),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(
+                    top: BorderSide(color: Color(0x66D4AF37), width: 1.4),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.qr_code_scanner_rounded,
+                                color: AppTheme.goldPrimary,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Profile QR Scanner',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    "Scan or paste athlete's permanent ArmSphere Profile QR",
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(sheetCtx).pop(),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Container(
+                          height: 132,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0A0E17),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+                              width: 1.4,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.qr_code_2_rounded,
+                                size: 46,
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.85),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'Align Athlete Profile QR or Paste Payload Below',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: qrController,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: (_) => attemptLookup(),
+                          onChanged: (_) {
+                            setSheetState(() {
+                              errorText = null;
+                            });
+                          },
+                          style: const TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: 'ARMSPHERE-ATHLETE-... or Athlete ID',
+                            hintStyle: const TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 13,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.qr_code_rounded,
+                              color: AppTheme.goldPrimary,
+                              size: 20,
+                            ),
+                            suffixIcon: qrController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                    onPressed: () {
+                                      qrController.clear();
+                                      setSheetState(() => errorText = null);
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: const Color(0xFF171E2E),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                color: AppTheme.goldPrimary,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (errorText != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.crimson.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppTheme.crimson.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.error_outline_rounded,
+                                  color: AppTheme.crimson,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    errorText!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppTheme.crimson,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          height: 48,
+                          child: ElevatedButton.icon(
+                            onPressed: attemptLookup,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.goldPrimary,
+                              foregroundColor: const Color(0xFF0A0D14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            icon: const Icon(Icons.search_rounded, size: 18),
+                            label: const Text(
+                              'Locate Athlete for Weigh-In',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    qrController.dispose();
+    if (matchedAthlete != null && mounted) {
+      await _openWeighInBottomSheet(matchedAthlete);
     }
   }
 
-  List<Map<String, dynamic>> _getFilteredWeighInRoster() {
-    final q = _manualSearchQuery.trim().toLowerCase();
+  Future<void> _openWeighInBottomSheet(Map<String, dynamic> athlete) async {
+    HapticFeedback.selectionClick();
+    FocusManager.instance.primaryFocus?.unfocus();
+
+    final currentStatus =
+        (athlete['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
+    final existingKg = (athlete['measuredWeightKg'] as num?)?.toDouble();
+    final bool isEditingExisting =
+        (currentStatus == 'VERIFIED' || currentStatus == 'OVERWEIGHT') &&
+            existingKg != null &&
+            existingKg > 0;
+
+    // Empty by default for pending athletes; pre-fill ONLY when editing an already-recorded athlete.
+    final weightController = TextEditingController(
+      text: isEditingExisting ? existingKg.toStringAsFixed(1) : '',
+    );
+
+    final name = _athleteDisplayName(athlete);
+    final divisionLabel = _athleteDivisionLabel(athlete);
+    final compactDiv = compactDivisionTag(divisionLabel);
+    final weightLimitLabel = resolveAthleteWeightLimitLabel(athlete);
+    final ceilingKg = parseWeightClassCeilingKg(weightLimitLabel);
+    final bool isOpenClass = ceilingKg >= 999.0;
+    final armUpper = _athleteArmUpper(athlete);
+    final bool isRealDivision = _isRealTournamentDivision(athlete);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setSheetState) {
+            final rawInput = weightController.text.trim().replaceAll(',', '.');
+            final parsedWeight = double.tryParse(rawInput);
+            final bool hasValidWeight =
+                parsedWeight != null && parsedWeight > 20 && parsedWeight < 350;
+            final bool makesWeight = hasValidWeight &&
+                isRealDivision &&
+                (isOpenClass || parsedWeight <= ceilingKg);
+            final double overByKg =
+                (hasValidWeight && !isOpenClass && parsedWeight > ceilingKg)
+                    ? (parsedWeight - ceilingKg)
+                    : 0.0;
+            final bool isOverLimit =
+                hasValidWeight && (!isRealDivision || overByKg > 0.0);
+
+            final Map<String, String>? suggestedNextDivision = isOverLimit
+                ? _findBestEligibleDivisionForWeight(
+                    weightKg: parsedWeight,
+                    armUpper: armUpper,
+                    excludeLabel: isRealDivision ? divisionLabel : null,
+                  )
+                : null;
+            final String suggestedTag = suggestedNextDivision != null
+                ? compactDivisionTag(suggestedNextDivision['label'] ?? '')
+                : '';
+
+            final bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+            return Padding(
+              padding: EdgeInsets.only(bottom: bottomInset),
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFF101520),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border(
+                    top: BorderSide(color: Color(0x66D4AF37), width: 1.4),
+                  ),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.22),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 19,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppTheme.textPrimary,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(
+                                            color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          divisionLabel,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppTheme.goldPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        isOpenClass
+                                            ? 'Open Class — No Weight Cap'
+                                            : 'Max Limit: ' + ceilingKg.toStringAsFixed(1) + ' kg',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppTheme.textSecondary,
+                                          fontFeatures: [FontFeature.tabularFigures()],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(sheetCtx).pop(),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!isRealDivision) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 16,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Registered division is not active in this tournament. Enter scale weight to move athlete to an eligible division.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textPrimary,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        const Text(
+                          'Measured Scale Weight (kg)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: weightController,
+                          autofocus: true,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                          ],
+                          onChanged: (_) => setSheetState(() {}),
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.textPrimary,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '0.0',
+                            hintStyle: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.monitor_weight_outlined,
+                              color: AppTheme.goldPrimary,
+                              size: 24,
+                            ),
+                            suffixText: 'kg',
+                            suffixStyle: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textSecondary,
+                            ),
+                            filled: true,
+                            fillColor: const Color(0xFF171E2E),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 16,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.14),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                color: AppTheme.goldPrimary,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (!hasValidWeight) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                            ),
+                            child: const Text(
+                              'Enter the official scale weight in kilograms to validate division eligibility.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ] else if (makesWeight) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.emerald.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppTheme.emerald.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AppTheme.emerald,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    '✓ MAKES WEIGHT — ELIGIBLE FOR ' + compactDiv.toUpperCase(),
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.3,
+                                      color: AppTheme.emerald,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(sheetCtx).pop();
+                                _verifyAthleteWeight(
+                                  athlete: athlete,
+                                  weightKg: parsedWeight,
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.emerald,
+                                foregroundColor: const Color(0xFF06140D),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: const Icon(Icons.verified_rounded, size: 20),
+                              label: const Text(
+                                'Verify Weight',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.crimson.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppTheme.crimson.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.warning_amber_rounded,
+                                  color: AppTheme.crimson,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    overByKg > 0
+                                        ? '⚠ OVER LIMIT BY +' + overByKg.toStringAsFixed(1) + ' KG'
+                                        : '⚠ REQUIRES ELIGIBLE TOURNAMENT DIVISION',
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.3,
+                                      color: AppTheme.crimson,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          if (suggestedNextDivision != null) ...[
+                            SizedBox(
+                              height: 50,
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  HapticFeedback.mediumImpact();
+                                  Navigator.of(sheetCtx).pop();
+                                  _moveDivisionAndVerify(
+                                    athlete: athlete,
+                                    weightKg: parsedWeight,
+                                    targetDivision: suggestedNextDivision,
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.goldPrimary,
+                                  foregroundColor: const Color(0xFF0A0D14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+                                label: Text(
+                                  'Move to $suggestedTag & Verify',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          SizedBox(
+                            height: 46,
+                            child: OutlinedButton(
+                              onPressed: () {
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(sheetCtx).pop();
+                                _recordAthleteOverweight(
+                                  athlete: athlete,
+                                  weightKg: parsedWeight,
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.crimson,
+                                side: BorderSide(
+                                  color: AppTheme.crimson.withValues(alpha: 0.65),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              child: const Text(
+                                'Record Overweight (Not Eligible)',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    weightController.dispose();
+  }
+
+  List<Map<String, dynamic>> get _verifiedAthletes {
+    final verified = _athletesList
+        .where((a) =>
+            (a['weighInStatus'] ?? '').toString().toUpperCase() == 'VERIFIED')
+        .toList();
+    verified.sort((a, b) {
+      final aAt = (a['weighedInAt'] ?? '').toString();
+      final bAt = (b['weighedInAt'] ?? '').toString();
+      return bAt.compareTo(aAt);
+    });
+    return verified;
+  }
+
+  List<Map<String, dynamic>> get _searchMatches {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return const [];
     return _athletesList.where((a) {
-      final rawSt = (a['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
-      final st = rawSt == 'UNMATCH' ? 'UNMATCHED' : rawSt;
-      if (_statusFilter != 'ALL' && st != _statusFilter) return false;
-      if (q.isNotEmpty) {
-        final name = (a['athleteName'] ?? '').toString().toLowerCase();
-        final qr = resolveAthleteQr(a).toLowerCase();
-        final cat = (a['categoryLabel'] ?? '').toString().toLowerCase();
-        return name.contains(q) || qr.contains(q) || cat.contains(q);
-      }
-      return true;
+      final name = _athleteDisplayName(a).toLowerCase();
+      final div = _athleteDivisionLabel(a).toLowerCase();
+      final qr = resolveAthleteQr(a).toLowerCase();
+      return name.contains(q) || div.contains(q) || qr.contains(q);
     }).toList();
+  }
+
+  Widget _buildSearchResultRow(Map<String, dynamic> athlete) {
+    final name = _athleteDisplayName(athlete);
+    final compactDiv = compactDivisionTag(_athleteDivisionLabel(athlete));
+    final status =
+        (athlete['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
+    final measured = (athlete['measuredWeightKg'] as num?)?.toDouble();
+
+    final Color badgeColor;
+    final String badgeText;
+    if (status == 'VERIFIED') {
+      badgeColor = AppTheme.emerald;
+      badgeText = measured != null
+          ? '✓ ' + measured.toStringAsFixed(1) + ' kg'
+          : '✓ Verified';
+    } else if (status == 'OVERWEIGHT') {
+      badgeColor = AppTheme.crimson;
+      badgeText = measured != null
+          ? 'Overweight • ' + measured.toStringAsFixed(1) + ' kg'
+          : 'Overweight';
+    } else {
+      badgeColor = AppTheme.goldPrimary;
+      badgeText = 'Tap to Weigh In';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: const Color(0xE8131926),
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => _openWeighInBottomSheet(athlete),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.11),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              compactDiv,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.goldPrimary,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: badgeColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: badgeColor.withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Text(
+                              badgeText,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: badgeColor,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppTheme.textSecondary,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerifiedAthleteRow(Map<String, dynamic> athlete) {
+    final name = _athleteDisplayName(athlete);
+    final compactDiv = compactDivisionTag(_athleteDivisionLabel(athlete));
+    final measured = (athlete['measuredWeightKg'] as num?)?.toDouble();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: const Color(0xE6111722),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openWeighInBottomSheet(athlete),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppTheme.emerald.withValues(alpha: 0.32),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPrimary,
+                          height: 1.25,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              compactDiv,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.goldPrimary,
+                              ),
+                            ),
+                          ),
+                          if (measured != null && measured > 0)
+                            Text(
+                              measured.toStringAsFixed(1) + ' kg',
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.textPrimary,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.emerald.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppTheme.emerald.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: AppTheme.emerald,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Verified',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final verifiedCount = _athletesList
-        .where((a) => a['weighInStatus'] == 'VERIFIED')
-        .length;
-    final pendingCount = _athletesList
-        .where((a) => (a['weighInStatus'] ?? 'PENDING') == 'PENDING')
-        .length;
-    final unmatchedCount = _athletesList
-        .where((a) =>
-            a['weighInStatus'] == 'UNMATCHED' ||
-            a['weighInStatus'] == 'UNMATCH')
-        .length;
-
-    final active = _activeScannedAthlete;
-    final double? activeMeasuredInput =
-        double.tryParse(_measuredWeightController.text.trim());
-    final String activeWeightLimitLabel = active != null
-        ? resolveAthleteWeightLimitLabel(active)
-        : '80 kg';
-    final double activeCeiling = active != null
-        ? parseWeightClassCeilingKg(activeWeightLimitLabel)
-        : 999.0;
-    final bool isOverweight = activeMeasuredInput != null &&
-        activeCeiling < 500 &&
-        activeMeasuredInput > activeCeiling;
-
-    final roster = _getFilteredWeighInRoster();
+    final verified = _verifiedAthletes;
+    final totalCount = _athletesList.length;
+    final searchMatches = _searchMatches;
+    final trimmedQuery = _searchQuery.trim();
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -1792,843 +2785,239 @@ class _Card4WeighInVerificationViewState
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(
           AppTheme.space16,
-          8,
+          12,
           AppTheme.space16,
-          32,
+          36,
         ),
         children: [
-          // 1. Top Ringside QR Scanner Console + Scale Verification Drawer
+          // -----------------------------------------------------------------
+          // TOOL 1: PROFILE QR SCAN CARD (CLEAN, SINGLE ACTION)
+          // -----------------------------------------------------------------
           Container(
-            key: const ValueKey('card4_flow_a_qr_scan_panel'),
-            padding: const EdgeInsets.all(14),
+            key: const ValueKey('card4_profile_qr_scan_card'),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF171D28), Color(0xFF0C0F16)],
-              ),
+              color: const Color(0xEB101622),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.5),
-                width: 1.3,
+                color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                width: 1.2,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Viewfinder Header + Full-Width QR Input + Full-Width Scan Button
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF090C11),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                SizedBox(
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: _openProfileQrScannerSheet,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.goldPrimary,
+                      foregroundColor: const Color(0xFF0A0D14),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color:
-                                  AppTheme.goldPrimary.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppTheme.goldPrimary,
-                                width: 1.2,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.qr_code_scanner_rounded,
-                              color: AppTheme.goldPrimary,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'QR & SCALE VERIFICATION',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12.5,
-                                    color: AppTheme.goldPrimary,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Scan Athlete Profile QR Code or select puller below',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_athletesList.isNotEmpty)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                final idx = active == null
-                                    ? 0
-                                    : (_athletesList.indexWhere(
-                                                (a) => a['id'] == active['id']) +
-                                            1) %
-                                        _athletesList.length;
-                                final nextAth = _athletesList[idx];
-                                _resolveQrScan(resolveAthleteQr(nextAth));
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.cyan.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: AppTheme.cyan.withValues(alpha: 0.6),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'NEXT PULLER',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppTheme.cyan,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 22),
+                    label: const Text(
+                      'Scan Profile QR Code',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.2,
                       ),
-                      const SizedBox(height: 10),
-                      // Full-width QR / Name input so text is never squished or cut off
-                      TextField(
-                        controller: _qrScanController,
-                        scrollPadding: const EdgeInsets.only(bottom: 80),
-                        onTapOutside: (_) =>
-                            FocusManager.instance.primaryFocus?.unfocus(),
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'Athlete Profile QR Code or Name',
-                          hintText: 'Scan Profile QR or type athlete name...',
-                          prefixIcon: const Icon(
-                            Icons.qr_code_2_rounded,
-                            size: 18,
-                            color: AppTheme.goldPrimary,
-                          ),
-                          suffixIcon: _qrScanController.text.isNotEmpty
-                              ? IconButton(
-                                  onPressed: () {
-                                    setState(() => _qrScanController.clear());
-                                    FocusManager.instance.primaryFocus
-                                        ?.unfocus();
-                                  },
-                                  icon:
-                                      const Icon(Icons.clear_rounded, size: 16),
-                                )
-                              : null,
-                        ),
-                        onSubmitted: (v) => _resolveQrScan(v),
-                      ),
-                      const SizedBox(height: 10),
-                      GestureDetector(
-                        key: const ValueKey('card4_scan_qr_button'),
-                        onTap: () => _resolveQrScan(_qrScanController.text),
-                        child: Container(
-                          height: 44,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF2B2210), Color(0xFF141008)],
-                            ),
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: AppTheme.goldPrimary,
-                              width: 1.3,
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.camera_alt_rounded,
-                                size: 17,
-                                color: AppTheme.goldPrimary,
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'SCAN PROFILE QR CODE',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  color: AppTheme.textPrimary,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-
-                // Active Scanned Athlete Scale Verification Drawer
-                if (active != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF111621),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isOverweight
-                            ? AppTheme.crimson.withValues(alpha: 0.75)
-                            : AppTheme.emerald.withValues(alpha: 0.55),
-                        width: 1.2,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: HoldToInspectText(
-                                title: 'Active Puller on Scale',
-                                fullText:
-                                    '${active['athleteName']}\nRegistered Division: ${active['categoryLabel']} ($activeWeightLimitLabel Limit)\nStatus: ${active['weighInStatus'] ?? 'PENDING'}',
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      (active['athleteName'] ?? 'Athlete')
-                                          .toString(),
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 16,
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      'Registered Division: ${compactDivisionTag((active['categoryLabel'] ?? '').toString())} ($activeWeightLimitLabel Limit)',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            StatusChip(
-                              label: (active['weighInStatus'] ?? 'PENDING')
-                                  .toString(),
-                              color: active['weighInStatus'] == 'VERIFIED'
-                                  ? AppTheme.emerald
-                                  : (active['weighInStatus'] == 'UNMATCHED' ||
-                                          active['weighInStatus'] == 'UNMATCH')
-                                      ? AppTheme.crimson
-                                      : AppTheme.warning,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        // Full-width Scale Weight (kg) input so label and value are never squished
-                        TextField(
-                          key: const ValueKey('card4_measured_weight_input'),
-                          controller: _measuredWeightController,
-                          scrollPadding: const EdgeInsets.only(bottom: 80),
-                          keyboardType:
-                              const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          onTapOutside: (_) =>
-                              FocusManager.instance.primaryFocus?.unfocus(),
-                          onChanged: (_) => setState(() {}),
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                            color: AppTheme.textPrimary,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: 'Measured Scale Weight (kg)',
-                            hintText: 'Enter weight in kg (e.g. 69.2)',
-                            suffixText: 'kg',
-                            prefixIcon: Icon(
-                              Icons.monitor_weight_outlined,
-                              size: 20,
-                              color: isOverweight
-                                  ? AppTheme.crimson
-                                  : AppTheme.emerald,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // Two spacious side-by-side action buttons below the weight input
-                        Row(
-                          children: [
-                            Expanded(
-                              child: GestureDetector(
-                                key: const ValueKey('card4_verify_weight_button'),
-                                onTap: () {
-                                  final kg = double.tryParse(
-                                        _measuredWeightController.text.trim(),
-                                      ) ??
-                                      (activeCeiling < 500
-                                          ? activeCeiling - 0.5
-                                          : 95.0);
-                                  _commitWeighInDecision(
-                                    athlete: active,
-                                    measuredKg: kg,
-                                    targetStatus: 'VERIFIED',
-                                  );
-                                },
-                                child: Container(
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF0E3325),
-                                        Color(0xFF071B13),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(11),
-                                    border: Border.all(
-                                      color: AppTheme.emerald,
-                                      width: 1.3,
-                                    ),
-                                  ),
-                                  child: const Center(
-                                    child: Text(
-                                      '✓ VERIFY WEIGHT',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 12,
-                                        color: AppTheme.emerald,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: GestureDetector(
-                                key: const ValueKey(
-                                    'card4_flow_a_mark_unmatch_button'),
-                                onTap: () {
-                                  final kg = double.tryParse(
-                                        _measuredWeightController.text.trim(),
-                                      ) ??
-                                      (activeCeiling < 500
-                                          ? activeCeiling + 2.4
-                                          : 105.0);
-                                  _commitWeighInDecision(
-                                    athlete: active,
-                                    measuredKg: kg,
-                                    targetStatus: 'UNMATCHED',
-                                  );
-                                },
-                                child: Container(
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF381216),
-                                        Color(0xFF1B080A),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(11),
-                                    border: Border.all(
-                                      color: AppTheme.crimson,
-                                      width: 1.2,
-                                    ),
-                                  ),
-                                  child: const Center(
-                                    child: Text(
-                                      '⚠ MARK UNMATCH',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 12,
-                                        color: AppTheme.crimson,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (active['weighInStatus'] == 'UNMATCHED' ||
-                            active['weighInStatus'] == 'UNMATCH') ...[
-                          const SizedBox(height: 10),
-                          Builder(
-                            builder: (_) {
-                              final nextDiv =
-                                  _resolveRecommendedNextDivision(active);
-                              final nextW = nextDiv['weightLabel'] ?? '80 kg';
-                              return Row(
-                                children: [
-                                  Expanded(
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(9),
-                                      onTap: () => _quickMoveAndPairOneTap(
-                                          active, nextDiv),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 9,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.goldPrimary
-                                              .withValues(alpha: 0.16),
-                                          borderRadius:
-                                              BorderRadius.circular(9),
-                                          border: Border.all(
-                                            color: AppTheme.goldPrimary,
-                                            width: 1.2,
-                                          ),
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            '↗ Move to $nextW & Pair',
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 11.5,
-                                              color: AppTheme.goldPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  InkWell(
-                                    borderRadius: BorderRadius.circular(9),
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      CrystalToast.show(
-                                        context,
-                                        title: 'Kept Unmatched',
-                                        message:
-                                            '${active['athleteName']} remains in Unmatched status.',
-                                        type: CrystalToastType.info,
-                                      );
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 9,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.obsidian,
-                                        borderRadius: BorderRadius.circular(9),
-                                        border: Border.all(
-                                          color: const Color(0x38FFFFFF),
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        '✕ Keep Unmatched',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 11,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ],
-                      ],
-                    ),
+                const SizedBox(height: 10),
+                const Text(
+                  "Scan athlete's Profile QR to weigh in",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textSecondary,
                   ),
-                ],
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
 
-          // 2. Searchable Athlete Weigh-In Roster + Status Filter Pills
+          // -----------------------------------------------------------------
+          // TOOL 2: SINGLE NAME SEARCH BAR
+          // -----------------------------------------------------------------
           TextField(
-            scrollPadding: const EdgeInsets.only(bottom: 80),
-            onChanged: (v) => setState(() => _manualSearchQuery = v),
-            onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13),
+            controller: _searchController,
+            onChanged: (value) {
+              setState(() {
+                _searchQuery = value;
+              });
+            },
+            style: const TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+            ),
             decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Search puller name, division, or QR...',
-              prefixIcon: const Icon(
-                Icons.person_search_rounded,
-                size: 18,
-                color: AppTheme.goldPrimary,
+              hintText: 'Search athlete by name...',
+              hintStyle: const TextStyle(
+                color: AppTheme.textMuted,
+                fontSize: 14,
               ),
-              suffixIcon: _manualSearchQuery.isNotEmpty
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                color: AppTheme.goldPrimary,
+                size: 20,
+              ),
+              suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: AppTheme.textSecondary,
+                      ),
                       onPressed: () {
-                        setState(() => _manualSearchQuery = '');
-                        FocusManager.instance.primaryFocus?.unfocus();
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
                       },
-                      icon: const Icon(Icons.clear_rounded, size: 16),
                     )
                   : null,
+              filled: true,
+              fillColor: const Color(0xEB101622),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(
+                  color: AppTheme.goldPrimary,
+                  width: 1.4,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          CrystalHorizontalChipStrip(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            spacing: 8,
-            children: [
-              for (final st in [
-                ('ALL', 'All (${_athletesList.length})'),
-                ('PENDING', 'Pending ($pendingCount)'),
-                ('VERIFIED', 'Verified ($verifiedCount)'),
-                ('UNMATCHED', 'Unmatched ($unmatchedCount)'),
-              ])
-                ChoiceChip(
-                  selected: _statusFilter == st.$1,
-                  selectedColor:
-                      AppTheme.goldPrimary.withValues(alpha: 0.22),
-                  label: Text(
-                    st.$2,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  onSelected: (_) {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    setState(() => _statusFilter = st.$1);
-                  },
+
+          // Live search matches (shown ONLY while operator is typing)
+          if (trimmedQuery.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            if (searchMatches.isEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
                 ),
+                decoration: BoxDecoration(
+                  color: const Color(0xE0111722),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: Text(
+                  'No registered athletes matching "$trimmedQuery".',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              )
+            else
+              ...searchMatches.map(_buildSearchResultRow),
+          ],
+
+          const SizedBox(height: 22),
+
+          // -----------------------------------------------------------------
+          // BOTTOM LIST: VERIFIED ATHLETES ONLY
+          // -----------------------------------------------------------------
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Verified Athletes (' + verified.length.toString() + ')',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.2,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.emerald.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: AppTheme.emerald.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  verified.length.toString() + ' / ' + totalCount.toString() + ' Verified',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.emerald,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-          // 3. Roster Rows with One-Tap Verify / Unmatch & Instant 1-Tap Resolution Pills
-          for (final athlete in roster)
-            Builder(
-              builder: (_) {
-                final rawSt =
-                    (athlete['weighInStatus'] ?? 'PENDING').toString();
-                final isVerified = rawSt == 'VERIFIED';
-                final isUnmatched =
-                    rawSt == 'UNMATCHED' || rawSt == 'UNMATCH';
-                final measured = athlete['measuredWeightKg'];
-                final weightLimitStr = resolveAthleteWeightLimitLabel(athlete);
-                final ceiling = parseWeightClassCeilingKg(weightLimitStr);
-                final fullCat =
-                    (athlete['categoryLabel'] ?? '').toString();
-                final divCompact = compactDivisionTag(fullCat);
-                final nextDiv = _resolveRecommendedNextDivision(athlete);
-                final nextWeightLabel = nextDiv['weightLabel'] ?? '80 kg';
-                final athleteName =
-                    (athlete['athleteName'] ?? 'Athlete').toString();
-
-                return HoldToInspectText(
-                  title: athleteName,
-                  fullText:
-                      '$athleteName\nRegistered Division: $fullCat ($weightLimitStr Limit)\nScale Weight: ${measured != null ? "$measured kg" : "Awaiting Scale"}\nStatus: $rawSt',
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF161B26), Color(0xFF0E121A)],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isVerified
-                            ? AppTheme.emerald.withValues(alpha: 0.5)
-                            : isUnmatched
-                                ? AppTheme.crimson.withValues(alpha: 0.65)
-                                : const Color(0x28FFFFFF),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: () => _selectAthleteForWeighIn(athlete),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            athleteName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 13.5,
-                                              color: AppTheme.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFF222836),
-                                            borderRadius:
-                                                BorderRadius.circular(5),
-                                            border: Border.all(
-                                              color: AppTheme.goldPrimary
-                                                  .withValues(alpha: 0.45),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            divCompact,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 9.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppTheme.goldPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      measured != null
-                                          ? 'Scale: $measured kg • $rawSt'
-                                          : 'Registered: $weightLimitStr • Awaiting Scale',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: isVerified
-                                            ? AppTheme.emerald
-                                            : isUnmatched
-                                                ? AppTheme.crimson
-                                                : AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            // [ ✓ Verify ] button
-                            InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                final targetKg =
-                                    (measured as num?)?.toDouble() ??
-                                        (ceiling < 500 ? ceiling - 1.0 : 96.0);
-                                _commitWeighInDecision(
-                                  athlete: athlete,
-                                  measuredKg: targetKg,
-                                  targetStatus: 'VERIFIED',
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isVerified
-                                      ? AppTheme.emerald.withValues(alpha: 0.22)
-                                      : AppTheme.obsidian,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: AppTheme.emerald.withValues(
-                                      alpha: isVerified ? 0.9 : 0.5,
-                                    ),
-                                  ),
-                                ),
-                                child: Text(
-                                  isVerified ? '✓ VERIFIED' : '✓ Verify',
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 10.5,
-                                    color: AppTheme.emerald,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            // [ ⚠ Unmatch ] button
-                            InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () {
-                                final overKg =
-                                    ceiling < 500 ? ceiling + 2.5 : 108.0;
-                                _commitWeighInDecision(
-                                  athlete: athlete,
-                                  measuredKg: overKg,
-                                  targetStatus: 'UNMATCHED',
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isUnmatched
-                                      ? AppTheme.crimson.withValues(alpha: 0.22)
-                                      : AppTheme.obsidian,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: AppTheme.crimson.withValues(
-                                      alpha: isUnmatched ? 0.9 : 0.45,
-                                    ),
-                                  ),
-                                ),
-                                child: const Text(
-                                  '⚠ Unmatch',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 10.5,
-                                    color: AppTheme.crimson,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        // One-Tap "Unmatch" Resolution Flow right on the card
-                        if (isUnmatched) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(9),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1F0C10),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppTheme.crimson.withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () => _quickMoveAndPairOneTap(
-                                        athlete, nextDiv),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        gradient: const LinearGradient(
-                                          colors: [
-                                            Color(0xFF2B2210),
-                                            Color(0xFF141008),
-                                          ],
-                                        ),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: AppTheme.goldPrimary,
-                                          width: 1.2,
-                                        ),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          '↗ Move to $nextWeightLabel & Pair',
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 10.5,
-                                            color: AppTheme.goldPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    CrystalToast.show(
-                                      context,
-                                      title: 'Kept Unmatched',
-                                      message:
-                                          '$athleteName remains in Unmatched status.',
-                                      type: CrystalToastType.info,
-                                    );
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.obsidian,
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: const Color(0x38FFFFFF),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      '✕ Keep Unmatched',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10.5,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
+          if (verified.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+              decoration: BoxDecoration(
+                color: const Color(0xDE101622),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.09),
+                ),
+              ),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.verified_user_outlined,
+                    size: 32,
+                    color: AppTheme.textMuted.withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'No verified athletes yet. Scan a Profile QR or search by name above.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.4,
+                      color: AppTheme.textSecondary,
                     ),
                   ),
-                );
-              },
-            ),
+                ],
+              ),
+            )
+          else
+            ...verified.map(_buildVerifiedAthleteRow),
         ],
       ),
     );

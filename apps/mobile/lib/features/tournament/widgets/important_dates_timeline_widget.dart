@@ -21,49 +21,123 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
+  static String _formatCompact12h(int hour, int minute, {bool includeSuffix = true}) {
+    final h12 = hour == 0 ? 12 : (hour > 12 ? hour - 12 : hour);
+    final mm = minute.toString().padLeft(2, '0');
+    final suffix = hour >= 12 ? 'PM' : 'AM';
+    return includeSuffix ? '$h12:$mm $suffix' : '$h12:$mm';
+  }
+
+  static (int, int) _parseHm(String? raw, int fallbackH, int fallbackM) {
+    final s = (raw ?? '').trim();
+    final parts = s.split(':');
+    if (parts.length == 2) {
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h != null && m != null && h >= 0 && h < 24 && m >= 0 && m < 60) {
+        return (h, m);
+      }
+    }
+    return (fallbackH, fallbackM);
+  }
+
+  static String _formatWeighInWindow(String? startHm, String? endHm) {
+    final (sh, sm) = _parseHm(startHm, 8, 0);
+    final (eh, em) = _parseHm(endHm, 10, 0);
+    final sameMeridiem = (sh >= 12) == (eh >= 12);
+    final startStr = _formatCompact12h(sh, sm, includeSuffix: !sameMeridiem);
+    final endStr = _formatCompact12h(eh, em, includeSuffix: true);
+    return '$startStr – $endStr PKT';
+  }
+
+  static String _calcPointStatus(
+    DateTime point,
+    DateTime now, {
+    Duration activeWindow = const Duration(hours: 2),
+  }) {
+    if (now.isAfter(point.add(activeWindow))) return 'COMPLETED';
+    if (!now.isBefore(point) && !now.isAfter(point.add(activeWindow))) {
+      return 'IN_PROGRESS';
+    }
+    return 'UPCOMING';
+  }
+
+  static String _calcWindowStatus(DateTime start, DateTime end, DateTime now) {
+    if (now.isAfter(end)) return 'COMPLETED';
+    if (!now.isBefore(start) && !now.isAfter(end)) return 'IN_PROGRESS';
+    return 'UPCOMING';
+  }
+
   List<Map<String, dynamic>> _resolveTimelineEvents() {
-    final raw = widget.tournament['importantDates'] ?? widget.tournament['dates'];
-    if (raw is List && raw.isNotEmpty) {
-      return raw.map<Map<String, dynamic>>((e) {
-        if (e is! Map<String, dynamic>) return <String, dynamic>{};
-        final dt = e['date'] != null ? DateTime.tryParse(e['date'].toString()) : null;
-        final status = e['status'] ?? (dt != null ? _calcStatus(dt, DateTime.now()) : 'UPCOMING');
-        return {
-          'id': e['id']?.toString() ?? 'evt_${DateTime.now().millisecondsSinceEpoch}',
-          'title': e['title'] ?? 'Tournament Event',
-          'date': dt != null ? _formatDate(dt) : (e['date']?.toString() ?? 'TBD'),
-          'time': e['time']?.toString() ?? 'Schedule TBD',
-          'status': status,
-          'icon': _resolveEventIcon(e['title']?.toString() ?? ''),
-          'accentColor': _calcColor(status.toString()),
-          'description': e['description']?.toString() ?? 'Official schedule milestone.',
-        };
-      }).where((e) => e.isNotEmpty).toList();
+    final now = DateTime.now();
+    final step1 = widget.tournament['step1Config'] is Map
+        ? Map<String, dynamic>.from(widget.tournament['step1Config'] as Map)
+        : const <String, dynamic>{};
+    final rawMs = widget.tournament['scheduleMilestones'] is Map
+        ? Map<String, dynamic>.from(widget.tournament['scheduleMilestones'] as Map)
+        : (step1['scheduleMilestones'] is Map
+            ? Map<String, dynamic>.from(step1['scheduleMilestones'] as Map)
+            : const <String, dynamic>{});
+
+    DateTime? parseIso(List<dynamic> candidates) {
+      for (final c in candidates) {
+        final s = c?.toString().trim() ?? '';
+        if (s.isEmpty) continue;
+        final dt = DateTime.tryParse(s);
+        if (dt != null) return dt.toLocal();
+      }
+      return null;
     }
 
-    final now = DateTime.now();
+    final regOpens = parseIso([
+      rawMs['registrationOpensAt'],
+      widget.tournament['registrationOpensAt'],
+      widget.tournament['registrationStart'],
+      step1['registrationStart'],
+    ]);
+    final regCloses = parseIso([
+      rawMs['registrationClosesAt'],
+      widget.tournament['registrationClosesAt'],
+      widget.tournament['registrationEnd'],
+      step1['registrationEnd'],
+    ]);
+    final compStart = parseIso([
+      rawMs['competitionStartAt'],
+      widget.tournament['competitionStartAt'],
+      widget.tournament['startDate'],
+      step1['startDate'],
+    ]);
+    final weighInBaseDate = parseIso([
+          rawMs['weighInDate'],
+          widget.tournament['weighInDate'],
+        ]) ??
+        compStart;
+    final weighInStartHm = (rawMs['weighInStartTime'] ??
+            widget.tournament['weighInStartTime'] ??
+            '08:00')
+        .toString();
+    final weighInEndHm = (rawMs['weighInEndTime'] ??
+            widget.tournament['weighInEndTime'] ??
+            '10:00')
+        .toString();
+    final finalsAt = parseIso([
+      rawMs['finalsAwardsAt'],
+      widget.tournament['finalsAwardsAt'],
+      widget.tournament['endDate'],
+      step1['endDate'],
+    ]);
+
     final events = <Map<String, dynamic>>[];
 
-    final regStart = widget.tournament['registrationStart'] != null
-        ? DateTime.tryParse(widget.tournament['registrationStart'].toString())
-        : null;
-    final regEnd = widget.tournament['registrationEnd'] != null
-        ? DateTime.tryParse(widget.tournament['registrationEnd'].toString())
-        : null;
-    final startDate = widget.tournament['startDate'] != null
-        ? DateTime.tryParse(widget.tournament['startDate'].toString())
-        : null;
-    final endDate = widget.tournament['endDate'] != null
-        ? DateTime.tryParse(widget.tournament['endDate'].toString())
-        : null;
-
-    if (regStart != null) {
-      final status = _calcStatus(regStart, now);
+    if (regOpens != null) {
+      final status = regCloses != null
+          ? (now.isAfter(regOpens) ? 'COMPLETED' : 'UPCOMING')
+          : _calcPointStatus(regOpens, now);
       events.add({
         'id': 'evt_reg_start',
         'title': 'Registration Opens',
-        'date': _formatDate(regStart),
-        'time': '09:00 AM PKT',
+        'date': _formatDate(regOpens),
+        'time': '${_formatCompact12h(regOpens.hour, regOpens.minute)} PKT',
         'status': status,
         'icon': Icons.app_registration_rounded,
         'accentColor': _calcColor(status),
@@ -71,13 +145,17 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
       });
     }
 
-    if (regEnd != null) {
-      final status = _calcStatus(regEnd, now);
+    if (regCloses != null) {
+      final status = now.isAfter(regCloses)
+          ? 'COMPLETED'
+          : (regOpens != null && !now.isBefore(regOpens)
+              ? 'IN_PROGRESS'
+              : 'UPCOMING');
       events.add({
         'id': 'evt_reg_end',
         'title': 'Registration Closes',
-        'date': _formatDate(regEnd),
-        'time': '11:59 PM PKT',
+        'date': _formatDate(regCloses),
+        'time': '${_formatCompact12h(regCloses.hour, regCloses.minute)} PKT',
         'status': status,
         'icon': Icons.how_to_reg_rounded,
         'accentColor': _calcColor(status),
@@ -85,26 +163,49 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
       });
     }
 
-    if (startDate != null) {
-      final weighInDate = startDate.subtract(const Duration(hours: 4));
-      final weighInStatus = _calcStatus(weighInDate, now);
+    if (weighInBaseDate != null) {
+      final (sh, sm) = _parseHm(weighInStartHm, 8, 0);
+      final (eh, em) = _parseHm(weighInEndHm, 10, 0);
+      final wStart = DateTime(
+        weighInBaseDate.year,
+        weighInBaseDate.month,
+        weighInBaseDate.day,
+        sh,
+        sm,
+      );
+      final wEnd = DateTime(
+        weighInBaseDate.year,
+        weighInBaseDate.month,
+        weighInBaseDate.day,
+        eh,
+        em,
+      );
+      final effectiveEnd = wEnd.isAfter(wStart)
+          ? wEnd
+          : wStart.add(const Duration(hours: 2));
+      final weighInStatus = _calcWindowStatus(wStart, effectiveEnd, now);
       events.add({
         'id': 'evt_weigh_in',
         'title': 'Weigh-In Verification',
-        'date': _formatDate(weighInDate),
-        'time': '08:00 AM - 10:00 AM PKT',
+        'date': _formatDate(wStart),
+        'time': _formatWeighInWindow(weighInStartHm, weighInEndHm),
         'status': weighInStatus,
         'icon': Icons.scale_rounded,
         'accentColor': _calcColor(weighInStatus),
-        'description': 'Official scale check and referee ID badge issuance.',
+        'description': 'Official scale check via ArmSphere Profile QR.',
       });
+    }
 
-      final startStatus = _calcStatus(startDate, now);
+    if (compStart != null) {
+      final compEnd = (finalsAt != null && finalsAt.isAfter(compStart))
+          ? finalsAt
+          : compStart.add(const Duration(hours: 4));
+      final startStatus = _calcWindowStatus(compStart, compEnd, now);
       events.add({
         'id': 'evt_comp_start',
         'title': 'Competition Start',
-        'date': _formatDate(startDate),
-        'time': '10:30 AM PKT',
+        'date': _formatDate(compStart),
+        'time': '${_formatCompact12h(compStart.hour, compStart.minute)} PKT',
         'status': startStatus,
         'icon': Icons.sports_mma_rounded,
         'accentColor': _calcColor(startStatus),
@@ -112,18 +213,45 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
       });
     }
 
-    if (endDate != null) {
-      final endStatus = _calcStatus(endDate, now);
+    if (finalsAt != null) {
+      final endStatus = _calcPointStatus(
+        finalsAt,
+        now,
+        activeWindow: const Duration(hours: 3),
+      );
       events.add({
         'id': 'evt_awards',
-        'title': 'Finals & Awards Ceremony',
-        'date': _formatDate(endDate),
-        'time': '06:00 PM PKT',
+        'title': 'Finals & Awards',
+        'date': _formatDate(finalsAt),
+        'time': '${_formatCompact12h(finalsAt.hour, finalsAt.minute)} PKT',
         'status': endStatus,
         'icon': Icons.workspace_premium_rounded,
         'accentColor': _calcColor(endStatus),
         'description': 'Championship title bouts, podium medals, and ranking points.',
       });
+    }
+
+    if (events.isNotEmpty) return events;
+
+    final raw = widget.tournament['importantDates'] ?? widget.tournament['dates'];
+    if (raw is List && raw.isNotEmpty) {
+      return raw.map<Map<String, dynamic>>((e) {
+        if (e is! Map<String, dynamic>) return <String, dynamic>{};
+        final dt = e['date'] != null ? DateTime.tryParse(e['date'].toString()) : null;
+        final status = e['status'] ?? (dt != null ? _calcStatus(dt, now) : 'UPCOMING');
+        final rawTitle = (e['title'] ?? 'Tournament Event').toString();
+        final cleanTitle = rawTitle.contains('Finals & Awards') ? 'Finals & Awards' : rawTitle;
+        return {
+          'id': e['id']?.toString() ?? 'evt_${now.millisecondsSinceEpoch}',
+          'title': cleanTitle,
+          'date': dt != null ? _formatDate(dt) : (e['date']?.toString() ?? 'TBD'),
+          'time': e['time']?.toString() ?? 'Schedule TBD',
+          'status': status,
+          'icon': _resolveEventIcon(cleanTitle),
+          'accentColor': _calcColor(status.toString()),
+          'description': e['description']?.toString() ?? 'Official schedule milestone.',
+        };
+      }).where((e) => e.isNotEmpty).toList();
     }
 
     return events;
@@ -457,11 +585,12 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                       // Header Title & Status Badge
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: Text(
                               event['title'],
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
@@ -471,50 +600,57 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           _buildStatusBadge(status, accentColor),
                         ],
                       ),
 
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
 
-                      // Date & Time Row
-                      Row(
+                      // Date & Time Metadata (Wrap prevents crowding or right-border overflow)
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 11,
-                            color: accentColor,
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 11,
+                                color: accentColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                event['date'],
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: accentColor,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            event['date'],
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: accentColor,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            '•',
-                            style: TextStyle(color: Colors.white24, fontSize: 10),
-                          ),
-                          const SizedBox(width: 8),
-                          const Icon(
-                            Icons.access_time_rounded,
-                            size: 11,
-                            color: AppTheme.textMuted,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            event['time'],
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 10,
-                              color: AppTheme.textMuted,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.access_time_rounded,
+                                size: 11,
+                                color: AppTheme.textMuted,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                event['time'],
+                                style: const TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10.5,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

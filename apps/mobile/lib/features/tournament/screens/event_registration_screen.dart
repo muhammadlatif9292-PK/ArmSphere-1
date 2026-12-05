@@ -347,150 +347,16 @@ class _EventRegistrationScreenState
       CrystalSnackBar(
         content: Text(
           isUpdating
-              ? 'Division updated to $_selectedWeightClass ($armDisplay). Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.'
-              : 'Registered for $_selectedWeightClass ($armDisplay). Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
+              ? 'Division updated • $_selectedWeightClass ($armDisplay)'
+              : 'Registered • $_selectedWeightClass ($armDisplay)',
         ),
         backgroundColor: AppTheme.emerald,
         behavior: SnackBarBehavior.floating,
       ),
     );
-    await _showOfflineSafeSubmittedConfirmationDialog(
-      localEntry,
-      isUpdating: isUpdating,
-    );
-  }
-
-  Future<void> _showOfflineSafeSubmittedConfirmationDialog(
-    Map<String, dynamic> localEntry, {
-    required bool isUpdating,
-  }) async {
-    final armLabel = ArmSphereFormatters.formatArmLabel(
-      (localEntry['registeredArm'] ?? localEntry['arm'] ?? _armChoice)
-          .toString(),
-    );
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: AppTheme.overlayG6Barrier,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.overlayG6Surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppTheme.overlayG6Border, width: 1.4),
-        ),
-        title: Row(
-          children: [
-            const Icon(
-              Icons.check_circle_rounded,
-              color: AppTheme.emerald,
-              size: 24,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                isUpdating ? 'DIVISION UPDATED' : 'REGISTRATION CONFIRMED',
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                  color: AppTheme.emerald,
-                ),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Confirmed • ${localEntry['registeredWeightLabel'] ?? localEntry['weightCategory'] ?? _selectedWeightClass} • $armLabel',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontWeight: FontWeight.w800,
-                fontSize: 13.5,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${localEntry['athleteName']}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.goldPrimary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.emerald.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppTheme.emerald.withValues(alpha: 0.45),
-                ),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.qr_code_2_rounded,
-                    color: AppTheme.emerald,
-                    size: 22,
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              if (mounted) {
-                context.push('/settings');
-              }
-            },
-            child: const Text(
-              'VIEW PROFILE QR',
-              style: TextStyle(
-                color: AppTheme.goldPrimary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.emerald,
-              foregroundColor: Colors.black,
-            ),
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              if (mounted && context.canPop()) {
-                context.pop(localEntry);
-              }
-            },
-            child: const Text(
-              'DONE',
-              style: TextStyle(fontWeight: FontWeight.w900),
-            ),
-          ),
-        ],
-      ),
-    );
+    if (context.canPop()) {
+      context.pop(localEntry);
+    }
   }
 
   @override
@@ -1439,29 +1305,6 @@ class _RegistrationSummaryCard extends StatelessWidget {
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
                   color: AppTheme.goldPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Divider(color: AppTheme.borderSubtle, height: 1),
-          const SizedBox(height: 10),
-          const Row(
-            children: [
-              Icon(
-                Icons.qr_code_2_rounded,
-                size: 16,
-                color: AppTheme.emerald,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Present your permanent Profile QR Code at weigh-in, venue gate, and your assigned referee table.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSecondary,
-                    height: 1.35,
-                  ),
                 ),
               ),
             ],

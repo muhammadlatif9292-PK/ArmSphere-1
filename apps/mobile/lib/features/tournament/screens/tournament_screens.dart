@@ -853,14 +853,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         _buildAthleteCategoriesAndAwardsCard(context, event),
                         const SizedBox(height: 16),
 
-                        // Athlete Registration Status Card (Single Unified CTA in StickyBottomActionBar)
-                        _buildZeroErrorAthleteApplyCard(
-                          context,
-                          event,
-                          activeRegistration,
-                        ),
-                        const SizedBox(height: 16),
-
                         // 4. Event Description Card (if available)
                         if ((event['description']?.toString() ?? '').isNotEmpty) ...[
                           ElevatedActionCard(
@@ -1066,6 +1058,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             ],
           ),
           bottomNavigationBar: StickyBottomActionBar(
+            disclaimerText: _formatActiveRegistrationSummary(activeRegistration),
             primaryActionLabel: canRegister
                 ? (activeRegistration != null
                     ? 'Update Division'
@@ -1104,6 +1097,68 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return formatEventFee(event['registrationFeeCents']);
   }
 
+  String? _formatActiveRegistrationSummary(
+    Map<String, dynamic>? activeRegistration,
+  ) {
+    if (activeRegistration == null) return null;
+    final divLabel = (activeRegistration['divisionLabel'] ??
+            activeRegistration['categoryLabel'] ??
+            '')
+        .toString()
+        .trim();
+    if (divLabel.isNotEmpty) return 'Registered • $divLabel';
+    final wLabel = (activeRegistration['registeredWeightLabel'] ??
+            activeRegistration['weightCategory'] ??
+            activeRegistration['weightClass'] ??
+            '')
+        .toString()
+        .trim();
+    final armRaw = (activeRegistration['registeredArm'] ??
+            activeRegistration['arm'] ??
+            'RIGHT')
+        .toString()
+        .trim();
+    final formattedArm = ArmSphereFormatters.formatArmLabel(armRaw);
+    if (wLabel.isNotEmpty) return 'Registered • $wLabel • $formattedArm';
+    return 'Registered • $formattedArm';
+  }
+
+  String _formatPkrNumber(int amount) {
+    final s = amount.toString();
+    final buf = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      final remaining = s.length - i;
+      if (i > 0 && remaining % 3 == 0) buf.write(',');
+      buf.write(s[i]);
+    }
+    return 'PKR $buf';
+  }
+
+  String _compactMedalFallback(int place) {
+    switch (place) {
+      case 1:
+        return 'Gold Medal';
+      case 2:
+        return 'Silver Medal';
+      default:
+        return 'Bronze Medal';
+    }
+  }
+
+  String _sanitizeAwardTitle(String raw, int place) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return _compactMedalFallback(place);
+    final lower = clean.toLowerCase();
+    if (lower == 'cash prize' || lower == 'cash') {
+      return _compactMedalFallback(place);
+    }
+    if (lower.contains('gold championship medal') ||
+        lower.contains('gold medal & champion trophy')) {
+      return 'Gold Medal';
+    }
+    return clean;
+  }
+
   String _resolveTierPrizeLabel(
     Map<String, dynamic> awardsConfig, {
     required int place,
@@ -1111,20 +1166,28 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     required String defaultPrize,
   }) {
     final direct = (awardsConfig[fallbackKey] ?? '').toString().trim();
-    if (direct.isNotEmpty) return direct;
+    if (direct.isNotEmpty) {
+      return direct.replaceAll('Gold Championship Medal', 'Gold Medal');
+    }
     final tiers = awardsConfig['tiers'];
     if (tiers is List) {
       for (final item in tiers) {
         if (item is! Map) continue;
-        final itemPlace = (item['place'] as num?)?.toInt();
+        final itemPlace =
+            ((item['position'] ?? item['place']) as num?)?.toInt();
         if (itemPlace == place) {
-          final cashPkr = (item['cashPrizePkr'] as num?)?.toInt() ?? 0;
-          final customReward = (item['customReward'] ?? '').toString().trim();
+          final cashPkr =
+              ((item['cashAmountPkr'] ?? item['cashPrizePkr']) as num?)
+                      ?.toInt() ??
+                  0;
+          final rawReward =
+              (item['awardTitle'] ?? item['customReward'] ?? '').toString();
+          final rewardLabel = _sanitizeAwardTitle(rawReward, place);
           final parts = <String>[
-            if (cashPkr > 0) 'PKR $cashPkr',
-            if (customReward.isNotEmpty) customReward,
+            if (cashPkr > 0) _formatPkrNumber(cashPkr),
+            if (rewardLabel.isNotEmpty) rewardLabel,
           ];
-          if (parts.isNotEmpty) return parts.join(' + ');
+          if (parts.isNotEmpty) return parts.join(' +\n');
         }
       }
     }
@@ -1160,19 +1223,19 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       awardsConfig,
       place: 1,
       fallbackKey: 'firstPlacePrize',
-      defaultPrize: 'PKR 50,000 + Gold Championship Medal',
+      defaultPrize: 'Gold Medal',
     );
     final secondPrize = _resolveTierPrizeLabel(
       awardsConfig,
       place: 2,
       fallbackKey: 'secondPlacePrize',
-      defaultPrize: 'PKR 25,000 + Silver Medal',
+      defaultPrize: 'Silver Medal',
     );
     final thirdPrize = _resolveTierPrizeLabel(
       awardsConfig,
       place: 3,
       fallbackKey: 'thirdPlacePrize',
-      defaultPrize: 'PKR 10,000 + Bronze Medal',
+      defaultPrize: 'Bronze Medal',
     );
 
     return Container(
@@ -1317,155 +1380,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     );
   }
 
-  Widget _buildZeroErrorAthleteApplyCard(
-    BuildContext context,
-    Map<String, dynamic> event,
-    Map<String, dynamic>? activeRegistration,
-  ) {
-    final app = activeRegistration;
-    final weightLabel = (app?['registeredWeightLabel'] ??
-            app?['weightCategory'] ??
-            app?['weightClass'] ??
-            app?['divisionName'] ??
-            '')
-        .toString()
-        .trim();
-    final armRaw = (app?['registeredArm'] ?? app?['arm'] ?? 'RIGHT')
-        .toString()
-        .trim();
-    final formattedArm = ArmSphereFormatters.formatArmLabel(armRaw);
-    final categorySummary = (app?['divisionLabel'] ?? app?['categoryLabel'] ?? '')
-            .toString()
-            .trim()
-            .isNotEmpty
-        ? (app?['divisionLabel'] ?? app?['categoryLabel']).toString().trim()
-        : (weightLabel.isNotEmpty ? '$weightLabel • $formattedArm' : formattedArm);
-
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF151C27), Color(0xFF0C1017)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppTheme.emerald.withValues(alpha: 0.55),
-          width: 1.3,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                app != null ? Icons.verified_rounded : Icons.how_to_reg_rounded,
-                color: AppTheme.emerald,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'TOURNAMENT REGISTRATION',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                    color: AppTheme.emerald,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              StatusChip(
-                label: app != null ? 'CONFIRMED ✓' : 'READY',
-                color: AppTheme.emerald,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (app != null) ...[
-            Container(
-              padding: const EdgeInsets.all(13),
-              decoration: AppTheme.recessedObsidianWellDecoration(radius: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Confirmed • $categorySummary',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13.5,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  if ((app['athleteName'] ?? '').toString().trim().isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '${app['athleteName']}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppTheme.textSecondary,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  context.push('/settings');
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.goldPrimary,
-                  side: const BorderSide(
-                    color: AppTheme.goldPrimary,
-                    width: 1.2,
-                  ),
-                  minimumSize: const Size(0, 40),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-                icon: const Icon(Icons.qr_code_2_rounded, size: 16),
-                label: const Text(
-                  'Profile QR',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ),
-            ),
-          ] else ...[
-            const Text(
-              'Tap "Apply to Compete" below to select your created division on the official registration screen. Your permanent Profile QR Code is used automatically at weigh-in, venue entrance, and your assigned table.',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppTheme.textSecondary,
-                height: 1.35,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
   Widget _buildAthleteReadOnlyMatchupsAndPodiumTab(
     BuildContext context,

@@ -39,6 +39,135 @@ const List<String> _kPakistanProvinces = [
   'Azad Kashmir',
 ];
 
+bool _isEmptyStage1Val(dynamic val) {
+  if (val == null) return true;
+  if (val is String) return val.trim().isEmpty;
+  if (val is List) return val.isEmpty;
+  if (val is Map) return val.isEmpty;
+  return false;
+}
+
+bool _tablesHaveReferees(dynamic rawTables) {
+  if (rawTables is! List) return false;
+  for (final t in rawTables) {
+    if (t is Map &&
+        t['assignedRefereeIds'] is List &&
+        (t['assignedRefereeIds'] as List).isNotEmpty) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Map<String, dynamic> _buildDefaultScheduleMilestones(DateTime eventStart) {
+  final now = DateTime.now();
+  final compStart = DateTime(
+    eventStart.year,
+    eventStart.month,
+    eventStart.day,
+    eventStart.hour == 0 && eventStart.minute == 0 ? 10 : eventStart.hour,
+    eventStart.hour == 0 && eventStart.minute == 0 ? 30 : eventStart.minute,
+  );
+  final dayBefore = DateTime(
+    eventStart.year,
+    eventStart.month,
+    eventStart.day,
+  ).subtract(const Duration(days: 1));
+  final regCloses = DateTime(
+    dayBefore.year,
+    dayBefore.month,
+    dayBefore.day,
+    23,
+    59,
+  );
+  final todayMorning = DateTime(now.year, now.month, now.day, 9, 0);
+  final regOpens = todayMorning.isBefore(regCloses)
+      ? todayMorning
+      : regCloses.subtract(const Duration(days: 7));
+  final weighInDate = DateTime(
+    eventStart.year,
+    eventStart.month,
+    eventStart.day,
+  );
+  final finalsAt = DateTime(
+    eventStart.year,
+    eventStart.month,
+    eventStart.day,
+    18,
+    0,
+  ).isAfter(compStart)
+      ? DateTime(eventStart.year, eventStart.month, eventStart.day, 18, 0)
+      : compStart.add(const Duration(hours: 6));
+
+  return <String, dynamic>{
+    'registrationOpensAt': regOpens.toIso8601String(),
+    'registrationClosesAt': regCloses.toIso8601String(),
+    'weighInDate': weighInDate.toIso8601String(),
+    'weighInStartTime': '08:00',
+    'weighInEndTime': '10:00',
+    'competitionStartAt': compStart.toIso8601String(),
+    'finalsAwardsAt': finalsAt.toIso8601String(),
+  };
+}
+
+Map<String, dynamic> _normalizeScheduleMilestones(
+  Map<String, dynamic> source,
+  DateTime fallbackEventStart,
+) {
+  final defaults = _buildDefaultScheduleMilestones(fallbackEventStart);
+  final step1 = source['step1Config'] is Map
+      ? Map<String, dynamic>.from(source['step1Config'] as Map)
+      : const <String, dynamic>{};
+  final rawMs = source['scheduleMilestones'] is Map
+      ? Map<String, dynamic>.from(source['scheduleMilestones'] as Map)
+      : (step1['scheduleMilestones'] is Map
+          ? Map<String, dynamic>.from(step1['scheduleMilestones'] as Map)
+          : const <String, dynamic>{});
+
+  String pickIso(String key, List<String> fallbacks) {
+    final v = rawMs[key]?.toString().trim() ?? '';
+    if (v.isNotEmpty && DateTime.tryParse(v) != null) return v;
+    for (final fb in fallbacks) {
+      final candidate = (source[fb] ?? step1[fb])?.toString().trim() ?? '';
+      if (candidate.isNotEmpty && DateTime.tryParse(candidate) != null) {
+        return candidate;
+      }
+    }
+    return defaults[key].toString();
+  }
+
+  String pickTime(String key, String fallbackKey) {
+    final v = (rawMs[key] ?? source[key] ?? step1[key])?.toString().trim() ?? '';
+    if (v.isNotEmpty) return v;
+    return defaults[fallbackKey].toString();
+  }
+
+  return <String, dynamic>{
+    'registrationOpensAt': pickIso(
+      'registrationOpensAt',
+      const ['registrationOpensAt', 'registrationStart'],
+    ),
+    'registrationClosesAt': pickIso(
+      'registrationClosesAt',
+      const ['registrationClosesAt', 'registrationEnd'],
+    ),
+    'weighInDate': pickIso(
+      'weighInDate',
+      const ['weighInDate', 'startDate'],
+    ),
+    'weighInStartTime': pickTime('weighInStartTime', 'weighInStartTime'),
+    'weighInEndTime': pickTime('weighInEndTime', 'weighInEndTime'),
+    'competitionStartAt': pickIso(
+      'competitionStartAt',
+      const ['competitionStartAt', 'startDate'],
+    ),
+    'finalsAwardsAt': pickIso(
+      'finalsAwardsAt',
+      const ['finalsAwardsAt', 'endDate'],
+    ),
+  };
+}
+
 enum _OperatorSubView {
   mainList,
   tournamentHub,
@@ -226,7 +355,9 @@ class _TournamentOperatorDashboardScreenState
     final orgId = _effectiveOrgId(orgSession);
     final orgName = _effectiveOrgName(orgSession);
     final now = DateTime.now();
-    final start = now.add(const Duration(days: 14));
+    final startBase = now.add(const Duration(days: 14));
+    final start = DateTime(startBase.year, startBase.month, startBase.day, 10, 30);
+    final scheduleMilestones = _buildDefaultScheduleMilestones(start);
     final id = 'draft_${now.millisecondsSinceEpoch}';
     return <String, dynamic>{
       'id': id,
@@ -242,8 +373,11 @@ class _TournamentOperatorDashboardScreenState
       'venue': '',
       'city': (orgSession.city ?? profile['city'] ?? 'Lahore').toString(),
       'province': (orgSession.province ?? profile['province'] ?? 'Punjab').toString(),
-      'startDate': start.toIso8601String(),
-      'endDate': start.add(const Duration(hours: 8)).toIso8601String(),
+      'registrationStart': scheduleMilestones['registrationOpensAt'],
+      'registrationEnd': scheduleMilestones['registrationClosesAt'],
+      'startDate': scheduleMilestones['competitionStartAt'],
+      'endDate': scheduleMilestones['finalsAwardsAt'],
+      'scheduleMilestones': scheduleMilestones,
       'capacity': 64,
       'weightCategories': <Map<String, dynamic>>[
         {'id': 'wc-70', 'label': '70 kg', 'enabled': true, 'arm': 'BOTH'},
@@ -306,18 +440,45 @@ class _TournamentOperatorDashboardScreenState
     final step1 = raw['step1Config'] is Map
         ? Map<String, dynamic>.from(raw['step1Config'] as Map)
         : <String, dynamic>{};
-    final merged = <String, dynamic>{
-      ...step1,
-      ...raw,
+    final merged = <String, dynamic>{...step1};
+    const protectedKeys = <String>{
+      'tables',
+      'assignedRefereeIds',
+      'assignedReferees',
+      'weightCategories',
+      'awardsConfig',
+      'scheduleMilestones',
+      'organizationName',
+      'entryFeePkr',
+      'entryFeeConfigured',
     };
+    raw.forEach((key, value) {
+      if (key == 'tables') {
+        if (_tablesHaveReferees(value) ||
+            (!_tablesHaveReferees(merged['tables']) && !_isEmptyStage1Val(value))) {
+          merged[key] = value;
+        }
+        return;
+      }
+      if (protectedKeys.contains(key) &&
+          _isEmptyStage1Val(value) &&
+          !_isEmptyStage1Val(merged[key])) {
+        return;
+      }
+      if (value != null || !merged.containsKey(key)) {
+        merged[key] = value;
+      }
+    });
 
     final statusUpper = (merged['status'] ?? 'DRAFT').toString().toUpperCase();
     final isReleased = merged['isReleased'] == true ||
         (statusUpper != 'DRAFT' && statusUpper != 'UNRELEASED');
 
-    final weightCategories = (merged['weightCategories'] is List)
+    final weightCategories = (merged['weightCategories'] is List &&
+            (merged['weightCategories'] as List).isNotEmpty)
         ? (merged['weightCategories'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
             .toList()
         : <Map<String, dynamic>>[
             {'id': 'wc-70', 'label': '70 kg', 'enabled': true, 'arm': 'BOTH'},
@@ -327,9 +488,13 @@ class _TournamentOperatorDashboardScreenState
           ];
 
     final int tableCount = ((merged['tableCount'] as num?)?.toInt() ?? 1).clamp(1, 12);
-    final rawTables = (raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+    final rawTables = _tablesHaveReferees(raw['tables'])
         ? (raw['tables'] as List)
-        : (step1['tables'] is List ? (step1['tables'] as List) : const []);
+        : (_tablesHaveReferees(step1['tables'])
+            ? (step1['tables'] as List)
+            : ((raw['tables'] is List && (raw['tables'] as List).isNotEmpty)
+                ? (raw['tables'] as List)
+                : (step1['tables'] is List ? (step1['tables'] as List) : const [])));
     final existingTables = rawTables
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -363,7 +528,10 @@ class _TournamentOperatorDashboardScreenState
     final aggregatedRefsById = <String, Map<String, dynamic>>{...topLevelRefMap};
 
     for (int i = 1; i <= tableCount; i++) {
-      final found = existingTables.where((t) => t['tableNumber'] == i).firstOrNull;
+      final found = existingTables
+              .where((t) => (t['tableNumber'] as num?)?.toInt() == i)
+              .firstOrNull ??
+          (i - 1 < existingTables.length ? existingTables[i - 1] : null);
       var refIds = found?['assignedRefereeIds'] is List
           ? List<String>.from(found!['assignedRefereeIds'] as List)
               .map((s) => s.trim())
@@ -476,6 +644,12 @@ class _TournamentOperatorDashboardScreenState
     final orgSession = ref.read(organizationSessionProvider);
     final activeOrgId = _effectiveOrgId(orgSession);
     final activeOrgName = _effectiveOrgName(orgSession);
+    final fallbackStartDt =
+        DateTime.tryParse(merged['startDate']?.toString() ?? '') ??
+            DateTime.now().add(const Duration(days: 14));
+    final normalizedMilestones =
+        _normalizeScheduleMilestones(merged, fallbackStartDt);
+
     final normalizedBase = <String, dynamic>{
       ...merged,
       'id': (merged['id'] ?? 'draft_unknown').toString(),
@@ -491,6 +665,15 @@ class _TournamentOperatorDashboardScreenState
       'venue': (merged['venue'] ?? merged['city'] ?? '').toString(),
       'city': (merged['city'] ?? 'Lahore').toString(),
       'province': (merged['province'] ?? 'Punjab').toString(),
+      'registrationStart': normalizedMilestones['registrationOpensAt'],
+      'registrationEnd': normalizedMilestones['registrationClosesAt'],
+      'startDate': (merged['startDate']?.toString().trim().isNotEmpty == true)
+          ? merged['startDate'].toString()
+          : normalizedMilestones['competitionStartAt'],
+      'endDate': (merged['endDate']?.toString().trim().isNotEmpty == true)
+          ? merged['endDate'].toString()
+          : normalizedMilestones['finalsAwardsAt'],
+      'scheduleMilestones': normalizedMilestones,
       'capacity': (merged['capacity'] as num?)?.toInt() ?? 64,
       'weightCategories': weightCategories,
       'formatCategory': (merged['formatCategory'] ??
@@ -696,8 +879,23 @@ class _TournamentOperatorDashboardScreenState
       missing.add('Awards & Prizes configuration in Stage 01');
     }
 
+    // 2. Event Schedule & Milestones (auto-populated from Event Date, always synced)
+    final msMap = record['scheduleMilestones'] is Map
+        ? Map<String, dynamic>.from(record['scheduleMilestones'] as Map)
+        : const <String, dynamic>{};
+    final scheduleValid =
+        DateTime.tryParse((msMap['registrationOpensAt'] ?? record['registrationStart'] ?? '').toString()) != null &&
+            DateTime.tryParse((msMap['registrationClosesAt'] ?? record['registrationEnd'] ?? '').toString()) != null &&
+            DateTime.tryParse((msMap['weighInDate'] ?? record['startDate'] ?? '').toString()) != null &&
+            DateTime.tryParse((msMap['competitionStartAt'] ?? record['startDate'] ?? '').toString()) != null &&
+            DateTime.tryParse((msMap['finalsAwardsAt'] ?? record['endDate'] ?? '').toString()) != null;
+    if (!scheduleValid) {
+      missing.add('Event Schedule & Milestones (5 Dates)');
+    }
+
     final flags = [
       basicValid,
+      scheduleValid,
       weightsValid,
       formatValid,
       tablesValid,
@@ -712,6 +910,7 @@ class _TournamentOperatorDashboardScreenState
       'doneCount': doneCount,
       'totalCount': flags.length,
       'basicValid': basicValid,
+      'scheduleValid': scheduleValid,
       'weightsValid': weightsValid,
       'formatValid': formatValid,
       'tablesValid': tablesValid,
@@ -893,10 +1092,15 @@ class _TournamentOperatorDashboardScreenState
         );
         ref.read(offlineSyncManagerProvider).syncQueue();
 
-        // Persist Stage 01 edits (including tables & assigned referees) directly to PostgreSQL
+        // Persist Stage 01 edits (including tables, referees & schedule milestones) directly to PostgreSQL
         // for any event that already has a server UUID so re-entering never resets referees.
         if (!eventId.startsWith('draft_') && eventId.trim().isNotEmpty) {
           final feePkr = (recordToSave['entryFeePkr'] as num?)?.toInt() ?? 0;
+          final fallbackStart =
+              DateTime.tryParse(recordToSave['startDate']?.toString() ?? '') ??
+                  DateTime.now().add(const Duration(days: 14));
+          final normalizedMs =
+              _normalizeScheduleMilestones(recordToSave, fallbackStart);
           final patchData = <String, dynamic>{
             if ((recordToSave['name'] ?? '').toString().trim().isNotEmpty)
               'name': recordToSave['name'],
@@ -910,6 +1114,11 @@ class _TournamentOperatorDashboardScreenState
               'capacity': (recordToSave['capacity'] as num).toInt(),
             'entryFeePkr': feePkr,
             'registrationFeeCents': feePkr * 100,
+            'registrationStart': normalizedMs['registrationOpensAt'],
+            'registrationEnd': normalizedMs['registrationClosesAt'],
+            'startDate': normalizedMs['competitionStartAt'],
+            'endDate': normalizedMs['finalsAwardsAt'],
+            'scheduleMilestones': normalizedMs,
             'weightCategories': recordToSave['weightCategories'],
             'formatCategory': recordToSave['formatCategory'],
             'eliminationSubFormat': recordToSave['eliminationSubFormat'],
@@ -920,7 +1129,10 @@ class _TournamentOperatorDashboardScreenState
             'assignedReferees': aggregatedRefsById.values.toList(),
             'awardsConfig': recordToSave['awardsConfig'],
             'spectatorGateConfig': recordToSave['spectatorGateConfig'],
-            'step1Config': recordToSave,
+            'step1Config': <String, dynamic>{
+              ...recordToSave,
+              'scheduleMilestones': normalizedMs,
+            },
           };
           unawaited(
             ref
@@ -1029,26 +1241,48 @@ class _TournamentOperatorDashboardScreenState
     // Queue/execute server sync in the background without ever blocking UI
     try {
       final feePkr = (releasedRecord['entryFeePkr'] as num?)?.toInt() ?? 0;
-      final startDt = DateTime.tryParse(releasedRecord['startDate']?.toString() ?? '') ??
-          now.add(const Duration(days: 14));
-      final endDt = DateTime.tryParse(releasedRecord['endDate']?.toString() ?? '') ??
-          startDt.add(const Duration(hours: 8));
-      final regStart = now.subtract(const Duration(minutes: 5));
-      final regEnd = startDt.subtract(const Duration(hours: 2));
-
       final savedLocalRecord =
           _loadOperatorLocalMap(operatorId)[eventId] ?? releasedRecord;
+      final fallbackStart =
+          DateTime.tryParse(savedLocalRecord['startDate']?.toString() ?? '') ??
+              now.add(const Duration(days: 14));
+      final normalizedMs =
+          _normalizeScheduleMilestones(savedLocalRecord, fallbackStart);
+      final startDt =
+          DateTime.tryParse(normalizedMs['competitionStartAt']?.toString() ?? '') ??
+              fallbackStart;
+      final endDt =
+          DateTime.tryParse(normalizedMs['finalsAwardsAt']?.toString() ?? '') ??
+              startDt.add(const Duration(hours: 8));
+      final regStart =
+          DateTime.tryParse(normalizedMs['registrationOpensAt']?.toString() ?? '') ??
+              now.subtract(const Duration(minutes: 5));
+      final regEnd =
+          DateTime.tryParse(normalizedMs['registrationClosesAt']?.toString() ?? '') ??
+              startDt.subtract(const Duration(hours: 2));
+
       final savedTables = savedLocalRecord['tables'] ?? releasedRecord['tables'];
       final savedRefIds =
           savedLocalRecord['assignedRefereeIds'] ?? releasedRecord['assignedRefereeIds'];
       final savedRefObjs =
           savedLocalRecord['assignedReferees'] ?? releasedRecord['assignedReferees'];
+      final orgSession = ref.read(organizationSessionProvider);
+      final resolvedOrgId =
+          (savedLocalRecord['organizationId'] ?? _effectiveOrgId(orgSession) ?? '')
+              .toString()
+              .trim();
+
+      final step1Payload = <String, dynamic>{
+        ...savedLocalRecord,
+        'scheduleMilestones': normalizedMs,
+      };
 
       if (wasAlreadyReleased) {
         await ref.read(tournamentProvider.notifier).patchEvent(
               eventId: eventId,
               data: {
                 'name': savedLocalRecord['name'],
+                if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
                 'province': savedLocalRecord['province'] ?? 'Punjab',
                 'city': savedLocalRecord['city'] ?? 'Lahore',
                 'venue': savedLocalRecord['venue'],
@@ -1058,8 +1292,11 @@ class _TournamentOperatorDashboardScreenState
                   'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
                 'capacity': savedLocalRecord['capacity'] ?? 64,
                 'registrationFeeCents': feePkr * 100,
+                'registrationStart': regStart.toUtc().toIso8601String(),
+                'registrationEnd': regEnd.toUtc().toIso8601String(),
                 'startDate': startDt.toUtc().toIso8601String(),
                 'endDate': endDt.toUtc().toIso8601String(),
+                'scheduleMilestones': normalizedMs,
                 'weightCategories': savedLocalRecord['weightCategories'],
                 'formatCategory': savedLocalRecord['formatCategory'],
                 'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
@@ -1071,13 +1308,14 @@ class _TournamentOperatorDashboardScreenState
                 'entryFeePkr': feePkr,
                 'awardsConfig': savedLocalRecord['awardsConfig'],
                 'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
-                'step1Config': savedLocalRecord,
+                'step1Config': step1Payload,
               },
             );
       } else {
         final created = await ref.read(tournamentProvider.notifier).createEvent(
               data: {
                 'name': savedLocalRecord['name'],
+                if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
                 'organizationName': savedLocalRecord['organizationName'],
                 'organizerId': operatorId,
                 'province': savedLocalRecord['province'] ?? 'Punjab',
@@ -1093,6 +1331,7 @@ class _TournamentOperatorDashboardScreenState
                 'registrationEnd': regEnd.toUtc().toIso8601String(),
                 'startDate': startDt.toUtc().toIso8601String(),
                 'endDate': endDt.toUtc().toIso8601String(),
+                'scheduleMilestones': normalizedMs,
                 'status': 'REGISTRATION_OPEN',
                 'weightCategories': savedLocalRecord['weightCategories'],
                 'formatCategory': savedLocalRecord['formatCategory'],
@@ -1105,7 +1344,7 @@ class _TournamentOperatorDashboardScreenState
                 'entryFeePkr': feePkr,
                 'awardsConfig': savedLocalRecord['awardsConfig'],
                 'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
-                'step1Config': savedLocalRecord,
+                'step1Config': step1Payload,
               },
               publishImmediately: true,
             );
@@ -1115,11 +1354,10 @@ class _TournamentOperatorDashboardScreenState
             ...savedLocalRecord,
             ...created,
             'id': serverId,
-            'tables': (created['tables'] is List &&
-                    (created['tables'] as List).any((t) =>
-                        t is Map &&
-                        t['assignedRefereeIds'] is List &&
-                        (t['assignedRefereeIds'] as List).isNotEmpty))
+            'scheduleMilestones': created['scheduleMilestones'] is Map
+                ? created['scheduleMilestones']
+                : normalizedMs,
+            'tables': _tablesHaveReferees(created['tables'])
                 ? created['tables']
                 : savedTables,
             if (savedRefIds != null)
@@ -1134,7 +1372,7 @@ class _TournamentOperatorDashboardScreenState
                   : savedRefObjs,
             'weightCategories': savedLocalRecord['weightCategories'],
             'step1Config': <String, dynamic>{
-              ...savedLocalRecord,
+              ...step1Payload,
               'id': serverId,
             },
           };
@@ -1551,26 +1789,34 @@ class _TournamentOperatorDashboardScreenState
       hive = ref.read(hiveStorageProvider);
     } catch (_) {}
 
-    // Also hydrate any server event from TournamentOfflineStore if server lacked tables/referees
+    // Also hydrate any server event from TournamentOfflineStore if server lacked tables/referees/milestones
     for (final entry in combinedById.entries.toList()) {
       final storeCopy = TournamentOfflineStore.getReleasedTournamentById(
         hive: hive,
         tournamentId: entry.key,
       );
-      if (storeCopy != null &&
-          !hasAssignedReferees(entry.value) &&
-          hasAssignedReferees(storeCopy)) {
-        combinedById[entry.key] = _normalizeTournamentRecord(
-          <String, dynamic>{
-            ...entry.value,
-            'tables': storeCopy['tables'],
-            if (storeCopy['assignedRefereeIds'] != null)
-              'assignedRefereeIds': storeCopy['assignedRefereeIds'],
-            if (storeCopy['assignedReferees'] != null)
-              'assignedReferees': storeCopy['assignedReferees'],
-          },
-          operatorId,
-        );
+      if (storeCopy != null) {
+        final needsRefs =
+            !hasAssignedReferees(entry.value) && hasAssignedReferees(storeCopy);
+        final needsMilestones = entry.value['scheduleMilestones'] is! Map &&
+            storeCopy['scheduleMilestones'] is Map;
+        if (needsRefs || needsMilestones) {
+          combinedById[entry.key] = _normalizeTournamentRecord(
+            <String, dynamic>{
+              ...entry.value,
+              if (needsRefs) ...{
+                'tables': storeCopy['tables'],
+                if (storeCopy['assignedRefereeIds'] != null)
+                  'assignedRefereeIds': storeCopy['assignedRefereeIds'],
+                if (storeCopy['assignedReferees'] != null)
+                  'assignedReferees': storeCopy['assignedReferees'],
+              },
+              if (needsMilestones)
+                'scheduleMilestones': storeCopy['scheduleMilestones'],
+            },
+            operatorId,
+          );
+        }
       }
     }
 
@@ -1583,15 +1829,28 @@ class _TournamentOperatorDashboardScreenState
       if (status == 'CANCELLED' || status == 'DELETED') continue;
 
       final serverVersion = combinedById[entry.key];
-      if (!hasAssignedReferees(norm) && hasAssignedReferees(serverVersion)) {
-        norm = <String, dynamic>{
-          ...norm,
-          'tables': serverVersion!['tables'],
-          if (serverVersion['assignedRefereeIds'] != null)
-            'assignedRefereeIds': serverVersion['assignedRefereeIds'],
-          if (serverVersion['assignedReferees'] != null)
-            'assignedReferees': serverVersion['assignedReferees'],
-        };
+      if (serverVersion != null) {
+        final keepLocalRefs = hasAssignedReferees(norm);
+        final takeServerRefs = !keepLocalRefs && hasAssignedReferees(serverVersion);
+        norm = _normalizeTournamentRecord(
+          <String, dynamic>{
+            ...serverVersion,
+            ...norm,
+            if (takeServerRefs) ...{
+              'tables': serverVersion['tables'],
+              if (serverVersion['assignedRefereeIds'] != null)
+                'assignedRefereeIds': serverVersion['assignedRefereeIds'],
+              if (serverVersion['assignedReferees'] != null)
+                'assignedReferees': serverVersion['assignedReferees'],
+            },
+            if (serverVersion['appliedAthletes'] is List &&
+                (serverVersion['appliedAthletes'] as List).isNotEmpty &&
+                (norm['appliedAthletes'] is! List ||
+                    (norm['appliedAthletes'] as List).isEmpty))
+              'appliedAthletes': serverVersion['appliedAthletes'],
+          },
+          operatorId,
+        );
       }
 
       if (norm['isReleased'] == true) {
@@ -2306,6 +2565,9 @@ class _TournamentOperatorDashboardScreenState
     }
 
     if (_activeView == _OperatorSubView.card4WeighInVerification) {
+      final uuidPattern = RegExp(
+        r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+      );
       return Card4WeighInVerificationView(
         key: ValueKey('card4_${current['id']}_${_selectedAthleteIdForWeighIn ?? "all"}'),
         tournament: current,
@@ -2331,6 +2593,30 @@ class _TournamentOperatorDashboardScreenState
             },
             bannerMessage: 'Saved / Done • Weigh-In Verified & Saved',
           );
+          // Also persist any newly weighed-in registration directly to PostgreSQL
+          try {
+            final repo = ref.read(tournamentRepositoryProvider);
+            for (final updated in updatedAthletes) {
+              final regId = (updated['registrationId'] ?? updated['id'] ?? '').toString().trim();
+              final wKg = (updated['measuredWeightKg'] as num?)?.toDouble();
+              final status = (updated['weighInStatus'] ?? '').toString().toUpperCase();
+              if (wKg != null &&
+                  wKg > 0 &&
+                  (status == 'VERIFIED' || status == 'OVERWEIGHT') &&
+                  uuidPattern.hasMatch(regId)) {
+                final prev = currentAthletes
+                    .where((a) => (a['registrationId'] ?? a['id'] ?? '').toString().trim() == regId)
+                    .firstOrNull;
+                final prevKg = (prev?['measuredWeightKg'] as num?)?.toDouble();
+                final prevStatus = (prev?['weighInStatus'] ?? '').toString().toUpperCase();
+                if (prevKg != wKg || prevStatus != status) {
+                  unawaited(
+                    repo.recordWeighIn(registrationId: regId, weightKg: wKg),
+                  );
+                }
+              }
+            }
+          } catch (_) {}
         },
         onSwitchCategoryAndPairInMatchups: ({
           required athlete,
@@ -2340,16 +2626,22 @@ class _TournamentOperatorDashboardScreenState
           required autoPairInNewCategory,
         }) async {
           final id = athlete['id']?.toString();
+          final regId = (athlete['registrationId'] ?? athlete['id'] ?? '').toString().trim();
+          final measuredWeight = (athlete['measuredWeightKg'] as num?)?.toDouble();
+          final armUpper = newArm.toUpperCase().contains('LEFT') ? 'LEFT' : 'RIGHT';
           final updatedList = currentAthletes.map((a) {
             if (a['id']?.toString() != id) return a;
             return <String, dynamic>{
               ...a,
               'weightClass': newWeightLabel,
               'registeredWeightLabel': newWeightLabel,
-              'arm': newArm,
+              'arm': armUpper,
+              'armCode': armUpper,
               'registeredArm': newArm,
               'categoryLabel': newCategoryLabel,
+              if (measuredWeight != null) 'measuredWeightKg': measuredWeight,
               'weighInStatus': 'VERIFIED',
+              'weighedInAt': DateTime.now().toUtc().toIso8601String(),
               'reassignedFromUnmatch': true,
             };
           }).toList();
@@ -2361,15 +2653,36 @@ class _TournamentOperatorDashboardScreenState
             updatedTournament: updatedTournament,
             operatorId: operatorId,
             actionType: 'RECLASSIFY_ATHLETE_CATEGORY',
-            endpoint: '/tournaments/registrations/category',
+            endpoint: '/tournaments/registrations/reassign',
             syncPayload: {
               'eventId': current['id'],
-              'athleteId': id,
+              'registrationId': regId,
+              'newWeightClass': newWeightLabel,
+              'newArm': armUpper,
               'newCategoryLabel': newCategoryLabel,
+              if (measuredWeight != null) 'measuredWeightKg': measuredWeight,
               'autoPair': autoPairInNewCategory,
             },
-            bannerMessage: 'Saved / Done • Category Reclassified',
+            bannerMessage: 'Saved / Done • Division Moved & Weigh-In Verified',
           );
+          if (uuidPattern.hasMatch(regId)) {
+            try {
+              final repo = ref.read(tournamentRepositoryProvider);
+              final div = (athlete['division'] ?? 'SENIOR').toString().toUpperCase();
+              await repo.reassignRegistration(
+                registrationId: regId,
+                newDivision: div.isEmpty ? 'SENIOR' : div,
+                newWeightClass: newWeightLabel,
+                newArm: armUpper,
+              );
+              if (measuredWeight != null && measuredWeight > 0) {
+                await repo.recordWeighIn(
+                  registrationId: regId,
+                  weightKg: measuredWeight,
+                );
+              }
+            } catch (_) {}
+          }
         },
         onBackToHub: () {
           HapticFeedback.selectionClick();
@@ -2790,8 +3103,11 @@ class _TournamentOperatorDashboardScreenState
   ) {
     final validation = _validateCard1(tournament);
     final isCard1Complete = validation['isComplete'] == true;
-    final isReleased = tournament['isReleased'] == true;
-    final areCards2To4Unlocked = isCard1Complete && isReleased;
+    final statusUpper = (tournament['status'] ?? 'DRAFT').toString().toUpperCase();
+    final isReleased = tournament['isReleased'] == true ||
+        (statusUpper != 'DRAFT' && statusUpper != 'UNRELEASED');
+    // Strict Released-Tournament Unlock Invariant: once released, Stages 02-04 NEVER re-lock.
+    final areCards2To4Unlocked = isReleased;
     final doneCount = validation['doneCount'] as int;
     final totalCount = validation['totalCount'] as int;
     final divisionsCount = _expandSeparatedDivisions(tournament).length;
@@ -2823,13 +3139,10 @@ class _TournamentOperatorDashboardScreenState
             .toList()
         : _seedDefaultAppliedAthletes(tournament);
     final verifiedWeighInCount = appliedAthletes
-        .where((a) => a['weighInStatus'] == 'VERIFIED')
+        .where((a) => (a['weighInStatus'] ?? '').toString().toUpperCase() == 'VERIFIED')
         .length;
-    final unmatchWeighInCount = appliedAthletes
-        .where((a) =>
-            a['weighInStatus'] == 'UNMATCHED' ||
-            a['weighInStatus'] == 'UNMATCH')
-        .length;
+    final pendingWeighInCount =
+        (appliedAthletes.length - verifiedWeighInCount).clamp(0, appliedAthletes.length);
 
     int? topElo;
     for (final a in appliedAthletes) {
@@ -3058,7 +3371,7 @@ class _TournamentOperatorDashboardScreenState
           isLocked: !areCards2To4Unlocked,
           telemetryPills: [
             '$verifiedWeighInCount Verified',
-            '$unmatchWeighInCount Unmatched',
+            '$pendingWeighInCount Pending',
             'QR Ready',
           ],
           onTap: () {
@@ -3560,7 +3873,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
   bool _isSearchingReferees = false;
   List<Map<String, String>> _dynamicRefereeSearchResults = [];
 
-  final List<GlobalKey> _stepKeys = List.generate(7, (_) => GlobalKey());
+  final List<GlobalKey> _stepKeys = List.generate(8, (_) => GlobalKey());
 
   @override
   void initState() {
@@ -3684,32 +3997,163 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     }
   }
 
-  Future<void> _pickScheduleDateTime() async {
+  Widget _wrapOpaquePickerTheme(BuildContext context, Widget? child) {
+    final base = Theme.of(context);
+    return Theme(
+      data: base.copyWith(
+        colorScheme: base.colorScheme.copyWith(
+          surface: AppTheme.overlayG6Surface,
+          onSurface: AppTheme.textPure,
+          primary: AppTheme.goldPrimary,
+          onPrimary: Colors.black,
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: AppTheme.overlayG6Surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: const BorderSide(color: AppTheme.overlayG6Border),
+          ),
+        ),
+      ),
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
+
+  Future<DateTime?> _showG6DateTimePicker({
+    required DateTime initial,
+    required String helpText,
+  }) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    final initial =
-        DateTime.tryParse(widget.tournament['startDate']?.toString() ?? '') ??
-            DateTime.now().add(const Duration(days: 14));
+    final now = DateTime.now();
+    final first = DateTime(now.year - 1, 1, 1);
+    final last = DateTime(now.year + 3, 12, 31);
+    final safeInitial = initial.isBefore(first)
+        ? first
+        : (initial.isAfter(last) ? last : initial);
     final pickedDate = await showDatePicker(
       context: context,
-      initialDate: initial,
-      firstDate: DateTime.now().subtract(const Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
+      initialDate: safeInitial,
+      firstDate: first,
+      lastDate: last,
+      helpText: helpText,
+      builder: _wrapOpaquePickerTheme,
     );
-    if (pickedDate == null || !mounted) return;
+    if (pickedDate == null || !mounted) return null;
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(initial),
+      helpText: helpText,
+      builder: _wrapOpaquePickerTheme,
     );
-    final dt = DateTime(
+    return DateTime(
       pickedDate.year,
       pickedDate.month,
       pickedDate.day,
-      pickedTime?.hour ?? 10,
-      pickedTime?.minute ?? 0,
+      pickedTime?.hour ?? initial.hour,
+      pickedTime?.minute ?? initial.minute,
     );
+  }
+
+  Future<TimeOfDay?> _showG6TimePicker({
+    required TimeOfDay initial,
+    required String helpText,
+  }) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    return showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: helpText,
+      builder: _wrapOpaquePickerTheme,
+    );
+  }
+
+  TimeOfDay _parseHmTime(String? raw, TimeOfDay fallback) {
+    final s = (raw ?? '').trim();
+    final parts = s.split(':');
+    if (parts.length == 2) {
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h != null && m != null && h >= 0 && h < 24 && m >= 0 && m < 60) {
+        return TimeOfDay(hour: h, minute: m);
+      }
+    }
+    return fallback;
+  }
+
+  String _formatHm24(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  String _formatCompact12Hour(TimeOfDay t) {
+    final h12 = t.hour == 0 ? 12 : (t.hour > 12 ? t.hour - 12 : t.hour);
+    final mm = t.minute.toString().padLeft(2, '0');
+    final suffix = t.hour >= 12 ? 'PM' : 'AM';
+    return '$h12:$mm $suffix';
+  }
+
+  String _formatMilestoneDate(DateTime dt) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
+  Map<String, dynamic> _currentMilestones() {
+    final startDt =
+        DateTime.tryParse(widget.tournament['startDate']?.toString() ?? '') ??
+            DateTime.now().add(const Duration(days: 14));
+    return _normalizeScheduleMilestones(widget.tournament, startDt);
+  }
+
+  void _updateMilestoneField(Map<String, dynamic> milestonePatch) {
+    final nextMs = <String, dynamic>{
+      ..._currentMilestones(),
+      ...milestonePatch,
+    };
+    _emitPatch({
+      'scheduleMilestones': nextMs,
+      'registrationStart': nextMs['registrationOpensAt'],
+      'registrationEnd': nextMs['registrationClosesAt'],
+      if (milestonePatch.containsKey('competitionStartAt'))
+        'startDate': nextMs['competitionStartAt'],
+      if (milestonePatch.containsKey('finalsAwardsAt'))
+        'endDate': nextMs['finalsAwardsAt'],
+    });
+  }
+
+  Future<void> _pickScheduleDateTime() async {
+    final initial =
+        DateTime.tryParse(widget.tournament['startDate']?.toString() ?? '') ??
+            DateTime.now().add(const Duration(days: 14));
+    final dt = await _showG6DateTimePicker(
+      initial: initial,
+      helpText: 'EVENT DATE & START TIME',
+    );
+    if (dt == null || !mounted) return;
+    final currentMs = _currentMilestones();
+    final defaultsForNewDate = _buildDefaultScheduleMilestones(dt);
+    final existingRegOpens =
+        DateTime.tryParse(currentMs['registrationOpensAt']?.toString() ?? '');
+    final newRegCloses =
+        DateTime.tryParse(defaultsForNewDate['registrationClosesAt'].toString())!;
+    final safeRegOpens =
+        (existingRegOpens != null && existingRegOpens.isBefore(newRegCloses))
+            ? existingRegOpens.toIso8601String()
+            : defaultsForNewDate['registrationOpensAt'];
+    final syncedMilestones = <String, dynamic>{
+      ...currentMs,
+      'registrationOpensAt': safeRegOpens,
+      'registrationClosesAt': defaultsForNewDate['registrationClosesAt'],
+      'weighInDate': defaultsForNewDate['weighInDate'],
+      'competitionStartAt': dt.toIso8601String(),
+      'finalsAwardsAt': defaultsForNewDate['finalsAwardsAt'],
+    };
     _emitPatch({
       'startDate': dt.toIso8601String(),
-      'endDate': dt.add(const Duration(hours: 8)).toIso8601String(),
+      'endDate': syncedMilestones['finalsAwardsAt'],
+      'registrationStart': syncedMilestones['registrationOpensAt'],
+      'registrationEnd': syncedMilestones['registrationClosesAt'],
+      'scheduleMilestones': syncedMilestones,
     });
   }
 
@@ -3841,12 +4285,13 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
 
     final stepPills = <(String, bool, String)>[
       ('1. Info', v['basicValid'] == true, '01. Event & Venue Information'),
-      ('2. Divisions', v['weightsValid'] == true, '02. Weight Categories & Arm Divisions'),
-      ('3. Format', v['formatValid'] == true, '03. Match Format & Bracket System'),
-      ('4. Tables', v['tablesValid'] == true, '04. Arena Tables & Queue Mode'),
-      ('5. Referees', v['refereesValid'] == true, '05. Certified Athlete-Referees (Min 2 per Table)'),
-      ('6. Entry Fee', v['entryFeeValid'] == true, '06. Entry / Application Fee (PKR)'),
-      ('7. Cash Prizes', isAwardsConfigured, '07. Cash Prizes (PKR)'),
+      ('2. Schedule', v['scheduleValid'] == true, '02. Event Schedule & Milestones (5 Dates)'),
+      ('3. Divisions', v['weightsValid'] == true, '03. Weight Categories & Arm Divisions'),
+      ('4. Format', v['formatValid'] == true, '04. Match Format & Bracket System'),
+      ('5. Tables', v['tablesValid'] == true, '05. Arena Tables & Queue Mode'),
+      ('6. Referees', v['refereesValid'] == true, '06. Certified Athlete-Referees (Min 2 per Table)'),
+      ('7. Entry Fee', v['entryFeeValid'] == true, '07. Entry / Application Fee (PKR)'),
+      ('8. Cash Prizes', isAwardsConfigured, '08. Cash Prizes (PKR)'),
     ];
 
     final rawTiers = (awardsConfig['tiers'] is List)
@@ -4255,11 +4700,20 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 2: WEIGHT CATEGORIES & ARM DIVISION (With Cross ✕ Delete Button)
+              // SECTION 2: EVENT SCHEDULE & MILESTONES (5 Official Timeline Milestones)
               Container(
                 key: _stepKeys[1],
+                child: _buildScheduleMilestonesSection(
+                  isValid: v['scheduleValid'] == true,
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // SECTION 3: WEIGHT CATEGORIES & ARM DIVISION (With Cross ✕ Delete Button)
+              Container(
+                key: _stepKeys[2],
                 child: _buildSectionCard(
-                  stepLabel: '02. DIVISIONS',
+                  stepLabel: '03. DIVISIONS',
                   isValid: v['weightsValid'] == true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4380,11 +4834,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 3: MATCH FORMAT (2x2 Visual Bracket Grid)
+              // SECTION 4: MATCH FORMAT (2x2 Visual Bracket Grid)
               Container(
-                key: _stepKeys[2],
+                key: _stepKeys[3],
                 child: _buildSectionCard(
-                  stepLabel: '03. MATCH FORMAT',
+                  stepLabel: '04. MATCH FORMAT',
                   isValid: v['formatValid'] == true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4487,11 +4941,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 4: ARENA TABLES & QUEUE MODE
+              // SECTION 5: ARENA TABLES & QUEUE MODE
               Container(
-                key: _stepKeys[3],
+                key: _stepKeys[4],
                 child: _buildSectionCard(
-                  stepLabel: '04. ARENA TABLES',
+                  stepLabel: '05. ARENA TABLES',
                   isValid: v['tablesValid'] == true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4673,11 +5127,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 5: CERTIFIED REFEREES (Search Athlete-Referees & Show Selected Only)
+              // SECTION 6: CERTIFIED REFEREES (Search Athlete-Referees & Show Selected Only)
               Container(
-                key: _stepKeys[4],
+                key: _stepKeys[5],
                 child: _buildSectionCard(
-                  stepLabel: '05. REFEREES (MIN 2)',
+                  stepLabel: '06. REFEREES (MIN 2)',
                   isValid: v['refereesValid'] == true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4691,11 +5145,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 6: ENTRY FEE (PKR)
+              // SECTION 7: ENTRY FEE (PKR)
               Container(
-                key: _stepKeys[5],
+                key: _stepKeys[6],
                 child: _buildSectionCard(
-                  stepLabel: '06. ENTRY FEE (PKR)',
+                  stepLabel: '07. ENTRY FEE (PKR)',
                   isValid: v['entryFeeValid'] == true,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4770,13 +5224,13 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               ),
               const SizedBox(height: 14),
 
-              // SECTION 7: CASH PRIZES (PKR) SUMMARY CARD
+              // SECTION 8: CASH PRIZES (PKR) SUMMARY CARD
               Container(
-                key: _stepKeys[6],
+                key: _stepKeys[7],
                 child: HoldToInspectText(
-                  title: '07. Cash Prizes (PKR)',
+                  title: '08. Cash Prizes (PKR)',
                   fullText:
-                      '07. Cash Prizes (PKR)\n1st Place: PKR $p1\n2nd Place: PKR $p2\n3rd Place: PKR $p3',
+                      '08. Cash Prizes (PKR)\n1st Place: PKR $p1\n2nd Place: PKR $p2\n3rd Place: PKR $p3',
                   child: ElevatedActionCard(
                     key: const ValueKey('card1_open_awards_subscreen_button'),
                     padding: const EdgeInsets.all(AppTheme.space16),
@@ -4819,7 +5273,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                                 children: [
                                   const Flexible(
                                     child: Text(
-                                      '07. CASH PRIZES',
+                                      '08. CASH PRIZES',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -4881,7 +5335,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                     ? 'Save & Update Tournament'
                     : (isComplete
                         ? 'Release Tournament'
-                        : 'Complete 7/7 to Release'),
+                        : 'Complete ${v['doneCount']}/${v['totalCount']} to Release'),
                 icon: isReleased
                     ? Icons.verified_rounded
                     : (isComplete
@@ -4898,6 +5352,482 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildScheduleMilestonesSection({required bool isValid}) {
+    final ms = _currentMilestones();
+    final fallbackStart =
+        DateTime.tryParse(widget.tournament['startDate']?.toString() ?? '') ??
+            DateTime.now().add(const Duration(days: 14));
+    final regOpens = DateTime.tryParse(ms['registrationOpensAt'].toString()) ??
+        DateTime.now();
+    final regCloses = DateTime.tryParse(ms['registrationClosesAt'].toString()) ??
+        fallbackStart.subtract(const Duration(days: 1));
+    final weighInDate = DateTime.tryParse(ms['weighInDate'].toString()) ??
+        fallbackStart;
+    final weighInStartTod = _parseHmTime(
+      ms['weighInStartTime']?.toString(),
+      const TimeOfDay(hour: 8, minute: 0),
+    );
+    final weighInEndTod = _parseHmTime(
+      ms['weighInEndTime']?.toString(),
+      const TimeOfDay(hour: 10, minute: 0),
+    );
+    final compStart = DateTime.tryParse(ms['competitionStartAt'].toString()) ??
+        fallbackStart;
+    final finalsAt = DateTime.tryParse(ms['finalsAwardsAt'].toString()) ??
+        compStart.add(const Duration(hours: 6));
+
+    // Gentle chronological checks (never blocking, immediately informative)
+    final warnings = <String>[];
+    if (!regCloses.isAfter(regOpens)) {
+      warnings.add('Registration Closes should be after Registration Opens.');
+    }
+    final weighInStartMins = weighInStartTod.hour * 60 + weighInStartTod.minute;
+    final weighInEndMins = weighInEndTod.hour * 60 + weighInEndTod.minute;
+    if (weighInEndMins <= weighInStartMins) {
+      warnings.add('Weigh-In end time should be after Weigh-In start time.');
+    }
+    final weighInStartDt = DateTime(
+      weighInDate.year,
+      weighInDate.month,
+      weighInDate.day,
+      weighInStartTod.hour,
+      weighInStartTod.minute,
+    );
+    if (compStart.isBefore(weighInStartDt)) {
+      warnings.add('Competition Start is earlier than Weigh-In start.');
+    }
+    if (finalsAt.isBefore(compStart)) {
+      warnings.add('Finals & Awards should be after Competition Start.');
+    }
+
+    Widget buildDateTimeRow({
+      required IconData icon,
+      required Color accent,
+      required String title,
+      required String subtitle,
+      required DateTime value,
+      required ValueChanged<DateTime> onPicked,
+    }) {
+      final dateStr = _formatMilestoneDate(value);
+      final timeStr = _formatCompact12Hour(TimeOfDay.fromDateTime(value));
+      return InkWell(
+        onTap: () async {
+          final picked = await _showG6DateTimePicker(
+            initial: value,
+            helpText: title.toUpperCase(),
+          );
+          if (picked != null && mounted) {
+            HapticFeedback.selectionClick();
+            onPicked(picked);
+          }
+        },
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xCC0B101B),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: const Color(0x28FFFFFF)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: accent.withValues(alpha: 0.5)),
+                ),
+                child: Icon(icon, size: 17, color: accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPure,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    dateStr,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    '$timeStr PKT',
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.edit_calendar_rounded,
+                size: 15,
+                color: AppTheme.textMuted,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return _buildSectionCard(
+      stepLabel: '02. EVENT SCHEDULE & MILESTONES',
+      isValid: isValid,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Synced live to the Athlete Tournament Timeline.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppTheme.goldPrimary,
+                ),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  final synced = _buildDefaultScheduleMilestones(fallbackStart);
+                  _updateMilestoneField(synced);
+                },
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 14),
+                label: const Text(
+                  'Auto-Sync',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontMono,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+
+          // 1. Registration Opens
+          buildDateTimeRow(
+            icon: Icons.how_to_reg_rounded,
+            accent: AppTheme.emerald,
+            title: 'Registration Opens',
+            subtitle: 'Athletes can apply & select division',
+            value: regOpens,
+            onPicked: (dt) => _updateMilestoneField({
+              'registrationOpensAt': dt.toIso8601String(),
+            }),
+          ),
+          const SizedBox(height: 8),
+
+          // 2. Registration Closes
+          buildDateTimeRow(
+            icon: Icons.event_busy_rounded,
+            accent: AppTheme.cyan,
+            title: 'Registration Closes',
+            subtitle: 'Final online registration & weight lock',
+            value: regCloses,
+            onPicked: (dt) => _updateMilestoneField({
+              'registrationClosesAt': dt.toIso8601String(),
+            }),
+          ),
+          const SizedBox(height: 8),
+
+          // 3. Weigh-In Verification (Date + Start/End Window)
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: const Color(0xCC0B101B),
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: const Color(0x28FFFFFF)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: AppTheme.goldPrimary.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.scale_outlined,
+                        size: 17,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Weigh-In Verification',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPure,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Official scale check via ArmSphere Profile QR',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        side: BorderSide(
+                          color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      onPressed: () async {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: weighInDate,
+                          firstDate: DateTime(DateTime.now().year - 1, 1, 1),
+                          lastDate: DateTime(DateTime.now().year + 3, 12, 31),
+                          helpText: 'WEIGH-IN DATE',
+                          builder: _wrapOpaquePickerTheme,
+                        );
+                        if (picked != null && mounted) {
+                          HapticFeedback.selectionClick();
+                          _updateMilestoneField({
+                            'weighInDate': DateTime(
+                              picked.year,
+                              picked.month,
+                              picked.day,
+                            ).toIso8601String(),
+                          });
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.calendar_today_rounded,
+                        size: 13,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      label: Text(
+                        _formatMilestoneDate(weighInDate),
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPure,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        side: const BorderSide(color: Color(0x38FFFFFF)),
+                      ),
+                      onPressed: () async {
+                        final picked = await _showG6TimePicker(
+                          initial: weighInStartTod,
+                          helpText: 'WEIGH-IN START TIME',
+                        );
+                        if (picked != null && mounted) {
+                          HapticFeedback.selectionClick();
+                          _updateMilestoneField({
+                            'weighInStartTime': _formatHm24(picked),
+                          });
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.schedule_rounded,
+                        size: 13,
+                        color: AppTheme.cyan,
+                      ),
+                      label: Text(
+                        'Start ${_formatCompact12Hour(weighInStartTod)}',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        side: const BorderSide(color: Color(0x38FFFFFF)),
+                      ),
+                      onPressed: () async {
+                        final picked = await _showG6TimePicker(
+                          initial: weighInEndTod,
+                          helpText: 'WEIGH-IN END TIME',
+                        );
+                        if (picked != null && mounted) {
+                          HapticFeedback.selectionClick();
+                          _updateMilestoneField({
+                            'weighInEndTime': _formatHm24(picked),
+                          });
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.schedule_rounded,
+                        size: 13,
+                        color: AppTheme.cyan,
+                      ),
+                      label: Text(
+                        'End ${_formatCompact12Hour(weighInEndTod)}',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // 4. Competition Start
+          buildDateTimeRow(
+            icon: Icons.sports_mma_rounded,
+            accent: AppTheme.cyan,
+            title: 'Competition Start',
+            subtitle: 'Main bracket pull rounds across tables',
+            value: compStart,
+            onPicked: (dt) => _updateMilestoneField({
+              'competitionStartAt': dt.toIso8601String(),
+            }),
+          ),
+          const SizedBox(height: 8),
+
+          // 5. Finals & Awards
+          buildDateTimeRow(
+            icon: Icons.emoji_events_rounded,
+            accent: AppTheme.goldPrimary,
+            title: 'Finals & Awards',
+            subtitle: 'Championship bouts, podium & ranking points',
+            value: finalsAt,
+            onPicked: (dt) => _updateMilestoneField({
+              'finalsAwardsAt': dt.toIso8601String(),
+            }),
+          ),
+
+          if (warnings.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppTheme.warning.withValues(alpha: 0.45),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 15,
+                    color: AppTheme.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      warnings.join(' '),
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.warning,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

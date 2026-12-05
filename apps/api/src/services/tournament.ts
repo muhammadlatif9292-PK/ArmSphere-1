@@ -266,6 +266,99 @@ function collectRefereeIdsFromStep1(step1: Record<string, any> | null | undefine
   return Array.from(ids);
 }
 
+function toIsoOrNull(val: unknown): string | null {
+  if (!val) return null;
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? null : val.toISOString();
+  }
+  if (typeof val === "string" && val.trim().length > 0) {
+    const parsed = new Date(val.trim());
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+    return val.trim();
+  }
+  return null;
+}
+
+function buildNormalizedScheduleMilestones(
+  existing: Record<string, any> | null | undefined,
+  incoming: Record<string, any> | null | undefined,
+  fallbackDates?: {
+    registrationStart?: Date | string | null;
+    registrationEnd?: Date | string | null;
+    startDate?: Date | string | null;
+    endDate?: Date | string | null;
+  }
+): Record<string, any> | undefined {
+  const existingObj =
+    existing && typeof existing === "object"
+      ? existing.scheduleMilestones && typeof existing.scheduleMilestones === "object"
+        ? existing.scheduleMilestones
+        : existing
+      : {};
+  const incomingStep1 =
+    incoming?.step1Config && typeof incoming.step1Config === "object"
+      ? incoming.step1Config
+      : {};
+  const incomingObj =
+    incoming?.scheduleMilestones && typeof incoming.scheduleMilestones === "object"
+      ? incoming.scheduleMilestones
+      : incomingStep1?.scheduleMilestones && typeof incomingStep1.scheduleMilestones === "object"
+        ? incomingStep1.scheduleMilestones
+        : {};
+
+  const pickIso = (key: string, fallbackVal?: Date | string | null): string | null => {
+    const v =
+      incoming?.[key] ??
+      incomingObj?.[key] ??
+      incomingStep1?.[key] ??
+      existingObj?.[key] ??
+      fallbackVal;
+    return toIsoOrNull(v);
+  };
+  const pickTime = (key: string, defaultTime: string): string => {
+    const raw =
+      incoming?.[key] ??
+      incomingObj?.[key] ??
+      incomingStep1?.[key] ??
+      existingObj?.[key];
+    if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
+    return defaultTime;
+  };
+
+  const hasExplicitInput =
+    Object.keys(existingObj).length > 0 ||
+    Object.keys(incomingObj).length > 0 ||
+    [
+      "registrationOpensAt",
+      "registrationClosesAt",
+      "weighInDate",
+      "weighInStartTime",
+      "weighInEndTime",
+      "competitionStartAt",
+      "finalsAwardsAt",
+    ].some((k) => incoming?.[k] !== undefined || incomingStep1?.[k] !== undefined);
+
+  const compStartIso = pickIso("competitionStartAt", fallbackDates?.startDate ?? null);
+  const finalsIso = pickIso("finalsAwardsAt", fallbackDates?.endDate ?? compStartIso);
+  const regOpensIso = pickIso("registrationOpensAt", fallbackDates?.registrationStart ?? null);
+  const regClosesIso = pickIso("registrationClosesAt", fallbackDates?.registrationEnd ?? null);
+  const weighInDateIso = pickIso("weighInDate", compStartIso);
+
+  if (!hasExplicitInput && !compStartIso && !regOpensIso && !regClosesIso && !finalsIso) {
+    return undefined;
+  }
+
+  return {
+    ...(regOpensIso ? { registrationOpensAt: regOpensIso } : {}),
+    ...(regClosesIso ? { registrationClosesAt: regClosesIso } : {}),
+    ...(weighInDateIso ? { weighInDate: weighInDateIso } : {}),
+    weighInStartTime: pickTime("weighInStartTime", "08:00"),
+    weighInEndTime: pickTime("weighInEndTime", "10:00"),
+    ...(compStartIso ? { competitionStartAt: compStartIso } : {}),
+    ...(finalsIso ? { finalsAwardsAt: finalsIso } : {}),
+  };
+}
+
 function buildNormalizedStep1Config(
   existing: Record<string, any> | undefined,
   incoming: Record<string, any> | undefined
@@ -284,27 +377,52 @@ function buildNormalizedStep1Config(
     "formatCategory",
     "eliminationSubFormat",
     "entryFeePkr",
+    "entryFeeConfigured",
     "awardsConfig",
     "spectatorGateConfig",
+    "scheduleMilestones",
     "tableCount",
     "tableAssignmentMode",
     "tables",
     "assignedRefereeIds",
     "assignedReferees",
     "appliedAthletes",
+    "isReleased",
   ];
   if (incoming) {
     for (const k of topKeys) {
-      if (incoming[k] !== undefined) {
+      if (incoming[k] !== undefined && incoming[k] !== null) {
+        // Protect rich existing Stage 01 arrays from being wiped by accidental empty payloads
+        if (
+          (k === "weightCategories" || k === "tables") &&
+          Array.isArray(incoming[k]) &&
+          incoming[k].length === 0 &&
+          Array.isArray(existing?.[k]) &&
+          existing![k].length > 0
+        ) {
+          continue;
+        }
         base[k] = incoming[k];
       }
     }
   }
 
-  // Normalize tables array so each table retains assignedRefereeIds & assignedReferees cleanly
+  // Normalize tables array so each table retains tableNumber, tableName, assignedRefereeIds & assignedReferees cleanly
   if (Array.isArray(base.tables)) {
     base.tables = base.tables.map((rawTable: any, idx: number) => {
       const t = rawTable && typeof rawTable === "object" ? { ...rawTable } : {};
+      const tableNum =
+        typeof t.tableNumber === "number" && Number.isFinite(t.tableNumber)
+          ? t.tableNumber
+          : Number.isFinite(Number(t.tableNumber)) && Number(t.tableNumber) > 0
+            ? Number(t.tableNumber)
+            : idx + 1;
+      const tableName =
+        (typeof t.tableName === "string" && t.tableName.trim().length > 0
+          ? t.tableName.trim()
+          : typeof t.name === "string" && t.name.trim().length > 0
+            ? t.name.trim()
+            : `Table ${tableNum}`);
       const tableRefIds = new Set<string>();
       if (Array.isArray(t.assignedRefereeIds)) {
         for (const id of t.assignedRefereeIds) {
@@ -320,14 +438,22 @@ function buildNormalizedStep1Config(
       }
       return {
         ...t,
-        id: t.id || `table_${idx + 1}`,
-        name: t.name || `Table ${idx + 1}`,
+        id: t.id || `table_${tableNum}`,
+        tableNumber: tableNum,
+        tableName,
+        name: tableName,
         assignedRefereeIds: Array.from(tableRefIds),
       };
     });
     if (base.tableCount === undefined || base.tableCount === null) {
       base.tableCount = base.tables.length;
     }
+  }
+
+  // Normalize schedule milestones inside step1Config as well
+  const normalizedMilestones = buildNormalizedScheduleMilestones(existing, incoming);
+  if (normalizedMilestones) {
+    base.scheduleMilestones = normalizedMilestones;
   }
 
   // Aggregate unique assignedRefereeIds across tables and top-level field
@@ -554,6 +680,18 @@ export class TournamentService {
 
       const hydratedTables = Array.isArray(step1.tables)
         ? step1.tables.map((t: any, idx: number) => {
+            const tableNum =
+              typeof t?.tableNumber === "number" && Number.isFinite(t.tableNumber)
+                ? t.tableNumber
+                : Number.isFinite(Number(t?.tableNumber)) && Number(t?.tableNumber) > 0
+                  ? Number(t.tableNumber)
+                  : idx + 1;
+            const tableName =
+              typeof t?.tableName === "string" && t.tableName.trim().length > 0
+                ? t.tableName.trim()
+                : typeof t?.name === "string" && t.name.trim().length > 0
+                  ? t.name.trim()
+                  : `Table ${tableNum}`;
             const ids: string[] = Array.isArray(t?.assignedRefereeIds)
               ? t.assignedRefereeIds.filter((v: any) => typeof v === "string" && v.trim().length > 0)
               : [];
@@ -562,8 +700,10 @@ export class TournamentService {
               .filter((r): r is NonNullable<typeof r> => Boolean(r));
             return {
               ...t,
-              id: t?.id || `table_${idx + 1}`,
-              name: t?.name || `Table ${idx + 1}`,
+              id: t?.id || `table_${tableNum}`,
+              tableNumber: tableNum,
+              tableName,
+              name: tableName,
               assignedRefereeIds: ids,
               assignedRefereeNames: refs.map((r) => r.fullName),
               assignedReferees: refs,
@@ -593,6 +733,9 @@ export class TournamentService {
       if (enrichedStep1.entryFeePkr !== undefined && event.entryFeePkr === undefined) {
         event.entryFeePkr = enrichedStep1.entryFeePkr;
       }
+      if (enrichedStep1.entryFeeConfigured !== undefined && event.entryFeeConfigured === undefined) {
+        event.entryFeeConfigured = enrichedStep1.entryFeeConfigured;
+      }
       if (enrichedStep1.awardsConfig !== undefined && event.awardsConfig === undefined) {
         event.awardsConfig = enrichedStep1.awardsConfig;
       }
@@ -607,6 +750,36 @@ export class TournamentService {
       }
       if (Array.isArray(enrichedStep1.tables)) {
         event.tables = enrichedStep1.tables;
+      }
+    }
+
+    // Hydrate canonical 5 schedule milestones onto both top-level event and step1Config
+    const normalizedMilestones = buildNormalizedScheduleMilestones(
+      event.scheduleMilestones && typeof event.scheduleMilestones === "object"
+        ? event.scheduleMilestones
+        : event.step1Config?.scheduleMilestones,
+      event.step1Config,
+      {
+        registrationStart: event.registrationStart,
+        registrationEnd: event.registrationEnd,
+        startDate: event.startDate,
+        endDate: event.endDate,
+      }
+    );
+    if (normalizedMilestones) {
+      event.scheduleMilestones = normalizedMilestones;
+      event.registrationOpensAt = normalizedMilestones.registrationOpensAt ?? null;
+      event.registrationClosesAt = normalizedMilestones.registrationClosesAt ?? null;
+      event.weighInDate = normalizedMilestones.weighInDate ?? null;
+      event.weighInStartTime = normalizedMilestones.weighInStartTime ?? "08:00";
+      event.weighInEndTime = normalizedMilestones.weighInEndTime ?? "10:00";
+      event.competitionStartAt = normalizedMilestones.competitionStartAt ?? null;
+      event.finalsAwardsAt = normalizedMilestones.finalsAwardsAt ?? null;
+      if (event.step1Config && typeof event.step1Config === "object") {
+        event.step1Config = {
+          ...event.step1Config,
+          scheduleMilestones: normalizedMilestones,
+        };
       }
     }
 
@@ -653,6 +826,22 @@ export class TournamentService {
           )
         );
         const statsByAthleteId = await this.loadAthleteRealStats(athleteIds);
+        const regIds = regRows.map((r: any) => r.id).filter((rid): rid is string => typeof rid === "string" && rid.length > 0);
+        const latestWeighInByRegId = new Map<string, any>();
+        if (regIds.length > 0) {
+          try {
+            const weighInRows = await db
+              .select()
+              .from(officialWeighins)
+              .where(inArray(officialWeighins.registrationId, regIds));
+            for (const w of weighInRows) {
+              const prev = latestWeighInByRegId.get(w.registrationId);
+              if (!prev || (w.attemptNumber ?? 0) >= (prev.attemptNumber ?? 0)) {
+                latestWeighInByRegId.set(w.registrationId, w);
+              }
+            }
+          } catch (_) {}
+        }
 
         const mappedRegs = regRows.map((r: any) => {
           const stats = statsByAthleteId.get(r.athleteId);
@@ -677,6 +866,14 @@ export class TournamentService {
             stats?.user?.profileQrCode ||
             (ownerUserId ? `ARMSPHERE-ATHLETE-QR:${ownerUserId}` : null);
           const realElo = this.resolveArmAwareElo(prof, canonicalArm);
+          const latestWeighIn = latestWeighInByRegId.get(r.id);
+          const weighInStatus = latestWeighIn
+            ? latestWeighIn.status === "PASSED"
+              ? "VERIFIED"
+              : latestWeighIn.status === "FAILED"
+                ? "OVERWEIGHT"
+                : "PENDING"
+            : "PENDING";
           return {
             id: r.id,
             registrationId: r.id,
@@ -700,6 +897,9 @@ export class TournamentService {
             clubName: stats?.clubName ?? null,
             prKg: stats?.prKg ?? null,
             maxLiftKg: stats?.prKg ?? null,
+            measuredWeightKg: latestWeighIn?.weight ?? null,
+            weighInStatus,
+            weighedInAt: latestWeighIn?.createdAt ?? null,
             status: r.status,
             notes: r.notes ?? null,
             createdAt: r.createdAt,
@@ -1015,7 +1215,16 @@ export class TournamentService {
     const finalOrganizationId = isOrgActor ? effectiveActorId : ((data as any).organizationId || null);
     const finalOrganizerId = isOrgActor ? null : (data.organizerId || actorId || null);
 
-    const mergedStep1 = buildNormalizedStep1Config(undefined, data as any);
+    const normalizedMilestones = buildNormalizedScheduleMilestones(undefined, data as any, {
+      registrationStart: data.registrationStart,
+      registrationEnd: data.registrationEnd,
+      startDate: data.startDate,
+      endDate: data.endDate,
+    });
+    const mergedStep1 = buildNormalizedStep1Config(undefined, {
+      ...(data as any),
+      ...(normalizedMilestones ? { scheduleMilestones: normalizedMilestones } : {}),
+    });
 
     const [newEvent] = await db
       .insert(events)
@@ -1036,6 +1245,7 @@ export class TournamentService {
         paymentMethod: data.paymentMethod || "STRIPE",
         paymentQrImageUrl: data.paymentQrImageUrl || null,
         step1Config: mergedStep1 ?? null,
+        scheduleMilestones: normalizedMilestones ?? null,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
       })
@@ -1256,6 +1466,14 @@ export class TournamentService {
       entryFeePkr: _entryFeePkr,
       awardsConfig: _awardsConfig,
       spectatorGateConfig: _spectatorGateConfig,
+      scheduleMilestones: _scheduleMilestones,
+      registrationOpensAt: _registrationOpensAt,
+      registrationClosesAt: _registrationClosesAt,
+      weighInDate: _weighInDate,
+      weighInStartTime: _weighInStartTime,
+      weighInEndTime: _weighInEndTime,
+      competitionStartAt: _competitionStartAt,
+      finalsAwardsAt: _finalsAwardsAt,
       tableCount: _tableCount,
       tableAssignmentMode: _tableAssignmentMode,
       tables: _tables,
@@ -1269,13 +1487,27 @@ export class TournamentService {
       (event as any).step1Config && typeof (event as any).step1Config === "object"
         ? (event as any).step1Config
         : eventStep1ConfigMap.get(id);
-    const mergedStep1 = buildNormalizedStep1Config(existingStep1, data as any);
+    const existingMilestones =
+      (event as any).scheduleMilestones && typeof (event as any).scheduleMilestones === "object"
+        ? (event as any).scheduleMilestones
+        : existingStep1?.scheduleMilestones;
+    const normalizedMilestones = buildNormalizedScheduleMilestones(existingMilestones, data as any, {
+      registrationStart: finalRegStart,
+      registrationEnd: finalRegEnd,
+      startDate: finalStart,
+      endDate: finalEnd,
+    });
+    const mergedStep1 = buildNormalizedStep1Config(existingStep1, {
+      ...(data as any),
+      ...(normalizedMilestones ? { scheduleMilestones: normalizedMilestones } : {}),
+    });
 
     const [updatedEvent] = await db
       .update(events)
       .set({
         ...dbColumns,
         ...(mergedStep1 !== undefined ? { step1Config: mergedStep1 } : {}),
+        ...(normalizedMilestones !== undefined ? { scheduleMilestones: normalizedMilestones } : {}),
         updatedAt: new Date()
       })
       .where(eq(events.id, id))
@@ -1432,6 +1664,10 @@ export class TournamentService {
       .set({ status: "PUBLISHED", updatedAt: new Date() })
       .where(eq(events.id, id))
       .returning();
+
+    if (publishedEvent?.id) {
+      await this.enrichEventPayload(publishedEvent, actorId);
+    }
 
     return publishedEvent;
   }
@@ -1839,8 +2075,14 @@ export class TournamentService {
     return newWeighIn;
   }
 
-  static async reassignRegistration(registrationId: string, newDivision: string, newWeightClass: string, actorId?: string) {
-    logger.info({ registrationId, newDivision, newWeightClass }, "Reassigning registration division/weight class");
+  static async reassignRegistration(
+    registrationId: string,
+    newDivision: string | undefined,
+    newWeightClass: string,
+    actorId?: string,
+    newArm?: string
+  ) {
+    logger.info({ registrationId, newDivision, newWeightClass, newArm }, "Reassigning registration division/weight class");
 
     const [reg] = await db.select().from(eventRegistrations).where(eq(eventRegistrations.id, registrationId)).limit(1);
     if (!reg) {
@@ -1863,8 +2105,9 @@ export class TournamentService {
       throw new BadRequestError("Weigh-in is certified and locked. Cannot reassign division.");
     }
 
-    let resolvedDivision = newDivision;
+    let resolvedDivision = (newDivision && newDivision.trim().length > 0) ? newDivision.trim() : reg.division;
     let resolvedWeightClass = newWeightClass;
+    let resolvedArm = newArm ? normalizeArmCode(newArm) : normalizeArmCode(reg.arm);
     if (event) {
       const eventBrackets = await db.select().from(brackets).where(eq(brackets.eventId, event.id));
       const persistedStep1 =
@@ -1875,7 +2118,7 @@ export class TournamentService {
       if (canonicalDivisions.length > 0) {
         const matched = resolveCanonicalDivisionForEvent(canonicalDivisions, {
           weightClass: newWeightClass,
-          arm: reg.arm,
+          arm: resolvedArm,
         });
         if (!matched) {
           throw new BadRequestError(
@@ -1884,6 +2127,7 @@ export class TournamentService {
         }
         resolvedWeightClass = matched.weightClass;
         resolvedDivision = newDivision || matched.division;
+        resolvedArm = matched.arm;
       }
     }
 
@@ -1892,6 +2136,7 @@ export class TournamentService {
       .set({
         division: resolvedDivision,
         weightClass: resolvedWeightClass,
+        arm: resolvedArm,
         updatedAt: new Date()
       })
       .where(eq(eventRegistrations.id, registrationId))
