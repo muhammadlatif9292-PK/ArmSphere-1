@@ -1505,7 +1505,10 @@ class _Card4WeighInVerificationViewState
           ? 'LEFT'
           : 'RIGHT';
       if (dLabel.isNotEmpty &&
-          TournamentOfflineStore.divisionsMatch(currentLabel, dLabel)) {
+          TournamentOfflineStore.divisionsMatch(
+            labelA: currentLabel,
+            labelB: dLabel,
+          )) {
         return true;
       }
       if (dArm != currentArm) return false;
@@ -1531,7 +1534,10 @@ class _Card4WeighInVerificationViewState
       final label = (d['label'] ?? '').trim();
       if (excludeLabel != null &&
           excludeLabel.isNotEmpty &&
-          TournamentOfflineStore.divisionsMatch(label, excludeLabel)) {
+          TournamentOfflineStore.divisionsMatch(
+            labelA: label,
+            labelB: excludeLabel,
+          )) {
         return false;
       }
       final weightText = (d['weightLabel'] ?? label).trim();
@@ -1554,8 +1560,11 @@ class _Card4WeighInVerificationViewState
     if (trimmed.isEmpty) return null;
 
     final resolved = TournamentOfflineStore.resolveAthleteFromQrOrQuery(
-      athletes: _athletesList,
-      rawQuery: trimmed,
+      tournament: <String, dynamic>{
+        ...widget.tournament,
+        'appliedAthletes': _athletesList,
+      },
+      rawInput: trimmed,
     );
     if (resolved != null) return resolved;
 

@@ -397,9 +397,9 @@ void main() {
       expect(fakeTournament.lastRegistrationPayload!['weightClass'], '-85kg');
       expect(fakeTournament.lastRegistrationPayload!['arm'], 'LEFT');
 
-      // Verify confirmation dialog communicates success
-      expect(find.text('REGISTRATION CONFIRMED'), findsOneWidget);
-      expect(find.textContaining('Confirmed • -85kg • Left Arm'), findsOneWidget);
+      // Verify brief confirmation snackbar communicates success (no bulky popup modal)
+      expect(find.text('REGISTRATION CONFIRMED'), findsNothing);
+      expect(find.text('Registered • -85kg (Left Arm)'), findsOneWidget);
     });
   });
 }
