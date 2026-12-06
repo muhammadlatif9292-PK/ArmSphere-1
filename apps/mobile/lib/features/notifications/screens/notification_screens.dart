@@ -2,8 +2,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/elevated_action_card.dart';
@@ -35,10 +37,71 @@ class _NotificationsListScreenState
 
   Future<void> _openNotification(Map<String, dynamic> n) async {
     HapticFeedback.lightImpact();
-    try {
-      await ref.read(notificationProvider.notifier).markAsRead(n['id'].toString());
-    } catch (_) {
-      // markAsRead enqueues offline; do not block the user on failure.
+    final unread = n['status']?.toString().toUpperCase() == 'UNREAD';
+    if (unread && n['id'] != null) {
+      try {
+        await ref.read(notificationProvider.notifier).markAsRead(n['id'].toString());
+      } catch (_) {
+        // markAsRead enqueues offline; do not block navigation on failure.
+      }
+    }
+    if (!mounted) return;
+
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+
+    final category = (n['category'] ?? '').toString().trim().toUpperCase();
+    final metadata = n['metadata'] is Map
+        ? Map<String, dynamic>.from(n['metadata'] as Map)
+        : const <String, dynamic>{};
+
+    final challengeId = metadata['challengeId']?.toString().trim() ?? '';
+    final targetRole = metadata['role']?.toString().trim().toUpperCase() ?? '';
+    final teamId = metadata['teamId']?.toString().trim() ?? '';
+    final eventId =
+        (metadata['eventId'] ?? metadata['tournamentId'])?.toString().trim() ?? '';
+    final matchId = metadata['matchId']?.toString().trim() ?? '';
+
+    final authState = ref.read(authProvider);
+    final activeRole = (authState.activeRole ?? authState.userProfile?['role'] ?? '')
+        .toString()
+        .toUpperCase();
+    final hasRefereeAccess = activeRole == 'REFEREE' ||
+        authState.verifiedRoles.any((r) => r.toUpperCase() == 'REFEREE');
+
+    if (category == 'REFEREE_ASSIGNMENT' || targetRole == 'REFEREE') {
+      if (hasRefereeAccess) {
+        router.push('/referee/dashboard');
+        return;
+      }
+      if (challengeId.isNotEmpty) {
+        router.push('/team-challenges/$challengeId');
+        return;
+      }
+    }
+
+    if (challengeId.isNotEmpty) {
+      router.push('/team-challenges/$challengeId');
+      return;
+    }
+
+    if (category == 'TEAM_CHALLENGE' && teamId.isNotEmpty) {
+      router.push('/teams/$teamId');
+      return;
+    }
+
+    if (teamId.isNotEmpty) {
+      router.push('/teams/$teamId');
+      return;
+    }
+
+    if (eventId.isNotEmpty) {
+      router.push('/tournament/$eventId');
+      return;
+    }
+
+    if (matchId.isNotEmpty) {
+      router.push('/matches/$matchId');
     }
   }
 
@@ -99,6 +162,11 @@ class _NotificationsListScreenState
 
   IconData _categoryIcon(String? category) {
     switch ((category ?? '').toUpperCase()) {
+      case 'TEAM_CHALLENGE':
+      case 'CLUB_WAR':
+        return Icons.shield_rounded;
+      case 'REFEREE_ASSIGNMENT':
+        return Icons.sports_score_rounded;
       case 'MATCH':
       case 'RESULT':
         return Icons.sports_kabaddi;
@@ -217,7 +285,7 @@ class _NotificationsListScreenState
                       borderColor: unread
                           ? AppTheme.goldPrimary.withValues(alpha: 0.5)
                           : AppTheme.border,
-                      onTap: unread ? () => _openNotification(n) : null,
+                      onTap: () => _openNotification(n),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

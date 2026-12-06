@@ -545,11 +545,14 @@ class _CreateTeamChallengeScreenState
         : null;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
+      backgroundColor: AppTheme.voidBackground,
       resizeToAvoidBottomInset: true,
-      appBar: CrystalHeaderStageBar(
-        domain: ArmSphereStageDomain.teams,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        flexibleSpace: const CrystalHeaderStageBar(
+          domain: ArmSphereStageDomain.teams,
+        ),
         leading: CrystalBackButton(
           fallbackRoute: effectiveChallengerId != null
               ? '/teams/$effectiveChallengerId'
@@ -2642,11 +2645,14 @@ class _TeamChallengeDetailScreenState
         _cleanStr(authUser?['id']) ?? _cleanStr(authUser?['userId']);
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
+      backgroundColor: AppTheme.voidBackground,
       resizeToAvoidBottomInset: true,
-      appBar: CrystalHeaderStageBar(
-        domain: ArmSphereStageDomain.teams,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        flexibleSpace: const CrystalHeaderStageBar(
+          domain: ArmSphereStageDomain.teams,
+        ),
         leading: const CrystalBackButton(fallbackRoute: '/teams'),
         title: const Text(
           'Club War Fight Card',

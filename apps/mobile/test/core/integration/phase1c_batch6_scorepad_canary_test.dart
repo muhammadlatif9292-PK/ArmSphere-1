@@ -27,6 +27,10 @@ class _FakeTournamentRepository extends Fake implements TournamentRepository {
     required String matchId,
     required String winnerId,
     required String scoreLine,
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
+    String? targetMatchId,
+    String? idempotencyKey,
     CancelToken? cancelToken,
   }) async {
     if (onSubmitTournamentResult != null) {
@@ -37,7 +41,12 @@ class _FakeTournamentRepository extends Fake implements TournamentRepository {
         cancelToken: cancelToken,
       );
     }
-    return {'status': 'COMPLETED', 'matchId': matchId, 'winnerId': winnerId};
+    return {
+      'status': 'COMPLETED',
+      'matchId': matchId,
+      'winnerId': winnerId,
+      'submissionMode': submissionMode,
+    };
   }
 }
 

@@ -513,8 +513,9 @@ class _RefereeOfflineConflictNoticeBannerState
     final payload = item['payload'] is Map
         ? Map<String, dynamic>.from(item['payload'] as Map)
         : const <String, dynamic>{};
-    final conflictData = item['conflictData'] is Map
-        ? Map<String, dynamic>.from(item['conflictData'] as Map)
+    final rawConflict = item['conflictPayload'] ?? item['conflictData'];
+    final conflictData = rawConflict is Map
+        ? Map<String, dynamic>.from(rawConflict)
         : const <String, dynamic>{};
     final existingMatch = conflictData['existingMatch'] is Map
         ? Map<String, dynamic>.from(conflictData['existingMatch'] as Map)
@@ -532,7 +533,8 @@ class _RefereeOfflineConflictNoticeBannerState
               'Corner White')
           .toString(),
       fallbackArm: (payload['arm'] ?? 'RIGHT').toString(),
-      conflictMessage: conflictData['detail']?.toString() ??
+      conflictMessage: (conflictData['detail'] ?? conflictData['message'])
+              ?.toString() ??
           'A queued offline result conflicted with an already-recorded match on the server.',
       canOverride: conflictData['canOverride'] != false,
       canRecordNextRound: conflictData['canRecordNextRound'] == true,
@@ -556,12 +558,25 @@ class _RefereeOfflineConflictNoticeBannerState
       return;
     }
 
+    final resolvedTargetMatchId =
+        resolution.targetMatchId ?? existingMatch['id']?.toString();
+    final nextIdempotencyKey =
+        'idem_resolve_${id}_${resolution.submissionMode}_${DateTime.now().millisecondsSinceEpoch}';
+    final updatedPayload = <String, dynamic>{
+      ...payload,
+      'submissionMode': resolution.submissionMode,
+      if (resolution.overrideReason != null &&
+          resolution.overrideReason!.trim().isNotEmpty)
+        'overrideReason': resolution.overrideReason!.trim(),
+      if (resolvedTargetMatchId != null && resolvedTargetMatchId.isNotEmpty)
+        'targetMatchId': resolvedTargetMatchId,
+      'idempotencyKey': nextIdempotencyKey,
+    };
+
     await hive.updateQueueItemForResolution(
       id,
-      submissionMode: resolution.submissionMode,
-      overrideReason: resolution.overrideReason,
-      targetMatchId: resolution.targetMatchId ??
-          existingMatch['id']?.toString(),
+      updatedPayload,
+      newIdempotencyKey: nextIdempotencyKey,
     );
 
     try {
@@ -592,10 +607,13 @@ class _RefereeOfflineConflictNoticeBannerState
     if (conflicted.isEmpty) return const SizedBox.shrink();
 
     final firstItem = conflicted.first;
-    final conflictData = firstItem['conflictData'] is Map
-        ? Map<String, dynamic>.from(firstItem['conflictData'] as Map)
+    final rawConflict =
+        firstItem['conflictPayload'] ?? firstItem['conflictData'];
+    final conflictData = rawConflict is Map
+        ? Map<String, dynamic>.from(rawConflict)
         : const <String, dynamic>{};
-    final detail = conflictData['detail']?.toString() ??
+    final detail = (conflictData['detail'] ?? conflictData['message'])
+            ?.toString() ??
         'A queued offline match submission requires referee review (recent match detected).';
 
     return Padding(
