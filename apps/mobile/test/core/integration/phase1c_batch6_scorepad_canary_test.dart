@@ -318,6 +318,8 @@ void main() {
 
       final testMatch = {
         'id': 'match_live_99',
+        'tournamentId': 'tourney_canary_01',
+        'bracketId': 'bracket_canary_01',
         'athleteAId': 'ath_sultan',
         'athleteAName': 'Sultan Al-Balushi',
         'athleteBId': 'ath_kamran',
@@ -392,6 +394,8 @@ void main() {
 
       final testMatch = {
         'id': 'match_offline_01',
+        'tournamentId': 'tourney_canary_01',
+        'bracketId': 'bracket_canary_01',
         'athleteAId': 'ath_sultan',
         'athleteAName': 'Sultan Al-Balushi',
         'athleteBId': 'ath_kamran',
