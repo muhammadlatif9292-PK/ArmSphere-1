@@ -348,7 +348,7 @@ void main() {
         // 3. Persistent styled AppBar CTA remains visible and discoverable
         final appBarButton = find.byKey(const ValueKey('teams_list_create_button'));
         expect(appBarButton, findsOneWidget);
-        expect(find.text('CREATE TEAM'), findsOneWidget);
+        expect(find.text('+ Create'), findsOneWidget);
 
         // 4. ListView has bottom clearance that clears the floating dock
         final listViewFinder = find.byKey(const PageStorageKey<String>('teams_list_view'));

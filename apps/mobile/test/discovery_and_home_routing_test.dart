@@ -15,6 +15,7 @@ import 'package:mobile/core/providers/rankings_provider.dart';
 import 'package:mobile/core/providers/dispute_provider.dart';
 import 'package:mobile/core/providers/referee_provider.dart';
 import 'package:mobile/core/providers/discover_provider.dart';
+import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/venue_provider.dart';
 
 class TestAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
@@ -119,6 +120,9 @@ void main() {
                   ),
                 )),
             refereeCertificationsProvider.overrideWith((ref) async => <Map<String, dynamic>>[]),
+            refereeClubWarAssignmentsProvider.overrideWith(
+              (ref) async => const <String, dynamic>{'invited': <dynamic>[], 'accepted': <dynamic>[]},
+            ),
             tournamentProvider.overrideWith(() => FakeTournamentNotifier()),
           ],
           child: const MaterialApp(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/providers/referee_provider.dart';
+import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/referee/screens/referee_screens.dart';
@@ -61,6 +62,9 @@ void main() {
           ),
           tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
           refereeCertificationsProvider.overrideWith((ref) async => <Map<String, dynamic>>[]),
+          refereeClubWarAssignmentsProvider.overrideWith(
+            (ref) async => const <String, dynamic>{'invited': <dynamic>[], 'accepted': <dynamic>[]},
+          ),
         ],
         child: MaterialApp.router(
           routerConfig: defaultRouter,
