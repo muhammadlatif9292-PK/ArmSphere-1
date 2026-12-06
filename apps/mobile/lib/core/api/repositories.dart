@@ -665,10 +665,24 @@ class MatchRepository extends BaseRepository {
     );
   }
 
-  Future<Map<String, dynamic>> submitMatchResult(Map<String, dynamic> payload, {CancelToken? cancelToken}) async {
+  Future<Map<String, dynamic>> submitMatchResult(
+    Map<String, dynamic> payload, {
+    CancelToken? cancelToken,
+  }) async {
+    final normalizedPayload = Map<String, dynamic>.from(payload);
+    final idempotencyKey = (normalizedPayload['idempotencyKey']?.toString() ??
+            'idem_match_${normalizedPayload['challengerId']}_${normalizedPayload['opponentId']}_${normalizedPayload['arm'] ?? 'RIGHT'}_${normalizedPayload['submissionMode'] ?? 'NORMAL'}_${DateTime.now().millisecondsSinceEpoch}')
+        .trim();
+    normalizedPayload['idempotencyKey'] = idempotencyKey;
+
     // If offline, enqueue transaction to offline sync manager
     try {
-      final response = await dioClient.dio.post('/matches', data: payload, cancelToken: cancelToken);
+      final response = await dioClient.dio.post(
+        '/matches',
+        data: normalizedPayload,
+        options: Options(headers: {'X-Idempotency-Key': idempotencyKey}),
+        cancelToken: cancelToken,
+      );
       final rawMap = response.data is Map
           ? Map<String, dynamic>.from(response.data as Map)
           : <String, dynamic>{};
@@ -676,21 +690,25 @@ class MatchRepository extends BaseRepository {
           ? Map<String, dynamic>.from(rawMap['data'] as Map)
           : rawMap;
       final matchId = dataMap['id']?.toString();
-      if (matchId != null && matchId.isNotEmpty) {
+      final matchStatus = (dataMap['status'] ?? rawMap['status'])?.toString().toUpperCase();
+      if (matchId != null && matchId.isNotEmpty && matchStatus != 'VERIFIED') {
         try {
           await dioClient.dio.post('/matches/$matchId/verify', cancelToken: cancelToken);
         } catch (_) {
           // If caller role or jurisdiction defers verification, preserve the created match record cleanly.
         }
       }
-      final challengerId = payload['challengerId']?.toString();
-      final opponentId = payload['opponentId']?.toString();
+      final challengerId = normalizedPayload['challengerId']?.toString();
+      final opponentId = normalizedPayload['opponentId']?.toString();
       await hiveStorage.evictCache('athlete_profile_self');
       await hiveStorage.evictCache('admin_matches_list');
+      await hiveStorage.evictCache('admin_audit_logs');
+      await hiveStorage.evictCache('admin_disputes_list');
       await hiveStorage.evictCache('notifications_list');
       await hiveStorage.evictByPrefix('recent_matches_');
       await hiveStorage.evictByPrefix('leaderboards_');
       await hiveStorage.evictByPrefix('athlete_compare_');
+      await hiveStorage.evictByPrefix('admin_audit_');
       if (matchId != null && matchId.isNotEmpty) {
         await hiveStorage.evictCache('match_detail_$matchId');
       }
@@ -702,15 +720,25 @@ class MatchRepository extends BaseRepository {
         await hiveStorage.evictCache('athlete_profile_$opponentId');
         await hiveStorage.evictCache('match_history_$opponentId');
       }
+      if (normalizedPayload['teamChallengeBoutId'] != null ||
+          normalizedPayload['matchContext']?.toString().toUpperCase() == 'TEAM_CHALLENGE') {
+        await hiveStorage.evictCache('my_teams_list');
+        await hiveStorage.evictCache('referee_club_war_assignments');
+        await hiveStorage.evictByPrefix('explore_teams_');
+        await hiveStorage.evictByPrefix('team_detail_');
+        await hiveStorage.evictByPrefix('team_challenges_');
+        await hiveStorage.evictByPrefix('team_challenge_detail_');
+      }
       return rawMap;
     } on DioException catch (e) {
       if (e.error is OfflineException || e.type == DioExceptionType.connectionError) {
         await hiveStorage.enqueueAction(
           actionType: 'MATCH_SUBMISSION',
           endpoint: '/matches',
-          payload: payload,
+          payload: normalizedPayload,
           method: 'POST',
-         );
+          idempotencyKey: idempotencyKey,
+        );
         throw OfflineException('Submission queued offline. Will sync automatically when back online.');
       }
       rethrow;
@@ -1478,19 +1506,40 @@ class TournamentRepository extends BaseRepository {
     required String matchId,
     required String winnerId,
     required String scoreLine,
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
+    String? targetMatchId,
+    String? idempotencyKey,
     CancelToken? cancelToken,
   }) async {
-    final payload = {
+    final normalizedMode = submissionMode.trim().toUpperCase();
+    final resolvedIdempotencyKey = (idempotencyKey ??
+            'idem_tourney_match_${matchId}_${winnerId}_${normalizedMode}_${DateTime.now().millisecondsSinceEpoch}')
+        .trim();
+    final payload = <String, dynamic>{
       'matchId': matchId,
       'winnerId': winnerId,
       'scoreLine': scoreLine,
+      'submissionMode': normalizedMode,
+      'idempotencyKey': resolvedIdempotencyKey,
+      if (overrideReason != null && overrideReason.trim().isNotEmpty)
+        'overrideReason': overrideReason.trim(),
+      if (targetMatchId != null && targetMatchId.trim().isNotEmpty)
+        'targetMatchId': targetMatchId.trim(),
     };
     try {
       final response = await dioClient.dio.post(
         '/tournaments/matches/result',
         data: payload,
+        options: Options(headers: {'X-Idempotency-Key': resolvedIdempotencyKey}),
         cancelToken: cancelToken,
       );
+      await hiveStorage.evictCache('admin_matches_list');
+      await hiveStorage.evictCache('admin_audit_logs');
+      await hiveStorage.evictCache('admin_disputes_list');
+      await hiveStorage.evictByPrefix('event_matches_');
+      await hiveStorage.evictByPrefix('bracket_detail_');
+      await hiveStorage.evictByPrefix('recent_matches_');
       return Map<String, dynamic>.from(response.data);
     } on DioException catch (e) {
       if (e.error is OfflineException ||
@@ -1499,19 +1548,26 @@ class TournamentRepository extends BaseRepository {
           e.type == DioExceptionType.sendTimeout ||
           e.type == DioExceptionType.receiveTimeout) {
         final queued = await hiveStorage.enqueueAction(
-          actionType: 'SUBMIT_REFEREE_MATCH_RESULT',
+          actionType: normalizedMode == 'OVERRIDE'
+              ? 'OVERRIDE_REFEREE_MATCH_RESULT'
+              : 'SUBMIT_REFEREE_MATCH_RESULT',
           endpoint: '/tournaments/matches/result',
           payload: payload,
           method: 'POST',
+          idempotencyKey: resolvedIdempotencyKey,
         );
         return <String, dynamic>{
           'matchId': matchId,
           'winnerId': winnerId,
           'scoreLine': scoreLine,
+          'submissionMode': normalizedMode,
+          if (overrideReason != null) 'overrideReason': overrideReason,
           'status': 'COMPLETED',
           'offlineQueued': true,
           'idempotencyKey': queued['idempotencyKey'],
-          'statusMessage': 'Sent / Done — Match result saved locally & queued for sync',
+          'statusMessage': normalizedMode == 'OVERRIDE'
+              ? 'Override saved locally & queued for sync'
+              : 'Sent / Done — Match result saved locally & queued for sync',
         };
       }
       rethrow;
@@ -2770,6 +2826,29 @@ class SocialRepository extends BaseRepository {
     );
   }
 
+  Future<List<Map<String, dynamic>>> exploreTeams({String? query, String? clubId, CancelToken? cancelToken}) async {
+    final trimmed = query?.trim() ?? '';
+    return executeRequest(
+      cacheKey: 'explore_teams_${trimmed}_${clubId ?? ''}',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/social/teams/explore',
+        queryParameters: {
+          if (trimmed.isNotEmpty) 'q': trimmed,
+          if (clubId != null && clubId.trim().isNotEmpty) 'clubId': clubId.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        if (payload is List) {
+          return payload.map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+        return [];
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> updateTeam(String teamId, Map<String, dynamic> payload, {CancelToken? cancelToken}) async {
     return executeRequest(
       cacheKey: 'update_team_${teamId}_${DateTime.now().millisecondsSinceEpoch}',
@@ -2977,6 +3056,532 @@ class SocialRepository extends BaseRepository {
         return [];
       },
     );
+  }
+
+  // ===========================================================================
+  // TEAM-VS-TEAM CHALLENGES (CLUB WARS) — BLOCK 3A/3B ENDPOINTS
+  // ===========================================================================
+
+  Map<String, dynamic> _parseChallengeMap(dynamic data) {
+    final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+    if (payload is Map) {
+      return Map<String, dynamic>.from(payload);
+    }
+    return <String, dynamic>{};
+  }
+
+  List<Map<String, dynamic>> _parseChallengeList(dynamic data) {
+    final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+    if (payload is List) {
+      return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    }
+    return <Map<String, dynamic>>[];
+  }
+
+  Future<void> _evictClubWarsCaches({String? challengeId, String? teamIdA, String? teamIdB}) async {
+    try {
+      if (challengeId != null && challengeId.isNotEmpty) {
+        await hiveStorage.evictCache('team_challenge_$challengeId');
+      }
+      if (teamIdA != null && teamIdA.isNotEmpty) {
+        await hiveStorage.evictCache('team_challenges_$teamIdA');
+        await hiveStorage.evictCache('team_$teamIdA');
+      }
+      if (teamIdB != null && teamIdB.isNotEmpty) {
+        await hiveStorage.evictCache('team_challenges_$teamIdB');
+        await hiveStorage.evictCache('team_$teamIdB');
+      }
+      await hiveStorage.evictByPrefix('team_challenges_');
+      await hiveStorage.evictByPrefix('team_challenge_');
+      await hiveStorage.evictByPrefix('explore_teams_');
+      await hiveStorage.evictCache('my_teams');
+      await hiveStorage.evictCache('referee_club_war_assignments');
+      await hiveStorage.evictCache('notifications_list');
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> createTeamChallenge(
+    Map<String, dynamic> payload, {
+    CancelToken? cancelToken,
+  }) async {
+    final created = await executeRequest(
+      cacheKey: 'create_team_challenge_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges',
+        data: payload,
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: created['id']?.toString(),
+      teamIdA: payload['challengerTeamId']?.toString(),
+      teamIdB: payload['opponentTeamId']?.toString(),
+    );
+    return created;
+  }
+
+  Future<List<Map<String, dynamic>>> getTeamChallenges(
+    String teamId, {
+    String? status,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'team_challenges_${teamId}_${status ?? 'ALL'}',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/team-challenges/team/$teamId',
+        queryParameters: {
+          if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeList,
+    );
+  }
+
+  Future<Map<String, dynamic>> getTeamChallengeById(
+    String challengeId, {
+    CancelToken? cancelToken,
+    bool forceRefresh = false,
+  }) async {
+    if (forceRefresh) {
+      await hiveStorage.evictCache('team_challenge_$challengeId');
+    }
+    return executeRequest(
+      cacheKey: 'team_challenge_$challengeId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/team-challenges/$challengeId',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> mirrorMatchLineup(
+    String challengeId, {
+    required List<Map<String, dynamic>> assignments,
+    bool acceptProposedSchedule = false,
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'mirror_match_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/mirror-match',
+        data: {
+          'assignments': assignments,
+          'acceptProposedSchedule': acceptProposedSchedule,
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> counterEditLineup(
+    String challengeId, {
+    List<String>? dropBoutIds,
+    List<Map<String, dynamic>>? updates,
+    List<Map<String, dynamic>>? addBouts,
+    String? notes,
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'counter_edit_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/counter-edit',
+        data: {
+          if (dropBoutIds != null && dropBoutIds.isNotEmpty) 'dropBoutIds': dropBoutIds,
+          if (updates != null && updates.isNotEmpty) 'updates': updates,
+          if (addBouts != null && addBouts.isNotEmpty) 'addBouts': addBouts,
+          if (notes != null) 'notes': notes,
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> approveCounterLineup(
+    String challengeId, {
+    List<Map<String, dynamic>>? assignments,
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'approve_counter_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/approve-counter',
+        data: {
+          if (assignments != null && assignments.isNotEmpty) 'assignments': assignments,
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> updateBoutReadiness(
+    String challengeId,
+    String boutId,
+    String readiness, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'bout_readiness_${challengeId}_${boutId}_$readiness',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.patch(
+        '/team-challenges/$challengeId/bouts/$boutId/readiness',
+        data: {'readiness': readiness},
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<List<Map<String, dynamic>>> searchCertifiedReferees({
+    String? query,
+    String? challengeId,
+    String? challengerTeamId,
+    String? opponentTeamId,
+    List<String>? excludeTeamIds,
+    CancelToken? cancelToken,
+  }) async {
+    final q = query?.trim() ?? '';
+    return executeRequest(
+      cacheKey: 'certified_refs_${q}_${challengeId ?? ''}_${challengerTeamId ?? ''}_${opponentTeamId ?? ''}',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/team-challenges/referees/certified',
+        queryParameters: {
+          if (q.isNotEmpty) 'q': q,
+          if (challengeId != null && challengeId.isNotEmpty) 'challengeId': challengeId,
+          if (challengerTeamId != null && challengerTeamId.isNotEmpty)
+            'challengerTeamId': challengerTeamId,
+          if (opponentTeamId != null && opponentTeamId.isNotEmpty)
+            'opponentTeamId': opponentTeamId,
+          if (excludeTeamIds != null && excludeTeamIds.isNotEmpty)
+            'excludeTeamIds': excludeTeamIds.join(','),
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeList,
+    );
+  }
+
+  Future<Map<String, dynamic>> inviteCertifiedReferee(
+    String challengeId,
+    String refereeUserId, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'invite_ref_${challengeId}_$refereeUserId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/referee/invite',
+        data: {'refereeUserId': refereeUserId},
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> respondToRefereeInvite(
+    String challengeId,
+    String action, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'respond_ref_${challengeId}_$action',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/referee/respond',
+        data: {'action': action.toUpperCase()},
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> getRefereeClubWarAssignments({
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'referee_club_war_assignments',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/team-challenges/referee/assignments',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> proposeTeamChallengeSchedule(
+    String challengeId, {
+    required String scheduledAt,
+    required String venue,
+    String? city,
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'propose_schedule_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/schedule/propose',
+        data: {
+          'scheduledAt': scheduledAt,
+          'venue': venue,
+          if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> confirmTeamChallengeSchedule(
+    String challengeId, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'confirm_schedule_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/schedule/confirm',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> openTeamChallengeCaptainChat(
+    String challengeId, {
+    String? targetCaptainUserId,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'captain_chat_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/captain-chat',
+        data: {
+          if (targetCaptainUserId != null && targetCaptainUserId.isNotEmpty)
+            'targetCaptainUserId': targetCaptainUserId,
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> submitFriendlyScorecard(
+    String challengeId,
+    List<Map<String, dynamic>> results, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'friendly_scorecard_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/friendly-scorecard',
+        data: {'results': results},
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> confirmFriendlyScorecard(
+    String challengeId, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'confirm_friendly_scorecard_${challengeId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/friendly-scorecard/confirm',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> verifyBoutParticipantQr(
+    String challengeId,
+    String boutId,
+    String qrPayload, {
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'verify_bout_qr_${challengeId}_${boutId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/bouts/$boutId/verify-qr',
+        data: {'qrPayload': qrPayload},
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> submitOfficialBoutResult(
+    String challengeId,
+    String boutId, {
+    required String winnerId,
+    required String scoreLine,
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
+    String? targetMatchId,
+    CancelToken? cancelToken,
+  }) async {
+    final idempotencyKey =
+        'idem_clubwar_${challengeId}_${boutId}_${winnerId}_${scoreLine}_${submissionMode}_${DateTime.now().millisecondsSinceEpoch}';
+    final updated = await executeRequest(
+      cacheKey: 'official_bout_res_${challengeId}_${boutId}_${DateTime.now().millisecondsSinceEpoch}',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/bouts/$boutId/result',
+        data: {
+          'winnerId': winnerId,
+          'scoreLine': scoreLine,
+          'submissionMode': submissionMode,
+          'idempotencyKey': idempotencyKey,
+          if (overrideReason != null && overrideReason.trim().isNotEmpty)
+            'overrideReason': overrideReason.trim(),
+          if (targetMatchId != null && targetMatchId.isNotEmpty)
+            'targetMatchId': targetMatchId,
+        },
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> declineTeamChallenge(
+    String challengeId, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'decline_team_challenge_$challengeId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/decline',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
+  }
+
+  Future<Map<String, dynamic>> cancelTeamChallenge(
+    String challengeId, {
+    CancelToken? cancelToken,
+  }) async {
+    final updated = await executeRequest(
+      cacheKey: 'cancel_team_challenge_$challengeId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/team-challenges/$challengeId/cancel',
+        cancelToken: token,
+      ),
+      parse: _parseChallengeMap,
+    );
+    await _evictClubWarsCaches(
+      challengeId: challengeId,
+      teamIdA: updated['challengerTeamId']?.toString(),
+      teamIdB: updated['opponentTeamId']?.toString(),
+    );
+    return updated;
   }
 }
 

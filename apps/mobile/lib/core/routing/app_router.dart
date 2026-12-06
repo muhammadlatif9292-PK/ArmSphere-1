@@ -42,6 +42,7 @@ import '../../features/settings/screens/settings_hub_screens.dart';
 import '../../features/settings/screens/account_roles_screen.dart';
 import '../../features/settings/screens/apply_role_screen.dart';
 import '../../features/team/screens/team_screens.dart';
+import '../../features/team/screens/team_challenge_screens.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/search/screens/search_screen.dart';
 import '../../features/community/screens/community_feed_screen.dart';
@@ -689,6 +690,29 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/teams/:teamId/challenge/create',
+        name: 'create_team_challenge_from_team',
+        pageBuilder: (context, state) {
+          final teamId = state.pathParameters['teamId'] ?? '';
+          final extra = state.extra is Map
+              ? Map<String, dynamic>.from(state.extra as Map)
+              : null;
+          final opponentTeamId = extra?['opponentTeamId']?.toString() ??
+              state.uri.queryParameters['opponentTeamId'];
+          final opponentTeam = extra?['opponentTeam'] is Map
+              ? Map<String, dynamic>.from(extra!['opponentTeam'] as Map)
+              : null;
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: CreateTeamChallengeScreen(
+              challengerTeamId: teamId,
+              initialOpponentTeamId: opponentTeamId,
+              initialOpponentTeam: opponentTeam,
+            ),
+          );
+        },
+      ),
+      GoRoute(
         path: '/teams/:teamId',
         name: 'team_detail',
         pageBuilder: (context, state) {
@@ -696,6 +720,42 @@ final routerProvider = Provider<GoRouter>((ref) {
           return AppTransitionPage(
             key: state.pageKey,
             child: TeamDetailScreen(teamId: teamId),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/team-challenges/create',
+        name: 'create_team_challenge',
+        pageBuilder: (context, state) {
+          final extra = state.extra is Map
+              ? Map<String, dynamic>.from(state.extra as Map)
+              : null;
+          final challengerTeamId = extra?['challengerTeamId']?.toString() ??
+              state.uri.queryParameters['challengerTeamId'] ??
+              '';
+          final opponentTeamId = extra?['opponentTeamId']?.toString() ??
+              state.uri.queryParameters['opponentTeamId'];
+          final opponentTeam = extra?['opponentTeam'] is Map
+              ? Map<String, dynamic>.from(extra!['opponentTeam'] as Map)
+              : null;
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: CreateTeamChallengeScreen(
+              challengerTeamId: challengerTeamId,
+              initialOpponentTeamId: opponentTeamId,
+              initialOpponentTeam: opponentTeam,
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/team-challenges/:challengeId',
+        name: 'team_challenge_detail',
+        pageBuilder: (context, state) {
+          final challengeId = state.pathParameters['challengeId'] ?? '';
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: TeamChallengeDetailScreen(challengeId: challengeId),
           );
         },
       ),

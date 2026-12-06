@@ -1150,18 +1150,31 @@ class AdminCrossAppSync {
   static Future<void> syncMatchMutations(WidgetRef ref) async {
     final hive = ref.read(hiveStorageProvider);
     await hive.evictByPrefix('admin_matches_');
+    await hive.evictByPrefix('admin_audit_');
+    await hive.evictByPrefix('admin_disputes_');
     await hive.evictByPrefix('matches_');
+    await hive.evictByPrefix('recent_matches_');
+    await hive.evictByPrefix('match_history_');
     await hive.evictByPrefix('rankings_');
     await hive.evictByPrefix('discover_');
     await hive.evictCache('admin_dashboard_stats');
+    await hive.evictCache('admin_analytics_overview');
+    await hive.evictCache('admin_analytics_elo_distribution');
 
     ref.invalidate(liveMatchesProvider);
+    ref.invalidate(athleteProfileProvider);
     ref.invalidate(rankingsProvider);
     ref.invalidate(discoverFeedProvider);
     ref.invalidate(tournamentProvider);
     ref.invalidate(bracketsListProvider);
     ref.invalidate(adminMatchesProvider);
+    ref.invalidate(adminDisputesProvider);
+    ref.invalidate(adminAuditEventsProvider);
+    ref.invalidate(adminAuditVerificationProvider);
+    ref.invalidate(adminFullAuditReportProvider);
     ref.invalidate(adminDashboardStatsProvider);
+    ref.invalidate(adminAnalyticsOverviewProvider);
+    ref.invalidate(adminEloDistributionProvider);
   }
 
   static Future<void> syncChampionshipMutations(WidgetRef ref) async {

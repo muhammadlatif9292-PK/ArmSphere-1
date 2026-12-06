@@ -126,9 +126,14 @@ export class SyncService {
 
     switch (actionType) {
       case "SUBMIT_MATCH":
-      case "SUBMIT_REFEREE_MATCH_RESULT": {
-        logger.info({ payload }, "Persisting synchronized match data from offline queue");
-        return { matchId: payload.matchId, outcome: "MATCH_SAVED" };
+      case "SUBMIT_REFEREE_MATCH_RESULT":
+      case "OVERRIDE_REFEREE_MATCH_RESULT": {
+        logger.info({ payload, actionType }, "Persisting synchronized match data from offline queue");
+        return {
+          matchId: payload.matchId,
+          submissionMode: payload.submissionMode || (actionType === "OVERRIDE_REFEREE_MATCH_RESULT" ? "OVERRIDE" : "NORMAL"),
+          outcome: actionType === "OVERRIDE_REFEREE_MATCH_RESULT" ? "MATCH_OVERRIDDEN" : "MATCH_SAVED",
+        };
       }
 
       case "SAVE_TOURNAMENT_DRAFT":

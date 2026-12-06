@@ -1,4 +1,5 @@
 import 'dart:ui' show FontFeature;
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
+import '../../../core/providers/social_provider.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../widgets/live_scorepad_controller.dart';
@@ -30,11 +32,676 @@ import '../../../core/widgets/crystal_toast.dart';
 
 const List<String> _kScoreOptions = ['3-0', '3-1', '3-2', '2-3', '1-3', '0-3'];
 
+class RefereeMatchConflictResolution {
+  final String submissionMode; // 'OVERRIDE' | 'NEXT_ROUND' | 'CANCEL'
+  final String? targetMatchId;
+  final String? overrideReason;
+
+  const RefereeMatchConflictResolution({
+    required this.submissionMode,
+    this.targetMatchId,
+    this.overrideReason,
+  });
+}
+
+ApiException? extractRefereeApiException(Object error) {
+  if (error is ApiException) return error;
+  if (error is DioException && error.error is ApiException) {
+    return error.error as ApiException;
+  }
+  return null;
+}
+
+String _formatRelativeRecordedTime(dynamic rawDate) {
+  if (rawDate == null) return 'recently';
+  final parsed = DateTime.tryParse(rawDate.toString());
+  if (parsed == null) return 'recently';
+  final diff = DateTime.now().difference(parsed);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  return '${diff.inDays}d ago';
+}
+
+/// Opaque G6 Smart Duplicate / Rematch / Override Dialog
+/// Strict Referee-role aesthetic: obsidian surface (#0E131D / AppTheme.overlayG6Surface),
+/// 1px border (AppTheme.overlayG6Border), subtle deep crimson status tag (#E23B3B at 0.14 alpha),
+/// crisp white/grey typography, and restrained 24k gold primary CTA.
+Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
+  BuildContext context, {
+  Map<String, dynamic>? existingMatch,
+  String? fallbackAthleteAName,
+  String? fallbackAthleteBName,
+  String? fallbackArm,
+  String? conflictMessage,
+  bool canOverride = true,
+  bool canRecordNextRound = false,
+  bool startExpandedOverride = false,
+}) async {
+  final existing = existingMatch ?? const <String, dynamic>{};
+  final targetMatchId = (existing['id'] ?? existing['matchId'])?.toString();
+  final athleteAName = (existing['challengerName'] ??
+          existing['athleteAName'] ??
+          fallbackAthleteAName ??
+          'Athlete A')
+      .toString();
+  final athleteBName = (existing['opponentName'] ??
+          existing['athleteBName'] ??
+          fallbackAthleteBName ??
+          'Athlete B')
+      .toString();
+  final armRaw = (existing['arm'] ?? fallbackArm ?? 'RIGHT').toString().toUpperCase();
+  final armLabel = armRaw.contains('LEFT') ? 'Left Arm' : 'Right Arm';
+  final scoreLine = (existing['scoreLine'] ?? existing['score'] ?? '3-0').toString();
+  final winnerName = (existing['winnerName'] ??
+          (existing['winnerId'] != null &&
+                  existing['winnerId'].toString() ==
+                      existing['challengerId']?.toString()
+              ? athleteAName
+              : (existing['winnerId'] != null &&
+                      existing['winnerId'].toString() ==
+                          existing['opponentId']?.toString()
+                  ? athleteBName
+                  : 'Recorded Winner')))
+      .toString();
+  final recordedAgo = _formatRelativeRecordedTime(
+    existing['completedAt'] ?? existing['createdAt'],
+  );
+
+  final reasonController = TextEditingController();
+  bool isOverrideExpanded = startExpandedOverride;
+  String? reasonError;
+
+  return showDialog<RefereeMatchConflictResolution>(
+    context: context,
+    barrierDismissible: false,
+    barrierColor: AppTheme.overlayG6Barrier,
+    builder: (dialogCtx) {
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          return Dialog(
+            backgroundColor: AppTheme.overlayG6Surface,
+            surfaceTintColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: AppTheme.overlayG6Border, width: 1.0),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header Row
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.gavel_rounded,
+                          color: Color(0xFFE23B3B),
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Recent Match Detected',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                                color: Color(0xFFF8FAFC),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              canOverride
+                                  ? '48-Hour Official Override Window Active'
+                                  : 'Official Match Lock Active',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  if (conflictMessage != null && conflictMessage.trim().isNotEmpty) ...[
+                    Text(
+                      conflictMessage.trim(),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: Color(0xFFCBD5E1),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Summary Box
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF141A26),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFE23B3B).withValues(alpha: 0.35),
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Text(
+                                armLabel.toUpperCase(),
+                                style: const TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFE23B3B),
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Recorded $recordedAgo',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF94A3B8),
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '$athleteAName vs $athleteBName',
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: Color(0xFFF8FAFC),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '$armLabel • Score: $scoreLine • Winner: $winnerName • Recorded $recordedAgo',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFFCBD5E1),
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Primary Action: Override Result (expandable required reason input)
+                  if (canOverride) ...[
+                    if (!isOverrideExpanded)
+                      OutlinedButton.icon(
+                        key: const ValueKey('referee_conflict_expand_override_btn'),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD4AF37).withValues(alpha: 0.12),
+                          foregroundColor: const Color(0xFFD4AF37),
+                          side: const BorderSide(color: Color(0xB3D4AF37), width: 1.2),
+                          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          setModalState(() {
+                            isOverrideExpanded = true;
+                          });
+                        },
+                        icon: const Icon(Icons.edit_note_rounded, size: 19),
+                        label: const Text(
+                          'Override Result',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141A26),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0x80D4AF37),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Reason for Override *',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFFD4AF37),
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              key: const ValueKey('referee_override_reason_input'),
+                              controller: reasonController,
+                              maxLines: 3,
+                              minLines: 2,
+                              style: const TextStyle(
+                                color: Color(0xFFF8FAFC),
+                                fontSize: 13,
+                              ),
+                              decoration: InputDecoration(
+                                filled: true,
+                                fillColor: const Color(0xFF0E131D),
+                                hintText:
+                                    'e.g., Incorrect winner tapped, score correction after table review',
+                                hintStyle: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 12,
+                                ),
+                                errorText: reasonError,
+                                contentPadding: const EdgeInsets.all(12),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                    color: AppTheme.overlayG6Border,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFD4AF37),
+                                  ),
+                                ),
+                              ),
+                              onChanged: (_) {
+                                if (reasonError != null) {
+                                  setModalState(() => reasonError = null);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              key: const ValueKey('referee_confirm_override_btn'),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor:
+                                    const Color(0xFFD4AF37).withValues(alpha: 0.16),
+                                foregroundColor: const Color(0xFFD4AF37),
+                                side: const BorderSide(
+                                  color: Color(0xFFD4AF37),
+                                  width: 1.2,
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                final trimmed = reasonController.text.trim();
+                                if (trimmed.length < 5) {
+                                  setModalState(() {
+                                    reasonError =
+                                        'Enter an override reason (minimum 5 characters).';
+                                  });
+                                  return;
+                                }
+                                HapticFeedback.mediumImpact();
+                                Navigator.of(dialogCtx).pop(
+                                  RefereeMatchConflictResolution(
+                                    submissionMode: 'OVERRIDE',
+                                    targetMatchId: targetMatchId,
+                                    overrideReason: trimmed,
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.verified_rounded, size: 18),
+                              label: const Text(
+                                'Confirm Override',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                  ],
+
+                  // Conditional Secondary Action: Record as Next-Round Match (ONLY when canRecordNextRound == true)
+                  if (canRecordNextRound) ...[
+                    OutlinedButton.icon(
+                      key: const ValueKey('referee_record_next_round_btn'),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFF141A26),
+                        foregroundColor: const Color(0xFFF8FAFC),
+                        side: const BorderSide(
+                          color: AppTheme.overlayG6Border,
+                          width: 1.0,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                          horizontal: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(dialogCtx).pop(
+                          const RefereeMatchConflictResolution(
+                            submissionMode: 'NEXT_ROUND',
+                          ),
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.fast_forward_rounded,
+                        size: 18,
+                        color: Color(0xFFCBD5E1),
+                      ),
+                      label: const Text(
+                        'Record as Next-Round Match',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  // Tertiary Action: Cancel
+                  TextButton(
+                    key: const ValueKey('referee_conflict_cancel_btn'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF94A3B8),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                    ),
+                    onPressed: () {
+                      Navigator.of(dialogCtx).pop(
+                        const RefereeMatchConflictResolution(
+                          submissionMode: 'CANCEL',
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
+/// Offline Sync Conflict Resolution Banner:
+/// Shown whenever a queued offline match submission received HTTP 409 (`CONFLICT_NEEDS_REVIEW`)
+/// during background sync, allowing the referee to resolve via the opaque G6 dialog.
+class RefereeOfflineConflictNoticeBanner extends ConsumerStatefulWidget {
+  const RefereeOfflineConflictNoticeBanner({super.key});
+
+  @override
+  ConsumerState<RefereeOfflineConflictNoticeBanner> createState() =>
+      _RefereeOfflineConflictNoticeBannerState();
+}
+
+class _RefereeOfflineConflictNoticeBannerState
+    extends ConsumerState<RefereeOfflineConflictNoticeBanner> {
+  Future<void> _reviewConflictItem(Map<String, dynamic> item) async {
+    final id = item['id']?.toString() ?? '';
+    if (id.isEmpty) return;
+
+    final payload = item['payload'] is Map
+        ? Map<String, dynamic>.from(item['payload'] as Map)
+        : const <String, dynamic>{};
+    final conflictData = item['conflictData'] is Map
+        ? Map<String, dynamic>.from(item['conflictData'] as Map)
+        : const <String, dynamic>{};
+    final existingMatch = conflictData['existingMatch'] is Map
+        ? Map<String, dynamic>.from(conflictData['existingMatch'] as Map)
+        : payload;
+
+    final resolution = await showRefereeMatchConflictDialog(
+      context,
+      existingMatch: existingMatch,
+      fallbackAthleteAName: (payload['challengerName'] ??
+              payload['athleteAName'] ??
+              'Corner Red')
+          .toString(),
+      fallbackAthleteBName: (payload['opponentName'] ??
+              payload['athleteBName'] ??
+              'Corner White')
+          .toString(),
+      fallbackArm: (payload['arm'] ?? 'RIGHT').toString(),
+      conflictMessage: conflictData['detail']?.toString() ??
+          'A queued offline result conflicted with an already-recorded match on the server.',
+      canOverride: conflictData['canOverride'] != false,
+      canRecordNextRound: conflictData['canRecordNextRound'] == true,
+    );
+
+    if (resolution == null || !mounted) return;
+    final hive = ref.read(hiveStorageProvider);
+
+    if (resolution.submissionMode == 'CANCEL') {
+      await hive.removeQueueItem(id);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text('Conflicted offline match draft discarded.'),
+            backgroundColor: AppTheme.textMuted,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
+    await hive.updateQueueItemForResolution(
+      id,
+      submissionMode: resolution.submissionMode,
+      overrideReason: resolution.overrideReason,
+      targetMatchId: resolution.targetMatchId ??
+          existingMatch['id']?.toString(),
+    );
+
+    try {
+      await ref.read(offlineSyncManagerProvider).syncQueue();
+      await AdminCrossAppSync.syncMatchMutations(ref);
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: Text(
+            resolution.submissionMode == 'OVERRIDE'
+                ? 'Offline override synced and previous ELO reversed.'
+                : 'Offline next-round match result synced.',
+          ),
+          backgroundColor: AppTheme.emerald,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hive = ref.watch(hiveStorageProvider);
+    final conflicted = hive.getConflictedQueueItems();
+    if (conflicted.isEmpty) return const SizedBox.shrink();
+
+    final firstItem = conflicted.first;
+    final conflictData = firstItem['conflictData'] is Map
+        ? Map<String, dynamic>.from(firstItem['conflictData'] as Map)
+        : const <String, dynamic>{};
+    final detail = conflictData['detail']?.toString() ??
+        'A queued offline match submission requires referee review (recent match detected).';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppTheme.overlayG6Surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Text(
+                    'SYNC REVIEW NEEDED (${conflicted.length})',
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFE23B3B),
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF94A3B8),
+                    minimumSize: Size.zero,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  ),
+                  onPressed: () async {
+                    final id = firstItem['id']?.toString() ?? '';
+                    if (id.isNotEmpty) {
+                      await hive.removeQueueItem(id);
+                      if (mounted) setState(() {});
+                    }
+                  },
+                  child: const Text(
+                    'Discard',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              detail,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFFF8FAFC),
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('referee_resolve_offline_conflict_btn'),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: const Color(0xFFD4AF37).withValues(alpha: 0.14),
+                foregroundColor: const Color(0xFFD4AF37),
+                side: const BorderSide(color: Color(0xB3D4AF37), width: 1.1),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => _reviewConflictItem(firstItem),
+              icon: const Icon(Icons.gavel_rounded, size: 17),
+              label: const Text(
+                'Review & Resolve Conflict',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 StatusType _resolveMatchStatusType(String status) {
   switch (status.toUpperCase()) {
     case 'COMPLETED':
     case 'DONE':
       return StatusType.success;
+    case 'OVERRIDDEN':
+      return StatusType.error;
     case 'CALLED':
       return StatusType.info;
     case 'READY':
@@ -483,14 +1150,18 @@ class _RefereeDashboardScreenState
     required Map<String, dynamic> assignment,
     required Map<String, dynamic> bout,
     required List<Map<String, dynamic>> serverEvents,
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
   }) async {
     final tId = (assignment['tournamentId'] ?? '').toString();
     final mId = (bout['id'] ?? '').toString();
     final lockKey = '$tId::$mId';
     final hive = ref.read(hiveStorageProvider);
+    final isOverride = submissionMode.toUpperCase() == 'OVERRIDE';
 
-    if (_localSubmittedMatchLocks.contains(lockKey) ||
-        TournamentOfflineStore.isMatchSubmissionLocked(hive, tId, mId)) {
+    if (!isOverride &&
+        (_localSubmittedMatchLocks.contains(lockKey) ||
+            TournamentOfflineStore.isMatchSubmissionLocked(hive, tId, mId))) {
       return;
     }
 
@@ -530,7 +1201,11 @@ class _RefereeDashboardScreenState
       refereeName: (assignment['refereeName'] ?? 'Referee').toString(),
       assignedTableNumber:
           (assignment['assignedTableNumber'] as num?)?.toInt() ?? 1,
+      submissionMode: isOverride ? 'OVERRIDE' : 'NORMAL',
+      overrideReason: overrideReason,
     );
+
+    await AdminCrossAppSync.syncMatchMutations(ref);
 
     final refreshedAssignments = TournamentOfflineStore.getRefereeAssignments(
       hive: hive,
@@ -544,6 +1219,8 @@ class _RefereeDashboardScreenState
         .firstOrNull;
 
     if (mounted) {
+      final actionLabel =
+          isOverride ? 'Match Result Overridden' : 'Match Result Submitted';
       setState(() {
         if (updatedAssignment != null) {
           _activeAssignment = updatedAssignment;
@@ -560,13 +1237,13 @@ class _RefereeDashboardScreenState
         _scannedRaw2 = null;
         _validationResult = null;
         _lastConfirmedSubmissionMessage =
-            'Match Result Submitted • Winner: $winnerName (${_isWalkoverForfeit ? "Forfeit / Injury" : _scoreLine})';
+            '$actionLabel • Winner: $winnerName (${_isWalkoverForfeit ? "Forfeit / Injury" : _scoreLine})';
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: Text(
-            'Match Result Submitted • Winner: $winnerName (${_isWalkoverForfeit ? "Forfeit / Injury" : _scoreLine})',
+            '$actionLabel • Winner: $winnerName (${_isWalkoverForfeit ? "Forfeit / Injury" : _scoreLine})',
           ),
           backgroundColor: AppTheme.emerald,
           behavior: SnackBarBehavior.floating,
@@ -970,6 +1647,259 @@ class _RefereeDashboardScreenState
                     height: 1.35,
                   ),
                 ),
+                if (_scan1Error == null &&
+                    validation?.matchedBout != null &&
+                    (validation!.matchedBout!['status'] ?? '')
+                            .toString()
+                            .toUpperCase() ==
+                        'DONE') ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.overlayG6Surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppTheme.overlayG6Border,
+                        width: 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE23B3B)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                                border: Border.all(
+                                  color: const Color(0xFFE23B3B)
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: const Text(
+                                '48H REFEREE OVERRIDE WINDOW',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFFE23B3B),
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Prior: ${(validation.matchedBout!['scoreLine'] ?? validation.matchedBout!['score'] ?? '3-0')}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'SELECT CORRECTED WINNER',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _selectedWinSide == 'A'
+                                      ? const Color(0xFFD4AF37)
+                                          .withValues(alpha: 0.16)
+                                      : const Color(0xFF141A26),
+                                  foregroundColor: _selectedWinSide == 'A'
+                                      ? const Color(0xFFD4AF37)
+                                      : const Color(0xFFF8FAFC),
+                                  side: BorderSide(
+                                    color: _selectedWinSide == 'A'
+                                        ? const Color(0xFFD4AF37)
+                                        : AppTheme.overlayG6Border,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: () =>
+                                    setState(() => _selectedWinSide = 'A'),
+                                child: Text(
+                                  (validation.matchedBout!['athleteAName'] ??
+                                          validation
+                                              .matchedBout!['player1Name'] ??
+                                          'Athlete 1')
+                                      .toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: _selectedWinSide == 'B'
+                                      ? const Color(0xFFD4AF37)
+                                          .withValues(alpha: 0.16)
+                                      : const Color(0xFF141A26),
+                                  foregroundColor: _selectedWinSide == 'B'
+                                      ? const Color(0xFFD4AF37)
+                                      : const Color(0xFFF8FAFC),
+                                  side: BorderSide(
+                                    color: _selectedWinSide == 'B'
+                                        ? const Color(0xFFD4AF37)
+                                        : AppTheme.overlayG6Border,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 8,
+                                  ),
+                                ),
+                                onPressed: () =>
+                                    setState(() => _selectedWinSide = 'B'),
+                                child: Text(
+                                  (validation.matchedBout!['athleteBName'] ??
+                                          validation
+                                              .matchedBout!['player2Name'] ??
+                                          'Athlete 2')
+                                      .toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final s in const [
+                              '3-0',
+                              '3-1',
+                              '3-2',
+                              '2-0',
+                              '2-1',
+                            ])
+                              ChoiceChip(
+                                label: Text(
+                                  s,
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                                selected:
+                                    !_isWalkoverForfeit && _scoreLine == s,
+                                selectedColor: const Color(0xFFD4AF37)
+                                    .withValues(alpha: 0.22),
+                                onSelected: (_) {
+                                  setState(() {
+                                    _isWalkoverForfeit = false;
+                                    _scoreLine = s;
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          key: const ValueKey(
+                            'referee_table_override_completed_bout_btn',
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0xFFD4AF37)
+                                .withValues(alpha: 0.16),
+                            foregroundColor: const Color(0xFFD4AF37),
+                            side: const BorderSide(
+                              color: Color(0xFFD4AF37),
+                              width: 1.2,
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () async {
+                            final matched = validation.matchedBout!;
+                            final resolution =
+                                await showRefereeMatchConflictDialog(
+                              context,
+                              existingMatch: matched,
+                              fallbackAthleteAName:
+                                  (matched['athleteAName'] ??
+                                          matched['player1Name'] ??
+                                          'Athlete 1')
+                                      .toString(),
+                              fallbackAthleteBName:
+                                  (matched['athleteBName'] ??
+                                          matched['player2Name'] ??
+                                          'Athlete 2')
+                                      .toString(),
+                              fallbackArm:
+                                  (matched['arm'] ?? 'RIGHT').toString(),
+                              conflictMessage:
+                                  'Enter an official audit reason to override this completed bout and recalculate ELO.',
+                              canOverride: true,
+                              canRecordNextRound: false,
+                              startExpandedOverride: true,
+                            );
+                            if (resolution != null &&
+                                resolution.submissionMode == 'OVERRIDE' &&
+                                mounted) {
+                              await _handleOfflineSafeRefereeSubmit(
+                                assignment: assignment,
+                                bout: matched,
+                                serverEvents: serverEvents,
+                                submissionMode: 'OVERRIDE',
+                                overrideReason: resolution.overrideReason,
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.edit_note_rounded, size: 19),
+                          label: const Text(
+                            'Override Result (48h Window)',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1395,6 +2325,20 @@ class _RefereeDashboardScreenState
       userProfile: auth.userProfile,
       serverEvents: serverEvents,
     );
+    final clubWarAssignmentsAsync = ref.watch(refereeClubWarAssignmentsProvider);
+    final clubWarData = clubWarAssignmentsAsync.valueOrNull ?? const <String, dynamic>{};
+    final invitedClubWars = (clubWarData['invited'] is List)
+        ? (clubWarData['invited'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+    final acceptedClubWars = (clubWarData['accepted'] is List)
+        ? (clubWarData['accepted'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
 
     final bool insideRootShell = MainShellScope.isInsideShell(context);
     final double bottomDockGap = insideRootShell
@@ -1451,6 +2395,7 @@ class _RefereeDashboardScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const RefereeOfflineConflictNoticeBanner(),
                       if (_activeAssignment != null)
                         _buildRefereeTableConsole(
                           context,
@@ -1458,6 +2403,59 @@ class _RefereeDashboardScreenState
                           serverEvents,
                         )
                       else ...[
+                        if (invitedClubWars.isNotEmpty) ...[
+                          Text(
+                            'CLUB WAR REFEREE INVITATIONS',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              letterSpacing: 1.2,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.goldPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: AppTheme.space12),
+                          for (final invite in invitedClubWars)
+                            _RefereeClubWarInvitationCard(
+                              challenge: invite,
+                              onRespond: (action) async {
+                                final challengeId = invite['id']?.toString() ?? '';
+                                if (challengeId.isEmpty) return;
+                                try {
+                                  await ref
+                                      .read(socialRepositoryProvider)
+                                      .respondToRefereeInvite(challengeId, action);
+                                  ref.invalidate(refereeClubWarAssignmentsProvider);
+                                  ref.invalidate(teamChallengeDetailProvider(challengeId));
+                                  ref.invalidate(notificationProvider);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: Text(
+                                          action == 'ACCEPT'
+                                              ? 'Official Club War assignment accepted.'
+                                              : 'Club War referee invitation declined.',
+                                        ),
+                                        backgroundColor: action == 'ACCEPT'
+                                            ? AppTheme.emerald
+                                            : AppTheme.textMuted,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: Text(e.toString()),
+                                        backgroundColor: AppTheme.crimson,
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          const SizedBox(height: AppTheme.space20),
+                        ],
                         Text(
                           'MY TABLE ASSIGNMENTS',
                           style: theme.textTheme.labelMedium?.copyWith(
@@ -1467,11 +2465,11 @@ class _RefereeDashboardScreenState
                           ),
                         ),
                         const SizedBox(height: AppTheme.space12),
-                        if (refereeAssignments.isEmpty)
+                        if (refereeAssignments.isEmpty && acceptedClubWars.isEmpty)
                           const ElevatedActionCard(
                             padding: EdgeInsets.all(20),
                             child: Text(
-                              'No tournament assignments for your referee account yet. You will only see assignments here when a Tournament Operator selects you for a table.',
+                              'No tournament or Official Club War assignments for your referee account yet. Assignments appear here when a Tournament Operator selects you for a table or when you accept an Official Rated Club War invitation.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppTheme.textSecondary,
@@ -1479,7 +2477,91 @@ class _RefereeDashboardScreenState
                               ),
                             ),
                           )
-                        else
+                        else ...[
+                          for (final clubWar in acceptedClubWars)
+                            _RefereeAcceptedClubWarCard(
+                              challenge: clubWar,
+                              onOpenFightCard: () {
+                                final cid = clubWar['id']?.toString() ?? '';
+                                if (cid.isNotEmpty) {
+                                  context.push('/team-challenges/$cid');
+                                }
+                              },
+                              onVerifyBoutQr: (bout) => _openClubWarBoutQrVerificationModal(
+                                context: context,
+                                challenge: clubWar,
+                                bout: bout,
+                              ),
+                              onOpenBoutScorepad: (bout) {
+                                final cid = clubWar['id']?.toString() ?? '';
+                                final boutId = bout['id']?.toString() ?? '';
+                                final cTeam = clubWar['challengerTeam'] is Map
+                                    ? clubWar['challengerTeam'] as Map
+                                    : null;
+                                final oTeam = clubWar['opponentTeam'] is Map
+                                    ? clubWar['opponentTeam'] as Map
+                                    : null;
+                                final cTeamName = (clubWar['challengerTeamName'] ??
+                                        cTeam?['name'] ??
+                                        'Challenger Team')
+                                    .toString();
+                                final oTeamName = (clubWar['opponentTeamName'] ??
+                                        oTeam?['name'] ??
+                                        'Opponent Team')
+                                    .toString();
+                                final cAth = bout['challengerAthlete'] is Map
+                                    ? bout['challengerAthlete'] as Map
+                                    : null;
+                                final oAth = bout['opponentAthlete'] is Map
+                                    ? bout['opponentAthlete'] as Map
+                                    : null;
+                                final cAthId = (bout['challengerAthleteId'] ??
+                                        cAth?['id'] ??
+                                        '')
+                                    .toString();
+                                final oAthId = (bout['opponentAthleteId'] ??
+                                        oAth?['id'] ??
+                                        '')
+                                    .toString();
+                                final cAthName = (bout['challengerAthleteName'] ??
+                                        cAth?['displayName'] ??
+                                        cAth?['fullName'] ??
+                                        'Challenger Puller')
+                                    .toString();
+                                final oAthName = (bout['opponentAthleteName'] ??
+                                        oAth?['displayName'] ??
+                                        oAth?['fullName'] ??
+                                        'Opponent Puller')
+                                    .toString();
+                                final arm = (bout['arm'] ?? 'RIGHT').toString().toUpperCase();
+                                final wc = (bout['weightClass'] ?? 'Open').toString();
+                                final officialMatchId =
+                                    bout['officialMatchId']?.toString();
+
+                                context.push(
+                                  '/referee/submit-scorepad',
+                                  extra: <String, dynamic>{
+                                    if (officialMatchId != null &&
+                                        officialMatchId.isNotEmpty)
+                                      'id': officialMatchId,
+                                    'teamChallengeId': cid,
+                                    'teamChallengeBoutId': boutId,
+                                    'matchContext': 'TEAM_CHALLENGE',
+                                    'challengerId': cAthId,
+                                    'athleteAId': cAthId,
+                                    'challengerName': cAthName,
+                                    'athleteAName': cAthName,
+                                    'opponentId': oAthId,
+                                    'athleteBId': oAthId,
+                                    'opponentName': oAthName,
+                                    'athleteBName': oAthName,
+                                    'arm': arm,
+                                    'weight': '$wc • $cTeamName vs. $oTeamName',
+                                    'divisionKey': wc,
+                                  },
+                                );
+                              },
+                            ),
                           for (final assignment in refereeAssignments)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -1572,6 +2654,7 @@ class _RefereeDashboardScreenState
                                 ),
                               ),
                             ),
+                        ],
                         const SizedBox(height: AppTheme.space24),
                         Text(
                           'OFFICIAL ACTIONS',
@@ -1622,6 +2705,674 @@ class _RefereeDashboardScreenState
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openClubWarBoutQrVerificationModal({
+    required BuildContext context,
+    required Map<String, dynamic> challenge,
+    required Map<String, dynamic> bout,
+  }) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.mediumImpact();
+
+    final challengeId = challenge['id']?.toString() ?? '';
+    final boutId = bout['id']?.toString() ?? '';
+    if (challengeId.isEmpty || boutId.isEmpty) return;
+
+    final cAth = bout['challengerAthlete'] is Map
+        ? Map<String, dynamic>.from(bout['challengerAthlete'] as Map)
+        : null;
+    final oAth = bout['opponentAthlete'] is Map
+        ? Map<String, dynamic>.from(bout['opponentAthlete'] as Map)
+        : null;
+
+    final cAthId = (bout['challengerAthleteId'] ?? cAth?['id'] ?? '').toString();
+    final oAthId = (bout['opponentAthleteId'] ?? oAth?['id'] ?? '').toString();
+    final cAthName = (bout['challengerAthleteName'] ??
+            cAth?['displayName'] ??
+            cAth?['fullName'] ??
+            'Challenger Puller')
+        .toString();
+    final oAthName = (bout['opponentAthleteName'] ??
+            oAth?['displayName'] ??
+            oAth?['fullName'] ??
+            'Opponent Puller')
+        .toString();
+    final cQr = (cAth?['profileQrCode'] ?? cAthId).toString();
+    final oQr = (oAth?['profileQrCode'] ?? oAthId).toString();
+
+    final qrTextCtrl = TextEditingController();
+    bool isVerifying = false;
+    bool challengerVerified = false;
+    bool opponentVerified = false;
+    String? feedbackMsg;
+    bool feedbackIsError = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.overlayG6Surface,
+      barrierColor: AppTheme.overlayG6Barrier,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: AppTheme.overlayG6Border, width: 1.2),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (modalCtx, setModalState) {
+            Future<void> verifyQrPayload(String payload) async {
+              final clean = payload.trim();
+              if (clean.isEmpty || isVerifying) return;
+              setModalState(() {
+                isVerifying = true;
+                feedbackMsg = null;
+              });
+              try {
+                final res = await ref
+                    .read(socialRepositoryProvider)
+                    .verifyBoutParticipantQr(challengeId, boutId, clean);
+                final verifiedSide =
+                    (res['verifiedSide'] ?? res['side'] ?? '').toString().toUpperCase();
+                final verifiedName =
+                    (res['athleteName'] ?? res['displayName'] ?? 'Athlete').toString();
+                setModalState(() {
+                  isVerifying = false;
+                  if (verifiedSide == 'CHALLENGER' || clean == cQr || clean == cAthId) {
+                    challengerVerified = true;
+                  } else if (verifiedSide == 'OPPONENT' || clean == oQr || clean == oAthId) {
+                    opponentVerified = true;
+                  }
+                  feedbackIsError = false;
+                  feedbackMsg = 'Verified permanent Profile QR for $verifiedName.';
+                });
+              } catch (e) {
+                setModalState(() {
+                  isVerifying = false;
+                  feedbackIsError = true;
+                  feedbackMsg = e.toString().replaceAll('Exception: ', '');
+                });
+              }
+            }
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                16,
+                18,
+                MediaQuery.viewInsetsOf(modalCtx).bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        color: AppTheme.goldPrimary,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Verify Bout #${bout['boutOrder'] ?? 1} Profile QRs',
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: AppTheme.textPure,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(modalCtx).pop(),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Scan or enter each athlete\'s permanent Settings Profile QR code before starting the bout.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: qrTextCtrl,
+                    onSubmitted: verifyQrPayload,
+                    style: const TextStyle(
+                      color: AppTheme.textPure,
+                      fontSize: 13,
+                    ),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: const Color(0xFF141822),
+                      hintText: 'Scan or enter permanent Profile QR...',
+                      prefixIcon: const Icon(
+                        Icons.qr_code_2_rounded,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      suffixIcon: IconButton(
+                        icon: const Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: AppTheme.goldPrimary,
+                        ),
+                        onPressed: () => verifyQrPayload(qrTextCtrl.text),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0xFF141822),
+                            foregroundColor: AppTheme.textPure,
+                            side: BorderSide(
+                              color: challengerVerified
+                                  ? AppTheme.emerald
+                                  : const Color(0x73D4AF37),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                          ),
+                          onPressed: isVerifying ? null : () => verifyQrPayload(cQr),
+                          icon: Icon(
+                            challengerVerified
+                                ? Icons.verified_rounded
+                                : Icons.qr_code_scanner_rounded,
+                            size: 16,
+                            color: challengerVerified
+                                ? AppTheme.emerald
+                                : AppTheme.goldPrimary,
+                          ),
+                          label: Text(
+                            cAthName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: const Color(0xFF141822),
+                            foregroundColor: AppTheme.textPure,
+                            side: BorderSide(
+                              color: opponentVerified
+                                  ? AppTheme.emerald
+                                  : const Color(0x73D4AF37),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                          ),
+                          onPressed: isVerifying ? null : () => verifyQrPayload(oQr),
+                          icon: Icon(
+                            opponentVerified
+                                ? Icons.verified_rounded
+                                : Icons.qr_code_scanner_rounded,
+                            size: 16,
+                            color: opponentVerified
+                                ? AppTheme.emerald
+                                : AppTheme.goldPrimary,
+                          ),
+                          label: Text(
+                            oAthName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (feedbackMsg != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: feedbackIsError
+                            ? const Color(0x22E23B3B)
+                            : const Color(0x1E10B981),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: feedbackIsError
+                              ? AppTheme.crimson
+                              : AppTheme.emerald,
+                        ),
+                      ),
+                      child: Text(
+                        feedbackMsg!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: feedbackIsError
+                              ? AppTheme.crimson
+                              : AppTheme.textPure,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _RefereeClubWarInvitationCard extends StatelessWidget {
+  final Map<String, dynamic> challenge;
+  final Future<void> Function(String action) onRespond;
+
+  const _RefereeClubWarInvitationCard({
+    required this.challenge,
+    required this.onRespond,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cTeam = challenge['challengerTeam'] is Map
+        ? challenge['challengerTeam'] as Map
+        : null;
+    final oTeam = challenge['opponentTeam'] is Map
+        ? challenge['opponentTeam'] as Map
+        : null;
+    final cName =
+        (challenge['challengerTeamName'] ?? cTeam?['name'] ?? 'Challenger Team')
+            .toString();
+    final oName =
+        (challenge['opponentTeamName'] ?? oTeam?['name'] ?? 'Opponent Team')
+            .toString();
+    final bouts = (challenge['bouts'] is List) ? (challenge['bouts'] as List) : const [];
+    final boutCount = bouts.isNotEmpty
+        ? bouts.length
+        : ((challenge['boutCount'] as num?)?.toInt() ?? 0);
+    final locationName =
+        (challenge['confirmedLocationName'] ?? challenge['proposedLocationName'] ?? '')
+            .toString()
+            .trim();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ElevatedActionCard(
+        backgroundColor: const Color(0xD60D1017),
+        borderColor: const Color(0x73D4AF37),
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0x22D4AF37),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0x73D4AF37)),
+                  ),
+                  child: const Text(
+                    'OFFICIAL CLUB WAR INVITE',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.goldLight,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  boutCount == 1 ? '1 Bout' : '$boutCount Bouts',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '$cName vs. $oName',
+              style: const TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPure,
+              ),
+            ),
+            if (locationName.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Venue: $locationName',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => onRespond('DECLINE'),
+                  child: const Text(
+                    'Decline',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.crimson,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: const Color(0xCC18150E),
+                    foregroundColor: AppTheme.textPure,
+                    side: const BorderSide(color: Color(0x73D4AF37), width: 1.1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => onRespond('ACCEPT'),
+                  icon: const Icon(
+                    Icons.verified_outlined,
+                    size: 16,
+                    color: AppTheme.goldPrimary,
+                  ),
+                  label: const Text(
+                    'Accept Assignment',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RefereeAcceptedClubWarCard extends StatelessWidget {
+  final Map<String, dynamic> challenge;
+  final VoidCallback onOpenFightCard;
+  final void Function(Map<String, dynamic> bout) onVerifyBoutQr;
+  final void Function(Map<String, dynamic> bout) onOpenBoutScorepad;
+
+  const _RefereeAcceptedClubWarCard({
+    required this.challenge,
+    required this.onOpenFightCard,
+    required this.onVerifyBoutQr,
+    required this.onOpenBoutScorepad,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cTeam = challenge['challengerTeam'] is Map
+        ? challenge['challengerTeam'] as Map
+        : null;
+    final oTeam = challenge['opponentTeam'] is Map
+        ? challenge['opponentTeam'] as Map
+        : null;
+    final cName =
+        (challenge['challengerTeamName'] ?? cTeam?['name'] ?? 'Challenger Team')
+            .toString();
+    final oName =
+        (challenge['opponentTeamName'] ?? oTeam?['name'] ?? 'Opponent Team')
+            .toString();
+    final cScore = (challenge['challengerScore'] as num?)?.toInt() ?? 0;
+    final oScore = (challenge['opponentScore'] as num?)?.toInt() ?? 0;
+    final bouts = (challenge['bouts'] is List)
+        ? (challenge['bouts'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : const <Map<String, dynamic>>[];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ElevatedActionCard(
+        backgroundColor: const Color(0xD60D1017),
+        borderColor: const Color(0x73D4AF37),
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0x22D4AF37),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0x73D4AF37)),
+                  ),
+                  child: const Text(
+                    'OFFICIAL RATED CLUB WAR',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.goldLight,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  'Score $cScore – $oScore',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.goldPrimary,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$cName vs. $oName',
+                    style: const TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.textPure,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: onOpenFightCard,
+                  child: const Text(
+                    'Fight Card',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.goldPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (bouts.isNotEmpty) ...[
+              const Divider(height: 14, color: Color(0x22FFFFFF)),
+              for (final bout in bouts) ...[
+                _buildBoutRow(bout),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBoutRow(Map<String, dynamic> bout) {
+    final order = (bout['boutOrder'] as num?)?.toInt() ?? 1;
+    final wc = (bout['weightClass'] ?? 'Open').toString();
+    final arm = (bout['arm'] ?? 'RIGHT').toString().toUpperCase() == 'LEFT'
+        ? 'Left Arm'
+        : 'Right Arm';
+    final cAth = bout['challengerAthlete'] is Map
+        ? bout['challengerAthlete'] as Map
+        : null;
+    final oAth = bout['opponentAthlete'] is Map
+        ? bout['opponentAthlete'] as Map
+        : null;
+    final cAthId = (bout['challengerAthleteId'] ?? cAth?['id'] ?? '').toString();
+    final oAthId = (bout['opponentAthleteId'] ?? oAth?['id'] ?? '').toString();
+    final cAthName = (bout['challengerAthleteName'] ??
+            cAth?['displayName'] ??
+            cAth?['fullName'] ??
+            'Unassigned')
+        .toString();
+    final oAthName = (bout['opponentAthleteName'] ??
+            oAth?['displayName'] ??
+            oAth?['fullName'] ??
+            'Unassigned')
+        .toString();
+    final status = (bout['status'] ?? 'PENDING').toString().toUpperCase();
+    final scoreLine = (bout['scoreLine'] ?? '').toString().trim();
+    final bothAssigned = cAthId.isNotEmpty && oAthId.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF121620),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0x33FFFFFF)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  'Bout #$order • $wc • $arm',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.goldLight,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  status == 'COMPLETED' && scoreLine.isNotEmpty
+                      ? 'DONE ($scoreLine)'
+                      : status,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.bold,
+                    color: status == 'COMPLETED'
+                        ? AppTheme.goldPrimary
+                        : AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '$cAthName vs. $oAthName',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPure,
+              ),
+            ),
+            if (bothAssigned) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    ),
+                    onPressed: () => onVerifyBoutQr(bout),
+                    icon: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 14,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    label: const Text(
+                      'Verify QRs',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: const Color(0xCC18150E),
+                      foregroundColor: AppTheme.textPure,
+                      side: const BorderSide(color: Color(0x73D4AF37)),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () => onOpenBoutScorepad(bout),
+                    icon: const Icon(
+                      Icons.timer_outlined,
+                      size: 14,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    label: Text(
+                      status == 'COMPLETED' ? 'Override (48h)' : 'Open Scorepad',
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -2388,7 +4139,11 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     });
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({
+    String submissionMode = 'NORMAL',
+    String? targetMatchId,
+    String? overrideReason,
+  }) async {
     if (_isLoading) return;
 
     final challengerId = _challenger?['id']?.toString();
@@ -2396,7 +4151,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     if (challengerId == null || opponentId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
-          content: Text('Select both the challenger and the opponent.'),
+          content: const Text('Select both the challenger and the opponent.'),
           backgroundColor: AppTheme.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -2440,72 +4195,150 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     final derivedWinnerSide = scoreParts[0]! > scoreParts[1]! ? 'challenger' : 'opponent';
     final winnerId = derivedWinnerSide == 'challenger' ? challengerId : opponentId;
 
+    final normalizedMode = submissionMode.trim().toUpperCase();
+    final idempotencyKey =
+        'idem_scorepad_${challengerId}_${opponentId}_${_arm}_${_score}_${normalizedMode}_${DateTime.now().millisecondsSinceEpoch}';
+
     setState(() => _isLoading = true);
     try {
-      if (widget.match != null && widget.match!['id'] != null) {
+      final isTournamentMatch = widget.match != null &&
+          widget.match!['id'] != null &&
+          (widget.match!['bracketId'] != null ||
+              widget.match!['tournamentId'] != null ||
+              widget.match!['eventId'] != null ||
+              widget.match!['round'] != null ||
+              widget.match!['roundNumber'] != null);
+
+      if (isTournamentMatch && normalizedMode != 'NEXT_ROUND') {
         await ref.read(tournamentRepositoryProvider).submitTournamentResult(
               matchId: widget.match!['id'].toString(),
               winnerId: winnerId,
               scoreLine: _score,
+              submissionMode: normalizedMode,
+              overrideReason: overrideReason,
+              targetMatchId: targetMatchId,
+              idempotencyKey: idempotencyKey,
             );
       } else {
-        await ref.read(liveMatchesProvider.notifier).submitMatchOptimistic({
+        final matchContext = isTournamentMatch
+            ? 'TOURNAMENT'
+            : (widget.match?['teamChallengeBoutId'] != null
+                ? 'TEAM_CHALLENGE'
+                : (widget.match?['matchContext']?.toString() ?? 'STANDALONE'));
+        final payload = <String, dynamic>{
           'challengerId': challengerId,
           'opponentId': opponentId,
           'arm': _arm,
           'winnerId': winnerId,
           'scoreLine': _score,
-        });
+          'matchContext': matchContext,
+          'submissionMode': normalizedMode,
+          'idempotencyKey': idempotencyKey,
+          if (targetMatchId != null && targetMatchId.isNotEmpty)
+            'targetMatchId': targetMatchId,
+          if (overrideReason != null && overrideReason.trim().isNotEmpty)
+            'overrideReason': overrideReason.trim(),
+          if (widget.match?['tournamentId'] != null || widget.match?['eventId'] != null)
+            'tournamentId': (widget.match?['tournamentId'] ?? widget.match?['eventId']).toString(),
+          if (widget.match?['divisionKey'] != null || widget.match?['categoryLabel'] != null)
+            'divisionKey': (widget.match?['divisionKey'] ?? widget.match?['categoryLabel']).toString(),
+          if (widget.match?['roundNumber'] != null || widget.match?['round'] != null)
+            'roundNumber': (widget.match?['roundNumber'] ?? widget.match?['round'] as num?)?.toInt(),
+          if (widget.match?['tournamentBoutId'] != null || (isTournamentMatch && widget.match?['id'] != null))
+            'tournamentBoutId': (widget.match?['tournamentBoutId'] ?? widget.match?['id']).toString(),
+          if (widget.match?['teamChallengeBoutId'] != null)
+            'teamChallengeBoutId': widget.match!['teamChallengeBoutId'].toString(),
+        };
+        await ref.read(liveMatchesProvider.notifier).submitMatchOptimistic(payload);
       }
-      ref.invalidate(adminMatchesProvider);
+
+      await AdminCrossAppSync.syncMatchMutations(ref);
       ref.invalidate(refereeProvider);
-      ref.invalidate(liveMatchesProvider);
-      ref.invalidate(tournamentProvider);
-      ref.invalidate(athleteProfileProvider);
+      ref.invalidate(refereeClubWarAssignmentsProvider);
+      if (widget.match?['teamChallengeId'] != null) {
+        ref.invalidate(
+          teamChallengeDetailProvider(widget.match!['teamChallengeId'].toString()),
+        );
+      }
+      ref.invalidate(myTeamsProvider);
+      ref.invalidate(exploreTeamsProvider(''));
       ref.invalidate(publicAthleteProfileProvider(challengerId));
       ref.invalidate(publicAthleteProfileProvider(opponentId));
       ref.invalidate(athleteMatchesProvider(challengerId));
       ref.invalidate(athleteMatchesProvider(opponentId));
-      ref.invalidate(rankingsProvider);
       ref.invalidate(notificationProvider);
+
       if (mounted) {
         HapticFeedback.mediumImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text('Match result confirmed by server.'),
+            content: Text(
+              normalizedMode == 'OVERRIDE'
+                  ? 'Official override recorded. Previous ELO reversed and audit trail updated.'
+                  : (normalizedMode == 'NEXT_ROUND'
+                      ? 'Next-round tournament match result confirmed.'
+                      : 'Match result confirmed by server.'),
+            ),
             backgroundColor: AppTheme.success,
             behavior: SnackBarBehavior.floating,
           ),
         );
         Navigator.of(context).maybePop();
       }
-    } on OfflineException catch (e) {
+    } on OfflineException catch (_) {
       if (mounted) {
         HapticFeedback.mediumImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text('Result saved on this device and queued to sync when connection returns.'),
-            backgroundColor: Color(0xFFF59E0B),
+            content: const Text(
+              'Result saved on this device and queued to sync when connection returns.',
+            ),
+            backgroundColor: const Color(0xFFF59E0B),
             behavior: SnackBarBehavior.floating,
           ),
         );
         Navigator.of(context).maybePop();
       }
-    } on ApiException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          CrystalSnackBar(
-            content: Text(e.detail),
-            backgroundColor: AppTheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
     } catch (e) {
+      final apiErr = extractRefereeApiException(e);
+      if (apiErr != null && apiErr.isMatchConflict) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+          final resolution = await showRefereeMatchConflictDialog(
+            context,
+            existingMatch: apiErr.existingMatch,
+            fallbackAthleteAName:
+                _challenger?['displayName']?.toString() ?? 'Corner Red',
+            fallbackAthleteBName:
+                _opponent?['displayName']?.toString() ?? 'Corner White',
+            fallbackArm: _arm,
+            conflictMessage: apiErr.detail,
+            canOverride: apiErr.canOverride || apiErr.withinOverrideWindow,
+            canRecordNextRound: apiErr.canRecordNextRound,
+          );
+          if (resolution != null && mounted) {
+            if (resolution.submissionMode == 'OVERRIDE') {
+              await _submit(
+                submissionMode: 'OVERRIDE',
+                targetMatchId: resolution.targetMatchId ??
+                    apiErr.existingMatch?['id']?.toString(),
+                overrideReason: resolution.overrideReason,
+              );
+              return;
+            } else if (resolution.submissionMode == 'NEXT_ROUND') {
+              await _submit(submissionMode: 'NEXT_ROUND');
+              return;
+            }
+          }
+        }
+        return;
+      }
+
       if (mounted) {
+        final message = apiErr?.detail ?? e.toString();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text(e.toString()),
+            content: Text(message),
             backgroundColor: AppTheme.error,
             behavior: SnackBarBehavior.floating,
           ),
@@ -2618,6 +4451,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: AppTheme.space16),
+                    const RefereeOfflineConflictNoticeBanner(),
                     // Mode Toggle Bar with Competition Crimson (#E23B3B) active border and transparent interior
                     Container(
                       margin: const EdgeInsets.only(bottom: AppTheme.space16),

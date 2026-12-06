@@ -1,9 +1,24 @@
 import { Router } from "express";
 import { RefereeCertificationController } from "../controllers/refereeCertification.js";
+import { TeamChallengeController } from "../controllers/teamChallenge.js";
 import { authenticate, requireRole } from "../middlewares/auth.js";
 import { UserRole } from "@armsphere/types";
 
 export const refereeCertificationRouter = Router();
+
+// List certified referees eligible for Official Rated Club Wars (excludes competing team members)
+refereeCertificationRouter.get(
+  "/certified",
+  authenticate,
+  TeamChallengeController.listCertifiedReferees
+);
+
+// List referee's Official Rated Club War assignments (INVITED and ACCEPTED)
+refereeCertificationRouter.get(
+  "/assignments",
+  authenticate,
+  TeamChallengeController.listRefereeAssignments
+);
 
 // Issue a certification (Admin only)
 refereeCertificationRouter.post(

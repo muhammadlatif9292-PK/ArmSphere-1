@@ -194,6 +194,130 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if ((match['status'] ?? '').toString().toUpperCase() ==
+                          'OVERRIDDEN' ||
+                      match['isOverride'] == true ||
+                      match['overridesMatchId'] != null ||
+                      (match['overrideReason'] != null &&
+                          match['overrideReason']
+                              .toString()
+                              .trim()
+                              .isNotEmpty)) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppTheme.overlayG6Surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE23B3B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: const Color(0xFFE23B3B)
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  (match['status'] ?? '')
+                                              .toString()
+                                              .toUpperCase() ==
+                                          'OVERRIDDEN'
+                                      ? 'SUPERSEDED BOUT (OVERRIDDEN)'
+                                      : 'OFFICIAL REFEREE OVERRIDE',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFE23B3B),
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                'Ref: ${(match['overriddenByRefereeName'] ?? match['refereeName'] ?? 'Assigned Official')}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            (match['status'] ?? '').toString().toUpperCase() ==
+                                    'OVERRIDDEN'
+                                ? 'Original Score: ${match['scoreLine'] ?? '3-0'}  →  Replaced by: ${match['replacedByScore'] ?? 'Override'}'
+                                : 'Overrode Prior Score: ${match['previousScore'] ?? 'Prior'}  →  New Score: ${match['scoreLine'] ?? '3-0'}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.textPure,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          if (match['supersededByMatchId'] != null ||
+                              match['overridesMatchId'] != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              match['supersededByMatchId'] != null
+                                  ? 'Replacement Match ID: ${match['supersededByMatchId']}'
+                                  : 'Superseded Match ID: ${match['overridesMatchId']}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Color(0xFF94A3B8),
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                          if ((match['overrideReason'] ?? '')
+                              .toString()
+                              .trim()
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF141A26),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppTheme.overlayG6Border,
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Text(
+                                '"${match['overrideReason'].toString().trim()}"',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                  color: Color(0xFFCBD5E1),
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   const Text(
                     'SELECT OFFICIAL WINNER',
                     style: TextStyle(
@@ -1191,6 +1315,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
           filterOptions: const [
             '',
             'COMPLETED',
+            'OVERRIDDEN',
             'IN_PROGRESS',
             'DISPUTED',
             'VOIDED',
@@ -1232,37 +1357,109 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
             final weight = match['weightClass']?.toString() ?? 'Open';
             final status =
                 (match['status'] ?? 'COMPLETED').toString().toUpperCase();
+            final bool isOverriddenStatus = status == 'OVERRIDDEN';
+            final bool isReplacementOverride =
+                match['isOverride'] == true || match['overridesMatchId'] != null;
+            final String overrideReason =
+                (match['overrideReason'] ?? '').toString().trim();
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: ElevatedActionCard(
-                onTap: canOverride
-                    ? () => _openMatchOverrideSheet(
-                          match: match,
-                          activeRole: activeRole,
-                          jurisdiction: jurisdiction,
-                        )
-                    : null,
+                onTap: () => _openMatchOverrideSheet(
+                  match: match,
+                  activeRole: activeRole,
+                  jurisdiction: jurisdiction,
+                ),
                 padding: const EdgeInsets.all(14),
+                borderColor: (isOverriddenStatus || isReplacementOverride)
+                    ? const Color(0xFFE23B3B).withValues(alpha: 0.45)
+                    : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '${ArmSphereFormatters.formatArmLabel(arm, uppercase: true)} • $weight',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.goldPrimary,
-                            letterSpacing: 0.6,
+                        Expanded(
+                          child: Text(
+                            '${ArmSphereFormatters.formatArmLabel(arm, uppercase: true)} • $weight',
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppTheme.goldPrimary,
+                              letterSpacing: 0.6,
+                            ),
                           ),
                         ),
-                        status == 'VOIDED'
-                            ? const StatusChip.error(label: 'VOIDED')
-                            : StatusChip.info(label: status),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isReplacementOverride && !isOverriddenStatus) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE23B3B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: const Color(0xFFE23B3B)
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  match['previousScore'] != null
+                                      ? 'OVERRIDE (WAS ${match['previousScore']})'
+                                      : 'OVERRIDE',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFE23B3B),
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            if (isOverriddenStatus)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE23B3B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: const Color(0xFFE23B3B)
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Text(
+                                  match['replacedByScore'] != null
+                                      ? 'OVERRIDDEN → ${match['replacedByScore']}'
+                                      : 'OVERRIDDEN',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFE23B3B),
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              )
+                            else if (status == 'VOIDED')
+                              const StatusChip.error(label: 'VOIDED')
+                            else
+                              StatusChip.info(label: status),
+                          ],
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -1317,10 +1514,37 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         ),
                       ],
                     ),
+                    if (overrideReason.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF141A26),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.overlayG6Border,
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Text(
+                          'Referee Override Reason: "$overrideReason"',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFFCBD5E1),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (canOverride) ...[
                       const SizedBox(height: 8),
                       const Text(
-                        'Tap to correct official score or void match result',
+                        'Tap to inspect override chain, correct official score, or void match result',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppTheme.textMuted,

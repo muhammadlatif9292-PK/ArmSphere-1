@@ -178,7 +178,11 @@ const rebalanceQueueSchema = z.object({
 const submitResultSchema = z.object({
   matchId: z.string(),
   winnerId: z.string(),
-  scoreLine: z.string().min(3)
+  scoreLine: z.string().min(3),
+  submissionMode: z.enum(["NORMAL", "OVERRIDE", "NEXT_ROUND"]).optional(),
+  overrideReason: z.string().optional(),
+  targetMatchId: z.string().optional(),
+  idempotencyKey: z.string().optional(),
 });
 
 // Route IDs are PostgreSQL uuid columns; validate the shape before any query so a
@@ -533,14 +537,33 @@ export class TournamentController {
   static async submitMatchResult(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = submitResultSchema.parse(req.body);
+      const idempotencyKey =
+        (req.headers["x-idempotency-key"] as string | undefined) ||
+        validated.idempotencyKey;
       const updated = await TournamentService.submitMatchResult(
         validated.matchId,
         validated.winnerId,
         validated.scoreLine,
-        req.user!.id
+        req.user!.id,
+        {
+          submissionMode: validated.submissionMode,
+          overrideReason: validated.overrideReason,
+          idempotencyKey,
+        }
       );
       res.json(updated);
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.name === "MatchIntegrityError" && error?.payload) {
+        const statusCode = error.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          type: "about:blank",
+          title: "Conflict",
+          status: statusCode,
+          detail: error.payload.message || error.message,
+          ...error.payload,
+        });
+      }
       next(error);
     }
   }

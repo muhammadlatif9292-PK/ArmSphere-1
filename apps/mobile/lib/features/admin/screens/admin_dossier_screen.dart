@@ -67,6 +67,19 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
       prettyMetadata = event.toString();
     }
 
+    Map<String, dynamic> payloadMap = const <String, dynamic>{};
+    final rawMeta = event['metadata'] ?? event['payload'];
+    if (rawMeta is Map) {
+      payloadMap = Map<String, dynamic>.from(rawMeta);
+    } else if (rawMeta is String && rawMeta.trim().startsWith('{')) {
+      try {
+        payloadMap = Map<String, dynamic>.from(jsonDecode(rawMeta) as Map);
+      } catch (_) {}
+    }
+    final bool isMatchOverride =
+        actionType.toUpperCase() == 'MATCH_OVERRIDE' ||
+        actionType.toUpperCase() == 'MATCH_RESULT_CORRECTED';
+
     await showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
@@ -81,6 +94,14 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (isMatchOverride && payloadMap.isNotEmpty) ...[
+                _buildMatchOverrideAuditDetailCard(
+                  payload: payloadMap,
+                  actorId: actorId,
+                  createdAt: createdAt,
+                ),
+                const SizedBox(height: 14),
+              ],
               ElevatedActionCard(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -129,6 +150,151 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildMatchOverrideAuditDetailCard({
+    required Map<String, dynamic> payload,
+    required String actorId,
+    required String createdAt,
+  }) {
+    final refereeName =
+        (payload['refereeName'] ?? payload['actorId'] ?? actorId).toString();
+    final challengerName =
+        (payload['challengerName'] ?? payload['athleteAName'] ?? 'Athlete A')
+            .toString();
+    final opponentName =
+        (payload['opponentName'] ?? payload['athleteBName'] ?? 'Athlete B')
+            .toString();
+    final arm = (payload['arm'] ?? 'RIGHT').toString().toUpperCase();
+    final prevScore =
+        (payload['previousScore'] ?? payload['oldScore'] ?? '3-0').toString();
+    final newScore =
+        (payload['newScore'] ?? payload['scoreLine'] ?? '3-0').toString();
+    final prevWinner =
+        (payload['previousWinnerName'] ?? payload['previousWinnerId'] ?? 'Prior')
+            .toString();
+    final newWinner =
+        (payload['newWinnerName'] ?? payload['newWinnerId'] ?? 'Corrected')
+            .toString();
+    final overrideReason =
+        (payload['overrideReason'] ?? payload['reason'] ?? '').toString().trim();
+
+    String eloSummary = 'Previous ELO reversed & recalculated';
+    if (payload['eloReversal'] is Map && payload['newEloImpact'] is Map) {
+      final rev = payload['eloReversal'] as Map;
+      final imp = payload['newEloImpact'] as Map;
+      final cRev = rev['challengerDeltaReversed'] ?? 0;
+      final cNew = imp['challengerDeltaApplied'] ?? 0;
+      eloSummary = 'ELO Reversed ($cRev) → Applied ($cNew)';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.overlayG6Surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+          width: 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(
+                    color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Text(
+                  'MATCH_OVERRIDE',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFFE23B3B),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Referee: $refereeName',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.goldPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$challengerName vs $opponentName • $arm ARM',
+            style: const TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: AppTheme.textPure,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$prevScore ($prevWinner)  →  $newScore ($newWinner)',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFF8FAFC),
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$eloSummary • $createdAt',
+            style: const TextStyle(
+              fontSize: 11,
+              color: Color(0xFF94A3B8),
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (overrideReason.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF141A26),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppTheme.overlayG6Border,
+                  width: 1.0,
+                ),
+              ),
+              child: Text(
+                '"$overrideReason"',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFFCBD5E1),
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -628,6 +794,34 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
         final shortHash = currentHash.length > 8
             ? currentHash.substring(0, 8)
             : (currentHash.isEmpty ? 'SHA-256' : currentHash);
+
+        final bool isMatchOverride =
+            actionType.toUpperCase() == 'MATCH_OVERRIDE' ||
+            actionType.toUpperCase() == 'MATCH_RESULT_CORRECTED';
+        Map<String, dynamic> payloadMap = const <String, dynamic>{};
+        final rawPayload = ev['payload'] ?? ev['metadata'];
+        if (rawPayload is Map) {
+          payloadMap = Map<String, dynamic>.from(rawPayload);
+        } else if (rawPayload is String && rawPayload.trim().startsWith('{')) {
+          try {
+            payloadMap =
+                Map<String, dynamic>.from(jsonDecode(rawPayload) as Map);
+          } catch (_) {}
+        }
+
+        if (isMatchOverride && payloadMap.isNotEmpty) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: GestureDetector(
+              onTap: () => _openAuditEventSheet(ev),
+              child: _buildMatchOverrideAuditDetailCard(
+                payload: payloadMap,
+                actorId: shortActor,
+                createdAt: ev['createdAt']?.toString() ?? 'Recorded',
+              ),
+            ),
+          );
+        }
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),

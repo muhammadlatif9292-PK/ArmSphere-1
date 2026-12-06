@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { MatchService, CreateMatchInput } from "../services/match.js";
+import { MatchService, CreateMatchInput, MatchIntegrityError } from "../services/match.js";
 import { z } from "zod";
 import { BadRequestError, ForbiddenError } from "@armsphere/core";
 
@@ -12,6 +12,16 @@ const submitMatchSchema = z.object({
   scoreLine: z.string().min(3, "Score line must be at least 3 characters"),
   evidenceUrl: z.string().url("Evidence URL must be a valid URL").optional(),
   province: z.string().min(1).optional(),
+  idempotencyKey: z.string().min(1).optional(),
+  matchContext: z.enum(["STANDALONE", "TOURNAMENT", "TEAM_CHALLENGE", "standalone", "tournament", "team_challenge"]).optional(),
+  tournamentId: z.string().uuid().nullable().optional(),
+  divisionKey: z.string().nullable().optional(),
+  roundNumber: z.number().int().nullable().optional(),
+  tournamentBoutId: z.string().nullable().optional(),
+  teamChallengeBoutId: z.string().nullable().optional(),
+  submissionMode: z.enum(["NORMAL", "OVERRIDE", "NEXT_ROUND", "normal", "override", "next_round"]).optional(),
+  targetMatchId: z.string().uuid().nullable().optional(),
+  overrideReason: z.string().nullable().optional(),
 });
 
 const disputeMatchSchema = z.object({
@@ -37,7 +47,9 @@ export class MatchController {
     try {
       const validated = submitMatchSchema.parse(req.body) as CreateMatchInput;
       const refereeId = req.user!.id;
-      const idempotencyKey = req.headers["x-idempotency-key"] as string | undefined;
+      const idempotencyKey =
+        (req.headers["x-idempotency-key"] as string | undefined) ||
+        validated.idempotencyKey;
 
       const match = await MatchService.createMatch(refereeId, validated, idempotencyKey);
 
@@ -47,7 +59,18 @@ export class MatchController {
         status: match.status,
         data: match,
       });
-    } catch (error) {
+    } catch (error: any) {
+      if (error instanceof MatchIntegrityError || error?.name === "MatchIntegrityError") {
+        const statusCode = error.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          type: "about:blank",
+          title: statusCode === 429 ? "Too Many Requests" : "Conflict",
+          status: statusCode,
+          detail: error.payload?.message || error.message,
+          ...error.payload,
+        });
+      }
       next(error);
     }
   }

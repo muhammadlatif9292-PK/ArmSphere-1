@@ -31,6 +31,7 @@ import { internalRouter } from "./routes/internal.js";
 import { sparringInviteRouter } from "./routes/sparringInvite.js";
 import { organizationRouter } from "./routes/organization.js";
 import { radarRouter } from "./routes/radar.js";
+import { teamChallengeRouter } from "./routes/teamChallenge.js";
 import env from "./config/env.js";
 
 export const app = express();
@@ -148,7 +149,11 @@ app.use("/api/v1/venues", venueRouter);
 app.use("/nominations", nominationRouter);
 app.use("/api/v1/nominations", nominationRouter);
 app.use("/referees", refereeCertificationRouter);
+app.use("/referee", refereeCertificationRouter);
+app.use("/api/referees", refereeCertificationRouter);
+app.use("/api/referee", refereeCertificationRouter);
 app.use("/api/v1/referees", refereeCertificationRouter);
+app.use("/api/v1/referee", refereeCertificationRouter);
 app.use("/informal-events", informalEventRouter);
 app.use("/api/v1/informal-events", informalEventRouter);
 app.use("/admin", adminRouter);
@@ -165,6 +170,11 @@ app.use("/api/v1/organizations", organizationRouter);
 app.use("/radar", radarRouter);
 app.use("/api/radar", radarRouter);
 app.use("/api/v1/radar", radarRouter);
+app.use("/team-challenges", teamChallengeRouter);
+app.use("/api/team-challenges", teamChallengeRouter);
+app.use("/api/v1/team-challenges", teamChallengeRouter);
+app.use("/api/social", socialRouter);
+app.use("/api/matches", matchRouter);
 app.use("/", ticketRouter);
 
 const candidateDistPaths = [
@@ -204,6 +214,8 @@ const apiPrefixes = [
   "/sparring-invites",
   "/organizations",
   "/radar",
+  "/team-challenges",
+  "/referee",
   "/tickets",
   "/events",
   "/health",

@@ -118,56 +118,43 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
 
   /// Adds a new member to the team
   Future<bool> addMember(String athleteId, String role) async {
-    try {
-      final repo = ref.read(socialRepositoryProvider);
-      await repo.addTeamMember(arg, athleteId, role);
-      ref.invalidateSelf();
-      return true;
-    } catch (e, stackTrace) {
-      state = AsyncValue.error(e, stackTrace);
-      rethrow;
-    }
+    final repo = ref.read(socialRepositoryProvider);
+    await repo.addTeamMember(arg, athleteId, role);
+    ref.invalidateSelf();
+    ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    return true;
   }
 
   /// Removes a member from the team
   Future<bool> removeMember(String athleteId) async {
-    try {
-      final repo = ref.read(socialRepositoryProvider);
-      await repo.removeTeamMember(arg, athleteId);
-      ref.invalidateSelf();
-      return true;
-    } catch (e, stackTrace) {
-      state = AsyncValue.error(e, stackTrace);
-      rethrow;
-    }
+    final repo = ref.read(socialRepositoryProvider);
+    await repo.removeTeamMember(arg, athleteId);
+    ref.invalidateSelf();
+    ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    return true;
   }
 
   /// Updates a member's role on the team ('CAPTAIN' or 'MEMBER')
   Future<bool> updateMemberRole(String athleteId, String role) async {
-    try {
-      final repo = ref.read(socialRepositoryProvider);
-      await repo.updateTeamMemberRole(arg, athleteId, role);
-      ref.invalidateSelf();
-      ref.invalidate(myTeamsProvider);
-      return true;
-    } catch (e, stackTrace) {
-      state = AsyncValue.error(e, stackTrace);
-      rethrow;
-    }
+    final repo = ref.read(socialRepositoryProvider);
+    await repo.updateTeamMemberRole(arg, athleteId, role);
+    ref.invalidateSelf();
+    ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    return true;
   }
 
-  /// Updates team metadata (name, description, foundedAt, clubId)
+  /// Updates team metadata (name, description, city, region, foundedAt, clubId)
   Future<Map<String, dynamic>> updateTeam(Map<String, dynamic> payload) async {
-    try {
-      final repo = ref.read(socialRepositoryProvider);
-      final updated = await repo.updateTeam(arg, payload);
-      ref.invalidateSelf();
-      ref.invalidate(myTeamsProvider);
-      return updated;
-    } catch (e, stackTrace) {
-      state = AsyncValue.error(e, stackTrace);
-      rethrow;
-    }
+    final repo = ref.read(socialRepositoryProvider);
+    final updated = await repo.updateTeam(arg, payload);
+    ref.invalidateSelf();
+    ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(teamsDirectoryProvider);
+    return updated;
   }
 
   /// Deletes the team
@@ -175,6 +162,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     final repo = ref.read(socialRepositoryProvider);
     await repo.deleteTeam(arg);
     ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(teamsDirectoryProvider);
   }
 
   /// Leaves the team as the authenticated athlete
@@ -183,6 +172,7 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     await repo.leaveTeam(arg);
     ref.invalidateSelf();
     ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
   }
 }
 
@@ -191,11 +181,18 @@ final teamProvider = AsyncNotifierProvider.autoDispose.family<TeamNotifier, Map<
   return TeamNotifier();
 });
 
-/// Provider to list/search federation teams for directory and sparring invites.
+/// Provider to list/search teams for directory and sparring invites.
 final teamsDirectoryProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String?>((ref, search) async {
   ref.keepAlive();
   final repo = ref.watch(socialRepositoryProvider);
   return repo.listTeams(search: search);
+});
+
+/// Provider to discover teams across ArmSphere for Explore Teams.
+final exploreTeamsProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, query) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return repo.exploreTeams(query: query);
 });
 
 /// Notifier to list and manage inter-team sparring invites (optionally scoped by teamId).
@@ -242,13 +239,12 @@ class TeamCreationNotifier extends AutoDisposeAsyncNotifier<void> {
 
   /// Creates a new team and returns its data if successful
   Future<Map<String, dynamic>> createTeam(Map<String, dynamic> payload) async {
-    try {
-      final repo = ref.read(socialRepositoryProvider);
-      final newTeam = await repo.createTeam(payload);
-      return newTeam;
-    } catch (e) {
-      rethrow;
-    }
+    final repo = ref.read(socialRepositoryProvider);
+    final newTeam = await repo.createTeam(payload);
+    ref.invalidate(myTeamsProvider);
+    ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(teamsDirectoryProvider);
+    return newTeam;
   }
 }
 
@@ -300,3 +296,53 @@ class BlockedUsersNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dyn
 final blockedUsersProvider = AsyncNotifierProvider.autoDispose<BlockedUsersNotifier, List<Map<String, dynamic>>>(() {
   return BlockedUsersNotifier();
 });
+
+// ===========================================================================
+// TEAM-VS-TEAM CHALLENGES (CLUB WARS) PROVIDERS
+// ===========================================================================
+
+/// Lists all Club Wars challenges involving a specific teamId.
+final teamChallengesProvider =
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, teamId) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return repo.getTeamChallenges(teamId);
+});
+
+/// Fetches a single hydrated Club Wars Fight Card by challengeId.
+final teamChallengeDetailProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, challengeId) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return repo.getTeamChallengeById(challengeId);
+});
+
+/// Search query arguments for real organization-certified referees.
+typedef CertifiedRefereesQuery = ({
+  String query,
+  String? challengeId,
+  String? challengerTeamId,
+  String? opponentTeamId,
+});
+
+/// Searches real organization-certified referees, excluding members of the two competing teams.
+final certifiedRefereesProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, CertifiedRefereesQuery>((ref, args) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return repo.searchCertifiedReferees(
+    query: args.query,
+    challengeId: args.challengeId,
+    challengerTeamId: args.challengerTeamId,
+    opponentTeamId: args.opponentTeamId,
+  );
+});
+
+/// Fetches the current Referee's invited and accepted Club War assignments.
+final refereeClubWarAssignmentsProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(socialRepositoryProvider);
+  return repo.getRefereeClubWarAssignments();
+});
+

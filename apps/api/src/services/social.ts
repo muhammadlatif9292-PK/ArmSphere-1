@@ -1,4 +1,4 @@
-import { eq, and, desc, or, ilike } from "drizzle-orm";
+import { eq, and, desc, or, ilike, inArray } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { 
   users,
@@ -22,6 +22,8 @@ import { UserRoleService } from "./userRole.js";
 export interface CreateTeamPayload {
   name: string;
   description?: string;
+  city?: string | null;
+  region?: string | null;
   foundedAt?: string;
   clubId?: string | null;
 }
@@ -29,11 +31,33 @@ export interface CreateTeamPayload {
 export interface UpdateTeamPayload {
   name?: string;
   description?: string | null;
+  city?: string | null;
+  region?: string | null;
   foundedAt?: string | null;
   clubId?: string | null;
 }
 
 export type UpdateTeamInput = UpdateTeamPayload;
+
+function normalizeOptionalText(value?: string | null): string | null {
+  if (value == null) return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.toLowerCase() === "null" || trimmed.toLowerCase() === "unknown") {
+    return null;
+  }
+  return trimmed;
+}
+
+function parseWeightKg(weightClass?: string | null, profileWeight?: number | null): number | null {
+  if (typeof profileWeight === "number" && Number.isFinite(profileWeight) && profileWeight > 0) {
+    return Math.round(profileWeight * 10) / 10;
+  }
+  if (!weightClass) return null;
+  const match = weightClass.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
 
 export class SocialService {
   /**
@@ -218,8 +242,10 @@ export class SocialService {
     const [team] = await db
       .insert(teams)
       .values({
-        name: payload.name,
-        description: payload.description || null,
+        name: payload.name.trim(),
+        description: normalizeOptionalText(payload.description),
+        city: normalizeOptionalText(payload.city),
+        region: normalizeOptionalText(payload.region),
         foundedAt: payload.foundedAt ? new Date(payload.foundedAt) : null,
         clubId: payload.clubId || null,
       })
@@ -483,7 +509,13 @@ export class SocialService {
       updateValues.name = input.name.trim();
     }
     if (input.description !== undefined) {
-      updateValues.description = input.description;
+      updateValues.description = normalizeOptionalText(input.description);
+    }
+    if (input.city !== undefined) {
+      updateValues.city = normalizeOptionalText(input.city);
+    }
+    if (input.region !== undefined) {
+      updateValues.region = normalizeOptionalText(input.region);
     }
     if (input.foundedAt !== undefined) {
       updateValues.foundedAt = input.foundedAt ? new Date(input.foundedAt) : null;
@@ -550,7 +582,9 @@ export class SocialService {
         .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.role, "CAPTAIN")));
 
       if (captains.length <= 1) {
-        throw new BadRequestError("As the sole captain, you must promote another captain or delete the team before leaving.");
+        throw new BadRequestError(
+          "Promote another teammate to Captain before leaving, or disband the team."
+        );
       }
     }
 
@@ -563,15 +597,144 @@ export class SocialService {
   }
 
   /**
+   * Hydrate member counts, captain counts, and viewer membership flags for a list of teams
+   */
+  private static async hydrateTeamDirectoryRows(
+    rows: Array<{
+      id: string;
+      name: string;
+      description: string | null;
+      city?: string | null;
+      region?: string | null;
+      foundedAt: Date | null;
+      clubId: string | null;
+      wins?: number | null;
+      losses?: number | null;
+      draws?: number | null;
+      clubWarWins?: number | null;
+      clubWarLosses?: number | null;
+      clubWarDraws?: number | null;
+      createdAt: Date;
+      clubName?: string | null;
+      clubProvince?: string | null;
+      clubCity?: string | null;
+      role?: string | null;
+      joinedAt?: Date | null;
+    }>,
+    viewerAthleteId?: string
+  ) {
+    if (rows.length === 0) return [];
+
+    const teamIds = rows.map((r) => r.id);
+    const membershipRows = await db
+      .select({
+        teamId: teamMembers.teamId,
+        athleteId: teamMembers.athleteId,
+        role: teamMembers.role,
+      })
+      .from(teamMembers)
+      .innerJoin(athleteProfiles, eq(teamMembers.athleteId, athleteProfiles.id))
+      .where(and(inArray(teamMembers.teamId, teamIds), eq(athleteProfiles.isDeleted, false)));
+
+    const statsByTeam = new Map<
+      string,
+      { memberCount: number; captainCount: number; isMember: boolean; isCaptain: boolean }
+    >();
+
+    for (const m of membershipRows) {
+      const current = statsByTeam.get(m.teamId) ?? {
+        memberCount: 0,
+        captainCount: 0,
+        isMember: false,
+        isCaptain: false,
+      };
+      current.memberCount += 1;
+      if (m.role === "CAPTAIN") {
+        current.captainCount += 1;
+      }
+      if (viewerAthleteId && m.athleteId === viewerAthleteId) {
+        current.isMember = true;
+        if (m.role === "CAPTAIN") {
+          current.isCaptain = true;
+        }
+      }
+      statsByTeam.set(m.teamId, current);
+    }
+
+    return rows.map((row) => {
+      const stats = statsByTeam.get(row.id) ?? {
+        memberCount: 0,
+        captainCount: 0,
+        isMember: false,
+        isCaptain: false,
+      };
+      const resolvedCity = normalizeOptionalText(row.city) ?? normalizeOptionalText(row.clubCity);
+      const resolvedRegion =
+        normalizeOptionalText(row.region) ?? normalizeOptionalText(row.clubProvince);
+      const affiliatedClub = normalizeOptionalText(row.clubName);
+      const isMember = row.role ? true : stats.isMember;
+      const isCaptain = row.role ? row.role === "CAPTAIN" : stats.isCaptain;
+
+      return {
+        id: row.id,
+        name: row.name,
+        description: normalizeOptionalText(row.description),
+        city: resolvedCity,
+        region: resolvedRegion,
+        foundedAt: row.foundedAt,
+        clubId: row.clubId,
+        clubName: affiliatedClub,
+        clubCity: normalizeOptionalText(row.clubCity),
+        clubProvince: normalizeOptionalText(row.clubProvince),
+        affiliatedClub,
+        isIndependent: !row.clubId,
+        avatarUrl: null,
+        memberCount: stats.memberCount,
+        captainCount: stats.captainCount,
+        wins: Number(row.wins ?? row.clubWarWins ?? 0),
+        losses: Number(row.losses ?? row.clubWarLosses ?? 0),
+        draws: Number(row.draws ?? row.clubWarDraws ?? 0),
+        clubWarWins: Number(row.clubWarWins ?? row.wins ?? 0),
+        clubWarLosses: Number(row.clubWarLosses ?? row.losses ?? 0),
+        clubWarDraws: Number(row.clubWarDraws ?? row.draws ?? 0),
+        isMember,
+        isCaptain,
+        ...(row.role ? { role: row.role } : {}),
+        ...(row.joinedAt ? { joinedAt: row.joinedAt } : {}),
+        createdAt: row.createdAt,
+      };
+    });
+  }
+
+  /**
    * List all teams with optional search query and club filter (for directory & sparring invites)
    */
-  static async listTeams(filters?: { search?: string; clubId?: string; limit?: number; offset?: number }) {
+  static async listTeams(filters?: {
+    q?: string;
+    search?: string;
+    clubId?: string;
+    limit?: number;
+    offset?: number;
+    viewerAthleteId?: string;
+  }) {
     const limit = Math.min(Math.max(filters?.limit ?? 50, 1), 100);
     const offset = Math.max(filters?.offset ?? 0, 0);
+    const queryTerm = (filters?.q ?? filters?.search ?? "").trim();
 
     const conditions = [];
-    if (filters?.search && filters.search.trim().length > 0) {
-      conditions.push(ilike(teams.name, `%${filters.search.trim()}%`));
+    if (queryTerm.length > 0) {
+      const pattern = `%${queryTerm}%`;
+      conditions.push(
+        or(
+          ilike(teams.name, pattern),
+          ilike(teams.city, pattern),
+          ilike(teams.region, pattern),
+          ilike(teams.description, pattern),
+          ilike(athleteClubs.name, pattern),
+          ilike(athleteClubs.city, pattern),
+          ilike(athleteClubs.province, pattern)
+        )
+      );
     }
     if (filters?.clubId) {
       conditions.push(eq(teams.clubId, filters.clubId));
@@ -582,8 +745,16 @@ export class SocialService {
         id: teams.id,
         name: teams.name,
         description: teams.description,
+        city: teams.city,
+        region: teams.region,
         foundedAt: teams.foundedAt,
         clubId: teams.clubId,
+        wins: teams.wins,
+        losses: teams.losses,
+        draws: teams.draws,
+        clubWarWins: teams.clubWarWins,
+        clubWarLosses: teams.clubWarLosses,
+        clubWarDraws: teams.clubWarDraws,
         createdAt: teams.createdAt,
         clubName: athleteClubs.name,
         clubProvince: athleteClubs.province,
@@ -596,13 +767,27 @@ export class SocialService {
       .limit(limit)
       .offset(offset);
 
-    return rows;
+    return SocialService.hydrateTeamDirectoryRows(rows, filters?.viewerAthleteId);
   }
 
   /**
-   * Retrieve team details with club details and joined members
+   * Discover teams across ArmSphere for Explore Teams and Club Wars scouting
    */
-  static async getTeam(teamId: string) {
+  static async exploreTeams(filters?: {
+    q?: string;
+    search?: string;
+    clubId?: string;
+    limit?: number;
+    offset?: number;
+    viewerAthleteId?: string;
+  }) {
+    return SocialService.listTeams(filters);
+  }
+
+  /**
+   * Retrieve team details with club details and hydrated athlete roster (weight + real ELO)
+   */
+  static async getTeam(teamId: string, viewerAthleteId?: string) {
     // Verify and select team
     const [team] = await db
       .select()
@@ -625,15 +810,20 @@ export class SocialService {
       club = clubRecord || null;
     }
 
-    // Fetch members with athlete details
-    const members = await db
+    // Fetch members with real athlete profile weight & ELO details
+    const rawMembers = await db
       .select({
         athleteId: athleteProfiles.id,
         userId: athleteProfiles.userId,
         displayName: athleteProfiles.displayName,
+        userFullName: users.fullName,
         province: athleteProfiles.province,
         city: athleteProfiles.city,
         profilePhoto: athleteProfiles.profilePhoto,
+        weightClass: athleteProfiles.weightClass,
+        weight: athleteProfiles.weight,
+        leftArmElo: athleteProfiles.leftArmElo,
+        rightArmElo: athleteProfiles.rightArmElo,
         role: teamMembers.role,
         joinedAt: teamMembers.joinedAt,
       })
@@ -642,11 +832,75 @@ export class SocialService {
         athleteProfiles,
         eq(teamMembers.athleteId, athleteProfiles.id)
       )
+      .leftJoin(users, eq(athleteProfiles.userId, users.id))
       .where(and(eq(teamMembers.teamId, teamId), eq(athleteProfiles.isDeleted, false)));
+
+    const members = rawMembers
+      .map((m) => {
+        const displayName =
+          normalizeOptionalText(m.displayName) ??
+          normalizeOptionalText(m.userFullName) ??
+          "Athlete";
+        const eloRight = typeof m.rightArmElo === "number" ? m.rightArmElo : null;
+        const eloLeft = typeof m.leftArmElo === "number" ? m.leftArmElo : null;
+        const weightClass = normalizeOptionalText(m.weightClass);
+        const weightKg = parseWeightKg(weightClass, m.weight);
+
+        return {
+          athleteId: m.athleteId,
+          userId: m.userId,
+          displayName,
+          fullName: displayName,
+          province: normalizeOptionalText(m.province),
+          city: normalizeOptionalText(m.city),
+          profilePhoto: m.profilePhoto || null,
+          avatarUrl: m.profilePhoto || null,
+          weightClass,
+          weightKg,
+          leftArmElo: eloLeft,
+          rightArmElo: eloRight,
+          eloLeft,
+          eloRight,
+          role: m.role,
+          joinedAt: m.joinedAt,
+        };
+      })
+      .sort((a, b) => {
+        if (a.role === "CAPTAIN" && b.role !== "CAPTAIN") return -1;
+        if (a.role !== "CAPTAIN" && b.role === "CAPTAIN") return 1;
+        return a.displayName.localeCompare(b.displayName);
+      });
+
+    const captainCount = members.filter((m) => m.role === "CAPTAIN").length;
+    const viewerMembership = viewerAthleteId
+      ? members.find((m) => m.athleteId === viewerAthleteId)
+      : undefined;
+
+    const resolvedCity = normalizeOptionalText(team.city) ?? normalizeOptionalText(club?.city);
+    const resolvedRegion =
+      normalizeOptionalText(team.region) ?? normalizeOptionalText(club?.province);
+    const affiliatedClub = normalizeOptionalText(club?.name);
 
     return {
       ...team,
+      description: normalizeOptionalText(team.description),
+      city: resolvedCity,
+      region: resolvedRegion,
       club,
+      clubName: affiliatedClub,
+      affiliatedClub,
+      isIndependent: !team.clubId,
+      avatarUrl: null,
+      memberCount: members.length,
+      captainCount,
+      wins: Number(team.wins ?? team.clubWarWins ?? 0),
+      losses: Number(team.losses ?? team.clubWarLosses ?? 0),
+      draws: Number(team.draws ?? team.clubWarDraws ?? 0),
+      clubWarWins: Number(team.clubWarWins ?? team.wins ?? 0),
+      clubWarLosses: Number(team.clubWarLosses ?? team.losses ?? 0),
+      clubWarDraws: Number(team.clubWarDraws ?? team.draws ?? 0),
+      isMember: Boolean(viewerMembership),
+      isCaptain: viewerMembership?.role === "CAPTAIN",
       members,
     };
   }
@@ -660,12 +914,22 @@ export class SocialService {
         id: teams.id,
         name: teams.name,
         description: teams.description,
+        city: teams.city,
+        region: teams.region,
         foundedAt: teams.foundedAt,
         clubId: teams.clubId,
+        wins: teams.wins,
+        losses: teams.losses,
+        draws: teams.draws,
+        clubWarWins: teams.clubWarWins,
+        clubWarLosses: teams.clubWarLosses,
+        clubWarDraws: teams.clubWarDraws,
         createdAt: teams.createdAt,
         role: teamMembers.role,
         joinedAt: teamMembers.joinedAt,
         clubName: athleteClubs.name,
+        clubProvince: athleteClubs.province,
+        clubCity: athleteClubs.city,
       })
       .from(teamMembers)
       .innerJoin(teams, eq(teamMembers.teamId, teams.id))
@@ -673,7 +937,7 @@ export class SocialService {
       .where(eq(teamMembers.athleteId, athleteId))
       .orderBy(desc(teamMembers.joinedAt));
 
-    return memberships;
+    return SocialService.hydrateTeamDirectoryRows(memberships, athleteId);
   }
 
   /**

@@ -156,6 +156,14 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (dispute['matchOverridden'] == true ||
+                      (dispute['matchStatus'] ?? '')
+                              .toString()
+                              .toUpperCase() ==
+                          'OVERRIDDEN') ...[
+                    _buildDisputeOverrideNoticeBox(dispute),
+                    const SizedBox(height: 14),
+                  ],
                   ElevatedActionCard(
                     padding: const EdgeInsets.all(14),
                     child: Column(
@@ -790,6 +798,10 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                 dispute['reason']?.toString() ?? 'Bout protest submitted';
             final status =
                 (dispute['status'] ?? 'OPEN').toString().toUpperCase();
+            final bool isMatchOverridden =
+                dispute['matchOverridden'] == true ||
+                (dispute['matchStatus'] ?? '').toString().toUpperCase() ==
+                    'OVERRIDDEN';
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -799,6 +811,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                   canResolve: canResolve,
                 ),
                 padding: const EdgeInsets.all(14),
+                borderColor: isMatchOverridden
+                    ? const Color(0xFFE23B3B).withValues(alpha: 0.45)
+                    : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -814,9 +829,42 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             color: AppTheme.goldPrimary,
                           ),
                         ),
-                        status == 'OPEN'
-                            ? const StatusChip.warning(label: 'OPEN')
-                            : StatusChip.info(label: status),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isMatchOverridden) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE23B3B)
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: const Color(0xFFE23B3B)
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'MATCH OVERRIDDEN BY REFEREE',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFFE23B3B),
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            status == 'OPEN'
+                                ? const StatusChip.warning(label: 'OPEN')
+                                : StatusChip.info(label: status),
+                          ],
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -828,12 +876,89 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         color: AppTheme.textPure,
                       ),
                     ),
+                    if (isMatchOverridden) ...[
+                      const SizedBox(height: 10),
+                      _buildDisputeOverrideNoticeBox(dispute),
+                    ],
                   ],
                 ),
               ),
             );
           }),
       ],
+    );
+  }
+
+  Widget _buildDisputeOverrideNoticeBox(Map<String, dynamic> dispute) {
+    final prevScore =
+        (dispute['previousScore'] ?? 'Original').toString();
+    final newScore =
+        (dispute['newScore'] ?? 'Corrected').toString();
+    final refName =
+        (dispute['overriddenByRefereeName'] ?? 'Assigned Referee').toString();
+    final overrideReason =
+        (dispute['overrideReason'] ?? '').toString().trim();
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.overlayG6Surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+          width: 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.gavel_rounded,
+                size: 15,
+                color: Color(0xFFE23B3B),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Referee Override: $prevScore → $newScore • Ref: $refName',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPure,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (overrideReason.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: const Color(0xFF141A26),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppTheme.overlayG6Border,
+                  width: 1.0,
+                ),
+              ),
+              child: Text(
+                '"$overrideReason"',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFFCBD5E1),
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

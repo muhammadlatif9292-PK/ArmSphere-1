@@ -5,7 +5,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:uuid/uuid.dart';
 import '../storage/secure_storage.dart';
 
-/// Custom Exception parsing RFC-7807 Problem Details
+/// Custom Exception parsing RFC-7807 Problem Details and Match Integrity 409/429 payloads
 class ApiException implements Exception {
   final String type;
   final String title;
@@ -13,6 +13,14 @@ class ApiException implements Exception {
   final String detail;
   final String? instance;
   final Map<String, dynamic>? invalidParams;
+  final String? code;
+  final bool canOverride;
+  final bool canRecordNextRound;
+  final bool withinOverrideWindow;
+  final Map<String, dynamic>? existingMatch;
+  final int? retryAfterSeconds;
+  final String? unlocksAt;
+  final Map<String, dynamic>? rawData;
 
   ApiException({
     required this.type,
@@ -21,23 +29,60 @@ class ApiException implements Exception {
     required this.detail,
     this.instance,
     this.invalidParams,
+    this.code,
+    this.canOverride = false,
+    this.canRecordNextRound = false,
+    this.withinOverrideWindow = false,
+    this.existingMatch,
+    this.retryAfterSeconds,
+    this.unlocksAt,
+    this.rawData,
   });
+
+  bool get isMatchConflict =>
+      status == 409 &&
+      (code == 'RECENT_MATCH_CONFLICT' ||
+          code == 'TOURNAMENT_MATCH_CONFLICT' ||
+          code == 'TEAM_CHALLENGE_BOUT_CONFLICT' ||
+          canOverride ||
+          existingMatch != null);
+
+  bool get isMatchCooldownOrCap =>
+      status == 429 ||
+      code == 'OPPONENT_ARM_COOLDOWN' ||
+      code == 'ATHLETE_PACING_COOLDOWN' ||
+      code == 'ATHLETE_DAILY_CAP' ||
+      code == 'REFEREE_DAILY_CAP';
 
   factory ApiException.fromResponse(Response response) {
     final data = response.data;
-    if (data is Map<String, dynamic>) {
-      final invalidParamsRaw = data['errors'] ?? data['invalidParams'];
+    if (data is Map) {
+      final mapData = Map<String, dynamic>.from(data);
+      final invalidParamsRaw = mapData['errors'] ?? mapData['invalidParams'];
       Map<String, dynamic>? invalidParams;
       if (invalidParamsRaw is Map) {
         invalidParams = Map<String, dynamic>.from(invalidParamsRaw);
       }
+      final existingRaw = mapData['existingMatch'];
+      final existingMatch = existingRaw is Map
+          ? Map<String, dynamic>.from(existingRaw)
+          : null;
       return ApiException(
-        type: data['type']?.toString() ?? 'about:blank',
-        title: data['title']?.toString() ?? 'An error occurred',
-        status: (data['status'] as num?)?.toInt() ?? response.statusCode ?? 500,
-        detail: data['detail']?.toString() ?? 'No detailed error message was provided.',
-        instance: data['instance']?.toString(),
+        type: mapData['type']?.toString() ?? 'about:blank',
+        title: mapData['title']?.toString() ?? 'An error occurred',
+        status: (mapData['status'] as num?)?.toInt() ?? response.statusCode ?? 500,
+        detail: (mapData['message'] ?? mapData['detail'])?.toString() ??
+            'No detailed error message was provided.',
+        instance: mapData['instance']?.toString(),
         invalidParams: invalidParams,
+        code: mapData['code']?.toString(),
+        canOverride: mapData['canOverride'] == true,
+        canRecordNextRound: mapData['canRecordNextRound'] == true,
+        withinOverrideWindow: mapData['withinOverrideWindow'] == true,
+        existingMatch: existingMatch,
+        retryAfterSeconds: (mapData['retryAfterSeconds'] as num?)?.toInt(),
+        unlocksAt: mapData['unlocksAt']?.toString(),
+        rawData: mapData,
       );
     }
     return ApiException(

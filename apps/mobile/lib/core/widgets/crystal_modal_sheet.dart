@@ -28,6 +28,7 @@ class CrystalModalSheet extends StatelessWidget {
   final EdgeInsetsGeometry contentPadding;
   final double maxHeightFactor;
   final Color accentColor;
+  final bool useObsidianGoldPrimary;
 
   const CrystalModalSheet({
     super.key,
@@ -45,6 +46,7 @@ class CrystalModalSheet extends StatelessWidget {
     this.contentPadding = const EdgeInsets.fromLTRB(18, 12, 18, 18),
     this.maxHeightFactor = 0.88,
     this.accentColor = AppTheme.goldPrimary,
+    this.useObsidianGoldPrimary = false,
   });
 
   /// Convenience static presenter wrapping [CrystalModalSheet] inside a
@@ -363,57 +365,124 @@ class CrystalModalSheet extends StatelessWidget {
                     flex: 5,
                     child: SizedBox(
                       height: 48,
-                      child: ElevatedButton(
-                        key: primaryActionKey ??
-                            const ValueKey('crystal_modal_primary_action'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.goldPrimary,
-                          foregroundColor: AppTheme.voidBackground,
-                          disabledBackgroundColor:
-                              AppTheme.goldPrimary.withValues(alpha: 0.45),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        onPressed: isPrimaryLoading
-                            ? null
-                            : () {
-                                unfocusActiveInput(context);
-                                onPrimaryAction?.call();
-                              },
-                        child: isPrimaryLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.2,
-                                  color: AppTheme.voidBackground,
+                      child: useObsidianGoldPrimary
+                          ? OutlinedButton(
+                              key: primaryActionKey ??
+                                  const ValueKey('crystal_modal_primary_action'),
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xCC18150E),
+                                foregroundColor: AppTheme.textPure,
+                                disabledBackgroundColor: const Color(0x6612151C),
+                                disabledForegroundColor: AppTheme.textMuted,
+                                side: BorderSide(
+                                  color: (isPrimaryLoading || onPrimaryAction == null)
+                                      ? const Color(0x33FFFFFF)
+                                      : AppTheme.goldPrimary.withValues(alpha: 0.72),
+                                  width: 1.2,
                                 ),
-                              )
-                            : Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (primaryActionIcon != null) ...[
-                                    Icon(primaryActionIcon, size: 18),
-                                    const SizedBox(width: 8),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      primaryActionLabel!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13.5,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(horizontal: 14),
                               ),
-                      ),
+                              onPressed: (isPrimaryLoading || onPrimaryAction == null)
+                                  ? null
+                                  : () {
+                                      HapticFeedback.lightImpact();
+                                      unfocusActiveInput(context);
+                                      onPrimaryAction?.call();
+                                    },
+                              child: isPrimaryLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: AppTheme.goldPrimary,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (primaryActionIcon != null) ...[
+                                          Icon(
+                                            primaryActionIcon,
+                                            size: 17,
+                                            color: onPrimaryAction == null
+                                                ? AppTheme.textMuted
+                                                : AppTheme.goldLight,
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            primaryActionLabel!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                              letterSpacing: 0.3,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            )
+                          : ElevatedButton(
+                              key: primaryActionKey ??
+                                  const ValueKey('crystal_modal_primary_action'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.goldPrimary,
+                                foregroundColor: AppTheme.voidBackground,
+                                disabledBackgroundColor:
+                                    AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: isPrimaryLoading
+                                  ? null
+                                  : () {
+                                      unfocusActiveInput(context);
+                                      onPrimaryAction?.call();
+                                    },
+                              child: isPrimaryLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: AppTheme.voidBackground,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        if (primaryActionIcon != null) ...[
+                                          Icon(primaryActionIcon, size: 18),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Flexible(
+                                          child: Text(
+                                            primaryActionLabel!,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13.5,
+                                              letterSpacing: 0.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
                     ),
                   ),
                 ],

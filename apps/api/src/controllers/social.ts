@@ -12,15 +12,19 @@ const followSchema = z.object({
 });
 
 const createTeamSchema = z.object({
-  name: z.string().min(2, "Team name must be at least 2 characters"),
-  description: z.string().optional(),
+  name: z.string().trim().min(2, "Team name must be at least 2 characters").max(255),
+  description: z.string().trim().max(1000).optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
   foundedAt: z.string().optional(), // ISO string or date
-  clubId: z.string().uuid("Invalid club ID format").optional(),
+  clubId: z.string().uuid("Invalid club ID format").nullable().optional(),
 });
 
 const updateTeamSchema = z.object({
-  name: z.string().min(2, "Team name must be at least 2 characters").optional(),
-  description: z.string().nullable().optional(),
+  name: z.string().trim().min(2, "Team name must be at least 2 characters").max(255).optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
+  city: z.string().trim().max(120).nullable().optional(),
+  region: z.string().trim().max(120).nullable().optional(),
   foundedAt: z.string().nullable().optional(),
   clubId: z.string().uuid("Invalid club ID format").nullable().optional(),
 });
@@ -40,7 +44,8 @@ const paginationSchema = z.object({
 });
 
 const listTeamsQuerySchema = z.object({
-  search: z.string().optional(),
+  q: z.string().max(120).optional(),
+  search: z.string().max(120).optional(),
   clubId: z.string().uuid().optional(),
   limit: z.coerce.number().int().positive().default(50),
   offset: z.coerce.number().int().nonnegative().default(0),
@@ -61,6 +66,15 @@ export class SocialController {
       throw new BadRequestError("An active athlete profile is required to perform this action");
     }
     return profile.id;
+  }
+
+  private static async resolveOptionalAthleteProfileId(userId?: string): Promise<string | undefined> {
+    if (!userId) return undefined;
+    try {
+      return await SocialController.getAthleteProfileIdForUser(userId);
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -171,7 +185,32 @@ export class SocialController {
   static async listTeams(req: Request, res: Response, next: NextFunction) {
     try {
       const filters = listTeamsQuerySchema.parse(req.query);
-      const teamsList = await SocialService.listTeams(filters);
+      const viewerAthleteId = await SocialController.resolveOptionalAthleteProfileId(req.user?.id);
+      const teamsList = await SocialService.listTeams({
+        ...filters,
+        viewerAthleteId,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: teamsList,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Explore / discover rival teams across ArmSphere
+   */
+  static async exploreTeams(req: Request, res: Response, next: NextFunction) {
+    try {
+      const filters = listTeamsQuerySchema.parse(req.query);
+      const viewerAthleteId = await SocialController.resolveOptionalAthleteProfileId(req.user?.id);
+      const teamsList = await SocialService.exploreTeams({
+        ...filters,
+        viewerAthleteId,
+      });
 
       res.status(200).json({
         success: true,
@@ -369,8 +408,9 @@ export class SocialController {
   static async getTeam(req: Request, res: Response, next: NextFunction) {
     try {
       const teamId = req.params.teamId;
+      const viewerAthleteId = await SocialController.resolveOptionalAthleteProfileId(req.user?.id);
 
-      const team = await SocialService.getTeam(teamId);
+      const team = await SocialService.getTeam(teamId, viewerAthleteId);
 
       res.status(200).json({
         success: true,

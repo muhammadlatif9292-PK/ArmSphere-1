@@ -14,7 +14,9 @@ import {
   matchTables,
   users, 
   auditLogs,
-  notifications
+  notifications,
+  teamChallenges,
+  teamChallengeBouts
 } from "@armsphere/db-schema";
 import { 
   NotFoundError, 
@@ -27,6 +29,33 @@ import { UserRole } from "@armsphere/types";
 import { RefereeCertificationService } from "./refereeCertification.js";
 import { UserRoleService } from "./userRole.js";
 import { RankingsService } from "./rankings.js";
+import { auditLedgerService } from "./auditLedger.js";
+import { TournamentService } from "./tournament.js";
+import { TeamChallengeService } from "./teamChallenge.js";
+
+export function computePairFingerprint(
+  athleteAId: string,
+  athleteBId: string,
+  arm: string
+): string {
+  const a = String(athleteAId).trim();
+  const b = String(athleteBId).trim();
+  const minId = a < b ? a : b;
+  const maxId = a < b ? b : a;
+  return `${minId}:${maxId}:${String(arm).trim().toUpperCase()}`;
+}
+
+export class MatchIntegrityError extends ConflictError {
+  statusCode: number;
+  payload: Record<string, any>;
+
+  constructor(statusCode: number, payload: Record<string, any>) {
+    super(payload.message || "Match integrity conflict");
+    this.name = "MatchIntegrityError";
+    this.statusCode = statusCode;
+    this.payload = payload;
+  }
+}
 
 export interface CreateMatchInput {
   challengerId: string;
@@ -36,11 +65,43 @@ export interface CreateMatchInput {
   scoreLine: string;
   evidenceUrl?: string;
   province?: string;
+  idempotencyKey?: string;
+  matchContext?: "STANDALONE" | "TOURNAMENT" | "TEAM_CHALLENGE" | string;
+  tournamentId?: string | null;
+  divisionKey?: string | null;
+  roundNumber?: number | null;
+  tournamentBoutId?: string | null;
+  teamChallengeBoutId?: string | null;
+  submissionMode?: "NORMAL" | "OVERRIDE" | "NEXT_ROUND" | string;
+  targetMatchId?: string | null;
+  overrideReason?: string | null;
+}
+
+const INACTIVE_MATCH_STATUSES = new Set(["OVERRIDDEN", "VOID", "VOIDED"]);
+const OVERRIDE_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours
+const OPPONENT_COOLDOWN_MS = 144 * 60 * 60 * 1000; // 6 days (144 hours)
+const PACING_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
+const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+const ATHLETE_DAILY_STANDALONE_CAP = 3;
+const REFEREE_DAILY_STANDALONE_CAP = 10;
+
+function isActiveMatchStatus(status?: string | null): boolean {
+  if (!status) return true;
+  return !INACTIVE_MATCH_STATUSES.has(String(status).toUpperCase());
+}
+
+function getMatchTimestampMs(m: any): number {
+  const raw = m?.createdAt ?? m?.verifiedAt ?? m?.updatedAt;
+  if (!raw) return 0;
+  const t = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+  return Number.isNaN(t) ? 0 : t;
 }
 
 export class MatchService {
   /**
-   * Submit/Ingest a new competitive match
+   * Submit/Ingest a new competitive match with context-aware duplicate locks,
+   * 48-hour override window interception, 6-day per-arm opponent cooldowns,
+   * 15-minute pacing, daily caps, and atomic referee overrides.
    */
   static async createMatch(refereeId: string, input: CreateMatchInput, idempotencyKey?: string) {
     // 1. Convert arm to uppercase for standardization
@@ -69,18 +130,38 @@ export class MatchService {
       throw new BadRequestError("Official match scoreline cannot be a tie (e.g. '3-3').");
     }
 
-    // 5. Idempotency protection check — look up by the dedicated column, not
-    // by guessing from business fields + a timestamp (the old check compared
-    // createdAt to `new Date()` at query time, which can never match an
-    // already-inserted row, so it never actually prevented anything).
-    if (idempotencyKey) {
+    // Normalize context & submissionMode
+    const effectiveIdempotencyKey =
+      (idempotencyKey || input.idempotencyKey || "").trim() || undefined;
+    const rawContext = (input.matchContext || "").trim().toUpperCase();
+    const matchContext: "STANDALONE" | "TOURNAMENT" | "TEAM_CHALLENGE" =
+      rawContext === "TOURNAMENT" || rawContext === "TEAM_CHALLENGE" || rawContext === "STANDALONE"
+        ? (rawContext as any)
+        : input.tournamentId || input.tournamentBoutId
+        ? "TOURNAMENT"
+        : input.teamChallengeBoutId
+        ? "TEAM_CHALLENGE"
+        : "STANDALONE";
+
+    const rawMode = (input.submissionMode || "NORMAL").trim().toUpperCase();
+    const submissionMode: "NORMAL" | "OVERRIDE" | "NEXT_ROUND" =
+      rawMode === "OVERRIDE" || rawMode === "NEXT_ROUND" ? (rawMode as any) : "NORMAL";
+
+    const pairFingerprint = computePairFingerprint(
+      input.challengerId,
+      input.opponentId,
+      armUpper
+    );
+
+    // 5. Idempotency short-circuit check (only for active matches and non-override replays)
+    if (effectiveIdempotencyKey) {
       const [existingMatch] = await db
         .select()
         .from(matches)
-        .where(eq(matches.idempotencyKey, idempotencyKey))
+        .where(eq(matches.idempotencyKey, effectiveIdempotencyKey))
         .limit(1);
 
-      if (existingMatch) {
+      if (existingMatch && isActiveMatchStatus(existingMatch.status)) {
         return existingMatch;
       }
     }
@@ -111,13 +192,7 @@ export class MatchService {
       throw new ForbiddenError("Referees cannot officiate their own rated match.");
     }
 
-    // 7. Verify referee is registered and holds an authorized role. Match
-    // submission is an official-record-of-truth action (same reasoning as
-    // verification, Step D) — not something any authenticated user should
-    // be able to do just by knowing another athlete's IDs. The code comment
-    // that used to say "submitted by referee or participant" suggested
-    // self-reported submission was allowed; per explicit product decision
-    // this is now restricted to the same official roles that can verify.
+    // 7. Verify referee is registered and holds an authorized role.
     const [refereeUser] = await db
       .select()
       .from(users)
@@ -192,7 +267,605 @@ export class MatchService {
 
     const matchProvince = authoritativeProvince;
 
-    // 8. Insert match record with PENDING_VERIFICATION status by default
+    // 7b. If TEAM_CHALLENGE, verify Official Rated Club War bout, accepted referee assignment, and active status
+    let verifiedTeamChallengeBout: any = null;
+    let verifiedTeamChallenge: any = null;
+    if (matchContext === "TEAM_CHALLENGE" && input.teamChallengeBoutId) {
+      const [boutRow] = await db
+        .select()
+        .from(teamChallengeBouts)
+        .where(eq(teamChallengeBouts.id, input.teamChallengeBoutId))
+        .limit(1);
+      if (!boutRow) {
+        throw new NotFoundError("Club War bout not found.");
+      }
+
+      const [challengeRow] = await db
+        .select()
+        .from(teamChallenges)
+        .where(eq(teamChallenges.id, boutRow.challengeId))
+        .limit(1);
+      if (!challengeRow) {
+        throw new NotFoundError("Parent Club War challenge not found.");
+      }
+
+      if (challengeRow.mode !== "OFFICIAL_RATED") {
+        throw new BadRequestError(
+          "Official referee scorepad match ingestion is only valid for OFFICIAL_RATED Club Wars."
+        );
+      }
+
+      const DIRECTOR_OVERRIDE_ROLES = [
+        UserRole.PROVINCIAL_DIRECTOR,
+        UserRole.NATIONAL_DIRECTOR,
+        UserRole.SYSTEM_ADMIN,
+      ];
+      const isDirectorOverride = DIRECTOR_OVERRIDE_ROLES.includes(
+        refereeUser.role as UserRole
+      );
+
+      if (
+        !isDirectorOverride &&
+        (challengeRow.refereeUserId !== refereeId ||
+          challengeRow.refereeStatus !== "ACCEPTED")
+      ) {
+        throw new ForbiddenError(
+          "Only the assigned and accepted certified referee for this Official Club War may submit bout results."
+        );
+      }
+
+      if (
+        !["LINEUP_LOCKED", "SCHEDULE_PROPOSED", "SCHEDULED", "IN_PROGRESS", "COMPLETED"].includes(
+          challengeRow.status
+        )
+      ) {
+        throw new ConflictError(
+          `Cannot submit Official Club War bout results while challenge status is ${challengeRow.status}.`
+        );
+      }
+
+      verifiedTeamChallengeBout = boutRow;
+      verifiedTeamChallenge = challengeRow;
+    }
+
+    // 8. Handle OVERRIDE submission mode via Atomic Override Transaction
+    if (submissionMode === "OVERRIDE") {
+      return await MatchService.executeAtomicOverride({
+        refereeId,
+        refereeUser,
+        input,
+        armUpper,
+        matchContext,
+        pairFingerprint,
+        matchProvince,
+        effectiveIdempotencyKey,
+        challengerProfile,
+        opponentProfile,
+      });
+    }
+
+    // 9. Context-Aware Integrity, Duplicate Lock, 48h Window & Cooldown Enforcement
+    const allMatches = await db.select().from(matches);
+    const activeMatches = allMatches.filter((m: any) => isActiveMatchStatus(m.status));
+    const nowMs = Date.now();
+    const armLabel = armUpper === "LEFT" ? "Left Arm" : "Right Arm";
+    const otherArmLabel = armUpper === "LEFT" ? "Right Arm" : "Left Arm";
+
+    const buildExistingMatchSummary = (existing: any) => {
+      const existingChallengerIsA = existing.challengerId === challengerProfile.id;
+      const aName = existingChallengerIsA
+        ? challengerProfile.displayName
+        : opponentProfile.displayName;
+      const bName = existingChallengerIsA
+        ? opponentProfile.displayName
+        : challengerProfile.displayName;
+      const winnerName =
+        existing.winnerId === challengerProfile.id
+          ? challengerProfile.displayName
+          : existing.winnerId === opponentProfile.id
+          ? opponentProfile.displayName
+          : "Winner";
+      const createdAtIso =
+        existing.createdAt instanceof Date
+          ? existing.createdAt.toISOString()
+          : existing.createdAt
+          ? new Date(existing.createdAt).toISOString()
+          : new Date().toISOString();
+      return {
+        id: existing.id,
+        athleteAId: existing.challengerId,
+        athleteBId: existing.opponentId,
+        athleteAName: aName,
+        athleteBName: bName,
+        arm: String(existing.arm || armUpper).toUpperCase(),
+        score: existing.scoreLine,
+        scoreLine: existing.scoreLine,
+        winnerId: existing.winnerId,
+        winnerName,
+        submittedAt: createdAtIso,
+        matchContext: existing.matchContext || "STANDALONE",
+        tournamentId: existing.tournamentId || null,
+        divisionKey: existing.divisionKey || null,
+        roundNumber: existing.roundNumber ?? null,
+        tournamentBoutId: existing.tournamentBoutId || null,
+        teamChallengeBoutId: existing.teamChallengeBoutId || null,
+      };
+    };
+
+    const matchesSamePairAndArm = (m: any): boolean => {
+      const mFp =
+        m.pairFingerprint ||
+        computePairFingerprint(m.challengerId, m.opponentId, String(m.arm || "RIGHT"));
+      return mFp === pairFingerprint;
+    };
+
+    if (matchContext === "STANDALONE") {
+      const activeStandalone = activeMatches
+        .filter((m: any) => (m.matchContext || "STANDALONE").toUpperCase() === "STANDALONE")
+        .sort((a: any, b: any) => getMatchTimestampMs(b) - getMatchTimestampMs(a));
+
+      const samePairSameArm = activeStandalone.filter(matchesSamePairAndArm);
+      const mostRecentPairMatch = samePairSameArm[0];
+
+      if (mostRecentPairMatch) {
+        const elapsedMs = Math.max(0, nowMs - getMatchTimestampMs(mostRecentPairMatch));
+
+        // Step 9a: 48-Hour Override Window Check FIRST
+        if (elapsedMs <= OVERRIDE_WINDOW_MS) {
+          const message = `A ${armLabel} match between ${challengerProfile.displayName} and ${opponentProfile.displayName} was already recorded within the last 48 hours.`;
+          throw new MatchIntegrityError(409, {
+            code: "RECENT_MATCH_CONFLICT",
+            canOverride: true,
+            canRecordNextRound: false,
+            withinOverrideWindow: true,
+            existingMatch: buildExistingMatchSummary(mostRecentPairMatch),
+            message,
+            detail: message,
+          });
+        }
+
+        // Step 9b: 6-Day (144-Hour) Per-Hand Same-Opponent Cooldown
+        if (elapsedMs < OPPONENT_COOLDOWN_MS) {
+          const unlocksAtMs = getMatchTimestampMs(mostRecentPairMatch) + OPPONENT_COOLDOWN_MS;
+          const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1000));
+          const days = Math.floor(retryAfterSeconds / 86400);
+          const hours = Math.max(1, Math.ceil((retryAfterSeconds % 86400) / 3600));
+          const durationText = days > 0 ? `${days}d ${hours}h` : `${hours}h`;
+          const message = `${armLabel} cooldown active between ${challengerProfile.displayName} and ${opponentProfile.displayName}. Unlocks in ${durationText} (${otherArmLabel} remains open).`;
+          throw new MatchIntegrityError(429, {
+            code: "OPPONENT_ARM_COOLDOWN",
+            canOverride: false,
+            canRecordNextRound: false,
+            withinOverrideWindow: false,
+            retryAfterSeconds,
+            unlocksAt: new Date(unlocksAtMs).toISOString(),
+            existingMatch: buildExistingMatchSummary(mostRecentPairMatch),
+            message,
+            detail: message,
+          });
+        }
+      }
+
+      // Step 9c: 15-Minute Pacing Gap (per athlete, per hand, standalone only)
+      const sameArmStandalone = activeStandalone.filter(
+        (m: any) => String(m.arm || "RIGHT").toUpperCase() === armUpper
+      );
+
+      for (const participant of [challengerProfile, opponentProfile]) {
+        const latestForAthlete = sameArmStandalone.find(
+          (m: any) => m.challengerId === participant.id || m.opponentId === participant.id
+        );
+        if (latestForAthlete) {
+          const elapsedMs = Math.max(0, nowMs - getMatchTimestampMs(latestForAthlete));
+          if (elapsedMs < PACING_COOLDOWN_MS) {
+            const unlocksAtMs = getMatchTimestampMs(latestForAthlete) + PACING_COOLDOWN_MS;
+            const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1000));
+            const minsLeft = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+            const message = `${armLabel} 15-minute recovery pacing active for ${participant.displayName}. Ready in ${minsLeft}m (${otherArmLabel} remains open).`;
+            throw new MatchIntegrityError(429, {
+              code: "ATHLETE_PACING_COOLDOWN",
+              canOverride: false,
+              canRecordNextRound: false,
+              withinOverrideWindow: false,
+              retryAfterSeconds,
+              unlocksAt: new Date(unlocksAtMs).toISOString(),
+              message,
+              detail: message,
+            });
+          }
+        }
+      }
+
+      // Step 9d: Max 3 standalone rated matches per day per hand per athlete
+      for (const participant of [challengerProfile, opponentProfile]) {
+        const dailyForAthlete = sameArmStandalone.filter(
+          (m: any) =>
+            (m.challengerId === participant.id || m.opponentId === participant.id) &&
+            nowMs - getMatchTimestampMs(m) <= DAILY_WINDOW_MS
+        );
+        if (dailyForAthlete.length >= ATHLETE_DAILY_STANDALONE_CAP) {
+          const oldestInWindow = dailyForAthlete[dailyForAthlete.length - 1];
+          const unlocksAtMs = getMatchTimestampMs(oldestInWindow) + DAILY_WINDOW_MS;
+          const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1000));
+          const message = `Daily standalone limit reached: ${participant.displayName} has already completed ${ATHLETE_DAILY_STANDALONE_CAP} ${armLabel} standalone matches in the last 24 hours (${otherArmLabel} remains open).`;
+          throw new MatchIntegrityError(429, {
+            code: "ATHLETE_DAILY_CAP",
+            canOverride: false,
+            canRecordNextRound: false,
+            withinOverrideWindow: false,
+            retryAfterSeconds,
+            unlocksAt: new Date(unlocksAtMs).toISOString(),
+            message,
+            detail: message,
+          });
+        }
+      }
+
+      // Step 9e: Max 10 unattached standalone Quick Entry matches per day per referee
+      const dailyForReferee = activeStandalone.filter(
+        (m: any) =>
+          m.refereeId === refereeId && nowMs - getMatchTimestampMs(m) <= DAILY_WINDOW_MS
+      );
+      if (dailyForReferee.length >= REFEREE_DAILY_STANDALONE_CAP) {
+        const oldestInWindow = dailyForReferee[dailyForReferee.length - 1];
+        const unlocksAtMs = getMatchTimestampMs(oldestInWindow) + DAILY_WINDOW_MS;
+        const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1000));
+        const message = `Daily standalone officiating limit reached (${REFEREE_DAILY_STANDALONE_CAP} standalone Quick Entry matches per 24 hours). Sanctioned tournament bouts remain unrestricted.`;
+        throw new MatchIntegrityError(429, {
+          code: "REFEREE_DAILY_CAP",
+          canOverride: false,
+          canRecordNextRound: false,
+          withinOverrideWindow: false,
+          retryAfterSeconds,
+          unlocksAt: new Date(unlocksAtMs).toISOString(),
+          message,
+          detail: message,
+        });
+      }
+    } else if (matchContext === "TOURNAMENT") {
+      // Case 2 — TOURNAMENT Sanctioned Elimination Matches
+      // Exempt from 6-day cooldown, 15-min gap, and daily athlete/referee caps.
+      const activeTournamentMatches = activeMatches
+        .filter((m: any) => (m.matchContext || "").toUpperCase() === "TOURNAMENT")
+        .sort((a: any, b: any) => getMatchTimestampMs(b) - getMatchTimestampMs(a));
+
+      // 1. Check exact same tournamentBoutId lock
+      const sameBoutMatch = input.tournamentBoutId
+        ? activeTournamentMatches.find(
+            (m: any) =>
+              m.tournamentBoutId === input.tournamentBoutId &&
+              (!input.tournamentId || !m.tournamentId || m.tournamentId === input.tournamentId)
+          )
+        : undefined;
+
+      // 2. Check same (tournamentId, divisionKey, roundNumber, pairFingerprint)
+      const sameRoundPairMatch =
+        input.tournamentId && input.roundNumber !== undefined && input.roundNumber !== null
+          ? activeTournamentMatches.find(
+              (m: any) =>
+                m.tournamentId === input.tournamentId &&
+                (input.divisionKey ? m.divisionKey === input.divisionKey : true) &&
+                Number(m.roundNumber) === Number(input.roundNumber) &&
+                matchesSamePairAndArm(m)
+            )
+          : undefined;
+
+      // 3. Check same pair in same tournament/division within 48h (potential rematch / next round)
+      const sameTourneyPairMatch = activeTournamentMatches.find(
+        (m: any) =>
+          (!input.tournamentId || m.tournamentId === input.tournamentId) &&
+          (!input.divisionKey || !m.divisionKey || m.divisionKey === input.divisionKey) &&
+          matchesSamePairAndArm(m) &&
+          nowMs - getMatchTimestampMs(m) <= OVERRIDE_WINDOW_MS
+      );
+
+      const conflictingMatch = sameBoutMatch || sameRoundPairMatch || sameTourneyPairMatch;
+      if (conflictingMatch) {
+        const within48h =
+          nowMs - getMatchTimestampMs(conflictingMatch) <= OVERRIDE_WINDOW_MS;
+        const isSameBout = Boolean(
+          input.tournamentBoutId &&
+            conflictingMatch.tournamentBoutId &&
+            input.tournamentBoutId === conflictingMatch.tournamentBoutId
+        );
+        const isSameRound = Boolean(
+          input.roundNumber !== undefined &&
+            input.roundNumber !== null &&
+            conflictingMatch.roundNumber !== undefined &&
+            conflictingMatch.roundNumber !== null &&
+            Number(input.roundNumber) === Number(conflictingMatch.roundNumber)
+        );
+        const canRecordNextRound = !isSameBout && !isSameRound;
+
+        if (submissionMode === "NEXT_ROUND") {
+          if (!canRecordNextRound) {
+            const message =
+              "Cannot record as Next-Round Match: this submission targets the exact same tournament bout or round. Use Override Result to correct the existing bout.";
+            throw new MatchIntegrityError(409, {
+              code: "TOURNAMENT_MATCH_CONFLICT",
+              canOverride: within48h,
+              canRecordNextRound: false,
+              withinOverrideWindow: within48h,
+              existingMatch: buildExistingMatchSummary(conflictingMatch),
+              message,
+              detail: message,
+            });
+          }
+          // Genuinely a distinct round/bout (e.g. Winners Bracket -> Losers/Grand Finals): proceed!
+        } else {
+          const message = isSameBout || isSameRound
+            ? `A result for this ${armLabel} tournament bout between ${challengerProfile.displayName} and ${opponentProfile.displayName} was already recorded.`
+            : `A ${armLabel} tournament match between ${challengerProfile.displayName} and ${opponentProfile.displayName} was already recorded in this division. Override the previous result or confirm this is a Next-Round Match.`;
+          throw new MatchIntegrityError(409, {
+            code: "TOURNAMENT_MATCH_CONFLICT",
+            canOverride: within48h,
+            canRecordNextRound,
+            withinOverrideWindow: within48h,
+            existingMatch: buildExistingMatchSummary(conflictingMatch),
+            message,
+            detail: message,
+          });
+        }
+      }
+    } else if (matchContext === "TEAM_CHALLENGE") {
+      // Case 3 — TEAM_CHALLENGE Official Club War Bouts
+      if (input.teamChallengeBoutId) {
+        const existingTeamBout = activeMatches.find(
+          (m: any) => m.teamChallengeBoutId === input.teamChallengeBoutId
+        );
+        if (existingTeamBout) {
+          const within48h =
+            nowMs - getMatchTimestampMs(existingTeamBout) <= OVERRIDE_WINDOW_MS;
+          const message = `A result for this Team Challenge bout between ${challengerProfile.displayName} and ${opponentProfile.displayName} was already recorded.`;
+          throw new MatchIntegrityError(409, {
+            code: "TEAM_CHALLENGE_BOUT_CONFLICT",
+            canOverride: within48h,
+            canRecordNextRound: false,
+            withinOverrideWindow: within48h,
+            existingMatch: buildExistingMatchSummary(existingTeamBout),
+            message,
+            detail: message,
+          });
+        }
+      }
+    }
+
+    // 10a. Official Rated Club War Bout -> Atomic Verified Match, ELO Ledger & Fight Card Score Sync
+    if (
+      matchContext === "TEAM_CHALLENGE" &&
+      verifiedTeamChallengeBout &&
+      verifiedTeamChallenge
+    ) {
+      return await db.transaction(async (tx) => {
+        const now = new Date();
+        const sortedIds = [challengerProfile.id, opponentProfile.id].sort();
+        const lockedRows = await Promise.all(
+          sortedIds.map((id) =>
+            tx
+              .select()
+              .from(athleteProfiles)
+              .where(eq(athleteProfiles.id, id))
+              .for("update")
+              .limit(1)
+          )
+        );
+        const lockedChallenger =
+          lockedRows.find(([ap]) => ap?.id === input.challengerId)?.[0] ||
+          challengerProfile;
+        const lockedOpponent =
+          lockedRows.find(([ap]) => ap?.id === input.opponentId)?.[0] ||
+          opponentProfile;
+
+        const ratingC =
+          armUpper === "LEFT"
+            ? lockedChallenger.leftArmElo
+            : lockedChallenger.rightArmElo;
+        const ratingO =
+          armUpper === "LEFT"
+            ? lockedOpponent.leftArmElo
+            : lockedOpponent.rightArmElo;
+
+        const allMatchesInTx = await tx.select().from(matches);
+        const countVerified = (athleteId: string) =>
+          allMatchesInTx.filter(
+            (m: any) =>
+              String(m.arm || "").toUpperCase() === armUpper &&
+              m.status === "VERIFIED" &&
+              (m.challengerId === athleteId || m.opponentId === athleteId)
+          ).length;
+
+        const getK = (matchesCount: number, elo: number) => {
+          if (matchesCount < 10) return 64;
+          if (elo >= 2200) return 16;
+          return 32;
+        };
+
+        const kC = getK(countVerified(input.challengerId), ratingC);
+        const kO = getK(countVerified(input.opponentId), ratingO);
+
+        const expectedC = 1 / (1 + Math.pow(10, (ratingO - ratingC) / 400));
+        const expectedO = 1 / (1 + Math.pow(10, (ratingC - ratingO) / 400));
+
+        const isWinnerChallenger = input.winnerId === input.challengerId;
+        const actualC = isWinnerChallenger ? 1 : 0;
+        const actualO = isWinnerChallenger ? 0 : 1;
+
+        const deltaC = Math.round(kC * (actualC - expectedC));
+        const deltaO = Math.round(kO * (actualO - expectedO));
+
+        const newRatingC = Math.max(1000, ratingC + deltaC);
+        const newRatingO = Math.max(1000, ratingO + deltaO);
+
+        if (armUpper === "LEFT") {
+          await tx
+            .update(athleteProfiles)
+            .set({ leftArmElo: newRatingC, updatedAt: now })
+            .where(eq(athleteProfiles.id, input.challengerId));
+          await tx
+            .update(athleteProfiles)
+            .set({ leftArmElo: newRatingO, updatedAt: now })
+            .where(eq(athleteProfiles.id, input.opponentId));
+        } else {
+          await tx
+            .update(athleteProfiles)
+            .set({ rightArmElo: newRatingC, updatedAt: now })
+            .where(eq(athleteProfiles.id, input.challengerId));
+          await tx
+            .update(athleteProfiles)
+            .set({ rightArmElo: newRatingO, updatedAt: now })
+            .where(eq(athleteProfiles.id, input.opponentId));
+        }
+
+        const [verifiedMatch] = await tx
+          .insert(matches)
+          .values({
+            challengerId: input.challengerId,
+            opponentId: input.opponentId,
+            arm: armUpper,
+            refereeId,
+            winnerId: input.winnerId,
+            scoreLine: input.scoreLine,
+            status: "VERIFIED",
+            evidenceUrl: input.evidenceUrl || null,
+            idempotencyKey: effectiveIdempotencyKey || null,
+            province: matchProvince,
+            matchContext: "TEAM_CHALLENGE",
+            tournamentId: null,
+            divisionKey: verifiedTeamChallengeBout.weightCategory || input.divisionKey || null,
+            roundNumber: verifiedTeamChallengeBout.boutOrder ?? input.roundNumber ?? null,
+            tournamentBoutId: null,
+            teamChallengeBoutId: verifiedTeamChallengeBout.id,
+            pairFingerprint,
+            athleteAEloBefore: ratingC,
+            athleteAEloAfter: newRatingC,
+            athleteAEloDelta: deltaC,
+            athleteBEloBefore: ratingO,
+            athleteBEloAfter: newRatingO,
+            athleteBEloDelta: deltaO,
+            verifiedAt: now,
+          })
+          .returning();
+
+        await tx.insert(eloLedger).values({
+          matchId: verifiedMatch.id,
+          athleteId: input.challengerId,
+          arm: armUpper,
+          previousElo: ratingC,
+          newElo: newRatingC,
+          eloDelta: deltaC,
+        });
+
+        await tx.insert(eloLedger).values({
+          matchId: verifiedMatch.id,
+          athleteId: input.opponentId,
+          arm: armUpper,
+          previousElo: ratingO,
+          newElo: newRatingO,
+          eloDelta: deltaO,
+        });
+
+        const winnerSide =
+          input.winnerId === verifiedTeamChallengeBout.challengerAthleteId
+            ? "CHALLENGER"
+            : "OPPONENT";
+        const isInputOrderSameAsBout =
+          input.challengerId === verifiedTeamChallengeBout.challengerAthleteId;
+        const boutScoreChallenger = isInputOrderSameAsBout ? scoreA : scoreB;
+        const boutScoreOpponent = isInputOrderSameAsBout ? scoreB : scoreA;
+
+        await tx
+          .update(teamChallengeBouts)
+          .set({
+            status: "COMPLETED",
+            matchId: verifiedMatch.id,
+            winnerSide,
+            winnerAthleteId: input.winnerId,
+            scoreChallenger: boutScoreChallenger,
+            scoreOpponent: boutScoreOpponent,
+            updatedAt: now,
+          })
+          .where(eq(teamChallengeBouts.id, verifiedTeamChallengeBout.id));
+
+        const allBouts = await tx
+          .select()
+          .from(teamChallengeBouts)
+          .where(eq(teamChallengeBouts.challengeId, verifiedTeamChallenge.id));
+
+        const activeBouts = allBouts.filter((b: any) => b.status !== "DROPPED");
+        const challengerScore = activeBouts.filter(
+          (b: any) => b.status === "COMPLETED" && b.winnerSide === "CHALLENGER"
+        ).length;
+        const opponentScore = activeBouts.filter(
+          (b: any) => b.status === "COMPLETED" && b.winnerSide === "OPPONENT"
+        ).length;
+        const allCompleted =
+          activeBouts.length > 0 &&
+          activeBouts.every((b: any) => b.status === "COMPLETED");
+
+        const winnerTeamId = allCompleted
+          ? challengerScore > opponentScore
+            ? verifiedTeamChallenge.challengerTeamId
+            : opponentScore > challengerScore
+            ? verifiedTeamChallenge.opponentTeamId
+            : null
+          : null;
+
+        const wasAlreadyCompleted =
+          verifiedTeamChallenge.status === "COMPLETED";
+
+        await tx
+          .update(teamChallenges)
+          .set({
+            challengerScore,
+            opponentScore,
+            status: allCompleted ? "COMPLETED" : "IN_PROGRESS",
+            winnerTeamId: allCompleted ? winnerTeamId : null,
+            completedAt: allCompleted ? now : null,
+            updatedAt: now,
+          })
+          .where(eq(teamChallenges.id, verifiedTeamChallenge.id));
+
+        if (allCompleted && !wasAlreadyCompleted) {
+          await TeamChallengeService.applyTeamRecordDeltaInTx(
+            tx,
+            verifiedTeamChallenge.challengerTeamId,
+            verifiedTeamChallenge.opponentTeamId,
+            winnerTeamId,
+            1
+          );
+        }
+
+        await tx.insert(auditLogs).values({
+          userId: refereeId,
+          action: "MATCH_SUBMITTED",
+          details: {
+            matchId: verifiedMatch.id,
+            challengerId: verifiedMatch.challengerId,
+            opponentId: verifiedMatch.opponentId,
+            matchContext: "TEAM_CHALLENGE",
+            teamChallengeBoutId: verifiedTeamChallengeBout.id,
+            teamChallengeId: verifiedTeamChallenge.id,
+            deltaC,
+            deltaO,
+          },
+        });
+
+        RankingsService.clearCache();
+
+        logger.info(
+          {
+            matchId: verifiedMatch.id,
+            teamChallengeId: verifiedTeamChallenge.id,
+            teamChallengeBoutId: verifiedTeamChallengeBout.id,
+          },
+          "Official Club War bout match verified and team score synced"
+        );
+
+        return verifiedMatch;
+      });
+    }
+
+    // 10. Insert match record with PENDING_VERIFICATION status by default
     const [match] = await db
       .insert(matches)
       .values({
@@ -204,21 +877,560 @@ export class MatchService {
         scoreLine: input.scoreLine,
         status: "PENDING_VERIFICATION",
         evidenceUrl: input.evidenceUrl || null,
-        idempotencyKey: idempotencyKey || null,
+        idempotencyKey: effectiveIdempotencyKey || null,
         province: matchProvince,
+        matchContext,
+        tournamentId: input.tournamentId || null,
+        divisionKey: input.divisionKey || null,
+        roundNumber: input.roundNumber ?? null,
+        tournamentBoutId: input.tournamentBoutId || null,
+        teamChallengeBoutId: input.teamChallengeBoutId || null,
+        pairFingerprint,
       })
       .returning();
 
-    // 9. Write audit log entry
+    // 11. Write audit log entry
     await db.insert(auditLogs).values({
       userId: refereeId,
       action: "MATCH_SUBMITTED",
-      details: { matchId: match.id, challengerId: match.challengerId, opponentId: match.opponentId },
+      details: {
+        matchId: match.id,
+        challengerId: match.challengerId,
+        opponentId: match.opponentId,
+        matchContext,
+        tournamentId: match.tournamentId,
+        roundNumber: match.roundNumber,
+      },
     });
 
-    logger.info({ matchId: match.id }, "Match submitted and ingested successfully");
+    logger.info({ matchId: match.id, matchContext }, "Match submitted and ingested successfully");
 
     return match;
+  }
+
+  /**
+   * Atomic Override Transaction (48-Hour Window)
+   * Never hard-deletes matches: reverses original ELO deltas, marks original match OVERRIDDEN,
+   * inserts replacement VERIFIED match linked via overridesMatchId/supersededByMatchId,
+   * applies new ELO deltas once, syncs tournament bracket progression if linked,
+   * and appends an immutable SHA-256 hash-chained MATCH_OVERRIDE audit event.
+   */
+  static async executeAtomicOverride(params: {
+    refereeId: string;
+    refereeUser: any;
+    input: CreateMatchInput;
+    armUpper: "LEFT" | "RIGHT";
+    matchContext: "STANDALONE" | "TOURNAMENT" | "TEAM_CHALLENGE";
+    pairFingerprint: string;
+    matchProvince: string | null;
+    effectiveIdempotencyKey?: string;
+    challengerProfile: any;
+    opponentProfile: any;
+  }) {
+    const {
+      refereeId,
+      refereeUser,
+      input,
+      armUpper,
+      matchContext,
+      pairFingerprint,
+      matchProvince,
+      effectiveIdempotencyKey,
+      challengerProfile,
+      opponentProfile,
+    } = params;
+
+    const reason = (input.overrideReason || "").trim();
+    if (reason.length < 5) {
+      throw new BadRequestError(
+        "A written override reason of at least 5 characters is required to override an official match result."
+      );
+    }
+
+    let linkedBracketIdToReconcile: string | null = null;
+    let auditPayloadToLog: Record<string, any> | null = null;
+    let newMatchEntityId: string | null = null;
+
+    const overrideResult = await db.transaction(async (tx) => {
+      // 1. Locate and lock target match (SELECT ... FOR UPDATE)
+      let targetMatch: any = null;
+      if (input.targetMatchId) {
+        const [found] = await tx
+          .select()
+          .from(matches)
+          .where(eq(matches.id, input.targetMatchId))
+          .for("update")
+          .limit(1);
+        targetMatch = found || null;
+      }
+
+      if (!targetMatch) {
+        // Fallback lookup by tournamentBoutId, teamChallengeBoutId, or pairFingerprint within 48h
+        const allCandidateRows = await tx.select().from(matches);
+        const candidates = allCandidateRows
+          .filter((m: any) => {
+            if (!isActiveMatchStatus(m.status)) return false;
+            if (input.tournamentBoutId && m.tournamentBoutId === input.tournamentBoutId) {
+              return true;
+            }
+            if (input.teamChallengeBoutId && m.teamChallengeBoutId === input.teamChallengeBoutId) {
+              return true;
+            }
+            const mFp =
+              m.pairFingerprint ||
+              computePairFingerprint(m.challengerId, m.opponentId, String(m.arm || "RIGHT"));
+            return mFp === pairFingerprint;
+          })
+          .sort((a: any, b: any) => getMatchTimestampMs(b) - getMatchTimestampMs(a));
+        targetMatch = candidates[0] || null;
+      }
+
+      if (!targetMatch) {
+        throw new NotFoundError("Target match to override was not found.");
+      }
+
+      if (targetMatch.status === "OVERRIDDEN") {
+        throw new ConflictError("This match has already been overridden.");
+      }
+      if (targetMatch.status === "VOID" || targetMatch.status === "VOIDED") {
+        throw new ConflictError("Cannot override a voided match.");
+      }
+
+      const now = new Date();
+      const nowMs = now.getTime();
+      const targetCreatedMs = getMatchTimestampMs(targetMatch);
+      if (nowMs - targetCreatedMs > OVERRIDE_WINDOW_MS) {
+        throw new ForbiddenError(
+          "The 48-hour referee override window has expired for this match. Contact Federation Administration for historical arbitration."
+        );
+      }
+
+      // 2. Lock both athlete profiles in deterministic ID order
+      const sortedAthleteIds = [challengerProfile.id, opponentProfile.id].sort();
+      const lockedRows = await Promise.all(
+        sortedAthleteIds.map((id) =>
+          tx
+            .select()
+            .from(athleteProfiles)
+            .where(eq(athleteProfiles.id, id))
+            .for("update")
+            .limit(1)
+        )
+      );
+      const lockedChallenger =
+        lockedRows.find(([ap]) => ap?.id === input.challengerId)?.[0] || challengerProfile;
+      const lockedOpponent =
+        lockedRows.find(([ap]) => ap?.id === input.opponentId)?.[0] || opponentProfile;
+
+      // 3. Exact Reversal of Original Match ELO Deltas (if old match had ELO applied)
+      const oldArm = String(targetMatch.arm || armUpper).toUpperCase() as "LEFT" | "RIGHT";
+      const oldLedgerRows = await tx
+        .select()
+        .from(eloLedger)
+        .where(eq(eloLedger.matchId, targetMatch.id));
+
+      const oldChallengerLedger = oldLedgerRows.find(
+        (l: any) => l.athleteId === targetMatch.challengerId
+      );
+      const oldOpponentLedger = oldLedgerRows.find(
+        (l: any) => l.athleteId === targetMatch.opponentId
+      );
+
+      const oldDeltaForChallenger =
+        targetMatch.challengerId === input.challengerId
+          ? (targetMatch.athleteAEloDelta ?? oldChallengerLedger?.eloDelta ?? 0)
+          : (targetMatch.athleteBEloDelta ?? oldOpponentLedger?.eloDelta ?? 0);
+
+      const oldDeltaForOpponent =
+        targetMatch.opponentId === input.opponentId
+          ? (targetMatch.athleteBEloDelta ?? oldOpponentLedger?.eloDelta ?? 0)
+          : (targetMatch.athleteAEloDelta ?? oldChallengerLedger?.eloDelta ?? 0);
+
+      const currentChallengerElo =
+        oldArm === "LEFT" ? lockedChallenger.leftArmElo : lockedChallenger.rightArmElo;
+      const currentOpponentElo =
+        oldArm === "LEFT" ? lockedOpponent.leftArmElo : lockedOpponent.rightArmElo;
+
+      const hadEloApplied =
+        targetMatch.status === "VERIFIED" ||
+        oldLedgerRows.length > 0 ||
+        targetMatch.athleteAEloDelta !== null && targetMatch.athleteAEloDelta !== undefined;
+
+      const restoredChallengerElo = hadEloApplied
+        ? Math.max(1000, currentChallengerElo - Number(oldDeltaForChallenger || 0))
+        : currentChallengerElo;
+      const restoredOpponentElo = hadEloApplied
+        ? Math.max(1000, currentOpponentElo - Number(oldDeltaForOpponent || 0))
+        : currentOpponentElo;
+
+      // Remove old match's active eloLedger rows so career ledger & stats never double-count
+      if (oldLedgerRows.length > 0) {
+        await tx.delete(eloLedger).where(eq(eloLedger.matchId, targetMatch.id));
+      }
+
+      // 4. Mark old match as OVERRIDDEN first so partial unique indexes on active bouts are satisfied
+      await tx
+        .update(matches)
+        .set({
+          status: "OVERRIDDEN",
+          overriddenAt: now,
+          overrideReason: reason,
+          overriddenByUserId: refereeId,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, targetMatch.id));
+
+      // 5. Calculate new ELO deltas from restored pre-bout ratings
+      const allMatchesInTx = await tx.select().from(matches);
+      const countVerifiedForAthlete = (athleteId: string) =>
+        allMatchesInTx.filter(
+          (m: any) =>
+            m.id !== targetMatch.id &&
+            String(m.arm || "").toUpperCase() === armUpper &&
+            m.status === "VERIFIED" &&
+            (m.challengerId === athleteId || m.opponentId === athleteId)
+        ).length + 1;
+
+      const getK = (matchesCount: number, elo: number) => {
+        if (matchesCount < 10) return 64;
+        if (elo >= 2200) return 16;
+        return 32;
+      };
+
+      const ratingC = restoredChallengerElo;
+      const ratingO = restoredOpponentElo;
+      const kC = getK(countVerifiedForAthlete(input.challengerId), ratingC);
+      const kO = getK(countVerifiedForAthlete(input.opponentId), ratingO);
+
+      const expectedC = 1 / (1 + Math.pow(10, (ratingO - ratingC) / 400));
+      const expectedO = 1 / (1 + Math.pow(10, (ratingC - ratingO) / 400));
+
+      const isWinnerChallenger = input.winnerId === input.challengerId;
+      const actualC = isWinnerChallenger ? 1 : 0;
+      const actualO = isWinnerChallenger ? 0 : 1;
+
+      const deltaC = Math.round(kC * (actualC - expectedC));
+      const deltaO = Math.round(kO * (actualO - expectedO));
+
+      const newRatingC = Math.max(1000, ratingC + deltaC);
+      const newRatingO = Math.max(1000, ratingO + deltaO);
+
+      // 6. Update both athletes' ELO on the matching arm
+      if (armUpper === "LEFT") {
+        await tx
+          .update(athleteProfiles)
+          .set({ leftArmElo: newRatingC, updatedAt: now })
+          .where(eq(athleteProfiles.id, input.challengerId));
+        await tx
+          .update(athleteProfiles)
+          .set({ leftArmElo: newRatingO, updatedAt: now })
+          .where(eq(athleteProfiles.id, input.opponentId));
+      } else {
+        await tx
+          .update(athleteProfiles)
+          .set({ rightArmElo: newRatingC, updatedAt: now })
+          .where(eq(athleteProfiles.id, input.challengerId));
+        await tx
+          .update(athleteProfiles)
+          .set({ rightArmElo: newRatingO, updatedAt: now })
+          .where(eq(athleteProfiles.id, input.opponentId));
+      }
+
+      const effectiveContext =
+        (targetMatch.matchContext as any) || matchContext || "STANDALONE";
+      const effectiveTournamentId =
+        input.tournamentId ?? targetMatch.tournamentId ?? null;
+      const effectiveDivisionKey =
+        input.divisionKey ?? targetMatch.divisionKey ?? null;
+      const effectiveRoundNumber =
+        input.roundNumber ?? targetMatch.roundNumber ?? null;
+      const effectiveTournamentBoutId =
+        input.tournamentBoutId ?? targetMatch.tournamentBoutId ?? null;
+      const effectiveTeamChallengeBoutId =
+        input.teamChallengeBoutId ?? targetMatch.teamChallengeBoutId ?? null;
+
+      // 7. Insert replacement match (status = VERIFIED, linked via overridesMatchId)
+      const [newMatch] = await tx
+        .insert(matches)
+        .values({
+          challengerId: input.challengerId,
+          opponentId: input.opponentId,
+          arm: armUpper,
+          refereeId,
+          winnerId: input.winnerId,
+          scoreLine: input.scoreLine,
+          status: "VERIFIED",
+          evidenceUrl: input.evidenceUrl ?? targetMatch.evidenceUrl ?? null,
+          idempotencyKey: effectiveIdempotencyKey || null,
+          province: matchProvince ?? targetMatch.province ?? null,
+          matchContext: effectiveContext,
+          tournamentId: effectiveTournamentId,
+          divisionKey: effectiveDivisionKey,
+          roundNumber: effectiveRoundNumber,
+          tournamentBoutId: effectiveTournamentBoutId,
+          teamChallengeBoutId: effectiveTeamChallengeBoutId,
+          pairFingerprint,
+          athleteAEloBefore: ratingC,
+          athleteAEloAfter: newRatingC,
+          athleteAEloDelta: deltaC,
+          athleteBEloBefore: ratingO,
+          athleteBEloAfter: newRatingO,
+          athleteBEloDelta: deltaO,
+          overridesMatchId: targetMatch.id,
+          overrideReason: reason,
+          verifiedAt: now,
+        })
+        .returning();
+
+      // 8. Link oldMatch.supersededByMatchId = newMatch.id
+      await tx
+        .update(matches)
+        .set({
+          supersededByMatchId: newMatch.id,
+          updatedAt: now,
+        })
+        .where(eq(matches.id, targetMatch.id));
+
+      // 9. Insert ELO Ledger entries for replacement match
+      await tx.insert(eloLedger).values({
+        matchId: newMatch.id,
+        athleteId: input.challengerId,
+        arm: armUpper,
+        previousElo: ratingC,
+        newElo: newRatingC,
+        eloDelta: deltaC,
+      });
+
+      await tx.insert(eloLedger).values({
+        matchId: newMatch.id,
+        athleteId: input.opponentId,
+        arm: armUpper,
+        previousElo: ratingO,
+        newElo: newRatingO,
+        eloDelta: deltaO,
+      });
+
+      // 10. Sync Tournament Bracket Progression if linked to a tournament bout
+      if (effectiveTournamentBoutId) {
+        const [tm] = await tx
+          .select()
+          .from(tournamentMatches)
+          .where(eq(tournamentMatches.id, effectiveTournamentBoutId))
+          .limit(1);
+        if (tm) {
+          await tx
+            .update(tournamentMatches)
+            .set({
+              winnerId: input.winnerId,
+              scoreLine: input.scoreLine,
+              status: "COMPLETED",
+              updatedAt: now,
+            })
+            .where(eq(tournamentMatches.id, tm.id));
+          linkedBracketIdToReconcile = tm.bracketId || null;
+        }
+      }
+
+      // 10b. Sync Official Club War Bout & Team Score / W-L-D Record if linked to a teamChallengeBoutId
+      if (effectiveTeamChallengeBoutId) {
+        const [boutRow] = await tx
+          .select()
+          .from(teamChallengeBouts)
+          .where(eq(teamChallengeBouts.id, effectiveTeamChallengeBoutId))
+          .limit(1);
+
+        if (boutRow) {
+          const [challengeRow] = await tx
+            .select()
+            .from(teamChallenges)
+            .where(eq(teamChallenges.id, boutRow.challengeId))
+            .limit(1);
+
+          const [parsedScoreA, parsedScoreB] = input.scoreLine
+            .split("-")
+            .map((n) => Number.parseInt(n, 10));
+          const isInputOrderSameAsBout =
+            input.challengerId === boutRow.challengerAthleteId;
+          const boutScoreChallenger = isInputOrderSameAsBout
+            ? parsedScoreA
+            : parsedScoreB;
+          const boutScoreOpponent = isInputOrderSameAsBout
+            ? parsedScoreB
+            : parsedScoreA;
+          const newWinnerSide =
+            input.winnerId === boutRow.challengerAthleteId
+              ? "CHALLENGER"
+              : "OPPONENT";
+
+          await tx
+            .update(teamChallengeBouts)
+            .set({
+              matchId: newMatch.id,
+              winnerSide: newWinnerSide,
+              winnerAthleteId: input.winnerId,
+              scoreChallenger: boutScoreChallenger,
+              scoreOpponent: boutScoreOpponent,
+              status: "COMPLETED",
+              updatedAt: now,
+            })
+            .where(eq(teamChallengeBouts.id, boutRow.id));
+
+          if (challengeRow) {
+            const allBouts = await tx
+              .select()
+              .from(teamChallengeBouts)
+              .where(eq(teamChallengeBouts.challengeId, challengeRow.id));
+
+            const activeBouts = allBouts.filter(
+              (b: any) => b.status !== "DROPPED"
+            );
+            const newChallengerScore = activeBouts.filter(
+              (b: any) =>
+                b.status === "COMPLETED" && b.winnerSide === "CHALLENGER"
+            ).length;
+            const newOpponentScore = activeBouts.filter(
+              (b: any) =>
+                b.status === "COMPLETED" && b.winnerSide === "OPPONENT"
+            ).length;
+
+            const allCompleted =
+              activeBouts.length > 0 &&
+              activeBouts.every((b: any) => b.status === "COMPLETED");
+
+            const newWinnerTeamId = allCompleted
+              ? newChallengerScore > newOpponentScore
+                ? challengeRow.challengerTeamId
+                : newOpponentScore > newChallengerScore
+                ? challengeRow.opponentTeamId
+                : null
+              : null;
+
+            const oldWinnerTeamId = challengeRow.winnerTeamId ?? null;
+            if (
+              challengeRow.status === "COMPLETED" &&
+              oldWinnerTeamId !== newWinnerTeamId
+            ) {
+              // Reverse old team W/L/D delta and apply new team W/L/D delta atomically
+              await TeamChallengeService.applyTeamRecordDeltaInTx(
+                tx,
+                challengeRow.challengerTeamId,
+                challengeRow.opponentTeamId,
+                oldWinnerTeamId,
+                -1
+              );
+              await TeamChallengeService.applyTeamRecordDeltaInTx(
+                tx,
+                challengeRow.challengerTeamId,
+                challengeRow.opponentTeamId,
+                newWinnerTeamId,
+                1
+              );
+            }
+
+            await tx
+              .update(teamChallenges)
+              .set({
+                challengerScore: newChallengerScore,
+                opponentScore: newOpponentScore,
+                winnerTeamId:
+                  challengeRow.status === "COMPLETED" || allCompleted
+                    ? newWinnerTeamId
+                    : challengeRow.winnerTeamId,
+                status: allCompleted ? "COMPLETED" : challengeRow.status,
+                updatedAt: now,
+              })
+              .where(eq(teamChallenges.id, challengeRow.id));
+          }
+        }
+      }
+
+      const previousWinnerName =
+        targetMatch.winnerId === lockedChallenger.id
+          ? lockedChallenger.displayName
+          : targetMatch.winnerId === lockedOpponent.id
+          ? lockedOpponent.displayName
+          : "Previous Winner";
+      const newWinnerName =
+        input.winnerId === lockedChallenger.id
+          ? lockedChallenger.displayName
+          : lockedOpponent.displayName;
+      const refereeName =
+        refereeUser?.fullName || refereeUser?.username || "Certified Referee";
+
+      auditPayloadToLog = {
+        refereeId,
+        refereeName,
+        oldMatchId: targetMatch.id,
+        newMatchId: newMatch.id,
+        matchContext: effectiveContext,
+        tournamentId: effectiveTournamentId,
+        divisionKey: effectiveDivisionKey,
+        roundNumber: effectiveRoundNumber,
+        tournamentBoutId: effectiveTournamentBoutId,
+        teamChallengeBoutId: effectiveTeamChallengeBoutId,
+        arm: armUpper,
+        athleteAId: lockedChallenger.id,
+        athleteAName: lockedChallenger.displayName,
+        athleteBId: lockedOpponent.id,
+        athleteBName: lockedOpponent.displayName,
+        previousScore: targetMatch.scoreLine,
+        previousWinnerId: targetMatch.winnerId,
+        previousWinnerName,
+        newScore: input.scoreLine,
+        newWinnerId: input.winnerId,
+        newWinnerName,
+        eloReversalDelta: {
+          athleteA: -Number(oldDeltaForChallenger || 0),
+          athleteB: -Number(oldDeltaForOpponent || 0),
+        },
+        newEloDelta: {
+          athleteA: deltaC,
+          athleteB: deltaO,
+        },
+        athleteAEloBefore: ratingC,
+        athleteAEloAfter: newRatingC,
+        athleteBEloBefore: ratingO,
+        athleteBEloAfter: newRatingO,
+        overrideReason: reason,
+        overriddenAt: now.toISOString(),
+      };
+      newMatchEntityId = newMatch.id;
+
+      await tx.insert(auditLogs).values({
+        userId: refereeId,
+        action: "MATCH_OVERRIDE",
+        details: auditPayloadToLog,
+      });
+
+      RankingsService.clearCache();
+
+      return newMatch;
+    });
+
+    // Reconcile tournament bracket progression if linked
+    if (linkedBracketIdToReconcile) {
+      try {
+        await TournamentService.reconcileBracketMatches(linkedBracketIdToReconcile);
+      } catch (err) {
+        logger.warn(
+          { err, bracketId: linkedBracketIdToReconcile },
+          "Non-fatal warning reconciling bracket after match override"
+        );
+      }
+    }
+
+    // Append immutable SHA-256 hash-chained audit event
+    if (auditPayloadToLog && newMatchEntityId) {
+      await auditLedgerService.logEvent({
+        actorId: refereeId,
+        entityType: "MATCH",
+        entityId: newMatchEntityId,
+        action: "MATCH_OVERRIDE",
+        payload: auditPayloadToLog,
+      });
+    }
+
+    return overrideResult;
   }
 
   /**
@@ -239,6 +1451,10 @@ export class MatchService {
     let allEvents: any[] = [];
     let allTables: any[] = [];
 
+    let allMatches: any[] = [];
+    try {
+      allMatches = await db.select().from(matches);
+    } catch {}
     try {
       allProfiles = await db.select().from(athleteProfiles);
     } catch {}
@@ -340,14 +1556,15 @@ export class MatchService {
       const matchedTournamentBout = allTournamentMatches.find(
         (tm: any) =>
           tm.id === r.id ||
+          (r.tournamentBoutId && tm.id === r.tournamentBoutId) ||
           (tm.athlete1Id === r.challengerId && tm.athlete2Id === r.opponentId) ||
           (tm.athlete1Id === r.opponentId && tm.athlete2Id === r.challengerId)
       );
       const bracket = matchedTournamentBout?.bracketId
         ? allBrackets.find((b: any) => b.id === matchedTournamentBout.bracketId)
         : null;
-      const event = bracket?.eventId
-        ? allEvents.find((e: any) => e.id === bracket.eventId)
+      const event = (r.tournamentId || bracket?.eventId)
+        ? allEvents.find((e: any) => e.id === (r.tournamentId || bracket?.eventId))
         : null;
       const table = matchedTournamentBout?.tableId
         ? allTables.find((t: any) => t.id === matchedTournamentBout.tableId)
@@ -367,10 +1584,12 @@ export class MatchService {
         "Pakistan";
       const effectiveVenue =
         event?.venueName ??
+        event?.venue ??
         (effectiveProvince
           ? `${effectiveProvince} Arena`
           : "Sanctioned Championship Arena");
       const weightClass =
+        r.divisionKey ??
         bracket?.division ??
         challenger?.weightClass ??
         opponent?.weightClass ??
@@ -385,6 +1604,16 @@ export class MatchService {
         armUpper === "LEFT"
           ? opponent?.leftArmElo ?? 1000
           : opponent?.rightArmElo ?? 1000;
+
+      const overriddenMatch = r.overridesMatchId
+        ? allMatches.find((m: any) => m.id === r.overridesMatchId)
+        : null;
+      const supersedingMatch = r.supersededByMatchId
+        ? allMatches.find((m: any) => m.id === r.supersededByMatchId)
+        : null;
+      const overriddenByUser = r.overriddenByUserId
+        ? allUsers.find((u: any) => u.id === r.overriddenByUserId)
+        : null;
 
       return {
         ...r,
@@ -410,14 +1639,22 @@ export class MatchService {
         opponentTeamName,
         athleteATeamName: challengerTeamName,
         athleteBTeamName: opponentTeamName,
-        challengerElo: challengerLedger?.newElo ?? challengerCurrentElo,
-        opponentElo: opponentLedger?.newElo ?? opponentCurrentElo,
-        challengerEloDelta: challengerLedger?.eloDelta ?? null,
-        challengerPreviousElo: challengerLedger?.previousElo ?? null,
-        challengerNewElo: challengerLedger?.newElo ?? null,
-        opponentEloDelta: opponentLedger?.eloDelta ?? null,
-        opponentPreviousElo: opponentLedger?.previousElo ?? null,
-        opponentNewElo: opponentLedger?.newElo ?? null,
+        challengerElo:
+          r.athleteAEloAfter ?? challengerLedger?.newElo ?? challengerCurrentElo,
+        opponentElo:
+          r.athleteBEloAfter ?? opponentLedger?.newElo ?? opponentCurrentElo,
+        challengerEloDelta:
+          r.athleteAEloDelta ?? challengerLedger?.eloDelta ?? null,
+        challengerPreviousElo:
+          r.athleteAEloBefore ?? challengerLedger?.previousElo ?? null,
+        challengerNewElo:
+          r.athleteAEloAfter ?? challengerLedger?.newElo ?? null,
+        opponentEloDelta:
+          r.athleteBEloDelta ?? opponentLedger?.eloDelta ?? null,
+        opponentPreviousElo:
+          r.athleteBEloBefore ?? opponentLedger?.previousElo ?? null,
+        opponentNewElo:
+          r.athleteBEloAfter ?? opponentLedger?.newElo ?? null,
         refereeName,
         refereeRole,
         scoreA,
@@ -425,13 +1662,39 @@ export class MatchService {
         winnerName,
         weightClass,
         division: weightClass,
+        matchContext: r.matchContext ?? (event ? "TOURNAMENT" : "STANDALONE"),
+        tournamentId: r.tournamentId ?? event?.id ?? null,
+        divisionKey: r.divisionKey ?? bracket?.division ?? null,
+        roundNumber: r.roundNumber ?? matchedTournamentBout?.round ?? null,
+        tournamentBoutId: r.tournamentBoutId ?? matchedTournamentBout?.id ?? null,
+        teamChallengeBoutId: r.teamChallengeBoutId ?? null,
+        pairFingerprint:
+          r.pairFingerprint ??
+          computePairFingerprint(r.challengerId, r.opponentId, armUpper),
+        overridesMatchId: r.overridesMatchId ?? null,
+        supersededByMatchId: r.supersededByMatchId ?? null,
+        overrideReason:
+          r.overrideReason ??
+          overriddenMatch?.overrideReason ??
+          supersedingMatch?.overrideReason ??
+          null,
+        overriddenAt:
+          r.overriddenAt ?? overriddenMatch?.overriddenAt ?? null,
+        overriddenByUserId:
+          r.overriddenByUserId ?? overriddenMatch?.overriddenByUserId ?? null,
+        overriddenByRefereeName:
+          overriddenByUser?.fullName ??
+          overriddenByUser?.username ??
+          (r.overridesMatchId || r.status === "OVERRIDDEN" ? refereeName : null),
+        previousScore: overriddenMatch?.scoreLine ?? null,
+        replacedByScore: supersedingMatch?.scoreLine ?? null,
         isEventMatch: Boolean(event),
         eventId: event?.id ?? null,
         eventName: event?.name ?? null,
         tournamentName: event?.name ?? null,
         bracketId: bracket?.id ?? null,
         bracketDivision: bracket?.division ?? null,
-        round: matchedTournamentBout?.round ?? null,
+        round: r.roundNumber ?? matchedTournamentBout?.round ?? null,
         tableName: table?.name ?? null,
         venueName: effectiveVenue,
         city: effectiveCity,
@@ -521,11 +1784,7 @@ export class MatchService {
     try {
       return await db.transaction(async (tx) => {
         // 1. Fetch match for update — SELECT ... FOR UPDATE genuinely locks
-        // the row for the duration of this transaction. This is the primary
-        // defense: a second, concurrent verifyMatch() call on the SAME match
-        // blocks here (at the database level) until this transaction commits
-        // or rolls back, rather than both proceeding to compute ELO from the
-        // same stale snapshot.
+        // the row for the duration of this transaction.
         const [match] = await tx
           .select()
           .from(matches)
@@ -537,12 +1796,6 @@ export class MatchService {
           throw new NotFoundError("Match not found");
         }
 
-        // Verification authority policy:
-        // - REFEREE may verify only the match assigned to them (the match's
-        //   own refereeId — set at submission time).
-        // - PROVINCIAL_DIRECTOR may verify only matches within their provincial
-        //   jurisdiction (matching users.province or users.regionalCoverage).
-        // - NATIONAL_DIRECTOR / SYSTEM_ADMIN retain universal federation authority.
         const AUTHORIZED_VERIFIER_ROLES = [
           UserRole.REFEREE,
           UserRole.PROVINCIAL_DIRECTOR,
@@ -562,16 +1815,14 @@ export class MatchService {
         if (match.status === "VERIFIED") {
           throw new ConflictError("Match has already been verified.");
         }
+        if (match.status === "OVERRIDDEN") {
+          throw new ConflictError("Cannot verify an overridden match.");
+        }
         if (match.status === "VOID" || match.status === "VOIDED") {
           throw new ConflictError("Cannot verify a voided match.");
         }
 
-        // 2. Perform pessimistic locking of athlete rows in alphabetical ID
-        // order to prevent deadlocks — a real `FOR UPDATE` lock this time, not
-        // just a comment claiming one. Without this, two matches verifying
-        // concurrently for the same athlete (e.g. as challenger in one match,
-        // opponent in another) could both read the same stale ELO value and
-        // overwrite each other's update.
+        // 2. Perform pessimistic locking of athlete rows in alphabetical ID order
         const sortedAthleteIds = [match.challengerId, match.opponentId].sort();
         const athleteLockPromises = sortedAthleteIds.map((id) =>
           tx
@@ -605,7 +1856,7 @@ export class MatchService {
 
         // 3. Update match status to VERIFIED
         const now = new Date();
-        const [updatedMatch] = await tx
+        let [updatedMatch] = await tx
           .update(matches)
           .set({
             status: "VERIFIED",
@@ -676,6 +1927,23 @@ export class MatchService {
 
         const newRatingC = Math.max(1000, ratingC + deltaC);
         const newRatingO = Math.max(1000, ratingO + deltaO);
+
+        // Snapshot exact ELO before/after/delta columns onto the match row for reversal integrity
+        const [snapshotUpdatedMatch] = await tx
+          .update(matches)
+          .set({
+            athleteAEloBefore: ratingC,
+            athleteAEloAfter: newRatingC,
+            athleteAEloDelta: deltaC,
+            athleteBEloBefore: ratingO,
+            athleteBEloAfter: newRatingO,
+            athleteBEloDelta: deltaO,
+          })
+          .where(eq(matches.id, matchId))
+          .returning();
+        if (snapshotUpdatedMatch) {
+          updatedMatch = snapshotUpdatedMatch;
+        }
 
         // 5. Update athletes
         if (arm === "LEFT") {

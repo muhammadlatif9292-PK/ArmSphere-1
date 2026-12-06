@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/providers/social_provider.dart';
+import '../../../core/providers/admin_provider.dart';
+import '../../../core/providers/tournament_provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
@@ -13,6 +16,7 @@ import '../../../core/audio/sound_service.dart';
 import '../../../core/widgets/celebration_overlay.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/foul_sheet_modal.dart';
+import 'referee_screens.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
 // ==========================================
@@ -2440,17 +2444,103 @@ class _OfficialScorepadScreenState
     );
   }
 
-  void _executeCertificationProcess() async {
+  Future<void> _executeCertificationProcess({
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
+    String? targetMatchId,
+  }) async {
     setState(() => _isSubmitting = true);
 
     try {
       final matchRepository = ref.read(matchRepositoryProvider);
-      final refereeId = widget.match?['refereeId']?.toString() ?? '';
-      final winner = _scoreA > _scoreB ? 'A' : 'B';
+      final matchMap = widget.match ?? const <String, dynamic>{};
+      final refereeId = matchMap['refereeId']?.toString() ?? '';
+      final winnerSide = _scoreA > _scoreB ? 'A' : 'B';
       final score = _scoreA > _scoreB ? _scoreA : _scoreB;
-      
-      await matchRepository.certifyMatchResult(widget.match?['id']?.toString() ?? '', refereeId, winner, score);
-      
+      final scoreLine = '$_scoreA-$_scoreB';
+      final matchId = matchMap['id']?.toString() ?? '';
+      final athleteAId = (matchMap['athleteAId'] ?? matchMap['challengerId'] ?? '').toString();
+      final athleteBId = (matchMap['athleteBId'] ?? matchMap['opponentId'] ?? '').toString();
+      final winnerId = winnerSide == 'A'
+          ? (athleteAId.isNotEmpty ? athleteAId : 'A')
+          : (athleteBId.isNotEmpty ? athleteBId : 'B');
+
+      final teamChallengeBoutId = matchMap['teamChallengeBoutId']?.toString();
+      final teamChallengeId = matchMap['teamChallengeId']?.toString();
+      final normalizedArm =
+          (matchMap['arm'] ?? 'RIGHT').toString().toUpperCase().contains('LEFT')
+              ? 'LEFT'
+              : 'RIGHT';
+
+      if (submissionMode.toUpperCase() == 'OVERRIDE' &&
+          athleteAId.isNotEmpty &&
+          athleteBId.isNotEmpty) {
+        final isTournamentBout = matchMap['bracketId'] != null ||
+            matchMap['tournamentId'] != null ||
+            matchMap['eventId'] != null;
+        if (isTournamentBout && matchId.isNotEmpty) {
+          await ref.read(tournamentRepositoryProvider).submitTournamentResult(
+                matchId: matchId,
+                winnerId: winnerId,
+                scoreLine: scoreLine,
+                submissionMode: 'OVERRIDE',
+                overrideReason: overrideReason,
+                targetMatchId: targetMatchId ?? matchId,
+              );
+        } else {
+          await matchRepository.submitMatchResult(<String, dynamic>{
+            'challengerId': athleteAId,
+            'opponentId': athleteBId,
+            'arm': normalizedArm,
+            'winnerId': winnerId,
+            'scoreLine': scoreLine,
+            'matchContext': (teamChallengeBoutId != null && teamChallengeBoutId.isNotEmpty)
+                ? 'TEAM_CHALLENGE'
+                : (matchMap['matchContext']?.toString() ?? 'STANDALONE'),
+            'submissionMode': 'OVERRIDE',
+            if (overrideReason != null && overrideReason.trim().isNotEmpty)
+              'overrideReason': overrideReason.trim(),
+            if ((targetMatchId ?? matchId).isNotEmpty)
+              'targetMatchId': targetMatchId ?? matchId,
+            if (teamChallengeBoutId != null && teamChallengeBoutId.isNotEmpty)
+              'teamChallengeBoutId': teamChallengeBoutId,
+          });
+        }
+      } else if (teamChallengeBoutId != null &&
+          teamChallengeBoutId.isNotEmpty &&
+          athleteAId.isNotEmpty &&
+          athleteBId.isNotEmpty) {
+        await matchRepository.submitMatchResult(<String, dynamic>{
+          'challengerId': athleteAId,
+          'opponentId': athleteBId,
+          'arm': normalizedArm,
+          'winnerId': winnerId,
+          'scoreLine': scoreLine,
+          'matchContext': 'TEAM_CHALLENGE',
+          'submissionMode': submissionMode.toUpperCase(),
+          'teamChallengeBoutId': teamChallengeBoutId,
+          if (overrideReason != null && overrideReason.trim().isNotEmpty)
+            'overrideReason': overrideReason.trim(),
+          if (targetMatchId != null && targetMatchId.isNotEmpty)
+            'targetMatchId': targetMatchId,
+        });
+      } else {
+        await matchRepository.certifyMatchResult(
+          matchId,
+          refereeId,
+          winnerSide,
+          score,
+        );
+      }
+
+      await AdminCrossAppSync.syncMatchMutations(ref);
+      ref.invalidate(refereeClubWarAssignmentsProvider);
+      if (teamChallengeId != null && teamChallengeId.isNotEmpty) {
+        ref.invalidate(teamChallengeDetailProvider(teamChallengeId));
+      }
+      ref.invalidate(myTeamsProvider);
+      ref.invalidate(exploreTeamsProvider(''));
+
       final ts = DateTime.now().toIso8601String();
       final hash = 'ARM-CERT-2026-${DateTime.now().millisecondsSinceEpoch}';
 
@@ -2467,7 +2557,9 @@ class _OfficialScorepadScreenState
         if (mounted) {
           CelebrationOverlay.show(
             context,
-            title: 'BOUT RESULT CERTIFIED!',
+            title: submissionMode.toUpperCase() == 'OVERRIDE'
+                ? 'BOUT OVERRIDE CERTIFIED!'
+                : 'BOUT RESULT CERTIFIED!',
             subtitle:
                 'Official record published to the ArmSphere Match Registry.',
             score: score,
@@ -2477,10 +2569,38 @@ class _OfficialScorepadScreenState
         }
       }
     } catch (e) {
+      final apiErr = extractRefereeApiException(e);
+      if (apiErr != null && apiErr.isMatchConflict && mounted) {
+        setState(() => _isSubmitting = false);
+        final matchMap = widget.match ?? const <String, dynamic>{};
+        final resolution = await showRefereeMatchConflictDialog(
+          context,
+          existingMatch: apiErr.existingMatch ?? matchMap,
+          fallbackAthleteAName: (matchMap['athleteAName'] ?? 'Athlete A').toString(),
+          fallbackAthleteBName: (matchMap['athleteBName'] ?? 'Athlete B').toString(),
+          fallbackArm: (matchMap['arm'] ?? 'RIGHT').toString(),
+          conflictMessage: apiErr.detail,
+          canOverride: apiErr.canOverride || apiErr.withinOverrideWindow,
+          canRecordNextRound: apiErr.canRecordNextRound,
+        );
+        if (resolution != null &&
+            resolution.submissionMode == 'OVERRIDE' &&
+            mounted) {
+          await _executeCertificationProcess(
+            submissionMode: 'OVERRIDE',
+            overrideReason: resolution.overrideReason,
+            targetMatchId: resolution.targetMatchId ??
+                apiErr.existingMatch?['id']?.toString(),
+          );
+        }
+        return;
+      }
+
       if (mounted) {
+        final msg = apiErr?.detail ?? e.toString();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: const Text('Certification failed: \${e.toString()}'),
+            content: Text('Certification failed: $msg'),
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );

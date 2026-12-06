@@ -75,7 +75,9 @@ import {
   supportTicketMessages,
   sparringInvites,
   organizations,
-  radarBeacons
+  radarBeacons,
+  teamChallenges,
+  teamChallengeBouts
 } from "@armsphere/db-schema";
 import { createTestUserFixture } from "./factories.js";
 
@@ -165,6 +167,8 @@ export const testDbStore = {
   sparringInvites: [] as any[],
   organizations: [] as any[],
   radarBeacons: [] as any[],
+  teamChallenges: [] as any[],
+  teamChallengeBouts: [] as any[],
 };
 
 // Reset store before each test run
@@ -261,6 +265,8 @@ beforeEach(() => {
   testDbStore.sparringInvites = [];
   testDbStore.organizations = [];
   testDbStore.radarBeacons = [];
+  testDbStore.teamChallenges = [];
+  testDbStore.teamChallengeBouts = [];
 });
 
 // Helper to evaluate mock query matching conditions
@@ -636,9 +642,52 @@ const mockDrizzle = {
           };
         });
       } else if (table === teams) {
-        results = testDbStore.teams;
+        results = testDbStore.teams.map((t) => {
+          const club = t.clubId ? testDbStore.athleteClubs.find((c) => c.id === t.clubId) : null;
+          return {
+            ...t,
+            clubName: club ? club.name : null,
+            clubCity: club ? club.city : null,
+            clubProvince: club ? club.province : null,
+          };
+        });
       } else if (table === teamMembers) {
-        results = testDbStore.teamMembers;
+        results = testDbStore.teamMembers.map((tm) => {
+          const team = testDbStore.teams.find((t) => t.id === tm.teamId);
+          const club = team?.clubId ? testDbStore.athleteClubs.find((c) => c.id === team.clubId) : null;
+          const athlete = testDbStore.athleteProfiles.find((ap) => ap.id === tm.athleteId);
+          const user = athlete ? testDbStore.users.find((u) => u.id === athlete.userId) : null;
+          return {
+            ...tm,
+            id: team ? team.id : tm.id,
+            membershipId: tm.id,
+            name: team ? team.name : undefined,
+            description: team ? team.description : null,
+            city: team ? (team.city ?? null) : (athlete ? athlete.city : null),
+            region: team ? (team.region ?? null) : null,
+            foundedAt: team ? team.foundedAt : null,
+            clubId: team ? team.clubId : null,
+            wins: team ? (team.wins ?? 0) : 0,
+            losses: team ? (team.losses ?? 0) : 0,
+            draws: team ? (team.draws ?? 0) : 0,
+            clubWarWins: team ? (team.clubWarWins ?? 0) : 0,
+            clubWarLosses: team ? (team.clubWarLosses ?? 0) : 0,
+            clubWarDraws: team ? (team.clubWarDraws ?? 0) : 0,
+            clubName: club ? club.name : null,
+            clubCity: club ? club.city : null,
+            clubProvince: club ? club.province : null,
+            userId: athlete ? athlete.userId : undefined,
+            displayName: athlete ? athlete.displayName : undefined,
+            userFullName: user ? user.fullName : undefined,
+            province: athlete ? athlete.province : undefined,
+            profilePhoto: athlete ? (athlete.profilePhoto ?? null) : null,
+            weightClass: athlete ? (athlete.weightClass ?? null) : null,
+            weight: athlete ? (athlete.weight ?? null) : null,
+            leftArmElo: athlete ? (athlete.leftArmElo ?? null) : null,
+            rightArmElo: athlete ? (athlete.rightArmElo ?? null) : null,
+            isDeleted: athlete ? Boolean(athlete.isDeleted) : false,
+          };
+        });
       } else if (table === communityPosts) {
         results = testDbStore.communityPosts.map((post) => {
           const athlete = testDbStore.athleteProfiles.find((ap) => ap.id === post.athleteId);
@@ -713,6 +762,10 @@ const mockDrizzle = {
         results = testDbStore.sparringInvites;
       } else if (table === radarBeacons) {
         results = testDbStore.radarBeacons;
+      } else if (table === teamChallenges) {
+        results = testDbStore.teamChallenges;
+      } else if (table === teamChallengeBouts) {
+        results = testDbStore.teamChallengeBouts;
       }
 
       const chain = {
@@ -1010,6 +1063,28 @@ const mockDrizzle = {
           testDbStore.sparringInvites.push(record);
         } else if (table === radarBeacons) {
           testDbStore.radarBeacons.push(record);
+        } else if (table === teamChallenges) {
+          testDbStore.teamChallenges.push({
+            mode: "FRIENDLY",
+            status: "PENDING_MIRROR",
+            refereeStatus: "NONE",
+            scheduleConfirmedByChallenger: false,
+            scheduleConfirmedByOpponent: false,
+            challengerScore: 0,
+            opponentScore: 0,
+            ...record,
+          });
+        } else if (table === teamChallengeBouts) {
+          testDbStore.teamChallengeBouts.push({
+            boutOrder: 1,
+            weightCategory: "Open",
+            challengerReadiness: "PENDING",
+            opponentReadiness: "PENDING",
+            status: "NOMINATED",
+            challengerQrVerified: false,
+            opponentQrVerified: false,
+            ...record,
+          });
         }
       });
 
@@ -1557,6 +1632,24 @@ const mockDrizzle = {
             }
             return rb;
           });
+        } else if (table === teamChallenges) {
+          testDbStore.teamChallenges = testDbStore.teamChallenges.map((tc) => {
+            if (checkMatch(tc, expression)) {
+              const updated = { ...tc, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return tc;
+          });
+        } else if (table === teamChallengeBouts) {
+          testDbStore.teamChallengeBouts = testDbStore.teamChallengeBouts.map((tcb) => {
+            if (checkMatch(tcb, expression)) {
+              const updated = { ...tcb, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return tcb;
+          });
         }
         
         const returnObj = {
@@ -1680,6 +1773,10 @@ const mockDrizzle = {
         testDbStore.sparringInvites = filterFn(testDbStore.sparringInvites);
       } else if (table === radarBeacons) {
         testDbStore.radarBeacons = filterFn(testDbStore.radarBeacons);
+      } else if (table === teamChallenges) {
+        testDbStore.teamChallenges = filterFn(testDbStore.teamChallenges);
+      } else if (table === teamChallengeBouts) {
+        testDbStore.teamChallengeBouts = filterFn(testDbStore.teamChallengeBouts);
       }
 
       return {
@@ -1741,6 +1838,10 @@ const mockDrizzle = {
       supportTicketMessages: [...testDbStore.supportTicketMessages],
       sparringInvites: [...testDbStore.sparringInvites],
       radarBeacons: [...testDbStore.radarBeacons],
+      teams: [...testDbStore.teams],
+      teamMembers: [...testDbStore.teamMembers],
+      teamChallenges: [...testDbStore.teamChallenges],
+      teamChallengeBouts: [...testDbStore.teamChallengeBouts],
     };
 
     try {
@@ -1787,6 +1888,10 @@ const mockDrizzle = {
       testDbStore.supportTicketMessages = snapshot.supportTicketMessages;
       testDbStore.sparringInvites = snapshot.sparringInvites;
       testDbStore.radarBeacons = snapshot.radarBeacons;
+      testDbStore.teams = snapshot.teams;
+      testDbStore.teamMembers = snapshot.teamMembers;
+      testDbStore.teamChallenges = snapshot.teamChallenges;
+      testDbStore.teamChallengeBouts = snapshot.teamChallengeBouts;
 
       throw error;
     }

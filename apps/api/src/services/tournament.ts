@@ -3520,11 +3520,25 @@ export class TournamentService {
     }
   }
 
-  static async submitMatchResult(matchId: string, winnerId: string, scoreLine: string, actorId?: string) {
+  static async submitMatchResult(
+    matchId: string,
+    winnerId: string,
+    scoreLine: string,
+    actorId?: string,
+    options?: {
+      submissionMode?: string;
+      overrideReason?: string | null;
+      idempotencyKey?: string;
+    }
+  ) {
     if (actorId) {
       await RefereeCertificationService.assertActiveCertification(actorId);
     }
-    logger.info({ matchId, winnerId, scoreLine }, "Submitting official match result");
+    const submissionMode = (options?.submissionMode || "NORMAL").trim().toUpperCase();
+    const overrideReason = (options?.overrideReason || "").trim();
+    logger.info({ matchId, winnerId, scoreLine, submissionMode }, "Submitting official match result");
+
+    let auditOverridePayload: Record<string, any> | null = null;
 
     const { completedMatch, bracketId } = await db.transaction(async (tx) => {
       const [match] = await (tx as any)
@@ -3546,8 +3560,10 @@ export class TournamentService {
         throw new ConflictError("Cannot submit match results for a cancelled event.");
       }
 
+      let actorUser: any = null;
       if (actorId) {
-        const [actorUser] = await tx.select().from(users).where(eq(users.id, actorId)).limit(1);
+        const [foundUser] = await tx.select().from(users).where(eq(users.id, actorId)).limit(1);
+        actorUser = foundUser || null;
         if (!actorUser || (actorUser as any).isActive === false) {
           throw new ForbiddenError("Only the assigned referee, tournament operator, or tournament director can submit this match result.");
         }
@@ -3580,11 +3596,116 @@ export class TournamentService {
         throw new ConflictError("Cannot submit a competitive result for a walkover (BYE) match.");
       }
 
+      const [profA] = match.athleteAId
+        ? await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.athleteAId)).limit(1)
+        : [null];
+      const [profB] = match.athleteBId
+        ? await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.athleteBId)).limit(1)
+        : [null];
+
       if (match.status === "COMPLETED") {
-        if (match.winnerId === winnerId && (!scoreLine || match.scoreLine === scoreLine)) {
+        if (
+          submissionMode !== "OVERRIDE" &&
+          match.winnerId === winnerId &&
+          (!scoreLine || match.scoreLine === scoreLine)
+        ) {
           return { completedMatch: match, bracketId: null as string | null };
         }
-        throw new ConflictError("Match result has already been completed and locked. Use official match correction to alter a completed result.");
+
+        const completedAtMs = new Date(match.updatedAt || match.createdAt || Date.now()).getTime();
+        const within48h = Date.now() - completedAtMs <= 48 * 60 * 60 * 1000;
+        const armUpper = bracket?.arm ? String(bracket.arm).toUpperCase() : "RIGHT";
+        const previousWinnerName =
+          match.winnerId === match.athleteAId
+            ? profA?.displayName || "Athlete A"
+            : match.winnerId === match.athleteBId
+            ? profB?.displayName || "Athlete B"
+            : "Winner";
+
+        if (submissionMode !== "OVERRIDE") {
+          const err: any = new ConflictError(
+            "Match result has already been completed and locked. Use official match correction to alter a completed result."
+          );
+          err.name = "MatchIntegrityError";
+          err.statusCode = 409;
+          err.payload = {
+            code: "TOURNAMENT_MATCH_CONFLICT",
+            canOverride: within48h,
+            canRecordNextRound: false,
+            withinOverrideWindow: within48h,
+            existingMatch: {
+              id: match.id,
+              athleteAId: match.athleteAId,
+              athleteBId: match.athleteBId,
+              athleteAName: profA?.displayName || "Athlete A",
+              athleteBName: profB?.displayName || "Athlete B",
+              arm: armUpper,
+              score: match.scoreLine || "3-0",
+              scoreLine: match.scoreLine || "3-0",
+              winnerId: match.winnerId,
+              winnerName: previousWinnerName,
+              submittedAt: new Date(match.updatedAt || match.createdAt || Date.now()).toISOString(),
+              matchContext: "TOURNAMENT",
+              tournamentId: bracket?.eventId || null,
+              divisionKey: bracket?.division || null,
+              roundNumber: (match as any).roundNumber ?? (match as any).round ?? null,
+              tournamentBoutId: match.id,
+            },
+            message:
+              "Match result has already been completed and locked. Use official match correction to alter a completed result.",
+            detail:
+              "Match result has already been completed and locked. Use official match correction to alter a completed result.",
+          };
+          throw err;
+        }
+
+        if (!within48h) {
+          throw new ForbiddenError(
+            "The 48-hour referee override window has expired for this tournament bout."
+          );
+        }
+        if (overrideReason.length < 5) {
+          throw new BadRequestError(
+            "A written override reason of at least 5 characters is required to override a completed tournament bout."
+          );
+        }
+
+        const newWinnerName =
+          winnerId === match.athleteAId
+            ? profA?.displayName || "Athlete A"
+            : profB?.displayName || "Athlete B";
+
+        auditOverridePayload = {
+          refereeId: actorId || match.refereeId || null,
+          refereeName: actorUser?.fullName || actorUser?.username || "Certified Referee",
+          oldMatchId: match.id,
+          newMatchId: match.id,
+          matchContext: "TOURNAMENT",
+          tournamentId: bracket?.eventId || null,
+          divisionKey: bracket?.division || null,
+          roundNumber: (match as any).roundNumber ?? (match as any).round ?? null,
+          tournamentBoutId: match.id,
+          arm: armUpper,
+          athleteAId: match.athleteAId,
+          athleteAName: profA?.displayName || "Athlete A",
+          athleteBId: match.athleteBId,
+          athleteBName: profB?.displayName || "Athlete B",
+          previousScore: match.scoreLine || "3-0",
+          previousWinnerId: match.winnerId,
+          previousWinnerName,
+          newScore: scoreLine,
+          newWinnerId: winnerId,
+          newWinnerName,
+          eloReversalDelta: { athleteA: 0, athleteB: 0 },
+          overrideReason,
+          overriddenAt: new Date().toISOString(),
+        };
+
+        await tx.insert(auditLogs).values({
+          userId: actorId || match.refereeId,
+          action: "MATCH_OVERRIDE",
+          details: auditOverridePayload,
+        });
       }
 
       if (match.status === "PENDING" || !match.athleteAId || !match.athleteBId) {
@@ -3629,6 +3750,16 @@ export class TournamentService {
 
       return { completedMatch: updated, bracketId: (match as any).bracketId as string };
     });
+
+    if (auditOverridePayload) {
+      await auditLedgerService.logEvent({
+        actorId: actorId || null,
+        entityType: "MATCH",
+        entityId: matchId,
+        action: "MATCH_OVERRIDE",
+        payload: auditOverridePayload,
+      });
+    }
 
     if (!bracketId) {
       return completedMatch;

@@ -288,7 +288,7 @@ void main() {
         // 1. Persistent styled AppBar CTA must be present and labeled
         final appBarButton = find.byKey(const ValueKey('teams_list_create_button'));
         expect(appBarButton, findsOneWidget);
-        expect(find.text('CREATE TEAM'), findsOneWidget);
+        expect(find.text('+ Create'), findsOneWidget);
 
         // 2. Empty state onboarding CTA must also be present
         final emptyStateButton = find.text('Create a team');

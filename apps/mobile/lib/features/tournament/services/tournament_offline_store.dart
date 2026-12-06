@@ -2014,7 +2014,11 @@ class TournamentOfflineStore {
     String? refereeName,
     int? assignedTableNumber,
     String scoreLine = '3-1',
+    String submissionMode = 'NORMAL',
+    String? overrideReason,
   }) async {
+    final normalizedMode = submissionMode.trim().toUpperCase();
+    final isOverride = normalizedMode == 'OVERRIDE';
     final tournament = Map<String, dynamic>.from(
       getReleasedTournamentById(hive: hive, tournamentId: tournamentId) ??
           <String, dynamic>{'id': tournamentId},
@@ -2037,10 +2041,22 @@ class TournamentOfflineStore {
         };
 
     final matchId = resolvedMatch['id'].toString();
-    final idempotencyKey = 'idem_ref_result_${tournamentId}_$matchId';
+    final idempotencyKey = isOverride
+        ? 'idem_ref_override_${tournamentId}_${matchId}_${DateTime.now().millisecondsSinceEpoch}'
+        : 'idem_ref_result_${tournamentId}_$matchId';
     final effectiveIsWalkover = isForfeitOrInjuryWalkover ??
         (winMethod != null &&
             winMethod.toUpperCase().contains('FORFEIT'));
+
+    final previousWinnerId = resolvedMatch['winnerId']?.toString();
+    final previousLoserId = resolvedMatch['loserId']?.toString();
+    final previousScoreLine = resolvedMatch['scoreLine']?.toString();
+    final previousEloDelta =
+        (resolvedMatch['eloTransferDelta'] as num?)?.toInt() ?? 0;
+    final wasAlreadyCompleted =
+        (resolvedMatch['status'] ?? '').toString().toUpperCase() == 'DONE' ||
+            (resolvedMatch['status'] ?? '').toString().toUpperCase() ==
+                'COMPLETED';
 
     // Single-Tap Lock: prevent duplicate submissions
     _memorySubmittedMatchLocks.add(matchId);
@@ -2089,7 +2105,7 @@ class TournamentOfflineStore {
         ? 'WALKOVER (${forfeitReason ?? "FORFEIT / INJURY"})'
         : scoreLine;
 
-    // 1. Update appliedAthletes Elo and Elimination Loss Counters
+    // 1. Update appliedAthletes Elo and Elimination Loss Counters (reversing prior result if OVERRIDE)
     final rawAthletes = (tournament['appliedAthletes'] as List?)
             ?.whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
@@ -2098,19 +2114,32 @@ class TournamentOfflineStore {
 
     final updatedAthletes = rawAthletes.map((a) {
       final id = a['id']?.toString() ?? '';
+      var currentElo = (a['eloRating'] as num?)?.toInt() ?? 1000;
+      var currentLosses = (a['lossesCount'] as num?)?.toInt() ?? 0;
+
+      if (isOverride && wasAlreadyCompleted) {
+        if (previousWinnerId != null && id == previousWinnerId) {
+          currentElo = math.max(1000, currentElo - previousEloDelta);
+        } else if (previousLoserId != null && id == previousLoserId) {
+          currentElo = currentElo + previousEloDelta;
+          if (!isSuperfights && currentLosses > 0) {
+            currentLosses -= 1;
+          }
+        }
+      }
+
       if (id == winnerId) {
         return <String, dynamic>{
           ...a,
-          'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1000) + eloDelta,
+          'eloRating': currentElo + eloDelta,
+          'lossesCount': currentLosses,
         };
       }
       if (id == resolvedLoserId) {
-        final prevLosses = (a['lossesCount'] as num?)?.toInt() ?? 0;
-        final nextLosses = isSuperfights ? prevLosses : (prevLosses + 1);
+        final nextLosses = isSuperfights ? currentLosses : (currentLosses + 1);
         return <String, dynamic>{
           ...a,
-          'eloRating': math.max(
-              1000, ((a['eloRating'] as num?)?.toInt() ?? 1000) - eloDelta),
+          'eloRating': math.max(1000, currentElo - eloDelta),
           'lossesCount': nextLosses,
         };
       }
@@ -2143,13 +2172,14 @@ class TournamentOfflineStore {
             .toList()
         : <Map<String, dynamic>>[];
 
+    final nowIso = DateTime.now().toIso8601String();
     catMatches = catMatches.map((m) {
       if (m['id']?.toString() != matchId) return m;
       return _normalizeBoutAliases(
         <String, dynamic>{
           ...m,
           'status': 'DONE',
-          'submissionStatus': 'DONE / SENT ✓',
+          'submissionStatus': isOverride ? 'OVERRIDDEN / SENT ✓' : 'DONE / SENT ✓',
           'winMethod': effectiveIsWalkover
               ? 'FORFEIT_INJURY_WALKOVER'
               : 'NORMAL_PIN_DECISION',
@@ -2161,6 +2191,15 @@ class TournamentOfflineStore {
           'eloTransferDelta': eloDelta,
           'scoreLine': effectiveScoreLine,
           'idempotencyKey': idempotencyKey,
+          if (isOverride) ...<String, dynamic>{
+            'isOverridden': true,
+            'overrideReason': overrideReason?.trim(),
+            'overriddenAt': nowIso,
+            'overriddenByRefereeId': refereeId,
+            'overriddenByRefereeName': refereeName,
+            if (previousScoreLine != null) 'previousScore': previousScoreLine,
+            if (previousWinnerId != null) 'previousWinnerId': previousWinnerId,
+          },
           'athleteAElo': (updatedAthA?['eloRating'] as num?)?.toInt() ?? aElo,
           'athleteBElo': (updatedAthB?['eloRating'] as num?)?.toInt() ?? bElo,
           'athleteALosses':
@@ -2370,13 +2409,18 @@ class TournamentOfflineStore {
           : 'NORMAL_PIN_DECISION',
       'scoreLine': effectiveScoreLine,
       'eloTransferDelta': eloDelta,
+      'submissionMode': normalizedMode,
+      if (overrideReason != null && overrideReason.trim().isNotEmpty)
+        'overrideReason': overrideReason.trim(),
       'idempotencyKey': idempotencyKey,
     };
 
     if (hive != null) {
       try {
         await hive.enqueueAction(
-          actionType: 'SUBMIT_REFEREE_MATCH_RESULT',
+          actionType: isOverride
+              ? 'OVERRIDE_REFEREE_MATCH_RESULT'
+              : 'SUBMIT_REFEREE_MATCH_RESULT',
           endpoint: '/sync/queue',
           payload: payload,
           method: 'POST',
@@ -2387,7 +2431,9 @@ class TournamentOfflineStore {
     }
 
     return <String, dynamic>{
-      'status': 'DONE_SENT',
+      'status': isOverride ? 'OVERRIDDEN_SENT' : 'DONE_SENT',
+      'submissionMode': normalizedMode,
+      if (overrideReason != null) 'overrideReason': overrideReason,
       'idempotencyKey': idempotencyKey,
       'winnerName': resolvedWinnerName,
       'loserName': resolvedLoserName,

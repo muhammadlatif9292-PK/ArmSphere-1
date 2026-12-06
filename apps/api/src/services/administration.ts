@@ -659,8 +659,10 @@ export class AdministrationService {
       }
     }
 
+    const [enrichedMatch] = await MatchService.enrichMatchRecords([matchRecord]);
+
     return {
-      match: matchRecord,
+      match: enrichedMatch ?? matchRecord,
       challenger,
       opponent,
       referee,
@@ -857,16 +859,67 @@ export class AdministrationService {
   static async getDisputesTimeline() {
     const rows = await db.select().from(disputes).orderBy(desc(disputes.createdAt));
     const allEvidence = await db.select().from(disputeEvidence);
+    let allMatches: any[] = [];
+    let allUsers: any[] = [];
+    try {
+      allMatches = await db.select().from(matches);
+      allUsers = await db.select().from(users);
+    } catch {}
+
     const evidenceByDisputeId = new Map<string, any[]>();
     for (const ev of allEvidence) {
       const list = evidenceByDisputeId.get(ev.disputeId) ?? [];
       list.push(ev);
       evidenceByDisputeId.set(ev.disputeId, list);
     }
-    return rows.map((row: any) => ({
-      ...row,
-      evidence: evidenceByDisputeId.get(row.id) ?? [],
-    }));
+    return rows.map((row: any) => {
+      const linkedMatch = row.matchId
+        ? allMatches.find((m: any) => m.id === row.matchId)
+        : null;
+      const supersedingMatch = linkedMatch?.supersededByMatchId
+        ? allMatches.find((m: any) => m.id === linkedMatch.supersededByMatchId)
+        : null;
+      const overriddenMatch = linkedMatch?.overridesMatchId
+        ? allMatches.find((m: any) => m.id === linkedMatch.overridesMatchId)
+        : null;
+      const overrideActorId =
+        linkedMatch?.overriddenByUserId ??
+        overriddenMatch?.overriddenByUserId ??
+        (linkedMatch?.overridesMatchId ? linkedMatch.refereeId : null);
+      const overrideActor = overrideActorId
+        ? allUsers.find((u: any) => u.id === overrideActorId)
+        : null;
+      const isOverridden =
+        linkedMatch?.status === "OVERRIDDEN" ||
+        Boolean(linkedMatch?.supersededByMatchId) ||
+        Boolean(linkedMatch?.overridesMatchId);
+
+      return {
+        ...row,
+        evidence: evidenceByDisputeId.get(row.id) ?? [],
+        matchStatus: linkedMatch?.status ?? null,
+        matchOverridden: isOverridden,
+        overrideReason:
+          linkedMatch?.overrideReason ??
+          supersedingMatch?.overrideReason ??
+          overriddenMatch?.overrideReason ??
+          null,
+        overriddenAt:
+          linkedMatch?.overriddenAt ?? overriddenMatch?.overriddenAt ?? null,
+        overriddenByUserId: overrideActorId ?? null,
+        overriddenByRefereeName:
+          overrideActor?.fullName ?? overrideActor?.username ?? null,
+        supersededByMatchId: linkedMatch?.supersededByMatchId ?? null,
+        overridesMatchId: linkedMatch?.overridesMatchId ?? null,
+        previousScore:
+          linkedMatch?.status === "OVERRIDDEN"
+            ? linkedMatch?.scoreLine
+            : overriddenMatch?.scoreLine ?? null,
+        newScore:
+          supersedingMatch?.scoreLine ??
+          (linkedMatch?.overridesMatchId ? linkedMatch?.scoreLine : null),
+      };
+    });
   }
 
   static async resolveDisputeCase(disputeId: string, resolutionDetails: string, decision: "RESOLVED" | "REJECTED", reviewerId: string) {

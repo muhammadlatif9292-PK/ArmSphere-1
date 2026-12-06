@@ -202,6 +202,55 @@ class HiveStorage {
     }
   }
 
+  /// Marks an offline queue item as paused due to an HTTP 409 match conflict so
+  /// the background loop skips it and the Referee UI can prompt for Override / Next Round / Cancel.
+  Future<void> markQueueItemConflict(
+    String id,
+    Map<String, dynamic> conflictPayload,
+  ) async {
+    if (!_isInitialized) return;
+    final item = _syncQueueBox.get(id);
+    if (item != null) {
+      final updated = Map<String, dynamic>.from(item);
+      updated['status'] = 'CONFLICT_NEEDS_REVIEW';
+      updated['conflictPayload'] = conflictPayload;
+      updated['conflictDetectedAt'] = DateTime.now().millisecondsSinceEpoch;
+      await _syncQueueBox.put(id, updated);
+    }
+  }
+
+  /// Updates a conflicted queue item with the referee's chosen resolution payload
+  /// (e.g. submissionMode: 'OVERRIDE' or 'NEXT_ROUND') and resumes it for sync.
+  Future<void> updateQueueItemForResolution(
+    String id,
+    Map<String, dynamic> updatedPayload, {
+    String? newIdempotencyKey,
+  }) async {
+    if (!_isInitialized) return;
+    final item = _syncQueueBox.get(id);
+    if (item != null) {
+      final updated = Map<String, dynamic>.from(item);
+      final resolvedKey =
+          (newIdempotencyKey ?? updatedPayload['idempotencyKey']?.toString() ?? updated['idempotencyKey']?.toString() ?? id).trim();
+      updated['status'] = 'PENDING';
+      updated.remove('conflictPayload');
+      updated['retryCount'] = 0;
+      updated['idempotencyKey'] = resolvedKey;
+      updated['payload'] = <String, dynamic>{
+        ...updatedPayload,
+        'idempotencyKey': resolvedKey,
+      };
+      await _syncQueueBox.put(id, updated);
+    }
+  }
+
+  List<Map<String, dynamic>> getConflictedQueueItems() {
+    if (!_isInitialized) return const <Map<String, dynamic>>[];
+    return getQueueItems()
+        .where((item) => item['status']?.toString() == 'CONFLICT_NEEDS_REVIEW')
+        .toList();
+  }
+
   Future<void> clearQueue() async {
     if (!_isInitialized) return;
     await _syncQueueBox.clear();

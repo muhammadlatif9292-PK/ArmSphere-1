@@ -382,6 +382,24 @@ export const matches = pgTable("matches", {
   evidenceUrl: varchar("evidence_url", { length: 1024 }),
   idempotencyKey: varchar("idempotency_key", { length: 255 }).unique(),
   province: varchar("province", { length: 100 }),
+  matchContext: varchar("match_context", { length: 32 }).notNull().default("STANDALONE"),
+  tournamentId: uuid("tournament_id").references(() => events.id),
+  divisionKey: varchar("division_key", { length: 120 }),
+  roundNumber: integer("round_number"),
+  tournamentBoutId: varchar("tournament_bout_id", { length: 120 }),
+  teamChallengeBoutId: varchar("team_challenge_bout_id", { length: 120 }),
+  pairFingerprint: varchar("pair_fingerprint", { length: 160 }),
+  athleteAEloBefore: integer("athlete_a_elo_before"),
+  athleteAEloAfter: integer("athlete_a_elo_after"),
+  athleteAEloDelta: integer("athlete_a_elo_delta"),
+  athleteBEloBefore: integer("athlete_b_elo_before"),
+  athleteBEloAfter: integer("athlete_b_elo_after"),
+  athleteBEloDelta: integer("athlete_b_elo_delta"),
+  overridesMatchId: uuid("overrides_match_id"),
+  supersededByMatchId: uuid("superseded_by_match_id"),
+  overrideReason: text("override_reason"),
+  overriddenAt: timestamp("overridden_at"),
+  overriddenByUserId: uuid("overridden_by_user_id").references(() => users.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   verifiedAt: timestamp("verified_at"),
@@ -393,6 +411,11 @@ export const matches = pgTable("matches", {
     refereeIdIdx: index("idx_matches_referee_id").on(table.refereeId),
     statusIdx: index("idx_matches_status").on(table.status),
     createdAtIdx: index("idx_matches_created_at").on(table.createdAt),
+    pairFingerprintIdx: index("idx_matches_pair_fingerprint_created_at").on(table.pairFingerprint, table.createdAt),
+    matchContextIdx: index("idx_matches_match_context").on(table.matchContext),
+    tournamentIdIdx: index("idx_matches_tournament_id").on(table.tournamentId),
+    overridesMatchIdIdx: index("idx_matches_overrides_match_id").on(table.overridesMatchId),
+    supersededByMatchIdIdx: index("idx_matches_superseded_by_match_id").on(table.supersededByMatchId),
   };
 });
 
@@ -753,8 +776,16 @@ export const teams = pgTable("teams", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
+  city: varchar("city", { length: 120 }),
+  region: varchar("region", { length: 120 }),
   foundedAt: timestamp("founded_at"),
   clubId: uuid("club_id").references(() => athleteClubs.id),
+  wins: integer("wins").notNull().default(0),
+  losses: integer("losses").notNull().default(0),
+  draws: integer("draws").notNull().default(0),
+  clubWarWins: integer("club_war_wins").notNull().default(0),
+  clubWarLosses: integer("club_war_losses").notNull().default(0),
+  clubWarDraws: integer("club_war_draws").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -1012,3 +1043,62 @@ export const radarBeacons = pgTable("radar_beacons", {
     userIdIdx: index("idx_radar_beacons_user_id").on(table.userId),
   };
 });
+
+export const teamChallenges = pgTable("team_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  challengerTeamId: uuid("challenger_team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
+  opponentTeamId: uuid("opponent_team_id").references(() => teams.id, { onDelete: "cascade" }).notNull(),
+  mode: varchar("mode", { length: 30 }).notNull().default("FRIENDLY"),
+  status: varchar("status", { length: 40 }).notNull().default("PENDING_MIRROR"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  refereeUserId: uuid("referee_user_id").references(() => users.id, { onDelete: "set null" }),
+  refereeStatus: varchar("referee_status", { length: 30 }).notNull().default("NONE"),
+  proposedScheduledAt: timestamp("proposed_scheduled_at"),
+  proposedVenue: varchar("proposed_venue", { length: 255 }),
+  proposedCity: varchar("proposed_city", { length: 120 }),
+  scheduleProposedByTeamId: uuid("schedule_proposed_by_team_id").references(() => teams.id, { onDelete: "set null" }),
+  scheduleConfirmedByChallenger: boolean("schedule_confirmed_by_challenger").notNull().default(false),
+  scheduleConfirmedByOpponent: boolean("schedule_confirmed_by_opponent").notNull().default(false),
+  counterProposedByTeamId: uuid("counter_proposed_by_team_id").references(() => teams.id, { onDelete: "set null" }),
+  scorecardSubmittedByTeamId: uuid("scorecard_submitted_by_team_id").references(() => teams.id, { onDelete: "set null" }),
+  challengerScore: integer("challenger_score").notNull().default(0),
+  opponentScore: integer("opponent_score").notNull().default(0),
+  winnerTeamId: uuid("winner_team_id").references(() => teams.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => {
+  return {
+    challengerTeamIdx: index("idx_team_challenges_challenger_team").on(table.challengerTeamId, table.status),
+    opponentTeamIdx: index("idx_team_challenges_opponent_team").on(table.opponentTeamId, table.status),
+    refereeIdx: index("idx_team_challenges_referee").on(table.refereeUserId, table.refereeStatus),
+  };
+});
+
+export const teamChallengeBouts = pgTable("team_challenge_bouts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  challengeId: uuid("challenge_id").references(() => teamChallenges.id, { onDelete: "cascade" }).notNull(),
+  boutOrder: integer("bout_order").notNull().default(1),
+  arm: varchar("arm", { length: 10 }).notNull(),
+  weightCategory: varchar("weight_category", { length: 60 }).notNull().default("Open"),
+  challengerAthleteId: uuid("challenger_athlete_id").references(() => athleteProfiles.id, { onDelete: "cascade" }).notNull(),
+  opponentAthleteId: uuid("opponent_athlete_id").references(() => athleteProfiles.id, { onDelete: "set null" }),
+  challengerReadiness: varchar("challenger_readiness", { length: 20 }).notNull().default("PENDING"),
+  opponentReadiness: varchar("opponent_readiness", { length: 20 }).notNull().default("PENDING"),
+  status: varchar("status", { length: 30 }).notNull().default("NOMINATED"),
+  challengerQrVerified: boolean("challenger_qr_verified").notNull().default(false),
+  opponentQrVerified: boolean("opponent_qr_verified").notNull().default(false),
+  winnerSide: varchar("winner_side", { length: 20 }),
+  winnerAthleteId: uuid("winner_athlete_id").references(() => athleteProfiles.id, { onDelete: "set null" }),
+  scoreChallenger: integer("score_challenger"),
+  scoreOpponent: integer("score_opponent"),
+  matchId: uuid("match_id").references(() => matches.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => {
+  return {
+    challengeBoutOrderIdx: index("idx_team_challenge_bouts_challenge").on(table.challengeId, table.boutOrder),
+  };
+});
+

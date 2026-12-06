@@ -360,7 +360,7 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
       expect(matchingRows).toHaveLength(1);
     });
 
-    it("should allow two genuinely different matches even with identical business fields, when no idempotency key is reused", async () => {
+    it("should allow two genuinely different matches even with identical business fields, when no idempotency key is reused (after per-arm cooldown window)", async () => {
       const payload = {
         challengerId: athleteAId,
         opponentId: athleteBId,
@@ -373,12 +373,19 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
         .post("/matches")
         .set("Authorization", `Bearer ${refereeToken}`)
         .send(payload);
+      expect(first.status).toBe(202);
+
+      // Move first match past the 6-day (144h) per-arm cooldown window so the second match is a legitimate new bout
+      const firstRow = testDbStore.matches.find((m) => m.id === first.body.matchId);
+      if (firstRow) {
+        firstRow.createdAt = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      }
+
       const second = await request(app)
         .post("/matches")
         .set("Authorization", `Bearer ${refereeToken}`)
         .send(payload);
 
-      expect(first.status).toBe(202);
       expect(second.status).toBe(202);
       expect(second.body.matchId).not.toBe(first.body.matchId);
     });
@@ -1349,6 +1356,13 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
       const m1Id = sub1.body.matchId;
       await request(app).post(`/matches/${m1Id}/verify`).set("Authorization", `Bearer ${refereeToken}`);
 
+      // Backdate m1 past the 6-day per-arm cooldown so m2 can be recorded as a subsequent match
+      const m1Row = testDbStore.matches.find((m) => m.id === m1Id);
+      if (m1Row) {
+        m1Row.createdAt = new Date("2026-06-20T10:00:00Z");
+        m1Row.verifiedAt = new Date("2026-06-20T10:05:00Z");
+      }
+
       // Ensure m2 has a strictly later timestamp
       const sub2 = await request(app)
         .post("/matches")
@@ -1363,11 +1377,11 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
       const m2Id = sub2.body.matchId;
       await request(app).post(`/matches/${m2Id}/verify`).set("Authorization", `Bearer ${refereeToken}`);
 
-      // Force distinct verifiedAt order if needed
-      const m1Row = testDbStore.matches.find((m) => m.id === m1Id);
       const m2Row = testDbStore.matches.find((m) => m.id === m2Id);
-      m1Row.verifiedAt = new Date("2026-07-01T10:00:00Z");
-      m2Row.verifiedAt = new Date("2026-07-01T11:00:00Z");
+      if (m2Row) {
+        m2Row.createdAt = new Date("2026-07-01T11:00:00Z");
+        m2Row.verifiedAt = new Date("2026-07-01T11:00:00Z");
+      }
 
       // Void Match 1: Match 1's +32/-32 is rolled back, and Match 2 (where B beat A) is replayed from 1500 vs 1500!
       // When B (1500) beats A (1500) from scratch, B becomes 1532 and A becomes 1468.

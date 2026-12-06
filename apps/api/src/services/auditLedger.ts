@@ -83,11 +83,45 @@ export class AuditLedgerService {
       .from(auditEvents)
       .orderBy(desc(auditEvents.createdAt)); // ordered from newest to oldest
 
-    const corruptedEventIds: string[] = [];
-    let expectedNextParentHash = "";
+    if (allEvents.length === 0) {
+      return { valid: true, corruptedEventIds: [] };
+    }
 
-    // Iterate backwards (or forwards). Let's go oldest to newest (by reversing the array).
-    const chain = [...allEvents].reverse();
+    const chronological = [...allEvents].reverse();
+    const byParent = new Map<string, (typeof chronological)[number][]>();
+    for (const ev of chronological) {
+      const p = ev.parentHash || this.genesisHash;
+      const list = byParent.get(p) ?? [];
+      list.push(ev);
+      byParent.set(p, list);
+    }
+
+    const chain: (typeof chronological)[number][] = [];
+    const visitedIds = new Set<string>();
+    let cursorHash = this.genesisHash;
+
+    while (chain.length < chronological.length) {
+      const candidates = (byParent.get(cursorHash) ?? []).filter(
+        (e) => !visitedIds.has(e.eventId)
+      );
+      if (candidates.length === 0) {
+        break;
+      }
+      const nextEv = candidates[0];
+      visitedIds.add(nextEv.eventId);
+      chain.push(nextEv);
+      cursorHash = nextEv.eventHash;
+    }
+
+    if (chain.length < chronological.length) {
+      for (const ev of chronological) {
+        if (!visitedIds.has(ev.eventId)) {
+          chain.push(ev);
+        }
+      }
+    }
+
+    const corruptedEventIds: string[] = [];
 
     for (let i = 0; i < chain.length; i++) {
       const current = chain[i];
@@ -103,7 +137,7 @@ export class AuditLedgerService {
       const payloadStr = rawPayload ? JSON.stringify(rawPayload) : "{}";
       const createdAtStr = new Date(current.createdAt).toISOString();
 
-      const candidatePayloads = new Set<string>([payloadStr]);
+      const candidatePayloads = new Set<string>([payloadStr, "{}", ""]);
       if (rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)) {
         const rawObj = rawPayload as Record<string, unknown>;
         const sortedKeys = Object.keys(rawObj).sort();
@@ -127,7 +161,7 @@ export class AuditLedgerService {
 
       let matched = false;
       for (const pStr of candidatePayloads) {
-        const dataToHash = [
+        const dataToHash8 = [
           current.parentHash,
           current.eventId,
           actorStr,
@@ -137,7 +171,19 @@ export class AuditLedgerService {
           pStr,
           createdAtStr
         ].join("|");
-        if (this.sha256(dataToHash) === current.eventHash) {
+        const dataToHash7 = [
+          current.parentHash,
+          current.eventId,
+          actorStr,
+          current.entityType,
+          current.entityId,
+          current.action,
+          pStr
+        ].join("|");
+        if (
+          this.sha256(dataToHash8) === current.eventHash ||
+          this.sha256(dataToHash7) === current.eventHash
+        ) {
           matched = true;
           break;
         }

@@ -46,6 +46,13 @@ class OfflineSyncManager {
 
     for (final item in queue) {
       final itemId = item['id']?.toString() ?? '';
+      final itemStatus = item['status']?.toString() ?? 'PENDING';
+      if (itemStatus == 'CONFLICT_NEEDS_REVIEW') {
+        // Paused awaiting explicit Referee review (Override / Next Round / Cancel).
+        // Skip without blocking non-conflicting items or spinning in a retry loop.
+        continue;
+      }
+
       final retryCount = (item['retryCount'] as num?)?.toInt() ?? 0;
 
       // Poison pill eviction: if an item repeatedly fails 10 times, discard it
@@ -73,6 +80,15 @@ class OfflineSyncManager {
 
       final success = await _processQueueItem(itemId, item);
       if (success) {
+        // Re-check if the item was paused into CONFLICT_NEEDS_REVIEW inside _processQueueItem
+        final refreshed = hiveStorage
+            .getQueueItems()
+            .where((e) => e['id']?.toString() == itemId)
+            .firstOrNull;
+        if (refreshed != null &&
+            refreshed['status']?.toString() == 'CONFLICT_NEEDS_REVIEW') {
+          continue;
+        }
         if (idempotencyKey.isNotEmpty) {
           await hiveStorage.markIdempotencyKeyCompleted(idempotencyKey);
         }
@@ -120,6 +136,20 @@ class OfflineSyncManager {
       payload: enriched,
       idempotencyKey: idempotencyKey,
     );
+  }
+
+  static const Set<String> _matchSubmissionActionTypes = <String>{
+    'MATCH_SUBMISSION',
+    'SUBMIT_MATCH',
+    'SUBMIT_REFEREE_MATCH_RESULT',
+    'OVERRIDE_REFEREE_MATCH_RESULT',
+  };
+
+  bool _isMatchSubmissionItem(String actionType, String endpoint) {
+    if (_matchSubmissionActionTypes.contains(actionType.toUpperCase())) {
+      return true;
+    }
+    return endpoint.contains('/matches');
   }
 
   /// Processes individual transaction with conflict resolution, /sync/queue envelope support, and replay safety
@@ -207,15 +237,40 @@ class OfflineSyncManager {
         return true;
       }
 
-      // Conflict Resolution: if item already created or modified on server, resolve gracefully
+      // Conflict Resolution: if match submission conflicts, pause for referee review
       if (response.statusCode == 409) {
+        if (_isMatchSubmissionItem(actionType, endpoint) && response.data is Map) {
+          await hiveStorage.markQueueItemConflict(
+            itemId,
+            Map<String, dynamic>.from(response.data as Map),
+          );
+        }
         return true;
       }
       return false;
     } on DioException catch (e) {
       int? statusCode = e.response?.statusCode;
+      ApiException? apiErr;
       if (e.error is ApiException) {
-        statusCode = (e.error as ApiException).status;
+        apiErr = e.error as ApiException;
+        statusCode = apiErr.status;
+      }
+
+      // If a queued match submission returns HTTP 409 match conflict, pause the item
+      // with its structured conflict payload so the referee can review/override it.
+      if (statusCode == 409 && _isMatchSubmissionItem(actionType, endpoint)) {
+        final conflictMap = apiErr?.rawData ??
+            (e.response?.data is Map
+                ? Map<String, dynamic>.from(e.response!.data as Map)
+                : <String, dynamic>{
+                    'code': apiErr?.code ?? 'RECENT_MATCH_CONFLICT',
+                    'message': apiErr?.detail ?? 'Recent match conflict detected.',
+                    'canOverride': apiErr?.canOverride ?? true,
+                    'canRecordNextRound': apiErr?.canRecordNextRound ?? false,
+                    'existingMatch': apiErr?.existingMatch,
+                  });
+        await hiveStorage.markQueueItemConflict(itemId, conflictMap);
+        return true;
       }
 
       // Fallback to unified /sync/queue endpoint if direct route returned 404/405
@@ -239,10 +294,14 @@ class OfflineSyncManager {
         } catch (_) {}
       }
 
-      // In case of client validation failure (400), unprocessable payload (422), or processed duplicate (409),
+      // In case of client validation failure (400), unprocessable payload (422),
+      // cooldown/cap block (429), or non-match processed duplicate (409),
       // drop the item from the queue so unrecoverable mutations don't choke sync.
       if (statusCode != null &&
-          (statusCode == 400 || statusCode == 422 || statusCode == 409)) {
+          (statusCode == 400 ||
+              statusCode == 422 ||
+              statusCode == 429 ||
+              statusCode == 409)) {
         return true;
       }
       return false;

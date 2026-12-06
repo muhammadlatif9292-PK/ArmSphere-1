@@ -57,6 +57,9 @@ describe("Social, Follows & Teams API Suite", () => {
       dominantArm: "RIGHT",
       gender: "MALE",
       weightClass: "80kg",
+      weight: 79.4,
+      rightArmElo: 1245,
+      leftArmElo: 1120,
       isDeleted: false,
     });
 
@@ -88,6 +91,9 @@ describe("Social, Follows & Teams API Suite", () => {
       dominantArm: "LEFT",
       gender: "MALE",
       weightClass: "90kg",
+      weight: 88.5,
+      rightArmElo: 1088,
+      leftArmElo: 1195,
       isDeleted: false,
     });
 
@@ -474,6 +480,165 @@ describe("Social, Follows & Teams API Suite", () => {
         .delete(`/social/teams/${createdTeamId}`)
         .set("Authorization", athleteToken2);
       expect(validDelete.status).toBe(200);
+    });
+
+    it("should discover rival teams via GET /social/teams/explore with case-insensitive name/city/club search and real roster hydration", async () => {
+      // Create two teams: one independent with city, one club-affiliated
+      const createRes1 = await request(app)
+        .post("/social/teams")
+        .set("Authorization", athleteToken1)
+        .send({
+          name: "Charsadda Iron Pullers",
+          city: "Charsadda",
+          region: "KPK",
+          description: "Heavy toproll specialists",
+        });
+      expect(createRes1.status).toBe(201);
+      const team1Id = createRes1.body.data.id;
+
+      const createRes2 = await request(app)
+        .post("/social/teams")
+        .set("Authorization", athleteToken2)
+        .send({
+          name: "Karachi Hook Squad",
+          city: "Karachi",
+          description: "Southern hook kings",
+          clubId,
+        });
+      expect(createRes2.status).toBe(201);
+      const team2Id = createRes2.body.data.id;
+
+      // Explore all teams as Athlete 1
+      const exploreAll = await request(app)
+        .get("/social/teams/explore")
+        .set("Authorization", athleteToken1);
+      expect(exploreAll.status).toBe(200);
+      expect(exploreAll.body.success).toBe(true);
+      expect(exploreAll.body.data.length).toBe(2);
+
+      const ownTeam = exploreAll.body.data.find((t: any) => t.id === team1Id);
+      const rivalTeam = exploreAll.body.data.find((t: any) => t.id === team2Id);
+      expect(ownTeam.isMember).toBe(true);
+      expect(ownTeam.isCaptain).toBe(true);
+      expect(ownTeam.isIndependent).toBe(true);
+      expect(ownTeam.city).toBe("Charsadda");
+      expect(ownTeam.memberCount).toBe(1);
+      expect(ownTeam.wins).toBe(0);
+      expect(ownTeam.losses).toBe(0);
+
+      expect(rivalTeam.isMember).toBe(false);
+      expect(rivalTeam.isCaptain).toBe(false);
+      expect(rivalTeam.isIndependent).toBe(false);
+      expect(rivalTeam.affiliatedClub).toBe("Standard Armwrestling Club");
+
+      // Case-insensitive search by city
+      const searchCity = await request(app)
+        .get("/social/teams/explore?q=charsadda")
+        .set("Authorization", athleteToken2);
+      expect(searchCity.status).toBe(200);
+      expect(searchCity.body.data.length).toBe(1);
+      expect(searchCity.body.data[0].id).toBe(team1Id);
+
+      // Team detail hydrates real weight & ELO with zero hardcoded fallbacks
+      const detailRes = await request(app)
+        .get(`/social/teams/${team1Id}`)
+        .set("Authorization", athleteToken2);
+      expect(detailRes.status).toBe(200);
+      expect(detailRes.body.data.isMember).toBe(false);
+      expect(detailRes.body.data.isCaptain).toBe(false);
+      expect(detailRes.body.data.city).toBe("Charsadda");
+      expect(detailRes.body.data.memberCount).toBe(1);
+      expect(detailRes.body.data.members.length).toBe(1);
+      expect(detailRes.body.data.members[0].weightClass).toBe("80kg");
+      expect(detailRes.body.data.members[0].weightKg).toBe(79.4);
+      expect(detailRes.body.data.members[0].eloRight).toBe(1245);
+      expect(detailRes.body.data.members[0].eloLeft).toBe(1120);
+      expect(detailRes.body.data.members[0].fullName).toBe("Athlete One Profile");
+    });
+
+    it("should enforce multi-captain parity and clear sole-captain leave guard message", async () => {
+      const athleteUserId3 = "55555555-5555-5555-5555-555555555555";
+      const athleteProfileId3 = "66666666-6666-6666-6666-666666666666";
+      testDbStore.users.push({
+        id: athleteUserId3,
+        email: "athlete3@armsphere.com",
+        username: "athlete3",
+        role: UserRole.ATHLETE,
+        fullName: "Athlete Three",
+        isActive: true,
+      });
+      testDbStore.athleteProfiles.push({
+        id: athleteProfileId3,
+        userId: athleteUserId3,
+        displayName: "Athlete Three Profile",
+        province: "Punjab",
+        city: "Islamabad",
+        handedness: "RIGHT",
+        dominantArm: "RIGHT",
+        gender: "MALE",
+        weightClass: "75kg",
+        weight: 74.2,
+        rightArmElo: 1055,
+        leftArmElo: 1000,
+        isDeleted: false,
+      });
+
+      // Athlete 1 creates team
+      const createRes = await request(app)
+        .post("/social/teams")
+        .set("Authorization", athleteToken1)
+        .send({ name: "Twin Captains Club", city: "Lahore" });
+      expect(createRes.status).toBe(201);
+      const teamId = createRes.body.data.id;
+
+      // Add Athlete 2 as member
+      const addRes = await request(app)
+        .post(`/social/teams/${teamId}/members`)
+        .set("Authorization", athleteToken1)
+        .send({ athleteId: athleteProfileId2, role: "MEMBER" });
+      expect(addRes.status).toBe(201);
+
+      // Sole captain Athlete 1 tries to leave -> 400 with exact guidance
+      const soleLeave = await request(app)
+        .post(`/social/teams/${teamId}/leave`)
+        .set("Authorization", athleteToken1);
+      expect(soleLeave.status).toBe(400);
+      expect(soleLeave.body.detail).toBe(
+        "Promote another teammate to Captain before leaving, or disband the team."
+      );
+
+      // Promote Athlete 2 to CAPTAIN
+      const promoteRes = await request(app)
+        .patch(`/social/teams/${teamId}/members/${athleteProfileId2}/role`)
+        .set("Authorization", athleteToken1)
+        .send({ role: "CAPTAIN" });
+      expect(promoteRes.status).toBe(200);
+
+      // Multi-captain parity: Athlete 2 (2nd captain) can edit team, add Athlete 3, and remove Athlete 3
+      const secondCaptainEdit = await request(app)
+        .patch(`/social/teams/${teamId}`)
+        .set("Authorization", athleteToken2)
+        .send({ name: "Twin Captains Elite", city: "Islamabad" });
+      expect(secondCaptainEdit.status).toBe(200);
+      expect(secondCaptainEdit.body.data.name).toBe("Twin Captains Elite");
+      expect(secondCaptainEdit.body.data.city).toBe("Islamabad");
+
+      const secondCaptainAdd = await request(app)
+        .post(`/social/teams/${teamId}/members`)
+        .set("Authorization", athleteToken2)
+        .send({ athleteId: athleteProfileId3, role: "MEMBER" });
+      expect(secondCaptainAdd.status).toBe(201);
+
+      const secondCaptainRemove = await request(app)
+        .delete(`/social/teams/${teamId}/members/${athleteProfileId3}`)
+        .set("Authorization", athleteToken2);
+      expect(secondCaptainRemove.status).toBe(200);
+
+      // Athlete 1 can now leave safely because Athlete 2 is also Captain
+      const leaveRes = await request(app)
+        .post(`/social/teams/${teamId}/leave`)
+        .set("Authorization", athleteToken1);
+      expect(leaveRes.status).toBe(200);
     });
   });
 

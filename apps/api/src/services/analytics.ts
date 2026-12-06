@@ -24,8 +24,14 @@ export class AnalyticsService {
    * Computes high-level analytics overview metrics
    */
   static async getOverview(): Promise<AnalyticsOverview> {
-    // Retrieve all matches to construct volume over time and total counts
-    const matchesList = await db.select().from(matches);
+    // Retrieve active (non-overridden, non-void) matches to construct volume over time and total counts
+    const rawMatchesList = await db.select().from(matches);
+    const matchesList = rawMatchesList.filter(
+      (m: any) =>
+        m.status !== "OVERRIDDEN" &&
+        m.status !== "VOID" &&
+        m.status !== "VOIDED"
+    );
     const disputesList = await db.select().from(disputes);
     const activeAthletesList = await db
       .select()
