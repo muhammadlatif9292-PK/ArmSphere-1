@@ -18,14 +18,17 @@ class HiveStorage {
 
   // Cache Operations
   Future<void> cacheData(String key, dynamic value) async {
+    if (!_isInitialized) return;
     await _cacheBox.put(key, value);
   }
 
   dynamic getCachedData(String key) {
+    if (!_isInitialized) return null;
     return _cacheBox.get(key);
   }
 
   Future<void> evictCache(String key) async {
+    if (!_isInitialized) return;
     await _cacheBox.delete(key);
   }
 
@@ -38,6 +41,7 @@ class HiveStorage {
   /// Used for targeted cache invalidation across admin mutations,
   /// session teardown, and role switching.
   Future<void> evictByPrefix(String prefix) async {
+    if (!_isInitialized) return;
     final keysToDelete = <dynamic>[];
     for (final key in _cacheBox.keys) {
       if (key is String && key.startsWith(prefix)) {
@@ -50,6 +54,7 @@ class HiveStorage {
   }
 
   Future<void> clearAllCaches() async {
+    if (!_isInitialized) return;
     await _cacheBox.clear();
   }
 
