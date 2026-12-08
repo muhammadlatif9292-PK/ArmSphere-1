@@ -184,7 +184,7 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.background,
+        color: AppTheme.obsidianGlassHeader,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(
           top: BorderSide(
@@ -341,16 +341,24 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                 }).toList(),
               ),
               const SizedBox(height: 20),
-              ElevatedButton.icon(
+              OutlinedButton.icon(
                 onPressed: () {
                   HapticFeedback.selectionClick();
                   setState(() => _step = 1);
                 },
-                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                icon: const Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 18,
+                  color: AppTheme.goldLight,
+                ),
                 label: const Text('CONTINUE TO DETAILS'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.goldPrimary,
-                  foregroundColor: AppTheme.voidBackground,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppTheme.goldActionFill,
+                  foregroundColor: AppTheme.textPure,
+                  side: BorderSide(
+                    color: AppTheme.goldPrimary.withValues(alpha: 0.72),
+                    width: 1.2,
+                  ),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
@@ -373,11 +381,12 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                       style: const TextStyle(color: AppTheme.textPrimary),
                       decoration: InputDecoration(
                         labelText: 'Beacon Title *',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
                         hintText: _beaconType == 'TRAVEL'
-                            ? 'e.g. Visiting Islamabad — Looking for 85kg Sparring'
-                            : 'e.g. Evening Toproll & Strap Table Open',
+                            ? 'e.g. Visiting Islamabad — 85kg Sparring'
+                            : 'e.g. Evening Toproll & Strap Session',
                         filled: true,
-                        fillColor: AppTheme.titanium,
+                        fillColor: AppTheme.obsidianGlassWell,
                       ),
                       validator: (v) => (v == null || v.trim().length < 2)
                           ? 'Enter a title (at least 2 characters)'

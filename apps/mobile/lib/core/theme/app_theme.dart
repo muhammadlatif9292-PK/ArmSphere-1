@@ -551,7 +551,7 @@ class AppTheme {
     ],
   );
 
-  /// Whisper-Dark Optical Crystal Lens Card Box Decoration (`Color(0x4704060B)`).
+  /// Translucent Obsidian Glass Card Box Decoration (Teams & Clubs benchmark ~84%).
   static BoxDecoration machinedTitaniumDecoration({
     double radius = 18.0,
     Color? borderColor,
@@ -560,13 +560,13 @@ class AppTheme {
     Color? accentGlow,
   }) {
     return BoxDecoration(
-      color: customBackground ?? const Color(0x4704060B),
+      color: customBackground ?? obsidianGlassCard,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ??
             (accentGlow != null
                 ? accentGlow.withValues(alpha: 0.5)
-                : const Color(0x38FFFFFF)),
+                : obsidianGlassBorder),
         width: 1.0,
       ),
       boxShadow: customShadow ??
@@ -582,14 +582,14 @@ class AppTheme {
     );
   }
 
-  /// Whisper-Dark Optical Crystal Lens Box Decoration for compact cards & controls.
+  /// Translucent Obsidian Glass Box Decoration for compact cards & controls.
   static BoxDecoration brushedSteelDecoration({
     double radius = 14.0,
     Color? borderColor,
     List<BoxShadow>? customShadow,
   }) {
     return BoxDecoration(
-      color: const Color(0x4704060B),
+      color: obsidianGlassWell,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ?? const Color(0x26FFFFFF),
@@ -599,7 +599,7 @@ class AppTheme {
     );
   }
 
-  /// Whisper-Dark Optical Crystal Lens Outer Card Box Decoration.
+  /// Translucent Obsidian Glass Outer Card Box Decoration.
   static BoxDecoration smokedGlassDecoration({
     double radius = 18.0,
     double? borderRadius,
@@ -609,17 +609,17 @@ class AppTheme {
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: const Color(0x4704060B),
+      color: surfaceColor ?? obsidianGlassCard,
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
-        color: borderColor ?? const Color(0x38FFFFFF),
+        color: borderColor ?? obsidianGlassBorder,
         width: 1.0,
       ),
       boxShadow: const [],
     );
   }
 
-  /// Whisper-Dark Optical Crystal Inner Well Decoration (`Color(0x4704060B)`, `radius: 14`, `1px #26FFFFFF` border).
+  /// Translucent Obsidian Glass Inner Well Decoration (~78% #0A0D14, `radius: 14`, `1px #26FFFFFF` border).
   static BoxDecoration recessedObsidianWellDecoration({
     double radius = 14.0,
     double? borderRadius,
@@ -627,7 +627,7 @@ class AppTheme {
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: const Color(0x4704060B),
+      color: obsidianGlassWell,
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
         color: borderColor ?? const Color(0x26FFFFFF),
@@ -838,7 +838,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.transparent,
+        fillColor: obsidianGlassWell,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
         border: OutlineInputBorder(

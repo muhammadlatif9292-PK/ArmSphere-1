@@ -242,8 +242,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                       context.go('/login');
                                     },
                                     style: OutlinedButton.styleFrom(
+                                      backgroundColor: AppTheme.obsidianGlassCard,
                                       foregroundColor: AppTheme.textPrimary,
-                                      side: const BorderSide(color: AppTheme.border, width: 1.2),
+                                      side: const BorderSide(color: AppTheme.obsidianGlassBorder, width: 1.2),
                                       minimumSize: const Size(double.infinity, 50),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
@@ -267,10 +268,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                       decoration: BoxDecoration(
-                                        color: const Color(0x4D04060B),
+                                        color: AppTheme.obsidianGlassCard,
                                         borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
-                                          color: const Color(0x73D4AF37),
+                                          color: AppTheme.goldOutline,
                                           width: 1.2,
                                         ),
                                       ),
@@ -373,10 +374,10 @@ class _RoleSelectCard extends StatelessWidget {
         duration: const Duration(milliseconds: 140),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
-          color: const Color(0x4704060B),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: isSelected ? const Color(0x73D4AF37) : const Color(0x38FFFFFF),
+            color: isSelected ? AppTheme.goldOutline : AppTheme.obsidianGlassBorder,
             width: isSelected ? 1.2 : 1.0,
           ),
           boxShadow: const [],
@@ -503,10 +504,10 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
         child: Container(
           height: 52,
           decoration: BoxDecoration(
-            color: Colors.transparent,
+            color: AppTheme.goldActionFill,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: const Color(0x73D4AF37),
+              color: AppTheme.goldOutline,
               width: 1.2,
             ),
             boxShadow: const [],

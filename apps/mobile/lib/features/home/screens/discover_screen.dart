@@ -587,7 +587,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: const Color(0x4704060B),
+                color: AppTheme.obsidianGlassCard,
                 borderRadius: searchRadius,
                 border: Border.all(
                   color: _activeQuery.isNotEmpty
@@ -679,7 +679,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0x4704060B),
+            color: AppTheme.obsidianGlassCard,
             shape: BoxShape.circle,
             border: Border.all(
               color: const Color(0x45FFFFFF),
@@ -752,7 +752,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               decoration: BoxDecoration(
                 color: isSelected
                     ? const Color(0x33E23B3B)
-                    : const Color(0x4704060B),
+                    : AppTheme.obsidianGlassCard,
                 borderRadius: chipRadius,
                 border: Border.all(
                   color: isSelected

@@ -51,7 +51,7 @@ class _CompactBracketPreviewWidgetState extends State<CompactBracketPreviewWidge
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: const Color(0xFF0D1527).withValues(alpha: 0.92),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: const Color(0xFF00E5FF).withValues(alpha: 0.4),

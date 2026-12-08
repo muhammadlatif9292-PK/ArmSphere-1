@@ -3497,7 +3497,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: const Color(0x4D04060B),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDone
@@ -3786,7 +3786,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             decoration: BoxDecoration(
                               color: aIsWinner
                                   ? AppTheme.emerald.withValues(alpha: 0.22)
-                                  : const Color(0x4D04060B),
+                                  : AppTheme.obsidianGlassCard,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: aIsWinner
@@ -3827,7 +3827,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             decoration: BoxDecoration(
                               color: bIsWinner
                                   ? AppTheme.emerald.withValues(alpha: 0.22)
-                                  : const Color(0x4D04060B),
+                                  : AppTheme.obsidianGlassCard,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: bIsWinner

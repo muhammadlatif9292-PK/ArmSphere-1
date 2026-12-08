@@ -51,12 +51,13 @@ class ElevatedActionCard extends StatelessWidget {
     final effectiveBorderColor =
         (borderColor != null && borderColor != Colors.transparent)
             ? borderColor!
-            : const Color(0x38FFFFFF);
+            : AppTheme.obsidianGlassBorder;
 
     final effectiveAccentColor = accentColor ??
         ((borderColor != null &&
                 borderColor != Colors.transparent &&
-                borderColor != const Color(0x38FFFFFF))
+                borderColor != const Color(0x38FFFFFF) &&
+                borderColor != AppTheme.obsidianGlassBorder)
             ? borderColor
             : null);
 
@@ -102,7 +103,7 @@ class ElevatedActionCard extends StatelessWidget {
     Widget cardContent = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: backgroundColor ?? const Color(0x4D04060B),
+        color: backgroundColor ?? AppTheme.obsidianGlassCard,
         borderRadius: radius,
         border: Border.all(
           color: effectiveBorderColor,

@@ -89,7 +89,7 @@ class _TournamentFinishedResultsWidgetState
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFF0D1527).withValues(alpha: 0.6),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Colors.white12),
         ),
@@ -118,7 +118,7 @@ class _TournamentFinishedResultsWidgetState
         width: double.infinity,
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: const Color(0xFF0D1527).withValues(alpha: 0.8),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.3)),
         ),
@@ -149,7 +149,7 @@ class _TournamentFinishedResultsWidgetState
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1527).withValues(alpha: 0.95),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.5),

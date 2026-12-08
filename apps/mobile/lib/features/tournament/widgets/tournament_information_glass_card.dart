@@ -38,7 +38,7 @@ class _TournamentInformationGlassCardState extends State<TournamentInformationGl
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1527).withValues(alpha: 0.85),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.35),

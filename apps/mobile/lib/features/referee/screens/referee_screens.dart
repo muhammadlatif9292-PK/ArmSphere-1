@@ -4297,26 +4297,32 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
           ),
           SafeArea(
             bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: 12.0,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTheme.space16,
-                  kToolbarHeight + 8,
-                  AppTheme.space16,
-                  120,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: AppTheme.space16),
-                    const RefereeOfflineConflictNoticeBanner(),
-                    // Mode Toggle Bar with Competition Crimson (#E23B3B) active border and transparent interior
-                    Container(
-                      margin: const EdgeInsets.only(bottom: AppTheme.space16),
-                      child: SegmentedButton<bool>(
-                        style: ButtonStyle(
-                          backgroundColor: WidgetStateProperty.all(Colors.transparent),
+            child: Padding(
+              padding: const EdgeInsets.only(top: kToolbarHeight),
+              child: CrystalVaporDissolve(
+                bottomMargin: 12.0,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTheme.space16,
+                    12,
+                    AppTheme.space16,
+                    120,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const RefereeOfflineConflictNoticeBanner(),
+                      // Mode Toggle Bar with obsidian glass interior and Competition Crimson active border
+                      Container(
+                        margin: const EdgeInsets.only(bottom: AppTheme.space16),
+                        child: SegmentedButton<bool>(
+                          style: ButtonStyle(
+                            backgroundColor: WidgetStateProperty.resolveWith((states) {
+                              if (states.contains(WidgetState.selected)) {
+                                return AppTheme.obsidianGlassCard;
+                              }
+                              return AppTheme.obsidianGlassWell;
+                            }),
                           foregroundColor: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {
                               return Colors.white;
@@ -4636,6 +4642,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
           ],
         ),
       ),
+              ),
             ),
           ),
         ],

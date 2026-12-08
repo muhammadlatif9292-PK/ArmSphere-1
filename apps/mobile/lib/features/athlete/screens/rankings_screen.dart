@@ -293,8 +293,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                 showSelectedIcon: false,
                 style: SegmentedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  backgroundColor: Colors.transparent,
-                  selectedBackgroundColor: Colors.transparent,
+                  backgroundColor: AppTheme.obsidianGlassWell,
+                  selectedBackgroundColor: AppTheme.goldActionFill,
                   selectedForegroundColor: AppTheme.goldPrimary,
                   foregroundColor: const Color(0xFFCBD5E1),
                   textStyle: const TextStyle(
@@ -331,8 +331,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                 ),
               ),
               selected: isSelected,
-              selectedColor: Colors.transparent,
-              backgroundColor: Colors.transparent,
+              selectedColor: AppTheme.goldActionFill,
+              backgroundColor: AppTheme.obsidianGlassWell,
               surfaceTintColor: Colors.transparent,
               shadowColor: Colors.transparent,
               elevation: 0,

@@ -6135,7 +6135,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0x4D04060B),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isReady
@@ -6288,7 +6288,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0x4D04060B),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0x28FFFFFF)),
                 ),
@@ -6306,7 +6306,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               Container(
                 constraints: const BoxConstraints(maxHeight: 210),
                 decoration: BoxDecoration(
-                  color: const Color(0x4D04060B),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: const Color(0x38FFFFFF)),
                 ),
@@ -6342,7 +6342,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0x4D04060B),
+                            color: AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: AppTheme.goldPrimary.withValues(alpha: 0.5),
@@ -6714,16 +6714,19 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Expanded(
-                  child: Text(
-                    stepLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.7,
-                      color: AppTheme.goldPrimary,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      stepLabel,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.7,
+                        color: AppTheme.goldPrimary,
+                      ),
                     ),
                   ),
                 ),

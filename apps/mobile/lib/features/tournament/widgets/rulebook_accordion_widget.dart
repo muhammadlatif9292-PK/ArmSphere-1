@@ -137,56 +137,60 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
           children: [
             // Header Title
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
-                      ),
-                      child: const Icon(
-                        Icons.menu_book_rounded,
-                        color: AppTheme.goldPrimary,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'OFFICIAL RULEBOOK & GOVERNANCE',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          '7 Interactive Regulations & Standards',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 10,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
+                    color: AppTheme.goldPrimary.withValues(alpha: 0.18),
+                    shape: BoxShape.circle,
                     border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
+                  ),
+                  child: const Icon(
+                    Icons.menu_book_rounded,
+                    color: AppTheme.goldPrimary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'OFFICIAL RULEBOOK & GOVERNANCE',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                          letterSpacing: 0.6,
+                          height: 1.2,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        '7 Interactive Regulations & Standards',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppTheme.goldSubtleFill,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppTheme.goldOutline),
                   ),
                   child: const Text(
                     '2026 RULES',
@@ -327,33 +331,32 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
               },
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
+                padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
                 decoration: BoxDecoration(
+                  color: AppTheme.goldActionFill,
                   borderRadius: BorderRadius.circular(14),
-                  gradient: const LinearGradient(
-                    colors: [AppTheme.goldPrimary, AppTheme.goldDark],
+                  border: Border.all(
+                    color: AppTheme.goldPrimary.withValues(alpha: 0.72),
+                    width: 1.2,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.file_download_rounded, size: 18, color: Colors.black),
+                    Icon(Icons.file_download_rounded, size: 18, color: AppTheme.goldLight),
                     SizedBox(width: 8),
-                    Text(
-                      'DOWNLOAD COMPLETE RULEBOOK (PDF)',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.black,
-                        letterSpacing: 0.6,
+                    Flexible(
+                      child: Text(
+                        'DOWNLOAD COMPLETE RULEBOOK (PDF)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.textPure,
+                          letterSpacing: 0.5,
+                        ),
                       ),
                     ),
                   ],

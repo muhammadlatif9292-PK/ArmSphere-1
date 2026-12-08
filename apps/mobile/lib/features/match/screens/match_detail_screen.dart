@@ -363,7 +363,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ? _buildErrorState(detailAsync.error)
               : RefreshIndicator(
                   color: AppTheme.goldPrimary,
-                  backgroundColor: const Color(0x4704060B),
+                  backgroundColor: AppTheme.obsidianGlassCard,
                   onRefresh: _refreshMatch,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(
@@ -400,7 +400,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: const Color(0x4704060B).withValues(alpha: 0.88),
+            color: AppTheme.obsidianGlassHeader,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppTheme.crimson.withValues(alpha: 0.35)),
           ),
@@ -791,7 +791,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            const Color(0xFF1A2234),
+                            AppTheme.obsidianGlassCard,
                             const Color(0xFF0E131D),
                           ],
                           begin: Alignment.topCenter,

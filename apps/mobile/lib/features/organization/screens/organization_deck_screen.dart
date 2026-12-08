@@ -34,7 +34,7 @@ class _OrganizationDeckScreenState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF0C101A),
+        backgroundColor: AppTheme.obsidianGlassHeader,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(

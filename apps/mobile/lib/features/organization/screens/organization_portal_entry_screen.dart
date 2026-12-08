@@ -212,7 +212,7 @@ class _OrganizationPortalEntryScreenState
                             vertical: 13,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0x4D04060B),
+                            color: AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSelected
@@ -396,7 +396,7 @@ class _OrganizationPortalEntryScreenState
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: const Color(0x4D04060B),
+                            color: AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: const Color(0x4DFFFFFF),

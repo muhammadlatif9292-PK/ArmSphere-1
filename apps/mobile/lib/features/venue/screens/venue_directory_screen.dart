@@ -35,12 +35,18 @@ class VenueDirectoryScreen extends ConsumerWidget {
         flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.venues),
         elevation: 0,
         leading: const CrystalBackButton(),
-        title: const Text(
-          'Training Venues',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
+        titleSpacing: 4,
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Training Venues',
+            maxLines: 1,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimary,
+            ),
           ),
         ),
         actions: [

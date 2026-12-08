@@ -5301,7 +5301,12 @@ class AthleteAchievementsScreen extends ConsumerWidget {
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.arena),
           ),
           SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
+              16,
+              MediaQuery.paddingOf(context).bottom + 36,
+            ),
             child: Column(
               children: [
                 AchievementsSection(athleteData: profileAsync.value),

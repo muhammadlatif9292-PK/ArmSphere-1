@@ -386,7 +386,7 @@ class _CrystalToastPillBody extends StatelessWidget {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: const Color(0x4704060B),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: borderColor,

@@ -46,7 +46,7 @@ class CrystalModalSheet extends StatelessWidget {
     this.contentPadding = const EdgeInsets.fromLTRB(18, 12, 18, 18),
     this.maxHeightFactor = 0.88,
     this.accentColor = AppTheme.goldPrimary,
-    this.useObsidianGoldPrimary = false,
+    this.useObsidianGoldPrimary = true,
   });
 
   /// Convenience static presenter wrapping [CrystalModalSheet] inside a
@@ -116,7 +116,7 @@ class CrystalModalSheet extends StatelessWidget {
       suffixIcon: _resolveInputIcon(suffixIcon),
       isDense: true,
       filled: true,
-      fillColor: const Color(0x12FFFFFF),
+      fillColor: AppTheme.obsidianGlassWell,
       labelStyle: const TextStyle(
         fontFamily: AppTheme.fontBody,
         fontSize: 12,

@@ -401,7 +401,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                       },
                       tooltip: 'Settings Hub',
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0x4704060B),
+                        backgroundColor: AppTheme.obsidianGlassCard,
                         side: const BorderSide(
                           color: Color(0x38FFFFFF),
                           width: 1.0,

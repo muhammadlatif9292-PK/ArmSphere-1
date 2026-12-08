@@ -460,7 +460,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                           margin: const EdgeInsets.only(top: 8),
                           constraints: const BoxConstraints(maxHeight: 140),
                           decoration: BoxDecoration(
-                            color: const Color(0x4D04060B),
+                            color: AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: const Color(0x38FFFFFF)),
                           ),
@@ -1110,7 +1110,7 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: const Color(0x4D04060B),
+                color: AppTheme.obsidianGlassCard,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
               ),

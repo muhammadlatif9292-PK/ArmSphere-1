@@ -47,7 +47,7 @@ class _TournamentSkeletonLoadingWidgetState
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D1527).withValues(alpha: 0.92),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: AppTheme.goldPrimary.withValues(alpha: 0.35),
@@ -350,7 +350,7 @@ class _TournamentSkeletonLoadingWidgetState
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1527).withValues(alpha: 0.92),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.35),

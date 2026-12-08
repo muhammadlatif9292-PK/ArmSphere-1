@@ -264,7 +264,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
                 decoration: BoxDecoration(
-                  color: const Color(0x4D04060B),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: _foundationDate != null ? AppTheme.goldPrimary.withValues(alpha: 0.6) : const Color(0x38FFFFFF),
@@ -465,7 +465,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
       hintStyle: const TextStyle(color: Color(0x55FFFFFF), fontSize: 12),
       prefixIcon: Icon(icon, color: AppTheme.goldPrimary, size: 20),
       filled: true,
-      fillColor: const Color(0x4D04060B),
+      fillColor: AppTheme.obsidianGlassWell,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),

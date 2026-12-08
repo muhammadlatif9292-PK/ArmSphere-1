@@ -46,12 +46,18 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
         elevation: 0,
         flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.venues),
         leading: const CrystalBackButton(),
-        title: const Text(
-          'Pickup Meetups',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
+        titleSpacing: 4,
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Pickup Meetups',
+            maxLines: 1,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimary,
+            ),
           ),
         ),
         actions: [

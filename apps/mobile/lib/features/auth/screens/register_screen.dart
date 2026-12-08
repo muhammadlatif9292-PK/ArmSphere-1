@@ -133,10 +133,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(22.0),
                     decoration: BoxDecoration(
-                      color: Colors.transparent,
+                      color: AppTheme.obsidianGlassCard,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: const Color(0x38FFFFFF),
+                        color: AppTheme.obsidianGlassBorder,
                         width: 1.0,
                       ),
                     ),
@@ -246,10 +246,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       Container(
                         height: 50,
                         decoration: BoxDecoration(
-                          color: Colors.transparent,
+                          color: AppTheme.goldActionFill,
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
-                            color: const Color(0x73D4AF37),
+                            color: AppTheme.goldOutline,
                             width: 1.2,
                           ),
                           boxShadow: const [],

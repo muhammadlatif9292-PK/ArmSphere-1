@@ -514,7 +514,7 @@ class _BiometricCarouselCard extends StatelessWidget {
     return Container(
       width: cardWidth,
       decoration: BoxDecoration(
-        color: const Color(0x4704060B),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: spec.accentColor.withValues(alpha: 0.42),
