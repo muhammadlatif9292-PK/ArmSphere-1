@@ -361,12 +361,13 @@ void main() {
       expect(find.textContaining('Sultan Al-Balushi wins the bout with score line 3-0.'), findsOneWidget);
 
       // Tap Submit Official Result
-      final submitButton = find.widgetWithText(ElevatedButton, 'Submit Official Result').last;
+      final submitButton = find.byKey(const ValueKey('crystal_modal_primary_action')).last;
+      expect(find.text('Submit Official Result'), findsOneWidget);
       await tester.tap(submitButton);
       await tester.pump();
 
       // Tap again while loading to verify double-submission guard
-      await tester.tap(find.byType(ElevatedButton).last, warnIfMissed: false);
+      await tester.tap(find.byType(ButtonStyleButton).last, warnIfMissed: false);
       await tester.pump();
 
       expect(submitCount, 1); // Exactly 1 call made, second was blocked
@@ -433,7 +434,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap Submit
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Submit Official Result').last);
+      expect(find.text('Submit Official Result'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('crystal_modal_primary_action')).last);
       await tester.pumpAndSettle();
 
       // Verify honest offline feedback SnackBar
