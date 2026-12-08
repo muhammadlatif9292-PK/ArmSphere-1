@@ -74,6 +74,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+
+    packaging {
+        jniLibs {
+            // Keep ARM64 + ARMv7a mobile phone ABIs while dropping x86/x86_64 emulator/desktop
+            // native libs (including ML Kit / CameraX x86_64 binaries) so release packaging stays compact.
+            excludes += ['lib/x86/**', 'lib/x86_64/**']
+        }
+    }
 }
 
 kotlin {
