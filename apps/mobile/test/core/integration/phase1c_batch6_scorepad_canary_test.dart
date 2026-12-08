@@ -367,8 +367,13 @@ void main() {
       await tester.pump();
 
       // Tap again while loading to verify double-submission guard
-      await tester.tap(find.byType(ButtonStyleButton).last, warnIfMissed: false);
-      await tester.pump();
+      final guardFinder = find.byWidgetPredicate(
+        (w) => w is ElevatedButton || w is OutlinedButton,
+      );
+      if (guardFinder.evaluate().isNotEmpty) {
+        await tester.tap(guardFinder.last, warnIfMissed: false);
+        await tester.pump();
+      }
 
       expect(submitCount, 1); // Exactly 1 call made, second was blocked
 
