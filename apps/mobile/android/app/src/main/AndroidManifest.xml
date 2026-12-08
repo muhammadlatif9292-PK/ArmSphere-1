@@ -5,8 +5,10 @@
     <!-- Spatial Location Picker & Radar GPS -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <!-- QR Weigh-In Desk scanner -->
+    <!-- QR Weigh-In, Venue Gate & Referee Table scanner -->
     <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <!-- Push notifications (FCM + flutter_local_notifications); runtime-requested -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- local_auth biometric unlock -->

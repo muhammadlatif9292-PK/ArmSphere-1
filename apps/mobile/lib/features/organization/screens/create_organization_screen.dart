@@ -124,7 +124,7 @@ class _CreateOrganizationScreenState
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
-          backgroundColor: const Color(0xFF0C101A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: BorderSide(
@@ -179,9 +179,9 @@ class _CreateOrganizationScreenState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF151C2C),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
+                  border: Border.all(color: AppTheme.goldOutline),
                 ),
                 child: Row(
                   children: [
@@ -478,7 +478,7 @@ class _CreateOrganizationScreenState
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
                     value: _selectedProvince,
-                    dropdownColor: const Color(0xFF0C101A),
+                    dropdownColor: AppTheme.obsidianGlassHeader,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
                       filled: true,

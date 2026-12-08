@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/elevated_action_card.dart';
@@ -2836,9 +2837,10 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.elevatedSurface,
+      backgroundColor: AppTheme.obsidianGlassHeader,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppTheme.radiusLarge)),
+        side: BorderSide(color: AppTheme.goldOutline, width: 1.2),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
@@ -2847,6 +2849,61 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
           final ceilingKg = parseCeiling(rawWc);
           final withinCeiling = enteredKg > 0 && enteredKg <= ceilingKg;
           final bumpTargetWc = nextWeightClassUp(rawWc);
+
+          Future<void> openLiveCameraScan() async {
+            final matched = await showArmSphereQrScanner<Map<String, dynamic>>(
+              context: ctx,
+              title: 'Fast-Lane Weigh-In QR',
+              subtitle: "Align the athlete's permanent Profile QR inside the frame",
+              manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+              manualButtonLabel: 'Verify Registration QR',
+              onValidate: (raw) async {
+                final clean = raw.trim();
+                if (clean.isEmpty) {
+                  return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+                    'Scan or enter a valid Profile QR code.',
+                  );
+                }
+                try {
+                  final res = await ref
+                      .read(tournamentRepositoryProvider)
+                      .scanRegistrationQr(
+                        eventId: widget.tournamentId,
+                        qrToken: clean,
+                        fallbackRegistrations: regs,
+                      );
+                  final reg = res['registration'] is Map
+                      ? Map<String, dynamic>.from(res['registration'] as Map)
+                      : null;
+                  if (res['verified'] == true && reg != null) {
+                    return QrScanValidationResult<Map<String, dynamic>>.valid(reg);
+                  }
+                  return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+                    'Athlete registration not found for this tournament.',
+                  );
+                } catch (e) {
+                  return QrScanValidationResult<Map<String, dynamic>>.invalid(
+                    e.toString().replaceFirst('Exception: ', ''),
+                  );
+                }
+              },
+            );
+            if (matched != null && ctx.mounted) {
+              final wc = (matched['weightClass'] ??
+                      matched['registeredWeightLabel'] ??
+                      '')
+                  .toString();
+              final c = parseCeiling(wc);
+              setModalState(() {
+                scannedReg = matched;
+                signatureVerified = true;
+                scaleWeightCtrl.text =
+                    (c < 300 ? (c - 0.6) : 98.5).toStringAsFixed(1);
+                scanMessage =
+                    'Profile QR Verified for ${matched['athleteName'] ?? 'Athlete'}.';
+              });
+            }
+          }
 
           return Padding(
             padding: EdgeInsets.only(
@@ -2882,42 +2939,51 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
                     ],
                   ),
                   const SizedBox(height: 12),
-                  // Simulated Optical QR Viewfinder Frame
+                  // Live Camera QR Scanner Launcher + Quick Fallback
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppTheme.voidBackground,
+                      color: AppTheme.obsidianGlassCard,
                       borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                      border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.6), width: 1.5),
+                      border: Border.all(color: AppTheme.goldOutline, width: 1.3),
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                color: AppTheme.success,
-                                shape: BoxShape.circle,
+                        SizedBox(
+                          height: 46,
+                          child: OutlinedButton.icon(
+                            onPressed: openLiveCameraScan,
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: AppTheme.goldActionFill,
+                              foregroundColor: AppTheme.textPure,
+                              side: const BorderSide(
+                                color: AppTheme.goldPrimary,
+                                width: 1.2,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'OPTICAL PROFILE QR VIEWFINDER READY',
+                            icon: const Icon(
+                              Icons.qr_code_scanner_rounded,
+                              size: 19,
+                              color: AppTheme.goldPrimary,
+                            ),
+                            label: const Text(
+                              'OPEN LIVE CAMERA QR SCANNER',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.goldPrimary,
-                                letterSpacing: 0.7,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.textPure,
+                                letterSpacing: 0.4,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         if (regs.isNotEmpty) ...[
                           const Align(
                             alignment: Alignment.centerLeft,
@@ -3284,5 +3350,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
         },
       ),
     );
+    qrTokenCtrl.dispose();
+    scaleWeightCtrl.dispose();
   }
 }

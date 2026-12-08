@@ -79,7 +79,7 @@ class _LiveEligibilityEngineCardState extends State<LiveEligibilityEngineCard>
     } else if (!medicalCleared) {
       return {
         'headerIcon': Icons.medical_services_rounded,
-        'accentColor': const Color(0xFFFFB300),
+        'accentColor': AppTheme.goldPrimary,
         'badgeLabel': 'ACTION REQUIRED',
         'weightStatus': EvalStatus.greenCheck,
         'weightDetail': 'Weight Category: $catName',
@@ -136,7 +136,7 @@ class _LiveEligibilityEngineCardState extends State<LiveEligibilityEngineCard>
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0D1527).withValues(alpha: 0.92),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: (presetData['accentColor'] as Color).withValues(alpha: 0.55),
@@ -413,8 +413,8 @@ class _LiveEligibilityEngineCardState extends State<LiveEligibilityEngineCard>
         break;
       case EvalStatus.amberWarning:
         icon = Icons.warning_amber_rounded;
-        iconColor = const Color(0xFFFFB300);
-        bgCircle = const Color(0xFFFFB300).withValues(alpha: 0.15);
+        iconColor = AppTheme.goldPrimary;
+        bgCircle = AppTheme.goldPrimary.withValues(alpha: 0.15);
         break;
       case EvalStatus.redError:
         icon = Icons.cancel_rounded;
@@ -426,9 +426,9 @@ class _LiveEligibilityEngineCardState extends State<LiveEligibilityEngineCard>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F).withValues(alpha: 0.8),
+        color: AppTheme.obsidianGlassWell,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white12),
+        border: Border.all(color: AppTheme.obsidianGlassBorder),
       ),
       child: Row(
         children: [

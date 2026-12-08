@@ -38,7 +38,7 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
         final status = slotsRemaining <= 0 ? 'Full' : (slotsRemaining <= 2 ? 'Almost Full' : 'Open');
         final statusColor = slotsRemaining <= 0
             ? const Color(0xFFFF2A6D)
-            : (slotsRemaining <= 2 ? const Color(0xFFFFB300) : const Color(0xFF00E676));
+            : (slotsRemaining <= 2 ? AppTheme.goldPrimary : const Color(0xFF00E676));
 
         return {
           'id': c['id']?.toString() ?? 'cat_${division}_${weightClass}_$armCode',
@@ -63,7 +63,7 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
 
   Color _resolveTagColor(String tag) {
     final lower = tag.toLowerCase();
-    if (lower.contains('junior')) return const Color(0xFFFFB300);
+    if (lower.contains('junior')) return AppTheme.goldPrimary;
     if (lower.contains('master')) return const Color(0xFFE040FB);
     return const Color(0xFF00E5FF);
   }
@@ -125,9 +125,9 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: const Color(0xFF162032),
+                color: AppTheme.obsidianGlassWell,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.white12),
+                border: Border.all(color: AppTheme.obsidianGlassBorder),
               ),
               child: Text(
                 '${filteredCategories.length} DIVISIONS',
@@ -176,9 +176,9 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
                 padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D1527).withValues(alpha: 0.6),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: AppTheme.obsidianGlassBorder),
                 ),
                 child: const Column(
                   children: [
@@ -234,10 +234,10 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.goldPrimary : const Color(0xFF101728),
+          color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? AppTheme.goldPrimary : Colors.white12,
+            color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassBorder,
           ),
         ),
         child: Text(
@@ -285,7 +285,7 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFF0E1626).withValues(alpha: 0.92),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: statusColor.withValues(alpha: 0.35),
@@ -334,9 +334,9 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white24),
+                    border: Border.all(color: AppTheme.obsidianGlassBorder),
                   ),
                   child: Text(
                     cat['arm'] as String,
@@ -549,7 +549,7 @@ class _CompetitionCategoriesGridState extends State<CompetitionCategoriesGrid> {
 
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: cat['slotsRemaining'] > 0 ? AppTheme.goldPrimary : Colors.grey[700],
+                backgroundColor: cat['slotsRemaining'] > 0 ? AppTheme.goldPrimary : AppTheme.obsidianGlassWell,
                 foregroundColor: Colors.black,
                 minimumSize: const Size(double.infinity, 46),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

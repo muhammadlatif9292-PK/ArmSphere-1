@@ -209,7 +209,7 @@ class _TournamentDetailsHeroWidgetState extends State<TournamentDetailsHeroWidge
                                     gradient: LinearGradient(
                                       colors: [
                                         AppTheme.goldPrimary.withValues(alpha: 0.25),
-                                        const Color(0xFFFFB300).withValues(alpha: 0.15),
+                                        AppTheme.goldDark.withValues(alpha: 0.18),
                                       ],
                                     ),
                                     border: Border.all(
@@ -422,8 +422,8 @@ class _TournamentDetailsHeroWidgetState extends State<TournamentDetailsHeroWidge
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(5),
-                                    color: const Color(0xFFFFB300).withValues(alpha: 0.15),
-                                    border: Border.all(color: const Color(0xFFFFB300).withValues(alpha: 0.4)),
+                                    color: AppTheme.goldPrimary.withValues(alpha: 0.15),
+                                    border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.4)),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -431,7 +431,7 @@ class _TournamentDetailsHeroWidgetState extends State<TournamentDetailsHeroWidge
                                       const Icon(
                                         Icons.timer_outlined,
                                         size: 10,
-                                        color: Color(0xFFFFB300),
+                                        color: AppTheme.goldPrimary,
                                       ),
                                       const SizedBox(width: 3),
                                       Text(
@@ -440,7 +440,7 @@ class _TournamentDetailsHeroWidgetState extends State<TournamentDetailsHeroWidge
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 8.5,
                                           fontWeight: FontWeight.w900,
-                                          color: Color(0xFFFFB300),
+                                          color: AppTheme.goldPrimary,
                                         ),
                                       ),
                                     ],
@@ -487,9 +487,9 @@ class _TournamentDetailsHeroWidgetState extends State<TournamentDetailsHeroWidge
                                       begin: Alignment.topCenter,
                                       end: Alignment.bottomCenter,
                                       colors: [
-                                        Color(0xFFFFF176),
+                                        AppTheme.goldLight,
                                         AppTheme.goldPrimary,
-                                        Color(0xFFE65100),
+                                        AppTheme.goldDark,
                                       ],
                                     ).createShader(bounds),
                                     child: const Icon(

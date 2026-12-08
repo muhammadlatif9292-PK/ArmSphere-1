@@ -279,7 +279,7 @@ class _OrganizationCertificationsScreenState
                     ),
                     selected: active,
                     selectedColor: AppTheme.goldPrimary,
-                    backgroundColor: const Color(0xFF141B29),
+                    backgroundColor: AppTheme.obsidianGlassCard,
                     side: BorderSide(
                       color: active
                           ? AppTheme.goldPrimary
@@ -518,7 +518,7 @@ class _OrganizationCertificationsScreenState
                     ),
                     selected: active,
                     selectedColor: AppTheme.goldPrimary,
-                    backgroundColor: const Color(0xFF141B29),
+                    backgroundColor: AppTheme.obsidianGlassCard,
                     side: BorderSide(
                       color: active
                           ? AppTheme.goldPrimary

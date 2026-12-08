@@ -81,7 +81,7 @@ class TournamentEmptyStateWidget extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A).withValues(alpha: 0.9),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: accentColor.withValues(alpha: 0.35),

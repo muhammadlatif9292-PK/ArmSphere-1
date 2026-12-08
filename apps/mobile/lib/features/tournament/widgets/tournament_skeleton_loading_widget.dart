@@ -89,7 +89,7 @@ class _TournamentSkeletonLoadingWidgetState
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -377,7 +377,7 @@ class _TournamentSkeletonLoadingWidgetState
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isFinal
@@ -464,7 +464,7 @@ class _TournamentSkeletonLoadingWidgetState
               child: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.white12),
                 ),

@@ -116,7 +116,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.35),
@@ -216,10 +216,10 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
 
                 return Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1E2B47).withValues(alpha: 0.6),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isExpanded ? accent : Colors.white12,
+                      color: isExpanded ? accent : AppTheme.obsidianGlassBorder,
                       width: isExpanded ? 1.2 : 1,
                     ),
                   ),
@@ -331,7 +331,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
                   gradient: const LinearGradient(
-                    colors: [AppTheme.goldPrimary, Color(0xFFFFC107)],
+                    colors: [AppTheme.goldPrimary, AppTheme.goldDark],
                   ),
                   boxShadow: [
                     BoxShadow(

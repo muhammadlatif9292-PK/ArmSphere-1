@@ -49,11 +49,11 @@ class _LiveCountdownTimerWidgetState extends State<LiveCountdownTimerWidget> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
-        color: const Color(0xFFFFB300).withValues(alpha: 0.18),
-        border: Border.all(color: const Color(0xFFFFB300).withValues(alpha: 0.6)),
+        color: AppTheme.goldPrimary.withValues(alpha: 0.18),
+        border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFFFB300).withValues(alpha: 0.25),
+            color: AppTheme.goldPrimary.withValues(alpha: 0.25),
             blurRadius: 8,
           ),
         ],
@@ -64,7 +64,7 @@ class _LiveCountdownTimerWidgetState extends State<LiveCountdownTimerWidget> {
           fontFamily: AppTheme.fontDisplay,
           fontSize: 11,
           fontWeight: FontWeight.w900,
-          color: Color(0xFFFFB300),
+          color: AppTheme.goldPrimary,
           letterSpacing: 0.8,
         ),
       ),

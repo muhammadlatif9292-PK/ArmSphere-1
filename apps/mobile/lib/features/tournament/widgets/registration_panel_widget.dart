@@ -50,7 +50,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: _isRegistered
@@ -193,7 +193,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.3)),
                 ),
@@ -236,7 +236,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
                     DropdownButtonHideUnderline(
                       child: DropdownButton<String>(
                         value: _selectedCategory,
-                        dropdownColor: const Color(0xFF0F172A),
+                        dropdownColor: AppTheme.obsidianGlassHeader,
                         style: const TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 13,
@@ -304,9 +304,9 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF131D33),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: AppTheme.obsidianGlassBorder),
                 ),
                 child: Row(
                   children: [
@@ -368,7 +368,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                     gradient: const LinearGradient(
-                      colors: [AppTheme.goldPrimary, Color(0xFFFF8F00)],
+                      colors: [AppTheme.goldPrimary, AppTheme.goldDark],
                     ),
                     boxShadow: [
                       BoxShadow(
@@ -492,9 +492,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
                   padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF1E2B47), Color(0xFF0D1527)],
-                    ),
+                    color: AppTheme.obsidianGlassWell,
                     border: Border.all(color: const Color(0xFFFF2A6D).withValues(alpha: 0.5)),
                     boxShadow: [
                       BoxShadow(
@@ -565,9 +563,9 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.4),
+        color: AppTheme.obsidianGlassWell,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: isChecked ? const Color(0xFF00E676).withValues(alpha: 0.4) : Colors.white12),
+        border: Border.all(color: isChecked ? const Color(0xFF00E676).withValues(alpha: 0.4) : AppTheme.obsidianGlassBorder),
       ),
       child: Row(
         children: [
@@ -629,7 +627,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+          color: AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: accentColor.withValues(alpha: 0.35)),
         ),
@@ -737,9 +735,7 @@ class _RegistrationPanelWidgetState extends State<_RegistrationPanelWidget> {
               width: double.infinity,
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF1E2B47), Color(0xFF0D1424)],
-                ),
+                color: AppTheme.obsidianGlassHeader,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.6), width: 1.5),
                 boxShadow: [

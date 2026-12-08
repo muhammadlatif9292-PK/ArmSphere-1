@@ -438,7 +438,7 @@ class _BracketTreeWidgetState extends State<BracketTreeWidget>
               bottom: 16,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.90),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.4), width: 1),
                   boxShadow: [

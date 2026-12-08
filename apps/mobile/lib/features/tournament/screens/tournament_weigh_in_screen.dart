@@ -7,6 +7,7 @@ import '../../../core/api/dio_client.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/signature_ceremonies.dart';
@@ -391,7 +392,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               children: [
                 // 1. Registered Athletes Selector Tray
-                _buildAthleteSelectorTray(allRegistrations),
+                _buildAthleteSelectorTray(
+                  allRegistrations,
+                  effectiveTournamentId,
+                ),
                 const SizedBox(height: 12),
 
                 // 2. Athlete Digital Passport Card
@@ -446,8 +450,66 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     );
   }
 
+  Future<void> _openWeighInQrScanner(
+    String effectiveTournamentId,
+    List<Map<String, dynamic>> registrations,
+  ) async {
+    HapticFeedback.selectionClick();
+    final matched = await showArmSphereQrScanner<Map<String, dynamic>>(
+      context: context,
+      title: 'Weigh-In Profile QR',
+      subtitle: "Align the athlete's permanent Profile QR inside the frame",
+      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+      manualButtonLabel: 'Locate Competitor',
+      onValidate: (raw) async {
+        final clean = raw.trim();
+        if (clean.isEmpty) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'Scan or enter a valid Profile QR code.',
+          );
+        }
+        try {
+          final res = await ref
+              .read(tournamentRepositoryProvider)
+              .scanRegistrationQr(
+                eventId: effectiveTournamentId,
+                qrToken: clean,
+                fallbackRegistrations: registrations,
+              );
+          final reg = res['registration'] is Map
+              ? Map<String, dynamic>.from(res['registration'] as Map)
+              : null;
+          if (res['verified'] == true && reg != null) {
+            return QrScanValidationResult<Map<String, dynamic>>.valid(reg);
+          }
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'No registered competitor matched that Profile QR code.',
+          );
+        } catch (e) {
+          return QrScanValidationResult<Map<String, dynamic>>.invalid(
+            e.toString().replaceFirst('Exception: ', ''),
+          );
+        }
+      },
+    );
+
+    if (matched != null && mounted) {
+      final regId = matched['id']?.toString() ?? '';
+      final isPassed =
+          (matched['status']?.toString() ?? '').toUpperCase() == 'PASSED';
+      setState(() {
+        _selectedRegId = regId;
+        _inputWeight = '';
+        _isCertified = isPassed;
+      });
+    }
+  }
+
   // --- 1. Athlete Selector Tray ---
-  Widget _buildAthleteSelectorTray(List<Map<String, dynamic>> registrations) {
+  Widget _buildAthleteSelectorTray(
+    List<Map<String, dynamic>> registrations,
+    String effectiveTournamentId,
+  ) {
     final filtered = registrations.where((r) {
       if (_filter == 'PENDING') {
         final status = (r['status']?.toString() ?? '').toUpperCase();
@@ -477,6 +539,48 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
             ),
             Row(
               children: [
+                GestureDetector(
+                  onTap: () => _openWeighInQrScanner(
+                    effectiveTournamentId,
+                    registrations,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.goldActionFill,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: AppTheme.goldPrimary,
+                        width: 0.9,
+                      ),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 11,
+                          color: AppTheme.goldPrimary,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'SCAN QR',
+                          style: TextStyle(
+                            fontFamily: 'Space Grotesk',
+                            fontSize: 9,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.textPure,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 _filterPill('ALL'),
                 const SizedBox(width: 6),
                 _filterPill('PENDING'),
@@ -529,13 +633,13 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppTheme.goldPrimary.withValues(alpha: 0.14)
-                                : AppTheme.glassSurface,
+                                ? AppTheme.goldSubtleFill
+                                : AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: isSelected
                                   ? AppTheme.goldPrimary
-                                  : AppTheme.borderTitanium,
+                                  : AppTheme.obsidianGlassBorder,
                               width: isSelected ? 1.5 : 1.0,
                             ),
                           ),
@@ -629,13 +733,13 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
       final borderColor = isCertified
           ? const Color(0xFF10B981)
           : (isOverweight
-              ? Color.lerp(const Color(0xFFEF4444), const Color(0xFFF59E0B), animValue)!
-              : AppTheme.borderTitanium);
+              ? Color.lerp(const Color(0xFFEF4444), AppTheme.goldPrimary, animValue)!
+              : AppTheme.obsidianGlassBorder);
 
       return Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: AppTheme.glassSurface,
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: borderColor,
@@ -685,7 +789,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                               width: 2.0,
                             ),
                             gradient: const RadialGradient(
-                              colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+                              colors: [AppTheme.obsidianGlassCard, AppTheme.obsidianGlassWell],
                             ),
                           ),
                           child: Center(
@@ -814,12 +918,12 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                                 ? const Color(0xFFEF4444).withValues(alpha: 0.15)
                                 : (measured != null
                                     ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                    : const Color(0xFF1E293B)),
+                                    : AppTheme.obsidianGlassWell),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
                               color: isOverweight
                                   ? const Color(0xFFEF4444)
-                                  : (measured != null ? const Color(0xFF10B981) : const Color(0xFF334155)),
+                                  : (measured != null ? const Color(0xFF10B981) : AppTheme.obsidianGlassBorder),
                             ),
                           ),
                           child: Text(
@@ -848,9 +952,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: AppTheme.glassSurface,
+                        color: AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppTheme.borderTitanium, width: 0.8),
+                        border: Border.all(color: AppTheme.obsidianGlassBorder, width: 0.8),
                       ),
                       child: const Row(
                         children: [
@@ -919,9 +1023,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppTheme.glassSurface,
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.borderTitanium),
+          border: Border.all(color: AppTheme.obsidianGlassBorder),
         ),
         child: Column(
           children: [
@@ -1011,9 +1115,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: AppTheme.glassSurface,
+            color: AppTheme.obsidianGlassWell,
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: AppTheme.borderTitanium),
+            border: Border.all(color: AppTheme.obsidianGlassBorder),
           ),
           child: Text(
             label,
@@ -1094,9 +1198,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
       child: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppTheme.glassSurface,
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.borderTitanium),
+          border: Border.all(color: AppTheme.obsidianGlassBorder),
         ),
         child: Column(
           children: [
@@ -1129,9 +1233,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                 child: Container(
                   height: 42,
                   decoration: BoxDecoration(
-                    color: AppTheme.glassSurface,
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.borderTitanium),
+                    border: Border.all(color: AppTheme.obsidianGlassBorder),
                   ),
                   alignment: Alignment.center,
                   child: const Text(
@@ -1169,9 +1273,9 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         child: Container(
           height: 64, // Strict 64dp height requirement
           decoration: BoxDecoration(
-            color: AppTheme.glassSurface,
+            color: AppTheme.obsidianGlassWell,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppTheme.borderTitanium),
+            border: Border.all(color: AppTheme.obsidianGlassBorder),
             boxShadow: const [
               BoxShadow(
                 color: Colors.black45,
@@ -1291,7 +1395,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                           colors: [Color(0xFF10B981), Color(0xFF059669)],
                         )
                       : null,
-                  color: canCertify ? null : const Color(0xFF1E293B),
+                  color: canCertify ? null : AppTheme.obsidianGlassCard,
                   boxShadow: canCertify
                       ? [
                           BoxShadow(

@@ -8,6 +8,7 @@ import '../../../core/api/dio_client.dart';
 import '../../../core/api/offline_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
@@ -200,7 +201,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF141A26),
+                      color: AppTheme.obsidianGlassCard,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: const Color(0xFFE23B3B).withValues(alpha: 0.35),
@@ -305,7 +306,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF141A26),
+                          color: AppTheme.obsidianGlassCard,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: const Color(0x80D4AF37),
@@ -421,7 +422,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                     OutlinedButton.icon(
                       key: const ValueKey('referee_record_next_round_btn'),
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: const Color(0xFF141A26),
+                        backgroundColor: AppTheme.obsidianGlassCard,
                         foregroundColor: const Color(0xFFF8FAFC),
                         side: const BorderSide(
                           color: AppTheme.overlayG6Border,
@@ -871,297 +872,97 @@ class _RefereeDashboardScreenState
             .toList()
         : <Map<String, dynamic>>[];
 
-    final qrTextCtrl = TextEditingController();
+    final List<Widget> quickChips = [
+      for (int idx = 0; idx < applied.length; idx++)
+        Builder(
+          builder: (chipCtx) {
+            final ath = applied[idx];
+            final athName = (ath['athleteName'] ??
+                    ath['name'] ??
+                    'Athlete ${idx + 1}')
+                .toString();
+            final athUserId = (ath['userId'] ??
+                    ath['athleteId'] ??
+                    ath['id'] ??
+                    'ath-$idx')
+                .toString();
+            final qrPayload = (ath['profileQrCode'] ??
+                    ath['settingsIdentityQr'] ??
+                    TournamentOfflineStore.buildSettingsAthleteIdentityQr(
+                      athleteId: athUserId,
+                    ))
+                .toString();
+            final isAlreadySlot1 = slotNumber == 2 &&
+                (_scannedAthlete1?['id']?.toString() ==
+                        ath['id']?.toString() ||
+                    _scannedAthlete1?['athleteName']?.toString() == athName);
 
-    await showModalBottomSheet<void>(
+            return ActionChip(
+              backgroundColor: isAlreadySlot1
+                  ? AppTheme.goldSubtleFill
+                  : AppTheme.obsidianGlassWell,
+              side: BorderSide(
+                color: isAlreadySlot1
+                    ? AppTheme.goldOutline
+                    : AppTheme.obsidianGlassBorder,
+              ),
+              avatar: const Icon(
+                Icons.qr_code_2_rounded,
+                size: 15,
+                color: AppTheme.goldPrimary,
+              ),
+              label: Text(
+                isAlreadySlot1 ? '$athName (1st)' : athName,
+                style: const TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPure,
+                ),
+              ),
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                Navigator.of(chipCtx).pop<String>(qrPayload);
+              },
+            );
+          },
+        ),
+    ];
+
+    final scannedQr = await showArmSphereQrScanner<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF0D111A),
-      barrierColor: Colors.black.withValues(alpha: 0.82),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        side: BorderSide(color: Color(0x66D4AF37), width: 1.3),
-      ),
-      builder: (ctx) {
-        return GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              18,
-              18,
-              MediaQuery.viewInsetsOf(ctx).bottom + 24,
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(ctx).height * 0.82,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Header
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.qr_code_scanner_rounded,
-                          color: AppTheme.goldPrimary,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              slotNumber == 1
-                                  ? 'SCAN 1ST ATHLETE QR CODE'
-                                  : 'SCAN 2ND ATHLETE QR CODE',
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              slotNumber == 1
-                                  ? 'Scan the first athlete at $assignedTableName'
-                                  : 'Scan the opponent athlete at $assignedTableName to verify matchup',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  // QR Code Input / Hardware Scanner Field
-                  TextField(
-                    controller: qrTextCtrl,
-                    onTapOutside: (_) =>
-                        FocusManager.instance.primaryFocus?.unfocus(),
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: const Color(0xFF141A26),
-                      labelText: 'Scan or Enter Athlete QR Code',
-                      hintText: 'ARMSPHERE-ATHLETE-QR:...',
-                      prefixIcon: const Icon(
-                        Icons.qr_code_2_rounded,
-                        color: AppTheme.goldPrimary,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: const Icon(
-                          Icons.check_circle_rounded,
-                          color: AppTheme.emerald,
-                        ),
-                        onPressed: () {
-                          final val = qrTextCtrl.text.trim();
-                          if (val.isNotEmpty) {
-                            Navigator.of(ctx).pop();
-                            _handleSingleAthleteQrScanned(
-                              slotNumber: slotNumber,
-                              rawQrInput: val,
-                              tournament: tournament,
-                              assignedTableNumber: assignedTableNumber,
-                              assignedTableName: assignedTableName,
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    onSubmitted: (val) {
-                      if (val.trim().isNotEmpty) {
-                        Navigator.of(ctx).pop();
-                        _handleSingleAthleteQrScanned(
-                          slotNumber: slotNumber,
-                          rawQrInput: val.trim(),
-                          tournament: tournament,
-                          assignedTableNumber: assignedTableNumber,
-                          assignedTableName: assignedTableName,
-                        );
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  Text(
-                    slotNumber == 1
-                        ? 'TAP AN ATHLETE QR BADGE TO SCAN 1ST ATHLETE'
-                        : 'TAP AN ATHLETE QR BADGE TO SCAN 2ND ATHLETE',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.7,
-                      color: AppTheme.goldPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Individual Athlete QR Badges (NO matchups shown here!)
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: applied.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (_, idx) {
-                        final ath = applied[idx];
-                        final athName = (ath['athleteName'] ??
-                                ath['name'] ??
-                                'Athlete ${idx + 1}')
-                            .toString();
-                        final athUserId = (ath['userId'] ??
-                                ath['athleteId'] ??
-                                ath['id'] ??
-                                'ath-$idx')
-                            .toString();
-                        final qrPayload = (ath['profileQrCode'] ??
-                                ath['settingsIdentityQr'] ??
-                                TournamentOfflineStore
-                                    .buildSettingsAthleteIdentityQr(
-                                  athleteId: athUserId,
-                                ))
-                            .toString();
-                        final isAlreadySlot1 = slotNumber == 2 &&
-                            (_scannedAthlete1?['id']?.toString() ==
-                                    ath['id']?.toString() ||
-                                _scannedAthlete1?['athleteName']?.toString() ==
-                                    athName);
-
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF141923),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isAlreadySlot1
-                                  ? AppTheme.goldPrimary.withValues(alpha: 0.45)
-                                  : const Color(0x28FFFFFF),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.obsidian,
-                                  borderRadius: BorderRadius.circular(9),
-                                  border: Border.all(
-                                    color: AppTheme.goldPrimary
-                                        .withValues(alpha: 0.45),
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.qr_code_2_rounded,
-                                  color: AppTheme.goldPrimary,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      athName,
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 13.5,
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                    if (isAlreadySlot1)
-                                      const Text(
-                                        'Scanned as 1st Athlete',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.goldPrimary,
-                                  foregroundColor: Colors.black,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  minimumSize: Size.zero,
-                                ),
-                                onPressed: () {
-                                  Navigator.of(ctx).pop();
-                                  _handleSingleAthleteQrScanned(
-                                    slotNumber: slotNumber,
-                                    rawQrInput: qrPayload,
-                                    tournament: tournament,
-                                    assignedTableNumber: assignedTableNumber,
-                                    assignedTableName: assignedTableName,
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.qr_code_scanner_rounded,
-                                  size: 15,
-                                ),
-                                label: const Text(
-                                  'SCAN QR',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
+      title: slotNumber == 1
+          ? 'Scan 1st Athlete QR'
+          : 'Scan 2nd Athlete QR',
+      subtitle: slotNumber == 1
+          ? 'Scan the first athlete at $assignedTableName'
+          : 'Scan the opponent athlete at $assignedTableName to verify matchup',
+      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+      manualButtonLabel: 'Verify Athlete QR',
+      quickPickerHeading: slotNumber == 1
+          ? 'REGISTERED ATHLETES (1ST SLOT FALLBACK)'
+          : 'REGISTERED ATHLETES (2ND SLOT FALLBACK)',
+      quickPickerChips: quickChips,
+      onValidate: (raw) async {
+        final clean = raw.trim();
+        if (clean.isEmpty) {
+          return const QrScanValidationResult<String>.invalid(
+            'Scan or enter a valid Athlete Profile QR code.',
+          );
+        }
+        return QrScanValidationResult<String>.valid(clean);
       },
     );
+
+    if (scannedQr != null && scannedQr.trim().isNotEmpty && mounted) {
+      _handleSingleAthleteQrScanned(
+        slotNumber: slotNumber,
+        rawQrInput: scannedQr.trim(),
+        tournament: tournament,
+        assignedTableNumber: assignedTableNumber,
+        assignedTableName: assignedTableName,
+      );
+    }
   }
 
   Future<void> _handleOfflineSafeRefereeSubmit({
@@ -1336,14 +1137,10 @@ class _RefereeDashboardScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF171D29), Color(0xFF0C0F16)],
-            ),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+              color: AppTheme.goldOutline,
               width: 1.3,
             ),
           ),
@@ -1488,16 +1285,14 @@ class _RefereeDashboardScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF161B26), Color(0xFF0C0F16)],
-            ),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: hasRedError
                   ? const Color(0xFFE23B3B)
                   : (isMatchVerified
                       ? AppTheme.emerald
-                      : AppTheme.goldPrimary.withValues(alpha: 0.45)),
+                      : AppTheme.goldOutline),
               width: 1.4,
             ),
           ),
@@ -1741,16 +1536,15 @@ class _RefereeDashboardScreenState
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor: _selectedWinSide == 'A'
-                                      ? const Color(0xFFD4AF37)
-                                          .withValues(alpha: 0.16)
-                                      : const Color(0xFF141A26),
+                                      ? AppTheme.goldSubtleFill
+                                      : AppTheme.obsidianGlassWell,
                                   foregroundColor: _selectedWinSide == 'A'
-                                      ? const Color(0xFFD4AF37)
+                                      ? AppTheme.goldPrimary
                                       : const Color(0xFFF8FAFC),
                                   side: BorderSide(
                                     color: _selectedWinSide == 'A'
-                                        ? const Color(0xFFD4AF37)
-                                        : AppTheme.overlayG6Border,
+                                        ? AppTheme.goldPrimary
+                                        : AppTheme.obsidianGlassBorder,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
@@ -1780,16 +1574,15 @@ class _RefereeDashboardScreenState
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor: _selectedWinSide == 'B'
-                                      ? const Color(0xFFD4AF37)
-                                          .withValues(alpha: 0.16)
-                                      : const Color(0xFF141A26),
+                                      ? AppTheme.goldSubtleFill
+                                      : AppTheme.obsidianGlassWell,
                                   foregroundColor: _selectedWinSide == 'B'
-                                      ? const Color(0xFFD4AF37)
+                                      ? AppTheme.goldPrimary
                                       : const Color(0xFFF8FAFC),
                                   side: BorderSide(
                                     color: _selectedWinSide == 'B'
-                                        ? const Color(0xFFD4AF37)
-                                        : AppTheme.overlayG6Border,
+                                        ? AppTheme.goldPrimary
+                                        : AppTheme.obsidianGlassBorder,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
@@ -2010,12 +1803,12 @@ class _RefereeDashboardScreenState
                     decoration: BoxDecoration(
                       color: _selectedWinSide == 'A'
                           ? AppTheme.emerald.withValues(alpha: 0.22)
-                          : const Color(0xFF10151F),
+                          : AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _selectedWinSide == 'A'
                             ? AppTheme.emerald
-                            : const Color(0x33FFFFFF),
+                            : AppTheme.obsidianGlassBorder,
                         width: _selectedWinSide == 'A' ? 1.5 : 1.0,
                       ),
                     ),
@@ -2075,12 +1868,12 @@ class _RefereeDashboardScreenState
                     decoration: BoxDecoration(
                       color: _selectedWinSide == 'B'
                           ? AppTheme.emerald.withValues(alpha: 0.22)
-                          : const Color(0xFF10151F),
+                          : AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _selectedWinSide == 'B'
                             ? AppTheme.emerald
-                            : const Color(0x33FFFFFF),
+                            : AppTheme.obsidianGlassBorder,
                         width: _selectedWinSide == 'B' ? 1.5 : 1.0,
                       ),
                     ),
@@ -2244,7 +2037,7 @@ class _RefereeDashboardScreenState
         ? const Color(0xFF2B0D11)
         : (isVerified
             ? const Color(0xFF0E281E)
-            : const Color(0xFF10151F));
+            : AppTheme.obsidianGlassWell);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -2863,7 +2656,55 @@ class _RefereeDashboardScreenState
                       color: AppTheme.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 46,
+                    child: OutlinedButton.icon(
+                      onPressed: isVerifying
+                          ? null
+                          : () async {
+                              final scanned = await showArmSphereRawQrScanner(
+                                context: modalCtx,
+                                title: 'Bout #${bout['boutOrder'] ?? 1} Profile QR',
+                                subtitle:
+                                    "Align the athlete's permanent Profile QR inside the frame",
+                                manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+                                manualButtonLabel: 'Verify Athlete QR',
+                              );
+                              if (scanned != null && scanned.trim().isNotEmpty) {
+                                qrTextCtrl.text = scanned.trim();
+                                await verifyQrPayload(scanned.trim());
+                              }
+                            },
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppTheme.goldActionFill,
+                        foregroundColor: AppTheme.textPure,
+                        side: const BorderSide(
+                          color: AppTheme.goldPrimary,
+                          width: 1.2,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 19,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      label: const Text(
+                        'OPEN CAMERA QR SCANNER',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.textPure,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: qrTextCtrl,
                     onSubmitted: verifyQrPayload,
@@ -2873,8 +2714,8 @@ class _RefereeDashboardScreenState
                     ),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: const Color(0xFF141822),
-                      hintText: 'Scan or enter permanent Profile QR...',
+                      fillColor: AppTheme.obsidianGlassWell,
+                      hintText: 'Or paste permanent Profile QR...',
                       prefixIcon: const Icon(
                         Icons.qr_code_2_rounded,
                         color: AppTheme.goldPrimary,
@@ -2894,12 +2735,12 @@ class _RefereeDashboardScreenState
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: const Color(0xFF141822),
+                            backgroundColor: AppTheme.obsidianGlassCard,
                             foregroundColor: AppTheme.textPure,
                             side: BorderSide(
                               color: challengerVerified
                                   ? AppTheme.emerald
-                                  : const Color(0x73D4AF37),
+                                  : AppTheme.goldOutline,
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                           ),
@@ -2929,12 +2770,12 @@ class _RefereeDashboardScreenState
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: const Color(0xFF141822),
+                            backgroundColor: AppTheme.obsidianGlassCard,
                             foregroundColor: AppTheme.textPure,
                             side: BorderSide(
                               color: opponentVerified
                                   ? AppTheme.emerald
-                                  : const Color(0x73D4AF37),
+                                  : AppTheme.goldOutline,
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                           ),
@@ -3292,9 +3133,9 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: const Color(0xFF121620),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x33FFFFFF)),
+          border: Border.all(color: AppTheme.obsidianGlassBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4311,7 +4152,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
             content: const Text(
               'Result saved on this device and queued to sync when connection returns.',
             ),
-            backgroundColor: const Color(0xFFF59E0B),
+            backgroundColor: AppTheme.goldPrimary,
             behavior: SnackBarBehavior.floating,
           ),
         );

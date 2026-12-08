@@ -395,7 +395,7 @@ class _WeighInVerificationWidgetState extends State<WeighInVerificationWidget>
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.35)),
                 ),
@@ -474,7 +474,7 @@ class _WeighInVerificationWidgetState extends State<WeighInVerificationWidget>
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+                          color: AppTheme.obsidianGlassWell,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: Colors.white12),
                         ),
@@ -565,7 +565,7 @@ class _WeighInVerificationWidgetState extends State<WeighInVerificationWidget>
       decoration: BoxDecoration(
         color: isHighlighted
             ? const Color(0xFF064E3B).withValues(alpha: 0.4)
-            : const Color(0xFF141E2F).withValues(alpha: 0.85),
+            : AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isHighlighted
@@ -636,7 +636,7 @@ class _WeighInVerificationWidgetState extends State<WeighInVerificationWidget>
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: accentColor.withValues(alpha: 0.3)),
       ),
@@ -718,7 +718,7 @@ class _WeighInVerificationWidgetState extends State<WeighInVerificationWidget>
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: Color(0xFF00E676), width: 1.5),

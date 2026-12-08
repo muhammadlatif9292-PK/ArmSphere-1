@@ -302,7 +302,7 @@ class _CompactBracketPreviewWidgetState extends State<CompactBracketPreviewWidge
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 16),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: const Color(0xFF00E5FF).withValues(alpha: 0.5),
@@ -418,7 +418,7 @@ class _CompactBracketPreviewWidgetState extends State<CompactBracketPreviewWidge
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: const Color(0xFF162032),
+            color: AppTheme.obsidianGlassWell,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: Colors.white12),
           ),
@@ -447,12 +447,12 @@ class _CompactBracketPreviewWidgetState extends State<CompactBracketPreviewWidge
   }
 
   Widget _buildCompactMatchCard(BracketMatchData match) {
-    Color cardBg = const Color(0xFF141E2F);
+    Color cardBg = AppTheme.obsidianGlassCard;
     Color borderColor = Colors.white12;
     double borderWidth = 1.0;
 
     if (match.isLiveNext) {
-      cardBg = const Color(0xFF1F2937);
+      cardBg = AppTheme.obsidianGlassWell;
       borderColor = AppTheme.goldPrimary;
       borderWidth = 1.5;
     } else if (match.isUserMatch) {

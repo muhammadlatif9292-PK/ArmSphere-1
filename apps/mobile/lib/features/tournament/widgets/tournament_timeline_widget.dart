@@ -154,7 +154,7 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
         width: double.infinity,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
-          color: const Color(0xFF0F172A),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
             color: Colors.white12,
@@ -197,7 +197,7 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.35),
@@ -299,7 +299,7 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
                 Expanded(
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E293B),
+                      backgroundColor: AppTheme.obsidianGlassWell,
                       foregroundColor: Colors.white,
                       minimumSize: const Size(0, 36),
                       padding: EdgeInsets.zero,
@@ -373,7 +373,7 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
                                     shape: BoxShape.circle,
                                     color: isCurrent
                                         ? AppTheme.goldPrimary
-                                        : (isPast ? const Color(0xFF00E676).withValues(alpha: 0.2) : const Color(0xFF1E293B)),
+                                        : (isPast ? const Color(0xFF00E676).withValues(alpha: 0.2) : AppTheme.obsidianGlassWell),
                                     border: Border.all(
                                       color: isCurrent
                                           ? Colors.white
@@ -448,8 +448,8 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
                               color: isCurrent
-                                  ? const Color(0xFF1E2B47)
-                                  : (isPast ? const Color(0xFF0D1424) : const Color(0xFF131D33)),
+                                  ? AppTheme.obsidianGlassWell
+                                  : (isPast ? const Color(0xFF0D1424) : AppTheme.obsidianGlassWell),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: isCurrent

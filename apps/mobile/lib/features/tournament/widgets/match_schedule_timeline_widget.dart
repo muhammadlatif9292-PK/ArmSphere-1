@@ -185,7 +185,7 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                      color: AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.white12),
                     ),
@@ -275,7 +275,7 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppTheme.goldPrimary : const Color(0xFF141E2F),
+            color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected ? AppTheme.goldPrimary : Colors.white12,
@@ -352,10 +352,10 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
                   return Container(
                     decoration: BoxDecoration(
                       color: isCompleted
-                          ? const Color(0xFF0F172A).withValues(alpha: 0.65) // Faded opacity for completed
+                          ? AppTheme.obsidianGlassWell // Faded opacity for completed
                           : isLive
                               ? const Color(0xFF1E1B4B) // Dark glowing background for live
-                              : const Color(0xFF141E2F), // Neutral dark for upcoming
+                              : AppTheme.obsidianGlassCard, // Neutral dark for upcoming
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: isCompleted
@@ -591,7 +591,7 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
                                                   ? 'Reminder removed for ${match['matchNumber']}'
                                                   : '✓ Push notification alert set for ${match['matchNumber']}',
                                             ),
-                                            backgroundColor: isReminderSet ? Colors.grey[800] : AppTheme.goldPrimary,
+                                            backgroundColor: isReminderSet ? AppTheme.obsidianGlassWell : AppTheme.goldPrimary,
                                           ),
                                         );
                                       },
@@ -600,7 +600,7 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
                                         decoration: BoxDecoration(
                                           color: isReminderSet
                                               ? AppTheme.goldPrimary.withValues(alpha: 0.2)
-                                              : const Color(0xFF1E293B),
+                                              : AppTheme.obsidianGlassWell,
                                           borderRadius: BorderRadius.circular(6),
                                           border: Border.all(
                                             color: isReminderSet ? AppTheme.goldPrimary : Colors.white12,
@@ -696,7 +696,7 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
       width: 22,
       height: 22,
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F),
+        color: AppTheme.obsidianGlassCard,
         shape: BoxShape.circle,
         border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.6), width: 1.5),
       ),

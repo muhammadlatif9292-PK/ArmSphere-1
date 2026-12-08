@@ -81,10 +81,10 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             colorScheme: const ColorScheme.dark(
               primary: AppTheme.goldPrimary,
               onPrimary: Colors.black,
-              surface: Color(0xFF0C101A),
+              surface: AppTheme.obsidianGlassHeader,
               onSurface: Colors.white,
             ),
-            dialogBackgroundColor: const Color(0xFF0C101A),
+            dialogBackgroundColor: AppTheme.obsidianGlassHeader,
           ),
           child: child!,
         );
@@ -301,7 +301,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             // Province Dropdown
             DropdownButtonFormField<String>(
               value: _selectedProvince,
-              dropdownColor: const Color(0xFF0C101A),
+              dropdownColor: AppTheme.obsidianGlassHeader,
               borderRadius: BorderRadius.circular(14),
               elevation: 16,
               iconEnabledColor: AppTheme.goldPrimary,
@@ -315,7 +315,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                 hint: 'Select Province',
                 icon: Icons.map_outlined,
               ).copyWith(
-                fillColor: const Color(0xFF0C101A),
+                fillColor: AppTheme.obsidianGlassWell,
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(

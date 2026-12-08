@@ -983,10 +983,21 @@ class _OrganizationProfileScreenState
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.goldPrimary,
-                          foregroundColor: Colors.black,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: AppTheme.goldActionFill,
+                          foregroundColor: AppTheme.textPure,
+                          side: const BorderSide(
+                            color: AppTheme.goldPrimary,
+                            width: 1.2,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                         onPressed: () async {
                           HapticFeedback.mediumImpact();
@@ -1006,12 +1017,20 @@ class _OrganizationProfileScreenState
                               ? Icons.edit_note_rounded
                               : Icons.how_to_reg_rounded,
                           size: 16,
+                          color: AppTheme.goldPrimary,
                         ),
                         label: Text(
                           existingRegistration != null
                               ? 'UPDATE DIVISION'
                               : 'APPLY / REGISTER',
-                          style: const TextStyle(fontWeight: FontWeight.w900),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            color: AppTheme.textPure,
+                          ),
                         ),
                       ),
                     ),

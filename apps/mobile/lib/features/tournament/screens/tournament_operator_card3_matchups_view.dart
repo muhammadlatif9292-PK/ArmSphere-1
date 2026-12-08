@@ -1511,7 +1511,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.titanium,
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
             side: const BorderSide(color: AppTheme.goldPrimary),
@@ -1529,7 +1529,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  dropdownColor: const Color(0xFF131722),
+                  dropdownColor: AppTheme.obsidianGlassHeader,
                   borderRadius: BorderRadius.circular(12),
                   elevation: 8,
                   initialValue: selectedA,
@@ -1553,7 +1553,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  dropdownColor: const Color(0xFF131722),
+                  dropdownColor: AppTheme.obsidianGlassHeader,
                   borderRadius: BorderRadius.circular(12),
                   elevation: 8,
                   initialValue: selectedB,
@@ -1589,7 +1589,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 if (_tableCount > 1) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    dropdownColor: const Color(0xFF131722),
+                    dropdownColor: AppTheme.obsidianGlassHeader,
                     borderRadius: BorderRadius.circular(12),
                     elevation: 8,
                     initialValue: selectedTable,
@@ -1742,7 +1742,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.titanium,
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
             side: const BorderSide(color: AppTheme.goldPrimary),
@@ -1760,7 +1760,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  dropdownColor: const Color(0xFF131722),
+                  dropdownColor: AppTheme.obsidianGlassHeader,
                   borderRadius: BorderRadius.circular(12),
                   elevation: 8,
                   initialValue: selectedA,
@@ -1784,7 +1784,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  dropdownColor: const Color(0xFF131722),
+                  dropdownColor: AppTheme.obsidianGlassHeader,
                   borderRadius: BorderRadius.circular(12),
                   elevation: 8,
                   initialValue: selectedB,
@@ -1819,7 +1819,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 if (_tableCount > 1) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    dropdownColor: const Color(0xFF131722),
+                    dropdownColor: AppTheme.obsidianGlassHeader,
                     borderRadius: BorderRadius.circular(12),
                     elevation: 8,
                     initialValue: selectedTable,
@@ -2048,10 +2048,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           decoration: BoxDecoration(
             color: selected
                 ? activeBorderColor.withValues(alpha: 0.2)
-                : const Color(0xFF131722),
+                : AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: selected ? activeBorderColor : const Color(0x28FFFFFF),
+              color: selected ? activeBorderColor : AppTheme.obsidianGlassBorder,
               width: selected ? 1.3 : 1.0,
             ),
           ),
@@ -2119,18 +2119,14 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       vertical: 8.5,
                     ),
                     decoration: BoxDecoration(
-                      gradient: _selectedCategory == cat
-                          ? const LinearGradient(
-                              colors: [Color(0xFF2D2412), Color(0xFF151109)],
-                            )
-                          : const LinearGradient(
-                              colors: [Color(0xFF151923), Color(0xFF0C0F16)],
-                            ),
+                      color: _selectedCategory == cat
+                          ? AppTheme.goldActionFill
+                          : AppTheme.obsidianGlassCard,
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: _selectedCategory == cat
                             ? AppTheme.goldPrimary
-                            : const Color(0x28FFFFFF),
+                            : AppTheme.obsidianGlassBorder,
                         width: _selectedCategory == cat ? 1.35 : 1.0,
                       ),
                     ),
@@ -2158,14 +2154,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF161C27), Color(0xFF0C1017)],
-              ),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.42),
+                color: AppTheme.goldOutline,
                 width: 1.15,
               ),
             ),
@@ -2678,13 +2670,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                           ),
                           decoration: BoxDecoration(
                             color: isSel
-                                ? AppTheme.goldPrimary.withValues(alpha: 0.2)
-                                : const Color(0xFF131722),
+                                ? AppTheme.goldSubtleFill
+                                : AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: isSel
                                   ? AppTheme.goldPrimary
-                                  : const Color(0x28FFFFFF),
+                                  : AppTheme.obsidianGlassBorder,
                               width: isSel ? 1.3 : 1.0,
                             ),
                           ),
@@ -2861,12 +2853,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               return Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF121620),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: canSmartPair
-                        ? const Color(0x28FFFFFF)
-                        : AppTheme.warning.withValues(alpha: 0.45),
+                        ? AppTheme.obsidianGlassBorder
+                        : AppTheme.goldOutline,
                   ),
                 ),
                 child: Row(
@@ -2934,7 +2926,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       key: const ValueKey('card3_dynamic_free_table_queue_panel'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF111621),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppTheme.cyan.withValues(alpha: 0.45)),
       ),
@@ -3198,7 +3190,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF12151E),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: medalColor.withValues(alpha: pos == 1 ? 0.85 : 0.45),
@@ -3373,7 +3365,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF121620),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.45)),
         ),
@@ -3390,10 +3382,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFF151923),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(14),
               border:
-                  Border.all(color: AppTheme.warning.withValues(alpha: 0.55)),
+                  Border.all(color: AppTheme.goldOutline),
             ),
             child: Row(
               children: [

@@ -399,7 +399,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                       vertical: 4.5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                      color: AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: AppTheme.goldPrimary.withValues(alpha: 0.35),
@@ -488,7 +488,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                         height: 24,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFF141E2F),
+                          color: AppTheme.obsidianGlassCard,
                           border: Border.all(
                             color: accentColor,
                             width: isInProgress ? 2.0 : 1.5,
@@ -557,7 +557,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+                    color: AppTheme.obsidianGlassCard,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isInProgress
@@ -740,7 +740,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B),
+          color: AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: Colors.white12),
         ),

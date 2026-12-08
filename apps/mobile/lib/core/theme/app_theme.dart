@@ -26,8 +26,8 @@ class AppTheme {
   /// Midnight Graphite (#0B0F19)
   static const Color graphite = Color(0xFF0B0F19);
 
-  /// Precision Machined Titanium container (#151B24) - For primary cards and panels.
-  static const Color titanium = Color(0xFF151B24);
+  /// Translucent obsidian glass card container (Teams & Clubs benchmark ~84% #0D1017).
+  static const Color titanium = Color(0xD60D1017);
 
   /// Smoked-Obsidian Crystal Glass card surface -> 100% Pure Crystal Transparent.
   static const Color cardSurface = Colors.transparent;
@@ -41,11 +41,11 @@ class AppTheme {
   /// Backward-compatible alias for elevatedSurface.
   static const Color surfaceElevated = Colors.transparent;
 
-  /// Silver Plane structural substrate (#202832).
-  static const Color silverPlane = Color(0xFF202832);
+  /// Translucent obsidian glass header/elevated substrate (~86% #0F1219).
+  static const Color silverPlane = Color(0xDC0F1219);
 
-  /// Dark brushed steel surface (#1A2330).
-  static const Color brushedSteel = Color(0xFF1A2330);
+  /// Recessed translucent obsidian well surface (~78% #0A0D14).
+  static const Color brushedSteel = Color(0xC80A0D14);
 
   /// Recessed inner well container -> 100% Pure Crystal Transparent.
   static const Color recessedSurface = Colors.transparent;
@@ -96,9 +96,30 @@ class AppTheme {
   /// Canonical G6 backdrop scrim (70% black = 0xB3000000).
   static const Color overlayG6Barrier = Color(0xB3000000);
 
-  /// Canonical G1/G2 scrimmed dark charcoal card fill (~83% opaque) for legible
-  /// data cards & form containers over detailed 3D backdrops.
-  static const Color scrimmedCardSurface = Color(0xD40B0F18);
+  /// Canonical G1/G2 scrimmed dark charcoal card fill (~84% opaque obsidian glass,
+  /// matching the Teams & Clubs benchmark) for legible data cards & containers.
+  static const Color scrimmedCardSurface = Color(0xD60D1017);
+
+  /// Teams & Clubs benchmark translucent obsidian glass card base (~84% #0D1017).
+  static const Color obsidianGlassCard = Color(0xD60D1017);
+
+  /// Teams & Clubs benchmark translucent obsidian glass header/sheet base (~86% #0F1219).
+  static const Color obsidianGlassHeader = Color(0xDC0F1219);
+
+  /// Recessed translucent obsidian well for text inputs & inner stat containers (~78% #0A0D14).
+  static const Color obsidianGlassWell = Color(0xC80A0D14);
+
+  /// Subtle translucent white hairline border matching Teams & Clubs (20% white).
+  static const Color obsidianGlassBorder = Color(0x33FFFFFF);
+
+  /// Teams & Clubs gold border/outline token (45% Championship Gold #D4AF37).
+  static const Color goldOutline = Color(0x73D4AF37);
+
+  /// Teams & Clubs subtle gold glass fill (13% Championship Gold #D4AF37).
+  static const Color goldSubtleFill = Color(0x22D4AF37);
+
+  /// Teams & Clubs dark gold obsidian action button fill (~80% deep obsidian-gold).
+  static const Color goldActionFill = Color(0xCC18150E);
 
   /// Canonical frosted dark obsidian AppBar surface (~82% #070A11).
   static const Color frostedAppBarSurface = Color(0xD1070A11);
@@ -215,9 +236,9 @@ class AppTheme {
   /// Restrained 12% Emerald glow.
   static const Color emeraldGlow = Color(0x1F10B981);
 
-  /// High-contrast Warning Amber (#F59E0B).
-  static const Color warning = Color(0xFFF59E0B);
-  static const Color secondaryAccent = warning;
+  /// Unified Warning / Secondary Gold (#D4AF37) harmonized to Teams & Clubs Champagne Gold.
+  static const Color warning = goldPrimary;
+  static const Color secondaryAccent = goldPrimary;
 
   /// High-contrast Orange (#F97316).
   static const Color accentOrange = Color(0xFFF97316);
@@ -667,8 +688,8 @@ class AppTheme {
         surfaceContainerLowest: voidBackground,
         surfaceContainerLow: background,
         surfaceContainer: overlayG6Surface,
-        surfaceContainerHigh: Color(0xFF141926),
-        surfaceContainerHighest: Color(0xFF1A2030),
+        surfaceContainerHigh: obsidianGlassCard,
+        surfaceContainerHighest: obsidianGlassHeader,
         primary: goldPrimary,
         secondary: secondaryAccent,
         error: error,

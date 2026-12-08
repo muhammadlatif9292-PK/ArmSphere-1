@@ -64,7 +64,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A).withValues(alpha: 0.90),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: const Color(0xFFFF2A6D).withValues(alpha: 0.5),
@@ -194,12 +194,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      const Color(0xFF1E1B4B).withValues(alpha: 0.8),
-                      const Color(0xFF0F172A).withValues(alpha: 0.9),
-                    ],
-                  ),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0xFF00E5FF).withValues(alpha: 0.3)),
                 ),
@@ -293,7 +288,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
                         Container(
                           height: 8,
                           width: double.infinity,
-                          color: const Color(0xFF1E293B),
+                          color: AppTheme.obsidianGlassWell,
                         ),
                         AnimatedBuilder(
                           animation: _pulseAnimation,
@@ -305,7 +300,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(8),
                                   gradient: const LinearGradient(
-                                    colors: [Color(0xFFFFB300), Color(0xFFFF2A6D)],
+                                    colors: [AppTheme.goldPrimary, Color(0xFFFF2A6D)],
                                   ),
                                   boxShadow: [
                                     BoxShadow(
@@ -378,9 +373,9 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF162032).withValues(alpha: 0.7),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white12),
+                  border: Border.all(color: AppTheme.obsidianGlassBorder),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -470,7 +465,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F).withValues(alpha: 0.8),
+        color: AppTheme.obsidianGlassWell,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: accentColor.withValues(alpha: 0.25)),
       ),
@@ -519,7 +514,7 @@ class _LiveTournamentStatusCardState extends State<LiveTournamentStatusCard> wit
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Row(
             children: [

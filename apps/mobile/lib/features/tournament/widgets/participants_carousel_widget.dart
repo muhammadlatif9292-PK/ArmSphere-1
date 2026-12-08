@@ -156,7 +156,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
+                        color: AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -231,7 +231,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.goldPrimary : const Color(0xFF141E2F),
+          color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: isSelected ? AppTheme.goldPrimary : Colors.white12,
@@ -267,7 +267,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
             child: Container(
               width: 165,
               decoration: BoxDecoration(
-                color: const Color(0xFF141E2F),
+                color: AppTheme.obsidianGlassCard,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: (athlete['leagueColor'] as Color).withValues(alpha: 0.4),
@@ -297,7 +297,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) => Container(
                             height: 110,
-                            color: const Color(0xFF1E293B),
+                            color: AppTheme.obsidianGlassWell,
                             child: const Center(
                               child: Icon(Icons.person_rounded, size: 40, color: Colors.white38),
                             ),
@@ -489,7 +489,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
               color: Colors.transparent,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
                     color: (athlete['leagueColor'] as Color),
@@ -528,7 +528,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
                                     colors: [
                                       Colors.black.withValues(alpha: 0.3),
                                       Colors.transparent,
-                                      const Color(0xFF0F172A),
+                                      AppTheme.obsidianGlassCard,
                                     ],
                                   ),
                                 ),
@@ -752,7 +752,7 @@ class _ParticipantsCarouselWidgetState extends State<ParticipantsCarouselWidget>
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF141E2F),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),

@@ -21,14 +21,14 @@ class TournamentFloatingActionBarWidget extends StatelessWidget {
     String buttonText = 'REGISTER FOR TOURNAMENT';
     IconData buttonIcon = Icons.how_to_reg_rounded;
     Color gradientStart = AppTheme.goldPrimary;
-    Color gradientEnd = const Color(0xFFFFC107);
+    Color gradientEnd = AppTheme.goldDark;
     Color textColor = Colors.black;
 
     if (status == 'COMPLETED' || status == 'FINISHED') {
       buttonText = 'VIEW CHAMPIONSHIP RESULTS';
       buttonIcon = Icons.emoji_events_rounded;
       gradientStart = AppTheme.goldPrimary;
-      gradientEnd = const Color(0xFFFFC107);
+      gradientEnd = AppTheme.goldDark;
       textColor = Colors.black;
     } else if (status == 'LIVE') {
       buttonText = 'WATCH LIVE BROADCAST';
@@ -54,7 +54,7 @@ class TournamentFloatingActionBarWidget extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A).withValues(alpha: 0.92),
+        color: AppTheme.obsidianGlassHeader,
         border: Border(
           top: BorderSide(
             color: AppTheme.goldPrimary.withValues(alpha: 0.3),

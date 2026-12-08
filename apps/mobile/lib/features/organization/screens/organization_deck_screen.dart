@@ -179,7 +179,7 @@ class _OrganizationDeckScreenState
     return Container(
       padding: EdgeInsets.fromLTRB(16, topPadding + 6, 12, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF0C101A),
+        color: AppTheme.obsidianGlassHeader,
         border: Border(
           bottom: BorderSide(
             color: AppTheme.goldPrimary.withValues(alpha: 0.25),
@@ -202,7 +202,7 @@ class _OrganizationDeckScreenState
             height: 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFF141A28),
+              color: AppTheme.obsidianGlassCard,
               border: Border.all(
                 color: AppTheme.goldPrimary.withValues(alpha: 0.75),
                 width: 1.2,
@@ -302,7 +302,7 @@ class _OrganizationDeckScreenState
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             style: IconButton.styleFrom(
-              backgroundColor: const Color(0xFF131A29),
+              backgroundColor: AppTheme.obsidianGlassCard,
               side: BorderSide(
                 color: AppTheme.emerald.withValues(alpha: 0.4),
                 width: 0.9,

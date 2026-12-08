@@ -48,7 +48,7 @@ class _LiveStreamCardWidgetState extends State<LiveStreamCardWidget>
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: const Color(0xFFFF2A6D).withValues(alpha: 0.5),
@@ -378,7 +378,7 @@ class _LiveStreamCardWidgetState extends State<LiveStreamCardWidget>
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [

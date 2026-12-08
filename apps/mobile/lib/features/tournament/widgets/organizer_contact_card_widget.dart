@@ -140,7 +140,7 @@ class OrganizerContactCardWidget extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: AppTheme.goldPrimary.withValues(alpha: 0.25),
@@ -155,7 +155,7 @@ class OrganizerContactCardWidget extends StatelessWidget {
                         gradient: LinearGradient(
                           colors: [
                             AppTheme.goldPrimary.withValues(alpha: 0.3),
-                            const Color(0xFF1E293B),
+                            AppTheme.obsidianGlassWell,
                           ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
@@ -317,7 +317,7 @@ class OrganizerContactCardWidget extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: accentColor.withValues(alpha: 0.3),

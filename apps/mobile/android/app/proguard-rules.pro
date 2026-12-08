@@ -31,3 +31,11 @@
 # Play Core & Flutter Deferred Components (SplitCompat)
 -dontwarn com.google.android.play.core.**
 
+# Mobile Scanner (AndroidX CameraX & Google ML Kit Barcode Scanning)
+-keep class androidx.camera.** { *; }
+-dontwarn androidx.camera.**
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-dontwarn com.google.android.gms.internal.mlkit_vision_barcode.**
+

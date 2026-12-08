@@ -1426,11 +1426,11 @@ class _TournamentOperatorDashboardScreenState
       context: context,
       barrierColor: const Color(0xCC030509),
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF131722),
+        backgroundColor: AppTheme.obsidianGlassHeader,
         elevation: 16,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0x4DFFFFFF), width: 1.0),
+          side: const BorderSide(color: AppTheme.obsidianGlassBorder, width: 1.0),
         ),
         title: const Row(
           children: [
@@ -3605,10 +3605,10 @@ class _TournamentOperatorDashboardScreenState
                               vertical: 3.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xCC0B101B),
+                              color: AppTheme.obsidianGlassWell,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: const Color(0x2EFFFFFF),
+                                color: AppTheme.obsidianGlassBorder,
                               ),
                             ),
                             child: Text(
@@ -3659,9 +3659,9 @@ class _TournamentOperatorDashboardScreenState
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xCC0B101B),
+          color: AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(7),
-          border: Border.all(color: const Color(0x28FFFFFF)),
+          border: Border.all(color: AppTheme.obsidianGlassBorder),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -4454,7 +4454,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                         children: [
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              dropdownColor: const Color(0xFF0C101A),
+                              dropdownColor: AppTheme.obsidianGlassHeader,
                               borderRadius: BorderRadius.circular(14),
                               elevation: 16,
                               iconEnabledColor: AppTheme.goldPrimary,
@@ -4471,7 +4471,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                               decoration: InputDecoration(
                                 labelText: 'Province *',
                                 filled: true,
-                                fillColor: const Color(0xFF0C101A),
+                                fillColor: AppTheme.obsidianGlassWell,
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   borderSide: BorderSide(
@@ -4724,10 +4724,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: const Color(0xCC0B101B),
+                            color: AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: AppTheme.warning.withValues(alpha: 0.5),
+                              color: AppTheme.goldOutline,
                             ),
                           ),
                           child: const Text(
@@ -4956,10 +4956,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xCC0B101B),
+                          color: AppTheme.obsidianGlassCard,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                            color: AppTheme.goldOutline,
                           ),
                         ),
                         child: Row(
@@ -5428,9 +5428,9 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xCC0B101B),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: const Color(0x28FFFFFF)),
+            border: Border.all(color: AppTheme.obsidianGlassBorder),
           ),
           child: Row(
             children: [
@@ -5582,9 +5582,9 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: const Color(0xCC0B101B),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(11),
-              border: Border.all(color: const Color(0x28FFFFFF)),
+              border: Border.all(color: AppTheme.obsidianGlassBorder),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -5852,12 +5852,12 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
         height: 58,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: enabled ? const Color(0xCC0D1322) : const Color(0x80070A11),
+          color: enabled ? AppTheme.obsidianGlassCard : AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: enabled
-                ? AppTheme.goldPrimary.withValues(alpha: 0.65)
-                : const Color(0x24FFFFFF),
+                ? AppTheme.goldOutline
+                : AppTheme.obsidianGlassBorder,
             width: enabled ? 1.3 : 1.0,
           ),
         ),
@@ -6022,24 +6022,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            gradient: selected
-                ? const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0x38D4AF37),
-                      Color(0xE6070A11),
-                    ],
-                  )
-                : const LinearGradient(
-                    colors: [
-                      Color(0xCC0B101B),
-                      Color(0xE6070A11),
-                    ],
-                  ),
+            color: selected ? AppTheme.goldActionFill : AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? AppTheme.goldPrimary : const Color(0x2EFFFFFF),
+              color: selected ? AppTheme.goldPrimary : AppTheme.obsidianGlassBorder,
               width: selected ? 1.5 : 1.0,
             ),
           ),
@@ -7037,22 +7023,10 @@ class _AwardsPrizesSubScreenViewState
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            gradient: selected
-                ? const LinearGradient(
-                    colors: [
-                      Color(0x40D4AF37),
-                      Color(0x18D4AF37),
-                    ],
-                  )
-                : const LinearGradient(
-                    colors: [
-                      Color(0xCC0B101B),
-                      Color(0xE6070A11),
-                    ],
-                  ),
+            color: selected ? AppTheme.goldActionFill : AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: selected ? AppTheme.goldPrimary : const Color(0x2EFFFFFF),
+              color: selected ? AppTheme.goldPrimary : AppTheme.obsidianGlassBorder,
               width: selected ? 1.4 : 1.0,
             ),
           ),
@@ -7093,22 +7067,10 @@ class _AwardsPrizesSubScreenViewState
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            gradient: selected
-                ? const LinearGradient(
-                    colors: [
-                      Color(0x36D4AF37),
-                      Color(0xE6070A11),
-                    ],
-                  )
-                : const LinearGradient(
-                    colors: [
-                      Color(0xCC0B101B),
-                      Color(0xE6070A11),
-                    ],
-                  ),
+            color: selected ? AppTheme.goldActionFill : AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? AppTheme.goldPrimary : const Color(0x2EFFFFFF),
+              color: selected ? AppTheme.goldPrimary : AppTheme.obsidianGlassBorder,
               width: selected ? 1.4 : 1.0,
             ),
           ),

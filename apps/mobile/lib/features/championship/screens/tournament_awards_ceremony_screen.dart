@@ -742,7 +742,7 @@ class _TournamentAwardsCeremonyScreenState
                   height: isChampion ? 56 : 46,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF1E293B),
+                    color: AppTheme.obsidianGlassWell,
                     border: Border.all(
                       color: accentColor,
                       width: isChampion ? 2.5 : 2.0,

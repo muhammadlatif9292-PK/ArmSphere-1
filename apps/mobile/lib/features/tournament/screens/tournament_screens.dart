@@ -2155,7 +2155,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       case 'IN BOUT':
         return AppTheme.verifiedEmerald;
       case 'ON DECK':
-        return const Color(0xFFF59E0B); // Amber
+        return AppTheme.goldLight; // Soft Gold
       case 'READY':
         return AppTheme.goldPrimary; // Gold
       default:

@@ -102,14 +102,14 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
       case 2:
         return {
           'statusLabel': 'REGISTRATION PENDING',
-          'accentColor': const Color(0xFFFFB300),
+          'accentColor': AppTheme.goldPrimary,
           'icon': Icons.hourglass_top_rounded,
           'explanation': 'Registration submitted! Payment proof uploaded and awaiting organizer sign-off.',
           'nextAction': 'Verification in progress. Usually confirmed within 2-4 hours.',
           'ctaText': 'VIEW REGISTRATION RECEIPT',
           'ctaIcon': Icons.receipt_long_rounded,
           'textColor': Colors.black,
-          'gradient': const [Color(0xFFFFB300), Color(0xFFFF8F00)],
+          'gradient': const [AppTheme.goldPrimary, AppTheme.goldDark],
           'onCtaTap': (BuildContext ctx) => _showModal(ctx, 'REGISTRATION PENDING RECEIPT', 'Payment Reference $paymentRef under review by tournament organizers.'),
         };
       case 3:
@@ -205,14 +205,14 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
         final standing = reg?['finalStanding']?.toString() ?? 'Completed';
         return {
           'statusLabel': 'COMPLETED',
-          'accentColor': const Color(0xFFFFD700),
+          'accentColor': AppTheme.goldPrimary,
           'icon': Icons.emoji_events_rounded,
           'explanation': 'Championship Finished! Standing: $standing.',
           'nextAction': 'Download verified digital certificate & view full standings.',
           'ctaText': 'VIEW RESULTS & CERTIFICATE',
           'ctaIcon': Icons.card_membership_rounded,
           'textColor': Colors.black,
-          'gradient': const [Color(0xFFFFD700), Color(0xFFFF8F00)],
+          'gradient': const [AppTheme.goldPrimary, AppTheme.goldDark],
           'onCtaTap': (BuildContext ctx) => _showCertificateModal(ctx),
         };
     }
@@ -429,7 +429,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
               Icon(
                 hasValidCert ? Icons.workspace_premium_rounded : Icons.pending_actions_rounded,
                 size: 44,
-                color: hasValidCert ? const Color(0xFFFFD700) : Colors.amber,
+                color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
               ),
               const SizedBox(height: 12),
               const Text(
@@ -452,13 +452,13 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: hasValidCert
-                      ? const Color(0xFFFFD700).withValues(alpha: 0.12)
-                      : Colors.amber.withValues(alpha: 0.12),
+                      ? AppTheme.goldPrimary.withValues(alpha: 0.12)
+                      : AppTheme.goldLight.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: hasValidCert
-                        ? const Color(0xFFFFD700).withValues(alpha: 0.4)
-                        : Colors.amber.withValues(alpha: 0.4),
+                        ? AppTheme.goldPrimary.withValues(alpha: 0.4)
+                        : AppTheme.goldLight.withValues(alpha: 0.4),
                   ),
                 ),
                 child: Row(
@@ -467,7 +467,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                     Icon(
                       hasValidCert ? Icons.verified_rounded : Icons.info_outline_rounded,
                       size: 15,
-                      color: hasValidCert ? const Color(0xFFFFD700) : Colors.amber,
+                      color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
                     ),
                     const SizedBox(width: 8),
                     Flexible(
@@ -478,7 +478,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
-                          color: hasValidCert ? const Color(0xFFFFD700) : Colors.amber,
+                          color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
                         ),
                       ),
                     ),
@@ -488,11 +488,11 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: hasValidCert ? const Color(0xFFFFD700) : const Color(0xFF1E293B),
+                  backgroundColor: hasValidCert ? AppTheme.goldPrimary : AppTheme.obsidianGlassWell,
                   foregroundColor: hasValidCert ? Colors.black : Colors.white70,
                   minimumSize: const Size(double.infinity, 44),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  side: hasValidCert ? null : const BorderSide(color: Colors.white24),
+                  side: hasValidCert ? null : const BorderSide(color: AppTheme.obsidianGlassBorder),
                 ),
                 onPressed: () {
                   Navigator.pop(ctx);
@@ -500,7 +500,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('✓ Opening verified certificate...'),
-                        backgroundColor: Color(0xFFFFD700),
+                        backgroundColor: AppTheme.goldPrimary,
                       ),
                     );
                   } else {
@@ -509,7 +509,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                         content: Text(
                           'Official digital certificate generation is pending external federation service integration. Status: PENDING EXTERNAL SERVICE.',
                         ),
-                        backgroundColor: Colors.amber,
+                        backgroundColor: AppTheme.goldPrimary,
                       ),
                     );
                   }
@@ -536,7 +536,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Row(
             children: [
@@ -594,7 +594,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
         return Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: const Color(0xFF0F172A),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: accentColor.withValues(alpha: 0.35 + (0.25 * pulseVal)),
@@ -693,7 +693,7 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0B111E),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: accentColor.withValues(alpha: 0.25)),
                   ),
@@ -781,9 +781,9 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF162032).withValues(alpha: 0.8),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white12),
+                    border: Border.all(color: AppTheme.obsidianGlassBorder),
                   ),
                   child: Row(
                     children: [

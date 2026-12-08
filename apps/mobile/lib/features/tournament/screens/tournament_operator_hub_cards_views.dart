@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_horizontal_chip_strip.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -26,7 +27,7 @@ void showHoldFullTextPopup(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.65),
     builder: (ctx) => Dialog(
-      backgroundColor: const Color(0xFF121722),
+      backgroundColor: AppTheme.obsidianGlassHeader,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: const BorderSide(color: AppTheme.goldPrimary, width: 1.4),
@@ -537,7 +538,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             initialValue: selectedDiv['label'],
-                            dropdownColor: const Color(0xFF131722),
+                            dropdownColor: AppTheme.obsidianGlassHeader,
                             borderRadius: BorderRadius.circular(12),
                             elevation: 8,
                             style: const TextStyle(
@@ -1043,15 +1044,15 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                   )
                                 : const LinearGradient(
                                     colors: [
-                                      Color(0xFF141821),
-                                      Color(0xFF0C0F15),
+                                      AppTheme.obsidianGlassCard,
+                                      AppTheme.obsidianGlassWell,
                                     ],
                                   ),
                             borderRadius: BorderRadius.circular(11),
                             border: Border.all(
                               color: isSelected
                                   ? activeColor
-                                  : const Color(0x28FFFFFF),
+                                  : AppTheme.obsidianGlassBorder,
                               width: isSelected ? 1.3 : 1.0,
                             ),
                           ),
@@ -1292,10 +1293,10 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF1B2130),
+                                    color: AppTheme.goldSubtleFill,
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(
-                                      color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                      color: AppTheme.goldOutline,
                                     ),
                                   ),
                                   child: Text(
@@ -1746,285 +1747,32 @@ class _Card4WeighInVerificationViewState
 
   Future<void> _openProfileQrScannerSheet() async {
     HapticFeedback.selectionClick();
-    final qrController = TextEditingController();
-    String? errorText;
+    FocusManager.instance.primaryFocus?.unfocus();
 
     final Map<String, dynamic>? matchedAthlete =
-        await showModalBottomSheet<Map<String, dynamic>>(
+        await showArmSphereQrScanner<Map<String, dynamic>>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (sheetCtx, setSheetState) {
-            void attemptLookup() {
-              final raw = qrController.text.trim();
-              if (raw.isEmpty) {
-                setSheetState(() {
-                  errorText = 'Scan or enter an athlete Profile QR code.';
-                });
-                return;
-              }
-              final found = _findAthleteByQrOrId(raw);
-              if (found == null) {
-                HapticFeedback.heavyImpact();
-                setSheetState(() {
-                  errorText = 'No registered athlete matched that QR code.';
-                });
-                return;
-              }
-              HapticFeedback.mediumImpact();
-              Navigator.of(sheetCtx).pop(found);
-            }
-
-            final bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
-            return Padding(
-              padding: EdgeInsets.only(bottom: bottomInset),
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Color(0xFF101520),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                  border: Border(
-                    top: BorderSide(color: Color(0x66D4AF37), width: 1.4),
-                  ),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.22),
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.qr_code_scanner_rounded,
-                                color: AppTheme.goldPrimary,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Profile QR Scanner',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    "Scan or paste athlete's permanent ArmSphere Profile QR",
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: () => Navigator.of(sheetCtx).pop(),
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          height: 132,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0A0E17),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.55),
-                              width: 1.4,
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.qr_code_2_rounded,
-                                size: 46,
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.85),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Align Athlete Profile QR or Paste Payload Below',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: qrController,
-                          autofocus: true,
-                          textInputAction: TextInputAction.search,
-                          onSubmitted: (_) => attemptLookup(),
-                          onChanged: (_) {
-                            setSheetState(() {
-                              errorText = null;
-                            });
-                          },
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'ARMSPHERE-ATHLETE-... or Athlete ID',
-                            hintStyle: const TextStyle(
-                              color: AppTheme.textMuted,
-                              fontSize: 13,
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.qr_code_rounded,
-                              color: AppTheme.goldPrimary,
-                              size: 20,
-                            ),
-                            suffixIcon: qrController.text.isNotEmpty
-                                ? IconButton(
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                      color: AppTheme.textSecondary,
-                                    ),
-                                    onPressed: () {
-                                      qrController.clear();
-                                      setSheetState(() => errorText = null);
-                                    },
-                                  )
-                                : null,
-                            filled: true,
-                            fillColor: const Color(0xFF171E2E),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.14),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.14),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.goldPrimary,
-                                width: 1.4,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (errorText != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.crimson.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppTheme.crimson.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.error_outline_rounded,
-                                  color: AppTheme.crimson,
-                                  size: 16,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    errorText!,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.crimson,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          height: 48,
-                          child: ElevatedButton.icon(
-                            onPressed: attemptLookup,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.goldPrimary,
-                              foregroundColor: const Color(0xFF0A0D14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            icon: const Icon(Icons.search_rounded, size: 18),
-                            label: const Text(
-                              'Locate Athlete for Weigh-In',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
+      title: 'Profile QR Scanner',
+      subtitle: "Align the athlete's permanent Profile QR inside the frame",
+      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+      manualButtonLabel: 'Locate Athlete for Weigh-In',
+      onValidate: (raw) async {
+        final cleaned = raw.trim();
+        if (cleaned.isEmpty) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'Scan or enter an athlete Profile QR code.',
+          );
+        }
+        final found = _findAthleteByQrOrId(cleaned);
+        if (found == null) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'No registered athlete matched that Profile QR code.',
+          );
+        }
+        return QrScanValidationResult<Map<String, dynamic>>.valid(found);
       },
     );
 
-    qrController.dispose();
     if (matchedAthlete != null && mounted) {
       await _openWeighInBottomSheet(matchedAthlete);
     }
@@ -2094,10 +1842,10 @@ class _Card4WeighInVerificationViewState
               padding: EdgeInsets.only(bottom: bottomInset),
               child: Container(
                 decoration: const BoxDecoration(
-                  color: Color(0xFF101520),
+                  color: AppTheme.obsidianGlassHeader,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                   border: Border(
-                    top: BorderSide(color: Color(0x66D4AF37), width: 1.4),
+                    top: BorderSide(color: AppTheme.goldOutline, width: 1.4),
                   ),
                 ),
                 child: SafeArea(
@@ -2274,7 +2022,7 @@ class _Card4WeighInVerificationViewState
                               color: AppTheme.textSecondary,
                             ),
                             filled: true,
-                            fillColor: const Color(0xFF171E2E),
+                            fillColor: AppTheme.obsidianGlassWell,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 16,
@@ -2556,7 +2304,7 @@ class _Card4WeighInVerificationViewState
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: const Color(0xE8131926),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -2566,7 +2314,7 @@ class _Card4WeighInVerificationViewState
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.11),
+                color: AppTheme.obsidianGlassBorder,
               ),
             ),
             child: Row(
@@ -2662,7 +2410,7 @@ class _Card4WeighInVerificationViewState
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: const Color(0xE6111722),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -2806,10 +2554,10 @@ class _Card4WeighInVerificationViewState
             key: const ValueKey('card4_profile_qr_scan_card'),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xEB101622),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                color: AppTheme.goldOutline,
                 width: 1.2,
               ),
             ),
@@ -2818,17 +2566,24 @@ class _Card4WeighInVerificationViewState
               children: [
                 SizedBox(
                   height: 50,
-                  child: ElevatedButton.icon(
+                  child: OutlinedButton.icon(
                     onPressed: _openProfileQrScannerSheet,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.goldPrimary,
-                      foregroundColor: const Color(0xFF0A0D14),
-                      elevation: 0,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppTheme.goldActionFill,
+                      foregroundColor: AppTheme.textPure,
+                      side: const BorderSide(
+                        color: AppTheme.goldPrimary,
+                        width: 1.3,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 22),
+                    icon: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 22,
+                      color: AppTheme.goldPrimary,
+                    ),
                     label: const Text(
                       'Scan Profile QR Code',
                       style: TextStyle(
@@ -2836,6 +2591,7 @@ class _Card4WeighInVerificationViewState
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.2,
+                        color: AppTheme.textPure,
                       ),
                     ),
                   ),
@@ -2895,21 +2651,21 @@ class _Card4WeighInVerificationViewState
                     )
                   : null,
               filled: true,
-              fillColor: const Color(0xEB101622),
+              fillColor: AppTheme.obsidianGlassCard,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 14,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.14),
+                borderSide: const BorderSide(
+                  color: AppTheme.obsidianGlassBorder,
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.14),
+                borderSide: const BorderSide(
+                  color: AppTheme.obsidianGlassBorder,
                 ),
               ),
               focusedBorder: OutlineInputBorder(
@@ -2932,10 +2688,10 @@ class _Card4WeighInVerificationViewState
                   vertical: 16,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xE0111722),
+                  color: AppTheme.obsidianGlassCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: AppTheme.obsidianGlassBorder,
                   ),
                 ),
                 child: Text(
@@ -2999,10 +2755,10 @@ class _Card4WeighInVerificationViewState
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
               decoration: BoxDecoration(
-                color: const Color(0xDE101622),
+                color: AppTheme.obsidianGlassCard,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.09),
+                  color: AppTheme.obsidianGlassBorder,
                 ),
               ),
               child: Column(
@@ -3325,6 +3081,22 @@ class _SpectatorEntranceQrGateViewState
     }
   }
 
+  Future<void> _openGateCameraScanner() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.selectionClick();
+    final scanned = await showArmSphereRawQrScanner(
+      context: context,
+      title: 'Arena Gate QR Scanner',
+      subtitle: 'Align athlete Profile QR or spectator pass QR inside the frame',
+      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Pass Code',
+      manualButtonLabel: 'Verify at Gate',
+    );
+    if (scanned != null && scanned.trim().isNotEmpty && mounted) {
+      _gateScanQrController.text = scanned.trim();
+      _verifyEntranceQr(scanned.trim());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final checkedInAthletes = _athletes
@@ -3354,9 +3126,7 @@ class _SpectatorEntranceQrGateViewState
             key: const ValueKey('venue_entrance_qr_scanner_card'),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF161C27), Color(0xFF0C0F16)],
-              ),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                 color: AppTheme.emerald.withValues(alpha: 0.5),
@@ -3412,6 +3182,40 @@ class _SpectatorEntranceQrGateViewState
                   ],
                 ),
                 const SizedBox(height: 12),
+                SizedBox(
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('venue_entrance_open_camera_button'),
+                    onPressed: _openGateCameraScanner,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppTheme.goldActionFill,
+                      foregroundColor: AppTheme.textPure,
+                      side: const BorderSide(
+                        color: AppTheme.goldPrimary,
+                        width: 1.2,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.qr_code_scanner_rounded,
+                      size: 19,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    label: const Text(
+                      'OPEN CAMERA QR SCANNER',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12.5,
+                        color: AppTheme.textPure,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   key: const ValueKey('venue_entrance_qr_input'),
                   controller: _gateScanQrController,
@@ -3424,8 +3228,10 @@ class _SpectatorEntranceQrGateViewState
                   ),
                   decoration: InputDecoration(
                     isDense: true,
+                    filled: true,
+                    fillColor: AppTheme.obsidianGlassWell,
                     labelText: 'Athlete Profile QR Code or Name',
-                    hintText: 'Scan Profile QR Code or type Athlete Name...',
+                    hintText: 'Or paste Profile QR Code / Athlete Name...',
                     prefixIcon: const Icon(
                       Icons.qr_code_2_rounded,
                       size: 18,
@@ -3446,7 +3252,14 @@ class _SpectatorEntranceQrGateViewState
                 const SizedBox(height: 10),
                 GestureDetector(
                   key: const ValueKey('venue_entrance_scan_submit_button'),
-                  onTap: () => _verifyEntranceQr(_gateScanQrController.text),
+                  onTap: () {
+                    final typed = _gateScanQrController.text.trim();
+                    if (typed.isEmpty) {
+                      _openGateCameraScanner();
+                    } else {
+                      _verifyEntranceQr(typed);
+                    }
+                  },
                   child: Container(
                     height: 44,
                     decoration: BoxDecoration(
@@ -3460,7 +3273,7 @@ class _SpectatorEntranceQrGateViewState
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.camera_alt_rounded,
+                          Icons.verified_user_rounded,
                           size: 16,
                           color: AppTheme.emerald,
                         ),
@@ -3544,9 +3357,9 @@ class _SpectatorEntranceQrGateViewState
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF131722),
+              color: AppTheme.obsidianGlassCard,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0x28FFFFFF)),
+              border: Border.all(color: AppTheme.obsidianGlassBorder),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3699,12 +3512,12 @@ class _SpectatorEntranceQrGateViewState
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFF141822),
+                color: AppTheme.obsidianGlassCard,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: pass['checkedInAtGate'] == true
                       ? AppTheme.emerald.withValues(alpha: 0.5)
-                      : const Color(0x26FFFFFF),
+                      : AppTheme.obsidianGlassBorder,
                 ),
               ),
               child: Row(

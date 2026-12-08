@@ -4,14 +4,14 @@ import '../routing/page_transitions.dart';
 class AppTheme {
   // Brand Colors
   static const Color background = Color(0xFF0B0F19);
-  static const Color surface = Color(0xFF1E293B);
-  static const Color elevatedSurface = Color(0xFF0F172A);
-  static const Color surfaceElevated = Color(0xFF0F172A);
-  static const Color border = Color(0xFF334155);
+  static const Color surface = Color(0xD60D1017);
+  static const Color elevatedSurface = Color(0xDC0F1219);
+  static const Color surfaceElevated = Color(0xDC0F1219);
+  static const Color border = Color(0x33FFFFFF);
 
   // Accents
   static const Color primaryAccent = Color(0xFFEF4444); // Crimson
-  static const Color secondaryAccent = Color(0xFFF59E0B); // Amber
+  static const Color secondaryAccent = goldPrimary; // Unified Teams/Clubs Gold
   static const Color accentOrange = Color(0xFFF97316); // Orange accent
 
   // Luxury Gold Accents (Concept 2 - Glass Morphism Luxury)
@@ -19,13 +19,13 @@ class AppTheme {
   static const Color goldLight = Color(0xFFF5E096); // Soft Gold Sheen
   static const Color goldDark = Color(0xFF997A15); // Burnished Gold
   static const Color goldGlow = Color(0x33D4AF37); // 20% Gold Glow
-  static const Color glassSurface = Color(0xDD121622); // Deep Glass Surface
+  static const Color glassSurface = Color(0xD60D1017); // Translucent Obsidian Glass
   static const Color glassBorder = Color(0x26D4AF37); // 15% Gold Border
 
   // Semantic Colors
   static const Color success = Color(0xFF10B981); // Emerald Green
   static const Color error = Color(0xFFFF5252); // High-contrast Coral Red (passes 4.5:1 against surface & bg)
-  static const Color warning = Color(0xFFF97316); // Orange (distinguishable from Amber)
+  static const Color warning = goldPrimary; // Unified Teams/Clubs Gold
   static const Color info = Color(0xFF38BDF8); // Calm Sky Blue (neutral/informational, 8.94:1 vs bg, 6.83:1 vs surface)
   static const Color highlightPurple = Color(0xFFC084FC); // Distinct Purple (public event indicator, 7.25:1 vs bg, 5.54:1 vs surface)
 

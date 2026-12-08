@@ -124,7 +124,7 @@ class _TournamentInformationGlassCardState extends State<TournamentInformationGl
                       decoration: BoxDecoration(
                         color: _isExpanded
                             ? AppTheme.goldPrimary.withValues(alpha: 0.2)
-                            : const Color(0xFF1E293B),
+                            : AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: _isExpanded
@@ -163,7 +163,7 @@ class _TournamentInformationGlassCardState extends State<TournamentInformationGl
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF162032).withValues(alpha: 0.6),
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: Colors.white12),
                   ),
@@ -412,7 +412,7 @@ class _TournamentInformationGlassCardState extends State<TournamentInformationGl
           width: double.infinity,
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF141E2F).withValues(alpha: 0.7),
+            color: AppTheme.obsidianGlassCard,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),

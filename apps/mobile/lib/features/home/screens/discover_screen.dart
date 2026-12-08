@@ -43,7 +43,7 @@ enum DiscoverCategory {
   Color get accentColor {
     switch (this) {
       case DiscoverCategory.all:
-        return const Color(0xFFD4AF37); // Gold
+        return AppTheme.goldPrimary; // Gold
       case DiscoverCategory.tournaments:
         return const Color(0xFFEF4444); // Crimson
       case DiscoverCategory.athletes:
@@ -51,7 +51,7 @@ enum DiscoverCategory {
       case DiscoverCategory.clubsAndVenues:
         return const Color(0xFF10B981); // Emerald
       case DiscoverCategory.announcements:
-        return const Color(0xFFF59E0B); // Amber
+        return AppTheme.goldLight; // Soft Gold
     }
   }
 }

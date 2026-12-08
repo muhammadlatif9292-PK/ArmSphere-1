@@ -187,7 +187,7 @@ class _TournamentEmptyStatesShowcaseWidgetState
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
+                      color: AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.white12),
                     ),
@@ -232,7 +232,7 @@ class _TournamentEmptyStatesShowcaseWidgetState
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? tabColor.withValues(alpha: 0.22)
-                                : const Color(0xFF141E2F).withValues(alpha: 0.8),
+                                : AppTheme.obsidianGlassCard,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: isSelected
@@ -288,7 +288,7 @@ class _TournamentEmptyStatesShowcaseWidgetState
                   width: double.infinity,
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+                    color: AppTheme.obsidianGlassCard,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: primaryColor.withValues(alpha: 0.4),
@@ -445,7 +445,7 @@ class _TournamentEmptyStatesShowcaseWidgetState
               width: 86,
               height: 86,
               decoration: BoxDecoration(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.8),
+                color: AppTheme.obsidianGlassCard,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: primaryColor.withValues(alpha: 0.6),

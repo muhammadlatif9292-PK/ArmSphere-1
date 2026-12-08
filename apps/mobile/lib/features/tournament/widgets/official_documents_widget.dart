@@ -211,7 +211,7 @@ class _OfficialDocumentsWidgetState extends ConsumerState<OfficialDocumentsWidge
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
+                            color: AppTheme.obsidianGlassWell,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(color: Colors.white12),
                           ),
@@ -295,7 +295,7 @@ class _OfficialDocumentsWidgetState extends ConsumerState<OfficialDocumentsWidge
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFF141E2F).withValues(alpha: 0.85),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: accentColor.withValues(alpha: 0.35),
@@ -354,7 +354,7 @@ class _OfficialDocumentsWidgetState extends ConsumerState<OfficialDocumentsWidge
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E293B),
+                          color: AppTheme.obsidianGlassWell,
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(color: Colors.white12),
                         ),

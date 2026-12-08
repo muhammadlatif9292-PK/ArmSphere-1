@@ -39,7 +39,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.3),
@@ -166,9 +166,9 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
+                  color: AppTheme.obsidianGlassWell,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(color: AppTheme.obsidianGlassBorder),
                 ),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -223,10 +223,10 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected ? AppTheme.goldPrimary : const Color(0xFF1E293B),
+          color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassWell,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? AppTheme.goldPrimary : Colors.white12,
+            color: isSelected ? AppTheme.goldPrimary : AppTheme.obsidianGlassBorder,
           ),
         ),
         child: Text(
@@ -248,7 +248,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
         _buildPrimaryActionButton(
           label: 'REGISTER NOW',
           icon: Icons.app_registration_rounded,
-          gradientColors: const [Color(0xFFFFB300), Color(0xFFFF8F00)],
+          gradientColors: const [AppTheme.goldPrimary, AppTheme.goldDark],
           textColor: Colors.black,
           onTap: () {
             HapticFeedback.mediumImpact();
@@ -292,7 +292,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
         _buildPrimaryActionButton(
           label: 'COMPLETE WEIGH-IN',
           icon: Icons.scale_rounded,
-          gradientColors: const [Color(0xFFFFB300), Color(0xFFFF8F00)],
+          gradientColors: const [AppTheme.goldPrimary, AppTheme.goldDark],
           textColor: Colors.black,
           onTap: () => _showWeighInModal(context),
         ),
@@ -367,7 +367,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
         _buildPrimaryActionButton(
           label: 'DOWNLOAD CERTIFICATE',
           icon: Icons.card_membership_rounded,
-          gradientColors: const [Color(0xFFFFB300), Color(0xFFFF8F00)],
+          gradientColors: const [AppTheme.goldPrimary, AppTheme.goldDark],
           textColor: Colors.black,
           onTap: () => _showCertificateModal(context),
         ),
@@ -437,7 +437,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.6),
+        color: AppTheme.obsidianGlassWell,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: accentColor.withValues(alpha: 0.3)),
       ),
@@ -686,7 +686,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
             Icon(
               hasValidCert ? Icons.workspace_premium_rounded : Icons.pending_actions_rounded,
               size: 44,
-              color: hasValidCert ? AppTheme.goldPrimary : Colors.amber,
+              color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
             ),
             const SizedBox(height: 12),
             const Text(
@@ -710,12 +710,12 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
               decoration: BoxDecoration(
                 color: hasValidCert
                     ? AppTheme.goldPrimary.withValues(alpha: 0.12)
-                    : Colors.amber.withValues(alpha: 0.12),
+                    : AppTheme.goldLight.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: hasValidCert
                       ? AppTheme.goldPrimary.withValues(alpha: 0.4)
-                      : Colors.amber.withValues(alpha: 0.4),
+                      : AppTheme.goldLight.withValues(alpha: 0.4),
                 ),
               ),
               child: Row(
@@ -724,7 +724,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
                   Icon(
                     hasValidCert ? Icons.verified_rounded : Icons.info_outline_rounded,
                     size: 15,
-                    color: hasValidCert ? AppTheme.goldPrimary : Colors.amber,
+                    color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -735,7 +735,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
-                        color: hasValidCert ? AppTheme.goldPrimary : Colors.amber,
+                        color: hasValidCert ? AppTheme.goldPrimary : AppTheme.goldLight,
                       ),
                     ),
                   ),
@@ -745,11 +745,11 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: hasValidCert ? AppTheme.goldPrimary : const Color(0xFF1E293B),
+                backgroundColor: hasValidCert ? AppTheme.goldPrimary : AppTheme.obsidianGlassWell,
                 foregroundColor: hasValidCert ? Colors.black : Colors.white70,
                 minimumSize: const Size(double.infinity, 44),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                side: hasValidCert ? null : const BorderSide(color: Colors.white24),
+                side: hasValidCert ? null : const BorderSide(color: AppTheme.obsidianGlassBorder),
               ),
               onPressed: () {
                 Navigator.pop(ctx);
@@ -766,7 +766,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
                       content: Text(
                         'Official digital certificate generation is pending external federation service integration. Status: PENDING EXTERNAL SERVICE.',
                       ),
-                      backgroundColor: Colors.amber,
+                      backgroundColor: AppTheme.goldPrimary,
                     ),
                   );
                 }
@@ -792,7 +792,7 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppTheme.obsidianGlassHeader,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Row(
             children: [
