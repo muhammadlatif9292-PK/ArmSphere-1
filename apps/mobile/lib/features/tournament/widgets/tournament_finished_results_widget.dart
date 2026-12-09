@@ -211,7 +211,7 @@ class _TournamentFinishedResultsWidgetState
                               gradient: const LinearGradient(
                                 colors: [
                                   AppTheme.goldPrimary,
-                                  Color(0xFFFFB703),
+                                  AppTheme.goldLight,
                                 ],
                               ),
                               shape: BoxShape.circle,
@@ -400,7 +400,7 @@ class _TournamentFinishedResultsWidgetState
                         gradient: const LinearGradient(
                           colors: [
                             AppTheme.goldPrimary,
-                            Color(0xFFFFB703),
+                            AppTheme.goldLight,
                           ],
                         ),
                         borderRadius: BorderRadius.circular(14),

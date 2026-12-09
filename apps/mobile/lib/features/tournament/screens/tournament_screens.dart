@@ -662,7 +662,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                       Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0E121A),
+                          color: AppTheme.obsidianGlassCard,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: AppTheme.goldPrimary.withValues(alpha: 0.4),
@@ -683,7 +683,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   decoration: BoxDecoration(
                                     gradient: _activeAthleteTab == 0
                                         ? const LinearGradient(
-                                            colors: [Color(0xFF2B2210), Color(0xFF141008)],
+                                            colors: [Color(0xB82B2210), Color(0x8A141008)],
                                           )
                                         : null,
                                     borderRadius: BorderRadius.circular(10),
@@ -739,7 +739,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   decoration: BoxDecoration(
                                     gradient: _activeAthleteTab == 1
                                         ? const LinearGradient(
-                                            colors: [Color(0xFF0E3224), Color(0xFF071A12)],
+                                            colors: [Color(0xB80E3224), Color(0x8A071A12)],
                                           )
                                         : null,
                                     borderRadius: BorderRadius.circular(10),
@@ -1242,7 +1242,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF171C27), Color(0xFF0C0F16)],
+          colors: [Color(0x7A101520), Color(0x59060910)],
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
@@ -1280,7 +1280,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidian,
+                      color: AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: AppTheme.goldPrimary.withValues(alpha: 0.45),
@@ -1347,7 +1347,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return Container(
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: AppTheme.obsidian,
+        color: AppTheme.obsidianGlassWell,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.55)),
       ),
@@ -1433,7 +1433,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF282010), Color(0xFF100E09)],
+              colors: [Color(0xA6282010), Color(0x73100E09)],
             ),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
@@ -1587,7 +1587,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF171C28), Color(0xFF0D1017)],
+                      colors: [Color(0x7A101520), Color(0x59060910)],
                     ),
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
@@ -1635,7 +1635,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             child: Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF11151F),
+                                color: AppTheme.obsidianGlassWell,
                                 borderRadius: BorderRadius.circular(10),
                                 border: const Border(
                                   left: BorderSide(
@@ -1690,7 +1690,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             child: Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF11151F),
+                                color: AppTheme.obsidianGlassWell,
                                 borderRadius: BorderRadius.circular(10),
                                 border: const Border(
                                   right: BorderSide(

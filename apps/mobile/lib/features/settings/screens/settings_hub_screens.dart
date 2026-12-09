@@ -441,7 +441,7 @@ class SettingsHubScreen extends ConsumerWidget {
       context: context,
       barrierColor: const Color(0xCC030509),
       builder: (ctx) => Dialog(
-        backgroundColor: const Color(0xFF0F131D),
+        backgroundColor: AppTheme.obsidianGlassHeader,
         elevation: 16,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),

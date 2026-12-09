@@ -295,7 +295,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF141A26),
+                                color: AppTheme.obsidianGlassWell,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
                                   color: AppTheme.overlayG6Border,
@@ -1523,7 +1523,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF141A26),
+                          color: AppTheme.obsidianGlassWell,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: AppTheme.overlayG6Border,

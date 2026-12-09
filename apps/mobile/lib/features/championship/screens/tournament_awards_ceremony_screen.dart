@@ -1412,7 +1412,7 @@ class _TournamentAwardsCeremonyScreenState
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: const Color(0xFF1E1515),
+                              color: const Color(0x662A0D10),
                               border: Border.all(
                                 color: const Color(0xFFEF4444).withValues(alpha: 0.5),
                                 width: 1.5,

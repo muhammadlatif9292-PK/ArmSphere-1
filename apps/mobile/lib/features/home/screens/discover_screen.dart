@@ -1,6 +1,6 @@
 // lib/features/home/screens/discover_screen.dart
 import 'dart:async';
-import 'dart:ui' show FontFeature;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -165,105 +165,114 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: const Color(0xFF0B0F19),
-      barrierColor: Colors.black.withValues(alpha: 0.82),
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        side: BorderSide(color: Color(0x50D4AF37), width: 1.2),
       ),
       builder: (sheetContext) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0B0F19),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0x80D4AF37),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xB8070A11),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                border: Border.all(
+                  color: const Color(0x50D4AF37),
+                  width: 1.0,
+                ),
+              ),
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF141A29),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(0x80D4AF37),
-                            width: 1.0,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.tune_rounded,
-                          color: AppTheme.goldPrimary,
-                          size: 18,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          'Directory Navigator',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  const Divider(color: Color(0x33FFFFFF), height: 1),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'DISCOVER VIEW FOCUS',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textMuted,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ...DiscoverCategory.values.map((category) {
-                    final isSelected = _selectedCategory == category;
-                    final accent = category.accentColor;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          _selectCategory(category);
-                        },
+                      Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                          width: 40,
+                          height: 4,
                           decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFF161F33) : const Color(0xFF101524),
-                            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                            border: Border.all(
-                              color: isSelected
-                                  ? accent
-                                  : const Color(0x38FFFFFF),
-                              width: isSelected ? 1.4 : 1.0,
+                            color: const Color(0x80D4AF37),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0x5904060B),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0x80D4AF37),
+                                width: 1.0,
+                              ),
                             ),
+                            child: const Icon(
+                              Icons.tune_rounded,
+                              color: AppTheme.goldPrimary,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Text(
+                              'Directory Navigator',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      const Divider(color: Color(0x33FFFFFF), height: 1),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'DISCOVER VIEW FOCUS',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textMuted,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...DiscoverCategory.values.map((category) {
+                        final isSelected = _selectedCategory == category;
+                        final accent = category.accentColor;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                            onTap: () {
+                              Navigator.of(sheetContext).pop();
+                              _selectCategory(category);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? accent.withValues(alpha: 0.14)
+                                    : const Color(0x4D04060B),
+                                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? accent
+                                      : const Color(0x33FFFFFF),
+                                  width: isSelected ? 1.4 : 1.0,
+                                ),
                             boxShadow: [
                               if (isSelected)
                                 BoxShadow(
@@ -399,6 +408,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
             ),
           ),
+            ),
+          ),
         );
       },
     );
@@ -432,7 +443,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF101524),
+          color: const Color(0x4D04060B),
           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           border: Border.all(
             color: accentColor.withValues(alpha: 0.45),
@@ -587,7 +598,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: const Color(0x4704060B),
                 borderRadius: searchRadius,
                 border: Border.all(
                   color: _activeQuery.isNotEmpty
@@ -679,7 +690,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassCard,
+            color: const Color(0x4704060B),
             shape: BoxShape.circle,
             border: Border.all(
               color: const Color(0x45FFFFFF),
@@ -752,7 +763,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               decoration: BoxDecoration(
                 color: isSelected
                     ? const Color(0x33E23B3B)
-                    : AppTheme.obsidianGlassCard,
+                    : const Color(0x4704060B),
                 borderRadius: chipRadius,
                 border: Border.all(
                   color: isSelected

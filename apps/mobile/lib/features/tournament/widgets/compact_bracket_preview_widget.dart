@@ -600,7 +600,7 @@ class _CompactBracketPreviewWidgetState extends State<CompactBracketPreviewWidge
           width: 120,
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A2E),
+            color: AppTheme.obsidianGlassWell,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppTheme.goldPrimary, width: 1.5),
             boxShadow: [

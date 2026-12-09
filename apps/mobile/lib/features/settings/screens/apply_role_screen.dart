@@ -110,7 +110,7 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                   decoration: BoxDecoration(
                     color: isSelected
                         ? AppTheme.goldPrimary.withValues(alpha: 0.14)
-                        : const Color(0xFF141B29),
+                        : AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isSelected

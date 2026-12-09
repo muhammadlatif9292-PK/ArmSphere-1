@@ -57,7 +57,7 @@ class TacticalCommandSheet extends ConsumerWidget {
             filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xF0090D16),
+                color: const Color(0xB8070A11),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                 border: Border.all(
                   color: AppTheme.goldPrimary.withValues(alpha: 0.25),

@@ -275,7 +275,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0xFF141A26),
+                color: const Color(0x5904060B),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: AppTheme.overlayG6Border,
@@ -401,7 +401,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                       },
                       tooltip: 'Settings Hub',
                       style: IconButton.styleFrom(
-                        backgroundColor: AppTheme.obsidianGlassCard,
+                        backgroundColor: const Color(0x4704060B),
                         side: const BorderSide(
                           color: Color(0x38FFFFFF),
                           width: 1.0,

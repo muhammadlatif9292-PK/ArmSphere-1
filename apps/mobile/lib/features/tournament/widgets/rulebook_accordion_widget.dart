@@ -102,7 +102,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Dispute Resolution',
       'icon': Icons.policy_rounded,
       'badge': 'APPEALS COMMITTEE',
-      'accentColor': Colors.orangeAccent,
+      'accentColor': AppTheme.goldPrimary,
       'content': [
         '• Formal protest must be lodged within 15 minutes of match conclusion.',
         '• Protest Fee: PKR 5,000 refundable if appeal is upheld by jury panel.',
@@ -131,7 +131,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -140,7 +140,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(7),
                   decoration: BoxDecoration(
                     color: AppTheme.goldPrimary.withValues(alpha: 0.18),
                     shape: BoxShape.circle,
@@ -149,10 +149,10 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
                   child: const Icon(
                     Icons.menu_book_rounded,
                     color: AppTheme.goldPrimary,
-                    size: 20,
+                    size: 18,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 const Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -125,33 +125,37 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(ctx).viewInsets.bottom,
           ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            decoration: BoxDecoration(
-              color: const Color(0xFF10151F),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(
-                color: const Color(0xFFE5A93C).withValues(alpha: 0.35),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xB8070A11),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                  border: Border.all(
+                    color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE5A93C).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.security_update_warning_rounded,
-                        color: const Color(0xFFE5A93C),
-                        size: 20,
-                      ),
-                    ),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.security_update_warning_rounded,
+                            color: AppTheme.goldPrimary,
+                            size: 20,
+                          ),
+                        ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -198,7 +202,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: const Color(0xFFE5A93C)),
+                      borderSide: const BorderSide(color: AppTheme.goldPrimary),
                     ),
                   ),
                 ),
@@ -229,7 +233,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFE5A93C),
+                      backgroundColor: AppTheme.goldPrimary,
                       foregroundColor: Colors.black,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -238,6 +242,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
             ),
           ),
         );
@@ -259,7 +265,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Official match dispute submitted for Federation review.'),
-              backgroundColor: const Color(0xFFE5A93C),
+              backgroundColor: AppTheme.goldPrimary,
             ),
           );
         }
@@ -363,7 +369,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ? _buildErrorState(detailAsync.error)
               : RefreshIndicator(
                   color: AppTheme.goldPrimary,
-                  backgroundColor: AppTheme.obsidianGlassCard,
+                  backgroundColor: AppTheme.obsidianGlassHeader,
                   onRefresh: _refreshMatch,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(
@@ -483,12 +489,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           gradient: LinearGradient(
             colors: isEventMatch
                 ? [
-                    AppTheme.goldPrimary.withValues(alpha: 0.22),
-                    const Color(0xFF131926).withValues(alpha: 0.92),
+                    AppTheme.goldPrimary.withValues(alpha: 0.20),
+                    AppTheme.obsidianGlassCard,
                   ]
                 : [
-                    AppTheme.cyan.withValues(alpha: 0.16),
-                    const Color(0xFF131926).withValues(alpha: 0.92),
+                    AppTheme.cyan.withValues(alpha: 0.14),
+                    AppTheme.obsidianGlassCard,
                   ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -652,7 +658,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         statusLabel = 'LIVE ON TABLE';
         break;
       case 'DISPUTED':
-        statusColor = const Color(0xFFE5A93C);
+        statusColor = AppTheme.goldPrimary;
         statusLabel = 'UNDER DISPUTE';
         break;
       case 'VOID':
@@ -660,14 +666,14 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         statusLabel = 'VOIDED';
         break;
       default:
-        statusColor = const Color(0xFFE5A93C);
+        statusColor = AppTheme.goldPrimary;
         statusLabel = 'PENDING VERIFICATION';
     }
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E131D).withValues(alpha: 0.92),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: AppTheme.goldPrimary.withValues(alpha: 0.32),
@@ -792,7 +798,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         gradient: LinearGradient(
                           colors: [
                             AppTheme.obsidianGlassCard,
-                            const Color(0xFF0E131D),
+                            AppTheme.obsidianGlassWell,
                           ],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -989,7 +995,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 ),
                 padding: const EdgeInsets.all(2.5),
                 child: CircleAvatar(
-                  backgroundColor: const Color(0xFF151C28),
+                  backgroundColor: AppTheme.obsidianGlassWell,
                   backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty)
                       ? NetworkImage(avatarUrl)
                       : null,
@@ -1130,7 +1136,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E131D).withValues(alpha: 0.86),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
@@ -1213,7 +1219,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E131D).withValues(alpha: 0.9),
+        color: AppTheme.obsidianGlassCard,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
@@ -1259,7 +1265,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           const Divider(color: Colors.white10, height: 20),
           _buildTelemetryRow(
             icon: Icons.emoji_events_rounded,
-            iconColor: const Color(0xFFE5A93C),
+            iconColor: AppTheme.goldPrimary,
             label: 'EVENT / TOURNAMENT CLASSIFICATION',
             value: eventDisplay,
           ),
@@ -1331,7 +1337,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFF131B2A).withValues(alpha: 0.92),
+          color: AppTheme.obsidianGlassCard,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppTheme.cyan.withValues(alpha: 0.35)),
         ),
@@ -1472,8 +1478,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 ),
               ),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFFE5A93C),
-                side: BorderSide(color: const Color(0xFFE5A93C).withValues(alpha: 0.45)),
+                foregroundColor: AppTheme.goldPrimary,
+                side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.45)),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),

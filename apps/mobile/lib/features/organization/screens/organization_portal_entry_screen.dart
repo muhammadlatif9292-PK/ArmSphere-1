@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,24 +82,28 @@ class _OrganizationPortalEntryScreenState
     HapticFeedback.lightImpact();
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
-      backgroundColor: const Color(0xFF070A11),
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(sheetContext).size.height * 0.68,
-            ),
-            decoration: const BoxDecoration(
-              color: Color(0xFF070A11),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border(
-                top: BorderSide(color: Color(0x73D4AF37), width: 1.2),
-              ),
-            ),
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: SafeArea(
+              child: Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.68,
+                ),
+                decoration: const BoxDecoration(
+                  color: Color(0xB8070A11),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+                  border: Border(
+                    top: BorderSide(color: Color(0x73D4AF37), width: 1.2),
+                  ),
+                ),
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -212,7 +217,7 @@ class _OrganizationPortalEntryScreenState
                             vertical: 13,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.obsidianGlassCard,
+                            color: const Color(0x4704060B),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSelected
@@ -292,6 +297,8 @@ class _OrganizationPortalEntryScreenState
               ],
             ],
             ),
+          ),
+        ),
           ),
         );
       },
@@ -396,7 +403,7 @@ class _OrganizationPortalEntryScreenState
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: AppTheme.obsidianGlassCard,
+                            color: const Color(0x4704060B),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: const Color(0x4DFFFFFF),

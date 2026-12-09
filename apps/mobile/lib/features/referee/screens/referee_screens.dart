@@ -338,7 +338,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                               ),
                               decoration: InputDecoration(
                                 filled: true,
-                                fillColor: const Color(0xFF0E131D),
+                                fillColor: const Color(0x4D04060B),
                                 hintText:
                                     'e.g., Incorrect winner tapped, score correction after table review',
                                 hintStyle: const TextStyle(
@@ -4319,9 +4319,9 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                           style: ButtonStyle(
                             backgroundColor: WidgetStateProperty.resolveWith((states) {
                               if (states.contains(WidgetState.selected)) {
-                                return AppTheme.obsidianGlassCard;
+                                return const Color(0x4D04060B);
                               }
-                              return AppTheme.obsidianGlassWell;
+                              return Colors.transparent;
                             }),
                           foregroundColor: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {

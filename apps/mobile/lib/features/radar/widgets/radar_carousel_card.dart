@@ -178,7 +178,7 @@ class RadarCarouselCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xEB0B0F19),
+          color: const Color(0xC8070A11),
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
           border: Border.all(
             color: isSelected
@@ -281,7 +281,7 @@ class RadarCarouselCard extends StatelessWidget {
                   return Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                     decoration: BoxDecoration(
-                      color: AppTheme.titanium,
+                      color: const Color(0x4D04060B),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: AppTheme.borderSubtle),
                     ),
@@ -512,7 +512,7 @@ class _SecondaryMiniButton extends StatelessWidget {
         ),
         style: OutlinedButton.styleFrom(
           side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.45)),
-          backgroundColor: AppTheme.titanium,
+          backgroundColor: const Color(0x4D04060B),
           padding: const EdgeInsets.symmetric(horizontal: 11),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
@@ -539,7 +539,7 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xEB0B0F19),
+        color: const Color(0xC8070A11),
         borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         border: Border.all(
           color: AppTheme.crimson.withValues(alpha: 0.48),

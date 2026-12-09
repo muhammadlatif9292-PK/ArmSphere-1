@@ -488,7 +488,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                         height: 24,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppTheme.obsidianGlassCard,
+                          color: AppTheme.obsidianGlassWell,
                           border: Border.all(
                             color: accentColor,
                             width: isInProgress ? 2.0 : 1.5,
@@ -557,7 +557,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppTheme.obsidianGlassCard,
+                    color: AppTheme.obsidianGlassWell,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isInProgress

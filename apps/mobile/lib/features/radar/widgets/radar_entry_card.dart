@@ -49,7 +49,7 @@ class _RadarDiscoverEntryCardState extends State<RadarDiscoverEntryCard>
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          color: AppTheme.obsidianGlassCard,
+          color: const Color(0x4D04060B),
           border: Border.all(
             color: AppTheme.goldOutline,
             width: 1.2,

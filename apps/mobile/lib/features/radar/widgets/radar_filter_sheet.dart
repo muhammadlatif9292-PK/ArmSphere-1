@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
@@ -63,18 +64,22 @@ class _RadarFilterSheetState extends State<RadarFilterSheet> {
   Widget build(BuildContext context) {
     final safeBottom = MediaQuery.paddingOf(context).bottom;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.background,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.55),
-            width: 1.3,
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xB8070A11),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(
+                color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+                width: 1.3,
+              ),
+            ),
           ),
-        ),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, safeBottom + 20),
+          padding: EdgeInsets.fromLTRB(20, 12, 20, safeBottom + 20),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -194,12 +199,12 @@ class _RadarFilterSheetState extends State<RadarFilterSheet> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _draft.weightClass ?? 'ALL',
-                    dropdownColor: AppTheme.titanium,
+                    dropdownColor: AppTheme.overlayG6Surface,
                     style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13.5),
                     decoration: const InputDecoration(
                       labelText: 'Weight Class',
                       filled: true,
-                      fillColor: AppTheme.titanium,
+                      fillColor: Color(0x4D04060B),
                     ),
                     items: _weights
                         .map(
@@ -224,12 +229,12 @@ class _RadarFilterSheetState extends State<RadarFilterSheet> {
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _draft.armPreference ?? 'ALL',
-                    dropdownColor: AppTheme.titanium,
+                    dropdownColor: AppTheme.overlayG6Surface,
                     style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13.5),
                     decoration: const InputDecoration(
                       labelText: 'Arm Preference',
                       filled: true,
-                      fillColor: AppTheme.titanium,
+                      fillColor: Color(0x4D04060B),
                     ),
                     items: const [
                       DropdownMenuItem(value: 'ALL', child: Text('Any Arm')),
@@ -272,7 +277,7 @@ class _RadarFilterSheetState extends State<RadarFilterSheet> {
                   label: Text(r.label),
                   selected: selected,
                   selectedColor: AppTheme.goldPrimary.withValues(alpha: 0.22),
-                  backgroundColor: AppTheme.titanium,
+                  backgroundColor: const Color(0x4D04060B),
                   side: BorderSide(
                     color: selected ? AppTheme.goldPrimary : AppTheme.border,
                   ),
@@ -321,6 +326,8 @@ class _RadarFilterSheetState extends State<RadarFilterSheet> {
           ],
         ),
       ),
+        ),
+      ),
     );
   }
 }
@@ -351,7 +358,7 @@ class _LayerChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? accent.withValues(alpha: 0.18) : AppTheme.titanium,
+          color: selected ? accent.withValues(alpha: 0.18) : const Color(0x4D04060B),
           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           border: Border.all(
             color: selected ? accent : AppTheme.border,

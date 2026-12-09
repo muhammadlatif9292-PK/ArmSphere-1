@@ -242,9 +242,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                       context.go('/login');
                                     },
                                     style: OutlinedButton.styleFrom(
-                                      backgroundColor: AppTheme.obsidianGlassCard,
+                                      backgroundColor: Colors.transparent,
                                       foregroundColor: AppTheme.textPrimary,
-                                      side: const BorderSide(color: AppTheme.obsidianGlassBorder, width: 1.2),
+                                      side: const BorderSide(color: Color(0x38FFFFFF), width: 1.2),
                                       minimumSize: const Size(double.infinity, 50),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
@@ -268,7 +268,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                       decoration: BoxDecoration(
-                                        color: AppTheme.obsidianGlassCard,
+                                        color: const Color(0x4704060B),
                                         borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
                                           color: AppTheme.goldOutline,
@@ -374,10 +374,10 @@ class _RoleSelectCard extends StatelessWidget {
         duration: const Duration(milliseconds: 140),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: const Color(0x4704060B),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: isSelected ? AppTheme.goldOutline : AppTheme.obsidianGlassBorder,
+            color: isSelected ? AppTheme.goldOutline : const Color(0x38FFFFFF),
             width: isSelected ? 1.2 : 1.0,
           ),
           boxShadow: const [],

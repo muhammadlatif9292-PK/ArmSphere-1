@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
@@ -182,17 +183,21 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
     final durations =
         _beaconType == 'TRAVEL' ? _travelDurations : _sparringDurations;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassHeader,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(
-          top: BorderSide(
-            color: AppTheme.crimson.withValues(alpha: 0.65),
-            width: 1.4,
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xB8070A11),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(
+              top: BorderSide(
+                color: AppTheme.crimson.withValues(alpha: 0.65),
+                width: 1.4,
+              ),
+            ),
           ),
-        ),
-      ),
       padding: EdgeInsets.fromLTRB(
         20,
         12,
@@ -317,10 +322,10 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                           decoration: BoxDecoration(
                             color: active
                                 ? AppTheme.crimson.withValues(alpha: 0.2)
-                                : AppTheme.titanium,
+                                : const Color(0x4D04060B),
                             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                             border: Border.all(
-                              color: active ? AppTheme.crimson : AppTheme.border,
+                              color: active ? AppTheme.crimson : const Color(0x33FFFFFF),
                               width: active ? 1.5 : 1.0,
                             ),
                           ),
@@ -386,7 +391,7 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                             ? 'e.g. Visiting Islamabad — 85kg Sparring'
                             : 'e.g. Evening Toproll & Strap Session',
                         filled: true,
-                        fillColor: AppTheme.obsidianGlassWell,
+                        fillColor: const Color(0x4D04060B),
                       ),
                       validator: (v) => (v == null || v.trim().length < 2)
                           ? 'Enter a title (at least 2 characters)'
@@ -398,12 +403,12 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _weightClass,
-                            dropdownColor: AppTheme.titanium,
+                            dropdownColor: AppTheme.overlayG6Surface,
                             style: const TextStyle(color: AppTheme.textPrimary),
                             decoration: const InputDecoration(
                               labelText: 'Target Weight Class',
                               filled: true,
-                              fillColor: AppTheme.titanium,
+                              fillColor: Color(0x4D04060B),
                             ),
                             items: _weightClasses
                                 .map((w) => DropdownMenuItem(value: w, child: Text(w)))
@@ -417,12 +422,12 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                         Expanded(
                           child: DropdownButtonFormField<String>(
                             initialValue: _armPreference,
-                            dropdownColor: AppTheme.titanium,
+                            dropdownColor: AppTheme.overlayG6Surface,
                             style: const TextStyle(color: AppTheme.textPrimary),
                             decoration: const InputDecoration(
                               labelText: 'Arm Discipline',
                               filled: true,
-                              fillColor: AppTheme.titanium,
+                              fillColor: Color(0x4D04060B),
                             ),
                             items: const [
                               DropdownMenuItem(value: 'RIGHT', child: Text('Right Arm')),
@@ -499,6 +504,8 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
           ],
         ),
       ),
+        ),
+      ),
     );
   }
 }
@@ -528,10 +535,10 @@ class _BeaconTypeCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected
               ? AppTheme.crimson.withValues(alpha: 0.14)
-              : AppTheme.titanium,
+              : const Color(0x4D04060B),
           borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
           border: Border.all(
-            color: selected ? AppTheme.crimson : AppTheme.border,
+            color: selected ? AppTheme.crimson : const Color(0x33FFFFFF),
             width: selected ? 1.6 : 1.0,
           ),
         ),
@@ -544,7 +551,10 @@ class _BeaconTypeCard extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: selected
                     ? AppTheme.crimson.withValues(alpha: 0.25)
-                    : AppTheme.brushedSteel,
+                    : const Color(0x5904060B),
+                border: selected
+                    ? null
+                    : Border.all(color: const Color(0x28FFFFFF)),
               ),
               child: Icon(
                 icon,

@@ -46,7 +46,7 @@ class _TournamentEmptyStatesShowcaseWidgetState
           'Official seedings and bracket trees will be drawn live after official weigh-in closure.',
       'actionText': 'NOTIFY WHEN RELEASED',
       'primaryColor': AppTheme.goldPrimary,
-      'secondaryColor': const Color(0xFFFFB703),
+      'secondaryColor': AppTheme.goldLight,
       'icon': Icons.account_tree_rounded,
       'badge': 'SEEDED DRAW',
       'toastMessage': '🔔 You will receive a push alert when brackets go live!',

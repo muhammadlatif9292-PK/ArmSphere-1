@@ -939,7 +939,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: const Color(0xFF141A26),
+                color: AppTheme.obsidianGlassWell,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
                   color: AppTheme.overlayG6Border,

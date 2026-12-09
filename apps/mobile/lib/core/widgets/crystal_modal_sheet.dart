@@ -116,7 +116,7 @@ class CrystalModalSheet extends StatelessWidget {
       suffixIcon: _resolveInputIcon(suffixIcon),
       isDense: true,
       filled: true,
-      fillColor: AppTheme.obsidianGlassWell,
+      fillColor: const Color(0x4D04060B),
       labelStyle: const TextStyle(
         fontFamily: AppTheme.fontBody,
         fontSize: 12,

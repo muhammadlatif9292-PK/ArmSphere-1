@@ -48,16 +48,20 @@ void _showCreativeShareSheet(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (sheetCtx) {
-      return Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0C1018),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border.all(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.38),
-            width: 1.2,
-          ),
-        ),
+      return ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+            decoration: BoxDecoration(
+              color: const Color(0xB8070A11),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(
+                color: AppTheme.goldPrimary.withValues(alpha: 0.38),
+                width: 1.2,
+              ),
+            ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -239,6 +243,8 @@ void _showCreativeShareSheet(
               ),
             ),
           ],
+        ),
+      ),
         ),
       );
     },

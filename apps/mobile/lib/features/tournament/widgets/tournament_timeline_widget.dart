@@ -447,9 +447,7 @@ class _TournamentTimelineWidgetState extends State<TournamentTimelineWidget>
                             margin: const EdgeInsets.only(bottom: 14),
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: isCurrent
-                                  ? AppTheme.obsidianGlassWell
-                                  : (isPast ? const Color(0xFF0D1424) : AppTheme.obsidianGlassWell),
+                              color: AppTheme.obsidianGlassWell,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: isCurrent

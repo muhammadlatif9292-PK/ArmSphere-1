@@ -2433,7 +2433,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         child: Container(
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0A0D14),
+                            color: AppTheme.obsidianGlassWell,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: const Color(0x28FFFFFF)),
                           ),
@@ -3671,7 +3671,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0D1119),
+                        color: AppTheme.obsidianGlassWell,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: AppTheme.goldPrimary.withValues(alpha: 0.7),

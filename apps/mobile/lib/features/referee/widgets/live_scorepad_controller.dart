@@ -485,7 +485,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidianGlassCard,
+                  color: const Color(0x4704060B),
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                   border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
                 ),

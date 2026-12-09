@@ -202,10 +202,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(22.0),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassCard,
+                      color: const Color(0x4704060B),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: AppTheme.obsidianGlassBorder,
+                        color: const Color(0x38FFFFFF),
                         width: 1.0,
                       ),
                     ),

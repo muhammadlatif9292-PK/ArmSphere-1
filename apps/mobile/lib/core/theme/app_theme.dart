@@ -26,8 +26,8 @@ class AppTheme {
   /// Midnight Graphite (#0B0F19)
   static const Color graphite = Color(0xFF0B0F19);
 
-  /// Translucent obsidian glass card container (Teams & Clubs benchmark ~84% #0D1017).
-  static const Color titanium = Color(0xD60D1017);
+  /// Translucent obsidian glass card container (~40% pure obsidian).
+  static const Color titanium = Color(0x66060910);
 
   /// Smoked-Obsidian Crystal Glass card surface -> 100% Pure Crystal Transparent.
   static const Color cardSurface = Colors.transparent;
@@ -41,11 +41,11 @@ class AppTheme {
   /// Backward-compatible alias for elevatedSurface.
   static const Color surfaceElevated = Colors.transparent;
 
-  /// Translucent obsidian glass header/elevated substrate (~86% #0F1219).
-  static const Color silverPlane = Color(0xDC0F1219);
+  /// Translucent obsidian glass header/elevated substrate (~88% deep obsidian).
+  static const Color silverPlane = Color(0xE0070A11);
 
-  /// Recessed translucent obsidian well surface (~78% #0A0D14).
-  static const Color brushedSteel = Color(0xC80A0D14);
+  /// Recessed translucent obsidian well surface (~28% pure obsidian).
+  static const Color brushedSteel = Color(0x4704060B);
 
   /// Recessed inner well container -> 100% Pure Crystal Transparent.
   static const Color recessedSurface = Colors.transparent;
@@ -96,18 +96,18 @@ class AppTheme {
   /// Canonical G6 backdrop scrim (70% black = 0xB3000000).
   static const Color overlayG6Barrier = Color(0xB3000000);
 
-  /// Canonical G1/G2 scrimmed dark charcoal card fill (~84% opaque obsidian glass,
-  /// matching the Teams & Clubs benchmark) for legible data cards & containers.
-  static const Color scrimmedCardSurface = Color(0xD60D1017);
+  /// Canonical scrimmed dark obsidian glass card fill (~40% pure obsidian) for
+  /// legible multi-row data cards & containers without flat opaque slate buildup.
+  static const Color scrimmedCardSurface = Color(0x66060910);
 
-  /// Teams & Clubs benchmark translucent obsidian glass card base (~84% #0D1017).
-  static const Color obsidianGlassCard = Color(0xD60D1017);
+  /// Sleek translucent obsidian glass card base (~40% #060910).
+  static const Color obsidianGlassCard = Color(0x66060910);
 
-  /// Teams & Clubs benchmark translucent obsidian glass header/sheet base (~86% #0F1219).
-  static const Color obsidianGlassHeader = Color(0xDC0F1219);
+  /// Deep frosted obsidian glass header/dialog/dropdown substrate (~88% #070A11).
+  static const Color obsidianGlassHeader = Color(0xE0070A11);
 
-  /// Recessed translucent obsidian well for text inputs & inner stat containers (~78% #0A0D14).
-  static const Color obsidianGlassWell = Color(0xC80A0D14);
+  /// Recessed translucent obsidian well for inner tiles, inputs & stat pods (~28% #04060B).
+  static const Color obsidianGlassWell = Color(0x4704060B);
 
   /// Subtle translucent white hairline border matching Teams & Clubs (20% white).
   static const Color obsidianGlassBorder = Color(0x33FFFFFF);
@@ -551,7 +551,7 @@ class AppTheme {
     ],
   );
 
-  /// Translucent Obsidian Glass Card Box Decoration (Teams & Clubs benchmark ~84%).
+  /// Crystal Optical Glass Card Box Decoration (28% pure obsidian tint, crisp glass border).
   static BoxDecoration machinedTitaniumDecoration({
     double radius = 18.0,
     Color? borderColor,
@@ -560,13 +560,13 @@ class AppTheme {
     Color? accentGlow,
   }) {
     return BoxDecoration(
-      color: customBackground ?? obsidianGlassCard,
+      color: customBackground ?? const Color(0x4704060B),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ??
             (accentGlow != null
                 ? accentGlow.withValues(alpha: 0.5)
-                : obsidianGlassBorder),
+                : const Color(0x38FFFFFF)),
         width: 1.0,
       ),
       boxShadow: customShadow ??
@@ -582,14 +582,14 @@ class AppTheme {
     );
   }
 
-  /// Translucent Obsidian Glass Box Decoration for compact cards & controls.
+  /// Crystal Optical Glass Box Decoration for compact cards & controls.
   static BoxDecoration brushedSteelDecoration({
     double radius = 14.0,
     Color? borderColor,
     List<BoxShadow>? customShadow,
   }) {
     return BoxDecoration(
-      color: obsidianGlassWell,
+      color: const Color(0x4704060B),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ?? const Color(0x26FFFFFF),
@@ -599,7 +599,7 @@ class AppTheme {
     );
   }
 
-  /// Translucent Obsidian Glass Outer Card Box Decoration.
+  /// Crystal Optical Glass Outer Card Box Decoration.
   static BoxDecoration smokedGlassDecoration({
     double radius = 18.0,
     double? borderRadius,
@@ -609,17 +609,17 @@ class AppTheme {
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: surfaceColor ?? obsidianGlassCard,
+      color: surfaceColor ?? const Color(0x4704060B),
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
-        color: borderColor ?? obsidianGlassBorder,
+        color: borderColor ?? const Color(0x38FFFFFF),
         width: 1.0,
       ),
       boxShadow: const [],
     );
   }
 
-  /// Translucent Obsidian Glass Inner Well Decoration (~78% #0A0D14, `radius: 14`, `1px #26FFFFFF` border).
+  /// Crystal Optical Glass Inner Well Decoration (`radius: 14`, `1px #26FFFFFF` border).
   static BoxDecoration recessedObsidianWellDecoration({
     double radius = 14.0,
     double? borderRadius,
@@ -627,7 +627,7 @@ class AppTheme {
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: obsidianGlassWell,
+      color: const Color(0x4704060B),
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
         color: borderColor ?? const Color(0x26FFFFFF),
@@ -838,7 +838,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: obsidianGlassWell,
+        fillColor: Colors.transparent,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
         border: OutlineInputBorder(
@@ -1086,7 +1086,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.black,
         elevation: 10,
-        headerBackgroundColor: const Color(0xFF141926),
+        headerBackgroundColor: const Color(0xFF0A0D14),
         headerForegroundColor: textPure,
         weekdayStyle: const TextStyle(
           fontFamily: fontDisplay,
@@ -1149,12 +1149,12 @@ class AppTheme {
       timePickerTheme: TimePickerThemeData(
         backgroundColor: overlayG6Surface,
         elevation: 10,
-        dialBackgroundColor: const Color(0xFF141926),
+        dialBackgroundColor: const Color(0xFF0A0D14),
         dialHandColor: goldPrimary,
         dialTextColor: textPure,
-        hourMinuteColor: const Color(0xFF1A2030),
+        hourMinuteColor: const Color(0xFF10141E),
         hourMinuteTextColor: textPure,
-        dayPeriodColor: const Color(0xFF1A2030),
+        dayPeriodColor: const Color(0xFF10141E),
         dayPeriodTextColor: textPure,
         dayPeriodBorderSide: const BorderSide(color: overlayG6Border),
         entryModeIconColor: goldPrimary,

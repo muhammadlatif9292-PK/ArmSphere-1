@@ -50,7 +50,7 @@ class AdminAuthorityHeader extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidianGlassCard,
+                  color: const Color(0x4704060B),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color: const Color(0x73D4AF37),
@@ -413,7 +413,7 @@ class AdminCrystalSearchBar extends StatelessWidget {
                   )
                 : null,
             filled: true,
-            fillColor: AppTheme.obsidianGlassWell,
+            fillColor: Colors.transparent,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
@@ -513,7 +513,7 @@ class AdminCrystalSearchBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: isSelected
               ? const Color(0x28D4AF37)
-              : AppTheme.obsidianGlassCard,
+              : const Color(0x4704060B),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected

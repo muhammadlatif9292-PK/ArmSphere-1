@@ -141,14 +141,14 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
       case 5:
         return {
           'statusLabel': 'VERIFICATION PENDING',
-          'accentColor': const Color(0xFFFFAB40),
+          'accentColor': AppTheme.goldPrimary,
           'icon': Icons.fact_check_rounded,
           'explanation': 'Identity & category weight limits are currently being audited by head referee desk.',
           'nextAction': 'Ensure CNIC/Passport and official weigh-in slip are ready.',
           'ctaText': 'COMPLETE VERIFICATION',
           'ctaIcon': Icons.badge_rounded,
           'textColor': Colors.black,
-          'gradient': const [Color(0xFFFFAB40), Color(0xFFFF9100)],
+          'gradient': const [AppTheme.goldPrimary, AppTheme.goldDark],
           'onCtaTap': (BuildContext ctx) => _showModal(ctx, 'ATHLETE VERIFICATION', 'Present your CNIC/Passport & digital license to Referee Desk Station #1.'),
         };
       case 6:

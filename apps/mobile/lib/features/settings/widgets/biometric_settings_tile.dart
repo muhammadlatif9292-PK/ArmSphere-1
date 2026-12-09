@@ -76,7 +76,7 @@ class BiometricSettingsTile extends ConsumerWidget {
         if (isUnsupported) {
           iconWidget = const Icon(Icons.fingerprint, color: AppTheme.textMuted);
         } else if (isNotEnrolled) {
-          iconWidget = const Icon(Icons.fingerprint, color: Colors.orangeAccent);
+          iconWidget = const Icon(Icons.fingerprint, color: AppTheme.goldPrimary);
         } else {
           iconWidget = Icon(
             Icons.fingerprint,

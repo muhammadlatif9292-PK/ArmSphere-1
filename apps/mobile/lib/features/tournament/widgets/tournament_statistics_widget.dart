@@ -109,7 +109,7 @@ class _TournamentStatisticsWidgetState extends State<TournamentStatisticsWidget>
         'suffix': '',
         'isCurrency': true,
         'icon': Icons.workspace_premium_rounded,
-        'accentColor': const Color(0xFFFFB703),
+        'accentColor': AppTheme.goldPrimary,
         'subtitle': prizePool > 0 ? 'Cash & Awards Pool' : 'Official Certificates',
       },
     ];

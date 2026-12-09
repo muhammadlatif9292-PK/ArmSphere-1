@@ -957,7 +957,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                 margin: const EdgeInsets.symmetric(horizontal: 28),
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: const Color(0xF00B0F19),
+                  color: const Color(0xC8070A11),
                   borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
                   border: Border.all(
                     color: AppTheme.goldPrimary.withValues(alpha: 0.45),
@@ -1186,7 +1186,7 @@ class _FloatingMapButton extends StatelessWidget {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: const Color(0xEB0B0F19),
+              color: const Color(0xC8070A11),
               borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
               border: Border.all(
                 color: isActive ? AppTheme.goldPrimary : AppTheme.border,

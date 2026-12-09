@@ -352,10 +352,10 @@ class _MatchScheduleTimelineWidgetState extends State<MatchScheduleTimelineWidge
                   return Container(
                     decoration: BoxDecoration(
                       color: isCompleted
-                          ? AppTheme.obsidianGlassWell // Faded opacity for completed
+                          ? AppTheme.obsidianGlassWell
                           : isLive
-                              ? const Color(0xFF1E1B4B) // Dark glowing background for live
-                              : AppTheme.obsidianGlassCard, // Neutral dark for upcoming
+                              ? const Color(0x802A0C16)
+                              : AppTheme.obsidianGlassWell,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: isCompleted

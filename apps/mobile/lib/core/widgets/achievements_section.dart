@@ -107,9 +107,9 @@ class _OlympicMedalPainter extends CustomPainter {
           break;
         case 'bronze':
           metalColors = const [
-            Color(0xFFFFCC80),
-            Color(0xFFD7CCC8),
-            Color(0xFF8D6E63),
+            Color(0xFFE0A96D),
+            Color(0xFFC48B57),
+            Color(0xFF7D5333),
           ];
           break;
         case 'gold':
@@ -446,7 +446,7 @@ class _AchievementsSectionState extends State<AchievementsSection> {
           child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: const Color(0xFF121622),
+              color: const Color(0xB8070A11),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
               border: Border.all(
                 color: AppTheme.goldPrimary.withValues(alpha: 0.3),
@@ -581,7 +581,7 @@ class _AchievementsSectionState extends State<AchievementsSection> {
                       height: 6,
                       child: LinearProgressIndicator(
                         value: item.progress,
-                        backgroundColor: const Color(0xFF1B202D),
+                        backgroundColor: AppTheme.obsidianGlassWell,
                         valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
                       ),
                     ),
