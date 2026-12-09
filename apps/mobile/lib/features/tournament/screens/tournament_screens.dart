@@ -504,7 +504,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   SliverAppBar(
                     expandedHeight: 260.0,
                     pinned: true,
-                    backgroundColor: AppTheme.voidBackground,
+                    backgroundColor: Colors.transparent,
+                    surfaceTintColor: Colors.transparent,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    forceMaterialTransparency: true,
                     leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
                     actions: [
                       IconButton(
@@ -523,138 +527,236 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                       ),
                       const SizedBox(width: 4),
                     ],
-                flexibleSpace: FlexibleSpaceBar(
-                  collapseMode: CollapseMode.parallax,
-                  background: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // 1. Background Image or Dynamic Arena Fallback (`tournament_poster.webp` at 100% opacity)
-                      ArmSphereImage(
-                        imageUrl: event['imageUrl']?.toString(),
-                        assetPath: (event['imageUrl'] == null ||
-                                event['imageUrl'].toString().isEmpty)
-                            ? ArmSphereAssets.tournamentPoster
-                            : null,
-                        fallbackAsset: ArmSphereAssets.tournamentPoster,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0.0, -0.20),
-                        semanticLabel: event['name'] != null
-                            ? 'Tournament banner for ${event['name']}'
-                            : 'Tournament banner',
-                      ),
+                    flexibleSpace: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final topPadding = MediaQuery.paddingOf(context).top;
+                        final collapsedHeight = topPadding + kToolbarHeight;
+                        final expandedTotalHeight = topPadding + 260.0;
+                        final currentHeight = constraints.biggest.height;
+                        final delta = (expandedTotalHeight - collapsedHeight)
+                            .clamp(1.0, double.infinity);
+                        final collapseProgress =
+                            ((expandedTotalHeight - currentHeight) / delta)
+                                .clamp(0.0, 1.0);
+                        final heroOpacity =
+                            (1.0 - (collapseProgress * 1.25)).clamp(0.0, 1.0);
+                        final barOpacity =
+                            ((collapseProgress - 0.55) / 0.45).clamp(0.0, 1.0);
+                        final rawTitle = event['name']?.toString().trim() ?? '';
+                        final eventTitle = rawTitle.isNotEmpty
+                            ? rawTitle
+                            : 'Untitled Competition';
 
-                      // 2. Bottom-Only Pure-Black Gradient (y: 0.55 to 1.0) preserving 100% clarity of the 3D Grand Prix stage, table, and trophies
-                      const Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: [0.0, 0.55, 1.0],
-                              colors: [
-                                Color(0x00000000),
-                                Color(0x00000000),
-                                Color(0x99000000),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                        final heroHeight = currentHeight > expandedTotalHeight
+                            ? currentHeight
+                            : expandedTotalHeight;
 
-                      // 3. Bottom pinned Information Overlay
-                      Positioned(
-                        left: 20,
-                        right: 20,
-                        bottom: 16,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                        return Stack(
+                          fit: StackFit.expand,
                           children: [
-                            Row(
-                              children: [
-                                _buildStatusChip(status),
-                                if (countdownText.isNotEmpty && status == 'PUBLISHED') ...[
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: Colors.transparent,
-                                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                      border: Border.all(
-                                        color: const Color(0x73D4AF37),
-                                        width: 1.0,
+                            // 1. Hero banner smoothly collapses & dissolves straight into the live CrystalStageBackdrop (no solid black void)
+                            if (heroOpacity > 0.01)
+                              Positioned.fill(
+                                child: ClipRect(
+                                  child: Opacity(
+                                    opacity: heroOpacity,
+                                    child: OverflowBox(
+                                      alignment: Alignment.bottomCenter,
+                                      minWidth: constraints.maxWidth,
+                                      maxWidth: constraints.maxWidth,
+                                      minHeight: heroHeight,
+                                      maxHeight: heroHeight,
+                                      child: Stack(
+                                        fit: StackFit.expand,
+                                        children: [
+                                          // Background Image or Dynamic Arena Fallback
+                                          ArmSphereImage(
+                                            imageUrl: event['imageUrl']?.toString(),
+                                            assetPath: (event['imageUrl'] == null ||
+                                                    event['imageUrl'].toString().isEmpty)
+                                                ? ArmSphereAssets.tournamentPoster
+                                                : null,
+                                            fallbackAsset: ArmSphereAssets.tournamentPoster,
+                                            fit: BoxFit.cover,
+                                            alignment: const Alignment(0.0, -0.20),
+                                            semanticLabel: event['name'] != null
+                                                ? 'Tournament banner for ${event['name']}'
+                                                : 'Tournament banner',
+                                          ),
+
+                                          // Bottom-Only Gradient Scrim preserving clarity of the 3D stage
+                                          const Positioned.fill(
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  begin: Alignment.topCenter,
+                                                  end: Alignment.bottomCenter,
+                                                  stops: [0.0, 0.55, 1.0],
+                                                  colors: [
+                                                    Color(0x00000000),
+                                                    Color(0x00000000),
+                                                    Color(0x99000000),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+
+                                          // Bottom pinned Information Overlay
+                                          Positioned(
+                                            left: 20,
+                                            right: 20,
+                                            bottom: 16,
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    _buildStatusChip(status),
+                                                    if (countdownText.isNotEmpty && status == 'PUBLISHED') ...[
+                                                      const SizedBox(width: 8),
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.transparent,
+                                                          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                                                          border: Border.all(
+                                                            color: const Color(0x73D4AF37),
+                                                            width: 1.0,
+                                                          ),
+                                                        ),
+                                                        child: Row(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            const Icon(Icons.timer_outlined, size: 12, color: AppTheme.goldPrimary),
+                                                            const SizedBox(width: 4),
+                                                            Text(
+                                                              countdownText,
+                                                              style: const TextStyle(
+                                                                fontFamily: 'Space Grotesk',
+                                                                fontSize: 11,
+                                                                fontWeight: FontWeight.w700,
+                                                                fontFeatures: [FontFeature.tabularFigures()],
+                                                                color: AppTheme.goldPrimary,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Text(
+                                                  eventTitle,
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontFamily: 'Space Grotesk',
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.white,
+                                                    letterSpacing: -0.5,
+                                                    shadows: [
+                                                      Shadow(color: Colors.black, blurRadius: 8, offset: Offset(0, 2)),
+                                                    ],
+                                                  ),
+                                                ),
+                                                if (location.isNotEmpty) ...[
+                                                  const SizedBox(height: 4),
+                                                  Row(
+                                                    children: [
+                                                      const Icon(Icons.location_on, size: 14, color: AppTheme.goldPrimary),
+                                                      const SizedBox(width: 4),
+                                                      Expanded(
+                                                        child: Text(
+                                                          location,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow.ellipsis,
+                                                          style: const TextStyle(
+                                                            fontSize: 13,
+                                                            color: AppTheme.textSecondary,
+                                                            fontWeight: FontWeight.w500,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.timer_outlined, size: 12, color: AppTheme.goldPrimary),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          countdownText,
-                                          style: const TextStyle(
-                                            fontFamily: 'Space Grotesk',
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: [FontFeature.tabularFigures()],
-                                            color: AppTheme.goldPrimary,
+                                  ),
+                                ),
+                              ),
+
+                            // 2. Frosted translucent obsidian header & title when collapsed (replaces blank black bar)
+                            if (barOpacity > 0.01)
+                              Positioned.fill(
+                                child: ClipRect(
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: 14.0 * barOpacity,
+                                      sigmaY: 14.0 * barOpacity,
+                                    ),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF070A11)
+                                            .withValues(alpha: 0.62 * barOpacity),
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.14 * barOpacity),
+                                            width: 1.0,
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              event['name']?.toString() ?? 'Untitled Competition',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: -0.5,
-                                shadows: [
-                                  Shadow(color: Colors.black, blurRadius: 8, offset: Offset(0, 2)),
-                                ],
-                              ),
-                            ),
-                            if (location.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  const Icon(Icons.location_on, size: 14, color: AppTheme.goldPrimary),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      location,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: AppTheme.textSecondary,
-                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      child: SafeArea(
+                                        bottom: false,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 56,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.center,
+                                            child: Opacity(
+                                              opacity: barOpacity,
+                                              child: Text(
+                                                eventTitle,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontFamily: 'Space Grotesk',
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Colors.white,
+                                                  letterSpacing: -0.2,
+                                                  shadows: AppTheme.crystalTextShadows,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ],
+                                ),
                               ),
-                            ],
                           ],
-                        ),
-                      ),
-                    ],
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ),
 
               // Body Content with 2 Clean Athlete-Adapted Tabs (1: Details Tab, 2: Matchups Tab)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
