@@ -1187,8 +1187,8 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                 await ref
                     .read(athleteRepositoryProvider)
                     .verifyBiometricsByOfficial(
-                      athleteId: targetAthleteId,
-                      measurements: payload,
+                      targetAthleteId,
+                      payload,
                     );
                 ref.invalidate(publicAthleteProfileProvider(targetAthleteId));
                 ref.invalidate(biometricsHistoryProvider(targetAthleteId));
