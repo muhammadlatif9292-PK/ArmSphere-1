@@ -393,7 +393,10 @@ class BiometricSettingsTile extends ConsumerWidget {
     return CrystalSlashWrapper.sequentialRow(
       rowIndex: rowIndex,
       borderRadius: BorderRadius.zero,
-      child: tileContent,
+      child: Material(
+        color: Colors.transparent,
+        child: tileContent,
+      ),
     );
   }
 }
