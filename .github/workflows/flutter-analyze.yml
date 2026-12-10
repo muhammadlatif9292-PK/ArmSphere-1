@@ -193,8 +193,13 @@ jobs:
         shell: bash
         run: |
           set +e
-          flutter build ${{ matrix.package_type }} --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev 2>&1 | tee "$RUNNER_TEMP/flutter-${{ matrix.package_type }}-build.log"
+          build_args=()
+          if [[ "${{ matrix.package_type }}" == "appbundle" ]]; then
+            build_args+=(--verbose)
+          fi
+          flutter build ${{ matrix.package_type }} --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/flutter-${{ matrix.package_type }}-build.log"
           status=${PIPESTATUS[0]}
+          df -h "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
           {
             echo '## Android release ${{ matrix.label }} build output'
             echo '```text'
