@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/tournament/screens/event_registration_screen.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   _FakeAuthNotifier(super.state);
@@ -133,6 +135,14 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(authenticatedAuth)),
             tournamentProvider.overrideWith(() => fakeTournament),
             eventDetailProvider(testTournamentId).overrideWith((ref) async => standardEvent),
+            verificationStatusProvider.overrideWith(
+              (ref) async => const VerificationStatusSummary(
+                phoneVerificationStatus: PhoneVerificationStatus.verified,
+                identityVerificationStatus:
+                    IdentityVerificationStatus.verified,
+                officialEventEligible: true,
+              ),
+            ),
           ],
           child: const MaterialApp(
             home: EventRegistrationScreen(tournamentId: testTournamentId),

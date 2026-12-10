@@ -208,7 +208,7 @@ class HighStakesActionGuard {
       );
     }
 
-    final passwordController = TextEditingController();
+    String password = '';
     bool isSubmitting = false;
     bool obscure = true;
     String? errorText;
@@ -221,7 +221,7 @@ class HighStakesActionGuard {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             Future<void> submit() async {
-              final pwd = passwordController.text;
+            final pwd = password;
               if (pwd.isEmpty) {
                 setDialogState(() {
                   errorText = 'Enter your ArmSphere account password.';
@@ -303,8 +303,8 @@ class HighStakesActionGuard {
                   const SizedBox(height: 14),
                   TextField(
                     key: const ValueKey('high_stakes_password_input'),
-                    controller: passwordController,
                     obscureText: obscure,
+                    onChanged: (value) => password = value,
                     enabled: !isSubmitting,
                     onSubmitted: (_) => submit(),
                     style: const TextStyle(
@@ -368,8 +368,6 @@ class HighStakesActionGuard {
         );
       },
     );
-
-    passwordController.dispose();
 
     if (verified == true) {
       return HighStakesConfirmationResult.confirmed(

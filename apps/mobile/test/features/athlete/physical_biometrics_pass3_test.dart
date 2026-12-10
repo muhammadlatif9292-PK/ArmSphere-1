@@ -168,9 +168,15 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('TAPE VERIFIED'), findsOneWidget);
       expect(find.textContaining('EVENT WEIGH-IN: 83.8 kg'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Forearm Circumference'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Forearm Circumference'), findsWidgets);
     });
   });

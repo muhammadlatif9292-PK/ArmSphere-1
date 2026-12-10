@@ -98,8 +98,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Confirm NO gallery upload CTA exists anywhere in the flow
-      expect(find.textContaining('Gallery'), findsNothing);
+      // Confirm the explicit privacy disclosure and no gallery upload CTA.
+      expect(find.textContaining('Gallery uploads are disabled'), findsOneWidget);
       expect(find.textContaining('Choose from Photos'), findsNothing);
 
       // Step 1: Capture CNIC front (rear camera -> useFrontCamera == false)

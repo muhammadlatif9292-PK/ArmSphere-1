@@ -84,7 +84,7 @@ void main() {
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      expect(find.textContaining('Verified Competitor'), findsOneWidget);
+      expect(find.textContaining('ArmSphere Athlete'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

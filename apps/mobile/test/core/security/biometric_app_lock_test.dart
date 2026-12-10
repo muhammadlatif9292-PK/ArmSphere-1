@@ -573,7 +573,17 @@ void main() {
       expect(
           find.byKey(const ValueKey('biometric_lock_screen')), findsOneWidget);
       expect(find.text('PRIVATE_DASHBOARD_CONTENT'), findsNothing);
-      expect(find.textContaining('Invalid account password'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(
+                const ValueKey('biometric_recovery_password_input'),
+              ),
+            )
+            .decoration!
+            .errorText,
+        'Invalid account password.',
+      );
 
       // Correct password genuinely re-authenticates and releases lock
       await tester.enterText(
@@ -589,9 +599,9 @@ void main() {
       expect(find.text('PRIVATE_DASHBOARD_CONTENT'), findsOneWidget);
     });
 
-    testWidgets(
+    test(
         'User A / User B account isolation across logout and account switching',
-        (tester) async {
+        () async {
       stubBiometricsAvailable(authSucceeds: true);
 
       // User A enables App Lock

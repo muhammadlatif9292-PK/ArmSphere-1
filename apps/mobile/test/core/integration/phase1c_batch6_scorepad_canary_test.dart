@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/api/repositories.dart';
+import 'package:mobile/core/providers/biometric_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/routing/app_router.dart';
+import 'package:mobile/core/security/high_stakes_action_guard.dart';
 import 'package:mobile/core/utils/embed_url_builder.dart';
 import 'package:mobile/features/referee/screens/referee_screens.dart';
 import 'package:mobile/features/referee/widgets/live_scorepad_controller.dart';
@@ -48,6 +50,23 @@ class _FakeTournamentRepository extends Fake implements TournamentRepository {
       'submissionMode': submissionMode,
     };
   }
+}
+
+class _AutoConfirmHighStakesActionGuard extends HighStakesActionGuard {
+  _AutoConfirmHighStakesActionGuard({
+    required super.ref,
+    required super.biometricService,
+  });
+
+  @override
+  Future<HighStakesConfirmationResult> confirm({
+    required BuildContext context,
+    required HighStakesActionType action,
+    required String summary,
+  }) async =>
+      const HighStakesConfirmationResult.confirmed(
+        HighStakesVerificationMethod.biometric,
+      );
 }
 
 void main() {
@@ -335,6 +354,12 @@ void main() {
         ProviderScope(
           overrides: [
             tournamentRepositoryProvider.overrideWithValue(fakeRepo),
+            highStakesActionGuardProvider.overrideWith(
+              (ref) => _AutoConfirmHighStakesActionGuard(
+                ref: ref,
+                biometricService: ref.read(biometricServiceProvider),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -417,6 +442,12 @@ void main() {
         ProviderScope(
           overrides: [
             tournamentRepositoryProvider.overrideWithValue(fakeRepo),
+            highStakesActionGuardProvider.overrideWith(
+              (ref) => _AutoConfirmHighStakesActionGuard(
+                ref: ref,
+                biometricService: ref.read(biometricServiceProvider),
+              ),
+            ),
           ],
           child: MaterialApp(
             home: Scaffold(
