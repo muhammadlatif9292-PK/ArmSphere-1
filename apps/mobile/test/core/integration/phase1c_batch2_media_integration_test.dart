@@ -71,7 +71,7 @@ void main() {
         ),
       );
 
-      await tester.pump();
+      await tester.pumpAndSettle();
 
       // 1. Verify athlete avatar uses ArmSphereImage.avatar with fallbackAsset and semanticLabel
       final avatarFinder = find.byWidgetPredicate(
@@ -89,7 +89,7 @@ void main() {
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      expect(find.textContaining('ArmSphere Athlete'), findsOneWidget);
+      expect(find.textContaining('Unverified Athlete'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

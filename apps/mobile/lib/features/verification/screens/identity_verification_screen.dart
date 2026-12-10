@@ -962,20 +962,23 @@ class _IdentityVerificationScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CheckboxListTile(
-                    key: const Key('privacy_consent_checkbox'),
-                    contentPadding: EdgeInsets.zero,
-                    activeColor: AppTheme.emerald,
-                    checkColor: Colors.black,
-                    value: _privacyConsentAccepted,
-                    onChanged: (v) =>
-                        setState(() => _privacyConsentAccepted = v ?? false),
-                    title: const Text(
-                      'I consent to authorized ArmSphere Administrators reviewing my CNIC photo and live selfie for official-event eligibility. Raw photos are stored privately and automatically deleted after the final review decision.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppTheme.textSecondary,
-                        height: 1.35,
+                  Material(
+                    color: Colors.transparent,
+                    child: CheckboxListTile(
+                      key: const Key('privacy_consent_checkbox'),
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: AppTheme.emerald,
+                      checkColor: Colors.black,
+                      value: _privacyConsentAccepted,
+                      onChanged: (v) =>
+                          setState(() => _privacyConsentAccepted = v ?? false),
+                      title: const Text(
+                        'I consent to authorized ArmSphere Administrators reviewing my CNIC photo and live selfie for official-event eligibility. Raw photos are stored privately and automatically deleted after the final review decision.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppTheme.textSecondary,
+                          height: 1.35,
+                        ),
                       ),
                     ),
                   ),
