@@ -4441,10 +4441,14 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             await ref
                                 .read(athleteProfileProvider.notifier)
-                                .resolveBiometricsConflictKeepServer(queueId);
+                                .resolveBiometricsConflictKeepServer(
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                );
                           },
                           child: const Text(
                             'Keep Server Values',
@@ -4456,16 +4460,54 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             final rawPayload = conflictItem['payload'];
-                            final localBio = rawPayload is Map
+                            final localPayload = rawPayload is Map
                                 ? Map<String, dynamic>.from(rawPayload)
-                                : <String, dynamic>{};
+                                : const <String, dynamic>{};
+                            final rawConflict = conflictItem['conflictPayload'];
+                            final conflictPayload = rawConflict is Map
+                                ? Map<String, dynamic>.from(rawConflict)
+                                : const <String, dynamic>{};
+                            final rawDetails = conflictPayload['details'];
+                            final details = rawDetails is Map
+                                ? Map<String, dynamic>.from(rawDetails)
+                                : const <String, dynamic>{};
+                            final rawServerBiometrics =
+                                details['serverBiometrics'];
+                            final serverBiometrics = rawServerBiometrics is Map
+                                ? Map<String, dynamic>.from(rawServerBiometrics)
+                                : const <String, dynamic>{};
+                            final latestServerVersion =
+                                (details['serverVersion'] as num?)?.toInt() ??
+                                    (serverBiometrics['version'] as num?)
+                                        ?.toInt();
+                            final localBiometrics = <String, dynamic>{
+                              for (final spec in kPhysicalBiometricSpecs)
+                                if (localPayload.containsKey(spec.apiKey))
+                                  spec.apiKey: localPayload[spec.apiKey],
+                            };
+                            if (queueItemId.isEmpty ||
+                                latestServerVersion == null ||
+                                localBiometrics.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                CrystalSnackBar(
+                                  content: const Text(
+                                    'Could not safely resolve this biometrics conflict. Refresh the profile and try again.',
+                                  ),
+                                  backgroundColor: AppTheme.error,
+                                ),
+                              );
+                              return;
+                            }
                             await ref
                                 .read(athleteProfileProvider.notifier)
                                 .resolveBiometricsConflictUseLocal(
-                                  queueId: queueId,
-                                  localBiometricsPayload: localBio,
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                  localBiometrics: localBiometrics,
+                                  latestServerVersion: latestServerVersion,
                                 );
                           },
                           child: const Text(
@@ -4482,19 +4524,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                     child: TextButton.icon(
                       onPressed: () async {
                         HapticFeedback.lightImpact();
-                        final synced = await ref
+                        final syncResult = await ref
                             .read(athleteProfileProvider.notifier)
-                            .retryPendingBiometricsSync();
+                            .retryPendingBiometricsSync(athleteId);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             CrystalSnackBar(
-                              content: Text(
-                                synced
-                                    ? 'Pending biometrics synced with server.'
-                                    : 'Still offline — measurements remain safely queued.',
-                              ),
-                              backgroundColor:
-                                  synced ? AppTheme.success : AppTheme.warning,
+                              content: Text(syncResult.message),
+                              backgroundColor: syncResult.isSynced
+                                  ? AppTheme.success
+                                  : syncResult.isConflict
+                                      ? AppTheme.error
+                                      : AppTheme.warning,
                             ),
                           );
                         }
