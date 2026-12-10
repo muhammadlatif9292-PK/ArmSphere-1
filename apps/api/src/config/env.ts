@@ -147,6 +147,11 @@ export const envSchema = z.object({
   WHATSAPP_CLOUD_API_VERSION: z.string().optional().default("v21.0"),
   WHATSAPP_OTP_TEMPLATE_NAME: z.string().optional().default("armsphere_otp_verification"),
   WHATSAPP_OTP_TEMPLATE_LANG: z.string().optional().default("en_US"),
+  // Transactional email delivery (Resend or SendGrid, server-side only)
+  RESEND_API_KEY: z.string().optional().default(""),
+  SENDGRID_API_KEY: z.string().optional().default(""),
+  EMAIL_FROM: z.string().optional().default("ArmSphere <no-reply@armsphere.com>"),
+  APP_PUBLIC_URL: z.string().optional().default("https://armsphere.com"),
   IDENTITY_DOC_RETENTION_HOURS_REJECTED: z.preprocess((val) => {
     if (val === undefined || val === null || val === "") return 0;
     const parsed = Number(val);

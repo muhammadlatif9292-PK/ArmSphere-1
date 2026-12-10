@@ -5,50 +5,166 @@ import { userSessions } from "@armsphere/db-schema";
 import { logger } from "@armsphere/core";
 import { auditLedgerService } from "./auditLedger.js";
 
-interface IpLocation {
-  lat: number;
-  lon: number;
+export interface IpLocation {
+  lat: number | null;
+  lon: number | null;
   city: string;
   country: string;
+  source: "local" | "proxy_header" | "cache" | "unknown";
+}
+
+export interface GeoHeaderHint {
+  lat?: number | null;
+  lon?: number | null;
+  city?: string | null;
+  country?: string | null;
+}
+
+interface CachedIpLocation {
+  location: IpLocation;
+  expiresAt: number;
+}
+
+const IP_LOCATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const IP_LOCATION_CACHE_MAX = 4096;
+const ipLocationCache = new Map<string, CachedIpLocation>();
+
+function isValidCoordinate(lat: unknown, lon: unknown): lat is number {
+  return (
+    typeof lat === "number" &&
+    typeof lon === "number" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lon >= -180 &&
+    lon <= 180 &&
+    !(lat === 0 && lon === 0)
+  );
+}
+
+export function isPrivateOrLocalIp(ip: string): boolean {
+  const clean = ip.trim().replace(/^::ffff:/i, "").toLowerCase();
+  if (
+    !clean ||
+    clean === "::1" ||
+    clean === "localhost" ||
+    clean === "unknown-ip" ||
+    clean.startsWith("127.") ||
+    clean.startsWith("10.") ||
+    clean.startsWith("192.168.") ||
+    clean.startsWith("169.254.") ||
+    clean.startsWith("fc") ||
+    clean.startsWith("fd") ||
+    clean.startsWith("fe80:")
+  ) {
+    return true;
+  }
+
+  // 172.16.0.0/12 (private) and 100.64.0.0/10 (carrier-grade NAT)
+  const parts = clean.split(".").map((p) => Number(p));
+  if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+  }
+
+  return false;
 }
 
 export class SessionSecurityService {
   /**
-   * Generates a unique cryptographic device fingerprint based on client headers.
+   * Generates a deterministic device fingerprint from user-agent (normalized consistently
+   * with the columns persisted on user_sessions).
    */
   static generateFingerprint(userAgent: string, acceptLanguage: string = ""): string {
-    const raw = `${userAgent}|${acceptLanguage}`;
+    const normalizedUa = (userAgent || "unknown-ua").trim();
+    const normalizedLang = (acceptLanguage || "").trim().toLowerCase();
+    const raw = normalizedLang ? `${normalizedUa}|${normalizedLang}` : normalizedUa;
     return crypto.createHash("sha256").update(raw).digest("hex");
   }
 
   /**
-   * Deterministic mock IP-to-Geolocation mapper.
-   * Ensures fully functional impossible travel detection without relying on flaky third-party APIs.
+   * Stores a verified edge-proxy geolocation observation for an IP so subsequent
+   * impossible-travel comparisons use real coordinates instead of fabricated guesses.
    */
-  static getIpLocation(ip: string): IpLocation {
-    const cleanIp = ip.trim();
-    if (
-      cleanIp.startsWith("127.") ||
-      cleanIp === "::1" ||
-      cleanIp === "localhost" ||
-      cleanIp === "unknown-ip" ||
-      cleanIp === ""
-    ) {
-      return { lat: 37.7749, lon: -122.4194, city: "San Francisco", country: "US" };
+  static recordIpLocation(ip: string, hint: GeoHeaderHint): IpLocation | null {
+    const cleanIp = ip.trim().replace(/^::ffff:/i, "");
+    if (!cleanIp || isPrivateOrLocalIp(cleanIp)) {
+      return null;
     }
 
-    // Hash the IP to derive stable, reproducible mock coordinates
-    const md5 = crypto.createHash("md5").update(cleanIp).digest();
-    const lat = (md5[0] % 180) - 90; // -90 to +90
-    const lon = (md5[1] % 360) - 180; // -180 to +180
-    const cityId = md5[2];
-    const countryCode = md5[3] % 2 === 0 ? "US" : "DE";
+    if (!isValidCoordinate(hint.lat, hint.lon)) {
+      return null;
+    }
+
+    const location: IpLocation = {
+      lat: hint.lat,
+      lon: hint.lon as number,
+      city: (hint.city || "Unknown").trim() || "Unknown",
+      country: (hint.country || "UNKNOWN").trim().toUpperCase() || "UNKNOWN",
+      source: "proxy_header",
+    };
+
+    if (ipLocationCache.size >= IP_LOCATION_CACHE_MAX) {
+      const now = Date.now();
+      for (const [k, entry] of ipLocationCache.entries()) {
+        if (entry.expiresAt <= now) {
+          ipLocationCache.delete(k);
+        }
+      }
+      if (ipLocationCache.size >= IP_LOCATION_CACHE_MAX) {
+        const oldestKey = ipLocationCache.keys().next().value;
+        if (oldestKey) ipLocationCache.delete(oldestKey);
+      }
+    }
+
+    ipLocationCache.set(cleanIp, {
+      location,
+      expiresAt: Date.now() + IP_LOCATION_CACHE_TTL_MS,
+    });
+
+    return location;
+  }
+
+  /**
+   * Clears in-memory IP location observations (for deterministic tests).
+   */
+  static clearLocationCache(): void {
+    ipLocationCache.clear();
+  }
+
+  /**
+   * Resolves IP geolocation strictly from verified edge-proxy headers or cached
+   * verified observations. Never fabricates random coordinates from IP hashes.
+   */
+  static getIpLocation(ip: string, geoHint?: GeoHeaderHint): IpLocation {
+    const cleanIp = (ip || "").trim().replace(/^::ffff:/i, "");
+    if (!cleanIp || isPrivateOrLocalIp(cleanIp)) {
+      return {
+        lat: null,
+        lon: null,
+        city: "Local Network",
+        country: "LOCAL",
+        source: "local",
+      };
+    }
+
+    if (geoHint && isValidCoordinate(geoHint.lat, geoHint.lon)) {
+      const recorded = this.recordIpLocation(cleanIp, geoHint);
+      if (recorded) return recorded;
+    }
+
+    const cached = ipLocationCache.get(cleanIp);
+    if (cached && cached.expiresAt > Date.now()) {
+      return { ...cached.location, source: "cache" };
+    }
 
     return {
-      lat,
-      lon,
-      city: `Location_${cityId}`,
-      country: countryCode,
+      lat: null,
+      lon: null,
+      city: (geoHint?.city || "Unknown").trim() || "Unknown",
+      country: (geoHint?.country || "UNKNOWN").trim().toUpperCase() || "UNKNOWN",
+      source: "unknown",
     };
   }
 
@@ -59,7 +175,7 @@ export class SessionSecurityService {
     const R = 6371; // Earth's radius in km
     const dLat = ((lat2 - lat1) * Math.PI) / 180;
     const dLon = ((lon2 - lon1) * Math.PI) / 180;
-    
+
     const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
       Math.cos((lat1 * Math.PI) / 180) *
@@ -72,20 +188,25 @@ export class SessionSecurityService {
   }
 
   /**
-   * Runs the complete session threat model and security checks on a new login attempt.
+   * Runs session threat analysis on a new login attempt.
+   * Impossible travel is evaluated ONLY when both previous and current IPs have
+   * verified real coordinates (preventing false positives from CGNAT / mobile ISP hops).
    */
   static async evaluateLoginSession(
     userId: string,
     currentIp: string,
     userAgent: string,
-    acceptLanguage: string = ""
+    acceptLanguage: string = "",
+    geoHint?: GeoHeaderHint
   ): Promise<{
     impossibleTravelDetected: boolean;
     isNewDevice: boolean;
     concurrentSessionsCount: number;
   }> {
-    const fingerprint = this.generateFingerprint(userAgent, acceptLanguage);
-    const currentLoc = this.getIpLocation(currentIp);
+    // Compare using userAgent-only fingerprint so it matches persisted user_sessions.userAgent consistently
+    const uaFingerprint = this.generateFingerprint(userAgent, "");
+    const detailedFingerprint = this.generateFingerprint(userAgent, acceptLanguage);
+    const currentLoc = this.getIpLocation(currentIp, geoHint);
 
     // 1. Fetch active sessions for the user to compare contexts
     const activeSessions = await db
@@ -100,61 +221,67 @@ export class SessionSecurityService {
     if (activeSessions.length > 0) {
       const lastSession = activeSessions[0];
 
-      // Check if current fingerprint was seen before
       const previousFingerprints = activeSessions.map((s) =>
         this.generateFingerprint(s.userAgent || "", "")
       );
-      if (previousFingerprints.includes(fingerprint)) {
+      if (previousFingerprints.includes(uaFingerprint)) {
         isNewDevice = false;
       }
 
-      // Check for Impossible Travel
-      if (lastSession.ipAddress && lastSession.ipAddress !== currentIp) {
+      // Check for Impossible Travel ONLY when both endpoints have verified GPS coordinates
+      if (
+        lastSession.ipAddress &&
+        lastSession.ipAddress !== currentIp &&
+        currentLoc.lat !== null &&
+        currentLoc.lon !== null
+      ) {
         const lastLoc = this.getIpLocation(lastSession.ipAddress);
-        const distanceKm = this.calculateDistanceKm(
-          lastLoc.lat,
-          lastLoc.lon,
-          currentLoc.lat,
-          currentLoc.lon
-        );
+        if (lastLoc.lat !== null && lastLoc.lon !== null) {
+          const distanceKm = this.calculateDistanceKm(
+            lastLoc.lat,
+            lastLoc.lon,
+            currentLoc.lat,
+            currentLoc.lon
+          );
 
-        const timeDiffHours =
-          (Date.now() - new Date(lastSession.createdAt).getTime()) / (1000 * 60 * 60);
+          const timeDiffHours =
+            (Date.now() - new Date(lastSession.createdAt).getTime()) / (1000 * 60 * 60);
 
-        // Standard jet travel speed is roughly 800 km/h.
-        // If distance / time suggests > 900 km/h speed, trigger an impossible travel alert!
-        if (timeDiffHours > 0) {
-          const speedRequired = distanceKm / timeDiffHours;
-          if (speedRequired > 900 && distanceKm > 100) {
-            impossibleTravelDetected = true;
+          // Commercial jet cruise is ~850 km/h; require > 900 km/h AND > 250 km distance
+          // so regional carrier-grade NAT hops (e.g. mobile data <-> broadband) never false-alarm.
+          if (timeDiffHours > 0) {
+            const speedRequired = distanceKm / timeDiffHours;
+            if (speedRequired > 900 && distanceKm > 250) {
+              impossibleTravelDetected = true;
 
-            // Trigger Cryptographic Security Log Event for impossible travel
-            await auditLedgerService.logEvent({
-              actorId: userId,
-              entityType: "USER",
-              entityId: userId,
-              action: "AUTH_IMPOSSIBLE_TRAVEL_DETECTED",
-              payload: {
-                previousIp: lastSession.ipAddress,
-                currentIp,
-                previousCity: lastLoc.city,
-                currentCity: currentLoc.city,
-                distanceKm: Math.round(distanceKm),
-                timeDifferenceHours: Number(timeDiffHours.toFixed(2)),
-                velocityKmh: Math.round(speedRequired),
-              },
-            });
+              await auditLedgerService.logEvent({
+                actorId: userId,
+                entityType: "USER",
+                entityId: userId,
+                action: "AUTH_IMPOSSIBLE_TRAVEL_DETECTED",
+                payload: {
+                  previousIp: lastSession.ipAddress,
+                  currentIp,
+                  previousCity: lastLoc.city,
+                  previousCountry: lastLoc.country,
+                  currentCity: currentLoc.city,
+                  currentCountry: currentLoc.country,
+                  distanceKm: Math.round(distanceKm),
+                  timeDifferenceHours: Number(timeDiffHours.toFixed(2)),
+                  velocityKmh: Math.round(speedRequired),
+                },
+              });
 
-            logger.error(
-              { userId, distanceKm, timeDiffHours, speedRequired },
-              "IMPOSSIBLE TRAVEL SUSPICIOUS ACTIVITY ALERT TRIGGERED"
-            );
+              logger.error(
+                { userId, distanceKm, timeDiffHours, speedRequired },
+                "IMPOSSIBLE TRAVEL SUSPICIOUS ACTIVITY ALERT TRIGGERED"
+              );
+            }
           }
         }
       }
     }
 
-    // Trigger alerts for New Devices
     if (isNewDevice) {
       await auditLedgerService.logEvent({
         actorId: userId,
@@ -164,14 +291,14 @@ export class SessionSecurityService {
         payload: {
           ipAddress: currentIp,
           city: currentLoc.city,
+          country: currentLoc.country,
           userAgent,
-          deviceFingerprint: fingerprint,
+          deviceFingerprint: detailedFingerprint,
         },
       });
-      logger.info({ userId, fingerprint }, "New login device fingerprint verified");
+      logger.info({ userId, fingerprint: detailedFingerprint }, "New login device fingerprint verified");
     }
 
-    // Trigger alert for high concurrent session volume
     if (activeSessions.length >= 3) {
       await auditLedgerService.logEvent({
         actorId: userId,

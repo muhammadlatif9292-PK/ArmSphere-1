@@ -6,17 +6,31 @@ import { safeSecretCompare } from "../middlewares/security.js";
 
 export const internalRouter = Router();
 
-/**
- * Protected internal route for triggering scheduled jobs via infrastructure (e.g., cron triggers).
- * Expects X-Cron-Secret header matching env.CRON_SECRET (constant-time comparison).
- */
-internalRouter.post("/scheduled-jobs/run", async (req: Request, res: Response) => {
-  const cronSecret = req.headers["x-cron-secret"];
-  const provided = Array.isArray(cronSecret) ? cronSecret[0] : cronSecret;
+function extractCronSecret(req: Request): string | undefined {
+  const headerSecret = req.headers["x-cron-secret"];
+  if (typeof headerSecret === "string" && headerSecret.trim()) {
+    return headerSecret.trim();
+  }
+  if (Array.isArray(headerSecret) && headerSecret[0]?.trim()) {
+    return headerSecret[0].trim();
+  }
 
-  if (!safeSecretCompare(provided as string | undefined, env.CRON_SECRET)) {
-    logger.warn({ ip: req.ip }, "Unauthorized access attempt to internal scheduled-jobs trigger");
-    res.status(401).json({ error: "Unauthorized: Invalid or missing X-Cron-Secret header" });
+  // Also support Authorization: Bearer <CRON_SECRET> (standard Vercel Cron format)
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token) return token;
+  }
+
+  return undefined;
+}
+
+async function handleRunScheduledJobs(req: Request, res: Response): Promise<void> {
+  const provided = extractCronSecret(req);
+
+  if (!safeSecretCompare(provided, env.CRON_SECRET)) {
+    logger.warn({ ip: req.ip, method: req.method }, "Unauthorized access attempt to internal scheduled-jobs trigger");
+    res.status(401).json({ error: "Unauthorized: Invalid or missing X-Cron-Secret or Bearer cron secret" });
     return;
   }
 
@@ -31,6 +45,14 @@ internalRouter.post("/scheduled-jobs/run", async (req: Request, res: Response) =
     logger.error({ error }, "Error running due scheduled jobs via internal route");
     res.status(500).json({ error: error?.message || "Internal server error running scheduled jobs" });
   }
-});
+}
+
+/**
+ * Protected internal route for triggering scheduled jobs via infrastructure
+ * (GitHub Actions cron, Vercel Cron, Cloudflare Cron, etc.).
+ * Accepts both POST and GET with X-Cron-Secret or Authorization: Bearer <CRON_SECRET>.
+ */
+internalRouter.post("/scheduled-jobs/run", handleRunScheduledJobs);
+internalRouter.get("/scheduled-jobs/run", handleRunScheduledJobs);
 
 export default internalRouter;

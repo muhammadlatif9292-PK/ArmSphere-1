@@ -247,7 +247,14 @@ export class AuthService {
   static async login(
     emailPlain: string,
     passwordPlain: string,
-    context?: { ipAddress?: string; userAgent?: string; mfaCode?: string; rememberDevice?: boolean }
+    context?: {
+      ipAddress?: string;
+      userAgent?: string;
+      acceptLanguage?: string;
+      geoHint?: { lat?: number | null; lon?: number | null; city?: string | null; country?: string | null };
+      mfaCode?: string;
+      rememberDevice?: boolean;
+    }
   ) {
     const emailLower = emailPlain.toLowerCase().trim();
     const ip = context?.ipAddress || "unknown-ip";
@@ -315,7 +322,9 @@ export class AuthService {
     const securityPromise = SessionSecurityService.evaluateLoginSession(
       user.id,
       ip,
-      userAgent
+      userAgent,
+      context?.acceptLanguage || "",
+      context?.geoHint
     ).catch((secErr) => {
       logger.warn({ err: secErr, userId: user.id }, "Non-fatal session security analysis error");
       return null;

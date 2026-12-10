@@ -58,6 +58,51 @@ function extractClientIp(req: Request): string {
   return raw.replace(/^::ffff:/i, "").trim() || "unknown-ip";
 }
 
+function parseHeaderNumber(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) return null;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : null;
+}
+
+function parseHeaderString(value: string | string[] | undefined): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw || !raw.trim()) return null;
+  try {
+    return decodeURIComponent(raw.trim());
+  } catch {
+    return raw.trim();
+  }
+}
+
+function extractGeoHint(req: Request) {
+  const lat =
+    parseHeaderNumber(req.headers["cf-iplatitude"]) ??
+    parseHeaderNumber(req.headers["x-vercel-ip-latitude"]);
+  const lon =
+    parseHeaderNumber(req.headers["cf-iplongitude"]) ??
+    parseHeaderNumber(req.headers["x-vercel-ip-longitude"]);
+  const city =
+    parseHeaderString(req.headers["cf-ipcity"]) ??
+    parseHeaderString(req.headers["x-vercel-ip-city"]);
+  const country =
+    parseHeaderString(req.headers["cf-ipcountry"]) ??
+    parseHeaderString(req.headers["x-vercel-ip-country"]);
+
+  if (lat === null && lon === null && !city && !country) {
+    return undefined;
+  }
+  return { lat, lon, city, country };
+}
+
+function getPrimaryCorsOrigin(): string {
+  const first = (env.CORS_ORIGIN || "https://armsphere.com")
+    .split(",")
+    .map((o) => o.trim())
+    .find(Boolean);
+  return (first || "https://armsphere.com").replace(/\/+$/, "");
+}
+
 export class AuthController {
   /**
    * Handles user registration POST /auth/register
@@ -105,6 +150,8 @@ export class AuthController {
         {
           ipAddress: extractClientIp(req),
           userAgent: req.headers["user-agent"],
+          acceptLanguage: typeof req.headers["accept-language"] === "string" ? req.headers["accept-language"] : "",
+          geoHint: extractGeoHint(req),
           mfaCode: parsed.data.mfaCode,
         }
       );
@@ -437,9 +484,9 @@ export class AuthController {
    */
   static async googleLogin(req: Request, res: Response, next: NextFunction) {
     try {
-      const state = (req.query.state as string) || crypto.randomUUID();
-      const platform = (req.query.platform as string) || "web";
-      
+      const platform = req.query.platform === "mobile" ? "mobile" : "web";
+      const state = SocialAuthService.createOAuthState("google", platform);
+
       const callbackUrl = `${req.protocol}://${req.get("host")}/api/v1/auth/google/callback?platform=${platform}`;
       const url = SocialAuthService.getGoogleAuthUrl(state, callbackUrl);
 
@@ -449,7 +496,7 @@ export class AuthController {
 
       res.status(200).json({
         success: true,
-        data: { url },
+        data: { url, state },
       });
     } catch (error) {
       next(error);
@@ -462,13 +509,24 @@ export class AuthController {
   static async googleCallback(req: Request, res: Response, next: NextFunction) {
     try {
       const code = (req.query.code as string) || "";
-      const platform = (req.query.platform as string) || "web";
+      const rawState = typeof req.query.state === "string" ? req.query.state : undefined;
+      const stateCheck = SocialAuthService.verifyOAuthState(rawState, "google");
+
+      if (!stateCheck.valid && env.NODE_ENV === "production") {
+        throw new BadRequestError(`Invalid OAuth state: ${stateCheck.reason}`);
+      }
+
+      const platform = stateCheck.valid
+        ? stateCheck.platform
+        : req.query.platform === "mobile"
+          ? "mobile"
+          : "web";
 
       const callbackUrl = `${req.protocol}://${req.get("host")}/api/v1/auth/google/callback?platform=${platform}`;
       const profile = await SocialAuthService.exchangeGoogleCode(code, callbackUrl);
 
       const result = await SocialAuthService.authenticateSocialProfile(profile, {
-        ipAddress: req.ip,
+        ipAddress: extractClientIp(req),
         userAgent: req.headers["user-agent"],
       });
 
@@ -479,7 +537,7 @@ export class AuthController {
       }
 
       // Handle standard web redirect with tokens
-      const redirectUrl = `${env.CORS_ORIGIN}/auth/callback?accessToken=${encodeURIComponent(
+      const redirectUrl = `${getPrimaryCorsOrigin()}/auth/callback?accessToken=${encodeURIComponent(
         result.accessToken
       )}&refreshToken=${encodeURIComponent(result.refreshToken)}`;
 
@@ -494,8 +552,8 @@ export class AuthController {
    */
   static async appleLogin(req: Request, res: Response, next: NextFunction) {
     try {
-      const state = (req.query.state as string) || crypto.randomUUID();
-      const platform = (req.query.platform as string) || "web";
+      const platform = req.query.platform === "mobile" ? "mobile" : "web";
+      const state = SocialAuthService.createOAuthState("apple", platform);
 
       const callbackUrl = `${req.protocol}://${req.get("host")}/api/v1/auth/apple/callback?platform=${platform}`;
       const url = SocialAuthService.getAppleAuthUrl(state, callbackUrl);
@@ -506,7 +564,7 @@ export class AuthController {
 
       res.status(200).json({
         success: true,
-        data: { url },
+        data: { url, state },
       });
     } catch (error) {
       next(error);
@@ -520,13 +578,27 @@ export class AuthController {
     try {
       // Apple callback params can be in body (Form POST) or query
       const code = (req.body?.code as string) || (req.query?.code as string) || "";
-      const platform = (req.query?.platform as string) || (req.body?.state as string) || "web";
+      const rawState =
+        (typeof req.body?.state === "string" && req.body.state) ||
+        (typeof req.query?.state === "string" && req.query.state) ||
+        undefined;
+      const stateCheck = SocialAuthService.verifyOAuthState(rawState, "apple");
+
+      if (!stateCheck.valid && env.NODE_ENV === "production") {
+        throw new BadRequestError(`Invalid OAuth state: ${stateCheck.reason}`);
+      }
+
+      const platform = stateCheck.valid
+        ? stateCheck.platform
+        : req.query?.platform === "mobile"
+          ? "mobile"
+          : "web";
 
       const callbackUrl = `${req.protocol}://${req.get("host")}/api/v1/auth/apple/callback?platform=${platform}`;
       const profile = await SocialAuthService.exchangeAppleCode(code, callbackUrl);
 
       const result = await SocialAuthService.authenticateSocialProfile(profile, {
-        ipAddress: req.ip,
+        ipAddress: extractClientIp(req),
         userAgent: req.headers["user-agent"],
       });
 
@@ -536,7 +608,7 @@ export class AuthController {
         return res.redirect(deepLink);
       }
 
-      const redirectUrl = `${env.CORS_ORIGIN}/auth/callback?accessToken=${encodeURIComponent(
+      const redirectUrl = `${getPrimaryCorsOrigin()}/auth/callback?accessToken=${encodeURIComponent(
         result.accessToken
       )}&refreshToken=${encodeURIComponent(result.refreshToken)}`;
 

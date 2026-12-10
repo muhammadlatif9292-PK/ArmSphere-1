@@ -1,12 +1,17 @@
 package com.armsphere.app
 
+import android.net.Uri
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
@@ -16,6 +21,7 @@ import javax.crypto.SecretKey
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.armsphere.app/biometric_keystore"
+        private const val CNIC_OCR_CHANNEL_NAME = "com.armsphere.app/cnic_ocr"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS_PREFIX = "armsphere_applock_v1_"
         private const val AES_TRANSFORMATION = "AES/GCM/NoPadding"
@@ -57,6 +63,65 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CNIC_OCR_CHANNEL_NAME)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "recognizeTextFromFile" -> {
+                        val imagePath = call.argument<String>("imagePath")?.trim().orEmpty()
+                        recognizeTextFromFile(imagePath, result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /**
+     * Runs on-device ML Kit text recognition on a locally captured CNIC photo.
+     * OCR extracts candidate text purely to pre-fill form fields; it never
+     * authenticates a government record.
+     */
+    private fun recognizeTextFromFile(imagePath: String, result: MethodChannel.Result) {
+        if (imagePath.isEmpty()) {
+            result.error("INVALID_PATH", "Image path is required for OCR.", null)
+            return
+        }
+
+        val imageFile = File(imagePath)
+        if (!imageFile.exists() || !imageFile.isFile || !imageFile.canRead()) {
+            result.error("FILE_NOT_FOUND", "Captured image file could not be read.", null)
+            return
+        }
+
+        try {
+            val inputImage = InputImage.fromFilePath(applicationContext, Uri.fromFile(imageFile))
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+
+            recognizer.process(inputImage)
+                .addOnSuccessListener { visionText ->
+                    result.success(visionText.text)
+                }
+                .addOnFailureListener { exc ->
+                    result.error(
+                        "OCR_FAILED",
+                        exc.localizedMessage ?: "On-device text recognition failed.",
+                        null
+                    )
+                }
+                .addOnCompleteListener {
+                    try {
+                        recognizer.close()
+                    } catch (_: Exception) {
+                        // Ignore close errors after result delivery
+                    }
+                }
+        } catch (exc: Exception) {
+            result.error(
+                "OCR_INIT_ERROR",
+                exc.localizedMessage ?: "Could not load image for OCR.",
+                null
+            )
+        }
     }
 
     private fun isEnrollmentDetectionSupported(): Boolean {

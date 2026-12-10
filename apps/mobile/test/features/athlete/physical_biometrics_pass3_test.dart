@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:armsphere_mobile/core/widgets/championship_name_marquee.dart';
-import 'package:armsphere_mobile/features/athlete/models/physical_biometrics.dart';
+import 'package:mobile/core/widgets/championship_name_marquee.dart';
+import 'package:mobile/features/athlete/models/physical_biometrics.dart';
 
 void main() {
   group('Pass 3: PhysicalBiometricsRecord & 6-Field Canonical Mapping', () {

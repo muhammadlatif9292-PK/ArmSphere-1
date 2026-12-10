@@ -1,0 +1,47 @@
+name: Scheduled Background Jobs Cron
+
+on:
+  schedule:
+    # Run every 15 minutes to process due prestige, sanction expiry, announcements, and audit jobs
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armsphere-scheduled-jobs
+  cancel-in-progress: false
+
+jobs:
+  trigger-scheduled-jobs:
+    name: Trigger Due API Scheduled Jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Invoke /api/v1/internal/scheduled-jobs/run
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_GATEWAY_URL: ${{ vars.API_GATEWAY_URL || 'https://armsphere-api-gateway.armsphere.workers.dev' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET is not configured in GitHub Actions Secrets yet. Skipping scheduled jobs run."
+            exit 0
+          fi
+
+          STATUS=$(curl -s -o /tmp/cron_result.json -w "%{http_code}" \
+            -X POST \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            -H "Accept: application/json" \
+            --retry 2 --retry-delay 3 --max-time 30 \
+            "${API_GATEWAY_URL}/api/v1/internal/scheduled-jobs/run")
+
+          echo "HTTP Status: $STATUS"
+          cat /tmp/cron_result.json
+          echo ""
+
+          if [ "$STATUS" -ne 200 ]; then
+            echo "::error::Scheduled jobs endpoint returned HTTP $STATUS"
+            exit 1
+          fi

@@ -15,6 +15,13 @@ export function rateLimiter(windowMs: number = 60 * 1000, maxRequests: number = 
 
     try {
       const now = Date.now();
+      if (memoryLimiterStore.size > 5000) {
+        for (const [k, v] of memoryLimiterStore.entries()) {
+          if (now > v.resetTime) {
+            memoryLimiterStore.delete(k);
+          }
+        }
+      }
       const record = memoryLimiterStore.get(key);
 
       if (!record || now > record.resetTime) {
@@ -104,18 +111,18 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // is "/webhook"). Reconstruct the full request path from baseUrl + path and
   // normalize the global /api/v1 prefix the same way the auth exemptions below
   // do, so the stripped-signature webhook reaches its own HMAC verification.
+  // Exempt internal cron endpoint (authenticated via constant-time X-Cron-Secret
+  // or Bearer CRON_SECRET rather than browser cookies) and Stripe webhook.
   const webhookPath = (req.baseUrl + req.path).replace(/^\/api\/v1/, "");
-  if (webhookPath === "/payments/webhook") {
+  if (webhookPath === "/payments/webhook" || webhookPath === "/internal/scheduled-jobs/run") {
     return next();
   }
 
-  // Exempt identity-establishing auth endpoints. They accept explicit body
-  // credentials and never rely on ambient cookie sessions, so double-submit
-  // CSRF does not apply; native clients hold neither cookies nor a Bearer
-  // token before their first login. These routes are guarded by rate limiting.
+  // Exempt identity-establishing auth endpoints (and Apple OAuth form_post callback,
+  // which validates an HMAC-signed OAuth state token instead of browser CSRF cookies).
   const normalizedPath = (req.baseUrl ? req.baseUrl + req.path : req.path).replace(/^\/api\/v1/, "");
   const credentialEndpoint =
-    /^\/(auth\/(register|login|refresh|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?)$/;
+    /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?)$/;
   if (credentialEndpoint.test(normalizedPath) || credentialEndpoint.test(req.path.replace(/^\/api\/v1/, ""))) {
     return next();
   }
