@@ -238,7 +238,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         : (leftTotal > 0 ? computedLeftRate : careerRate);
 
     final bioRecord = PhysicalBiometricsRecord.fromProfileMap(a);
-    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+    final latestWeighIn = OfficialWeighInRecord.fromMap(
       a['latestOfficialWeighIn'],
     );
 
@@ -1187,8 +1187,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required int blueElo,
   }) {
     final unitSystem = ref.watch(measurementUnitProvider);
-    final lenUnit = PhysicalUnitConverter.lengthUnitLabel(unitSystem);
-    final wtUnit = PhysicalUnitConverter.weightUnitLabel(unitSystem);
+    final lenUnit = unitSystem.lengthUnit;
+    final wtUnit = unitSystem.weightUnit;
 
     double? convertCm(dynamic rawCm) => PhysicalUnitConverter.cmToDisplay(
           (rawCm as num?)?.toDouble(),
@@ -1208,13 +1208,13 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final OfficialWeighInRecord? redWeighIn =
         red['latestOfficialWeighIn'] is OfficialWeighInRecord
             ? red['latestOfficialWeighIn'] as OfficialWeighInRecord
-            : OfficialWeighInRecord.tryFromDynamic(
+            : OfficialWeighInRecord.fromMap(
                 red['latestOfficialWeighIn'],
               );
     final OfficialWeighInRecord? blueWeighIn =
         blue['latestOfficialWeighIn'] is OfficialWeighInRecord
             ? blue['latestOfficialWeighIn'] as OfficialWeighInRecord
-            : OfficialWeighInRecord.tryFromDynamic(
+            : OfficialWeighInRecord.fromMap(
                 blue['latestOfficialWeighIn'],
               );
 
@@ -1296,7 +1296,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               children: [
                 Text(
                   redWeighIn != null
-                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(redWeighIn.weightKg, unitSystem)}'
+                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeightValue(redWeighIn.weightKg, unitSystem)}'
                       : 'NO EVENT WEIGH-IN',
                   style: const TextStyle(
                     fontFamily: 'Space Grotesk',
@@ -1307,7 +1307,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 ),
                 Text(
                   blueWeighIn != null
-                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(blueWeighIn.weightKg, unitSystem)}'
+                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeightValue(blueWeighIn.weightKg, unitSystem)}'
                       : 'NO EVENT WEIGH-IN',
                   style: const TextStyle(
                     fontFamily: 'Space Grotesk',

@@ -156,21 +156,22 @@ jobs:
 
       - name: Configure Production Signing Keystore
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
-            echo "Decoding production keystore from repository secrets..."
-            mkdir -p android/app/app
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
-            cp android/app/upload-keystore.jks android/upload-keystore.jks
-            cp android/app/upload-keystore.jks android/app/app/upload-keystore.jks
-            printf "storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
-              "$ANDROID_KEYSTORE_PASSWORD" \
-              "${ANDROID_KEY_ALIAS:-upload}" \
-              "${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" > android/key.properties
-            cp android/key.properties android/app/key.properties
-            echo "Production release signing configured successfully."
-          else
-            echo "::warning title=Android Signing::Production signing secrets not present. Building with debug signing fallback."
-          fi
+          set -euo pipefail
+          for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!secret_name:-}" ]; then
+              echo "::error title=Android Signing::Required repository secret ${secret_name} is missing. Release builds cannot use debug signing."
+              exit 1
+            fi
+          done
+
+          echo "Configuring production release signing."
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          printf "storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$ANDROID_KEYSTORE_PASSWORD" \
+            "$ANDROID_KEY_ALIAS" \
+            "$ANDROID_KEY_PASSWORD" > android/key.properties
+          test -s android/upload-keystore.jks
         working-directory: apps/mobile
 
       - name: Build release APK (production build verification)
@@ -215,10 +216,10 @@ jobs:
           keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk_cert.txt"
           cat "$RUNNER_TEMP/apk_cert.txt"
           if grep -q "CN=Android Debug" "$RUNNER_TEMP/apk_cert.txt"; then
-            echo "::warning title=Android Signing::Artifact is signed with DEBUG key. A production upload keystore is required before submitting to Google Play."
-          else
-            echo "✅ Confirmed: Artifact is signed with production release/upload key."
+            echo "::error title=Android Signing::Release APK was signed with the Android debug key."
+            exit 1
           fi
+          echo "Confirmed: Release APK is not debug-signed."
         working-directory: apps/mobile
 
       - name: Cleanup temporary signing files
@@ -226,7 +227,6 @@ jobs:
         run: |
           rm -f apps/mobile/android/app/upload-keystore.jks
           rm -f apps/mobile/android/upload-keystore.jks
-          rm -f apps/mobile/android/app/app/upload-keystore.jks
           rm -f apps/mobile/android/key.properties
           rm -f apps/mobile/android/app/key.properties
           rm -f apps/mobile/android/keystore.properties
@@ -234,7 +234,6 @@ jobs:
           echo "Temporary signing files removed."
 
       - name: Upload release APK artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: armsphere-release-apk
@@ -242,7 +241,6 @@ jobs:
           retention-days: 14
 
       - name: Upload release AppBundle artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: armsphere-release-aab

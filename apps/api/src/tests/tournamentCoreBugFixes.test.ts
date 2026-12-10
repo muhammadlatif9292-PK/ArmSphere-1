@@ -68,6 +68,8 @@ describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats &
         fullName: "Usman Tariq",
         role: UserRole.ATHLETE,
         city: "Lahore",
+        phoneVerificationStatus: "VERIFIED",
+        phoneNumberE164: "+923001234567",
       },
       {
         id: UUID_USER_B,
@@ -75,7 +77,14 @@ describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats &
         fullName: "Saad Unaffiliated",
         role: UserRole.ATHLETE,
         city: "Islamabad",
+        phoneVerificationStatus: "VERIFIED",
+        phoneNumberE164: "+923001234568",
       },
+    ];
+
+    testDbStore.athleteVerifications = [
+      { id: "verification-athlete-a", athleteId: UUID_USER_A, status: "VERIFIED" },
+      { id: "verification-athlete-b", athleteId: UUID_USER_B, status: "VERIFIED" },
     ];
 
     testDbStore.athleteClubs = [

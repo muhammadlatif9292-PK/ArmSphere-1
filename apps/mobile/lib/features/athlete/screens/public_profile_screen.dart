@@ -13,6 +13,7 @@ import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/messaging_provider.dart';
+import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/visual_preferences_provider.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
@@ -155,7 +156,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                   final bio = p['biography']?.toString();
                   final unitSystem = ref.watch(measurementUnitProvider);
                   final bioRecord = PhysicalBiometricsRecord.fromProfileMap(p);
-                  final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+                  final latestWeighIn = OfficialWeighInRecord.fromMap(
                     p['latestOfficialWeighIn'],
                   );
                   final rawWeightVal = (p['weight'] ?? p['weightKg']);
@@ -541,6 +542,11 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                 BiometricsHorizontalCarousel(
                   profile: p,
                   unitSystem: unitSystem,
+                  pendingOfflineSync: isSelf &&
+                      ref.watch(pendingBiometricsSyncProvider).any(
+                            (item) =>
+                                item['status'] != 'CONFLICT_NEEDS_REVIEW',
+                          ),
                 ),
                 const SizedBox(height: AppTheme.space12),
                 ElevatedActionCard(
@@ -550,9 +556,9 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       _SpecRow(
                         label: 'Measurement Trust Status',
                         value: bioRecord.isOfficiallyVerified
-                            ? (bioRecord.verifiedByName != null &&
-                                    bioRecord.verifiedByName!.isNotEmpty
-                                ? 'Officially Verified (${bioRecord.verifiedByName})'
+                            ? (bioRecord.verifiedByOfficialName != null &&
+                                    bioRecord.verifiedByOfficialName!.isNotEmpty
+                                ? 'Officially Verified (${bioRecord.verifiedByOfficialName})'
                                 : 'Officially Verified')
                             : 'Self-Reported',
                         isHighlighted: bioRecord.isOfficiallyVerified,
@@ -576,10 +582,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Competition Body Weight',
-                        value: PhysicalUnitConverter.formatWeight(
+                        value: PhysicalUnitConverter.formatWeightValue(
                           weightKg,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isTabular: true,
                       ),
@@ -587,17 +593,18 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       _SpecRow(
                         label: 'Standing Height / Reach',
                         value: (heightCm != null || reachCm != null)
-                            ? '${PhysicalUnitConverter.formatLength(heightCm, unitSystem, unavailableLabel: 'Not set')} / ${PhysicalUnitConverter.formatLength(reachCm, unitSystem, unavailableLabel: 'Not set')}'
+                            ? '${PhysicalUnitConverter.formatLengthValue(heightCm, unitSystem, unavailable: 'Not set')} / '
+                                '${PhysicalUnitConverter.formatLengthValue(reachCm, unitSystem, unavailable: 'Not set')}'
                             : 'Not set',
                         isTabular: true,
                       ),
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Forearm Circumference',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.forearmCircumference,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.forearmCircumference != null,
                         isTabular: true,
@@ -605,10 +612,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Bicep Circumference',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.bicepCircumference,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.bicepCircumference != null,
                         isTabular: true,
@@ -616,10 +623,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Hand Length',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.handLength,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.handLength != null,
                         isTabular: true,
@@ -627,10 +634,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Hand Width',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.handWidth,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.handWidth != null,
                         isTabular: true,
@@ -638,10 +645,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Palm Length',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.palmLength,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.palmLength != null,
                         isTabular: true,
@@ -649,10 +656,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Arm Span',
-                        value: PhysicalUnitConverter.formatLength(
+                        value: PhysicalUnitConverter.formatLengthValue(
                           bioRecord.armSpan,
                           unitSystem,
-                          unavailableLabel: 'Not set',
+                          unavailable: 'Not set',
                         ),
                         isHighlighted: bioRecord.armSpan != null,
                         isTabular: true,
@@ -661,8 +668,8 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                         const Divider(height: 20, color: Color(0x22FFFFFF)),
                         _SpecRow(
                           label: 'Latest Event Official Weigh-In',
-                          value: '${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, unitSystem)}'
-                              '${latestWeighIn.eventTitle != null ? ' (${latestWeighIn.eventTitle})' : ''}',
+                          value: '${PhysicalUnitConverter.formatWeightValue(latestWeighIn.weightKg, unitSystem)}'
+                              ' (${latestWeighIn.eventTitle})',
                           isHighlighted: true,
                           isTabular: true,
                         ),
@@ -1125,7 +1132,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
       for (final spec in kPhysicalBiometricSpecs)
         spec.apiKey: TextEditingController(
           text: PhysicalUnitConverter.formatForInput(
-            currentBio.valueForKey(spec.apiKey),
+            currentBio.valueForField(spec.field),
             unit,
           ),
         ),
@@ -1142,7 +1149,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(unit);
+            final lenSuffix = unit.lengthUnit;
 
             Future<void> submitOfficialVerification() async {
               CrystalModalSheet.unfocusActiveInput(ctx);
@@ -1155,8 +1162,8 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                   spec: spec,
                   unit: unit,
                 );
-                if (!v.isValid) {
-                  nextErrors[spec.apiKey] = v.errorMessage;
+                if (v.error != null) {
+                  nextErrors[spec.apiKey] = v.error;
                 } else {
                   payload[spec.apiKey] = v.canonicalCm;
                 }

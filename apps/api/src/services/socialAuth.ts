@@ -22,7 +22,7 @@ function bufferToBase64Url(buf: Buffer): string {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-interface JwkKey extends crypto.JsonWebKey {
+interface JwkKey extends crypto.webcrypto.JsonWebKey {
   kid?: string;
   kty?: string;
   alg?: string;

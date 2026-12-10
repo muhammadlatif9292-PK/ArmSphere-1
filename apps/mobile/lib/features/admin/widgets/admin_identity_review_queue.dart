@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -94,7 +95,7 @@ class _AdminIdentityReviewQueueState
               if ((decision == 'REJECT' || decision == 'REQUEST_RESUBMISSION') &&
                   reason.length < 5) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const CrystalSnackBar(
+                  CrystalSnackBar(
                     content: Text(
                       'Provide a clear explanation (at least 5 characters) for this decision.',
                     ),

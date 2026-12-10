@@ -95,8 +95,7 @@ void main() {
         spec: handLengthSpec,
         unit: MeasurementUnitSystem.metric,
       );
-      expect(blankResult.isValid, isTrue);
-      expect(blankResult.isCleared, isTrue);
+      expect(blankResult.error, isNull);
       expect(blankResult.canonicalCm, isNull);
 
       // Valid metric input
@@ -105,7 +104,7 @@ void main() {
         spec: handLengthSpec,
         unit: MeasurementUnitSystem.metric,
       );
-      expect(validMetric.isValid, isTrue);
+      expect(validMetric.error, isNull);
       expect(validMetric.canonicalCm, equals(21.2));
 
       // Negative or zero input -> rejected
@@ -114,7 +113,7 @@ void main() {
         spec: handLengthSpec,
         unit: MeasurementUnitSystem.metric,
       );
-      expect(zeroResult.isValid, isFalse);
+      expect(zeroResult.error, isNotNull);
 
       // Out-of-bounds input -> rejected
       final tooLargeResult = PhysicalUnitConverter.parseAndValidateBiometricInput(
@@ -122,7 +121,7 @@ void main() {
         spec: handLengthSpec,
         unit: MeasurementUnitSystem.metric,
       );
-      expect(tooLargeResult.isValid, isFalse);
+      expect(tooLargeResult.error, isNotNull);
     });
   });
 

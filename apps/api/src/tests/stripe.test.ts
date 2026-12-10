@@ -24,7 +24,15 @@ describe("Stripe Payment & Event Registration Test Suite", () => {
 
     // Seed mock user records
     testDbStore.users = [
-      { id: "user-athlete", role: UserRole.ATHLETE }
+      {
+        id: "user-athlete",
+        role: UserRole.ATHLETE,
+        phoneVerificationStatus: "VERIFIED",
+        phoneNumberE164: "+923001234567",
+      },
+    ];
+    testDbStore.athleteVerifications = [
+      { id: "verification-athlete", athleteId: "user-athlete", status: "VERIFIED" },
     ];
 
     // Seed mock athlete profile

@@ -4058,8 +4058,9 @@ class AthleteProfileScreen extends ConsumerWidget {
             const SizedBox(height: 10),
             profileAsync.when(
               loading: () => const SkeletonPlaceholder(height: 112),
-              error: (_, __) => _buildBiometricsCard(mergedProfile),
-              data: (p) => _buildBiometricsCard(p),
+              error: (_, __) =>
+                  _buildBiometricsCard(context, ref, mergedProfile),
+              data: (p) => _buildBiometricsCard(context, ref, p),
             ),
             const SizedBox(height: 22),
 
@@ -4322,11 +4323,14 @@ class AthleteProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBiometricsCard(Map<String, dynamic> profile) {
+  Widget _buildBiometricsCard(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> profile,
+  ) {
     final unitSystem = ref.watch(measurementUnitProvider);
-    final pendingSyncAsync = ref.watch(pendingBiometricsSyncProvider);
-    final pendingItems = pendingSyncAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+    final pendingItems = ref.watch(pendingBiometricsSyncProvider);
+    final latestWeighIn = OfficialWeighInRecord.fromMap(
       profile['latestOfficialWeighIn'],
     );
     final athleteId = profile['id']?.toString() ?? '';
@@ -4341,7 +4345,7 @@ class AthleteProfileScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            _buildUnitToggleChip(unitSystem),
+            _buildUnitToggleChip(unitSystem, ref),
             const Spacer(),
             if (athleteId.isNotEmpty)
               TextButton.icon(
@@ -4365,7 +4369,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                   ),
                 ),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
@@ -4509,6 +4514,9 @@ class AthleteProfileScreen extends ConsumerWidget {
         BiometricsHorizontalCarousel(
           profile: profile,
           unitSystem: unitSystem,
+          pendingOfflineSync: pendingItems.any(
+            (item) => item['status'] != 'CONFLICT_NEEDS_REVIEW',
+          ),
         ),
         if (latestWeighIn != null) ...[
           const SizedBox(height: 10),
@@ -4545,9 +4553,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, unitSystem)}'
-                        '${latestWeighIn.eventTitle != null ? ' • ${latestWeighIn.eventTitle}' : ''}'
-                        '${latestWeighIn.officialName != null ? ' • Certified by ${latestWeighIn.officialName}' : ''}',
+                        '${PhysicalUnitConverter.formatWeightValue(latestWeighIn.weightKg, unitSystem)}'
+                        ' • ${latestWeighIn.eventTitle}'
+                        ' • Certified by ${latestWeighIn.officialName}',
                         style: const TextStyle(
                           fontFamily: AppTheme.fontBody,
                           fontSize: 11.5,
@@ -4565,7 +4573,10 @@ class AthleteProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildUnitToggleChip(MeasurementUnitSystem currentUnit) {
+  Widget _buildUnitToggleChip(
+    MeasurementUnitSystem currentUnit,
+    WidgetRef ref,
+  ) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0x38080D18),
@@ -4578,19 +4589,21 @@ class AthleteProfileScreen extends ConsumerWidget {
           _buildUnitChipOption(
             label: 'METRIC (cm / kg)',
             selected: currentUnit == MeasurementUnitSystem.metric,
-            onTap: () {
+            onTap: () async {
               HapticFeedback.selectionClick();
-              ref.read(measurementUnitProvider.notifier).state =
-                  MeasurementUnitSystem.metric;
+              await ref
+                  .read(measurementUnitProvider.notifier)
+                  .setUnit(MeasurementUnitSystem.metric);
             },
           ),
           _buildUnitChipOption(
             label: 'IMPERIAL (in / lbs)',
             selected: currentUnit == MeasurementUnitSystem.imperial,
-            onTap: () {
+            onTap: () async {
               HapticFeedback.selectionClick();
-              ref.read(measurementUnitProvider.notifier).state =
-                  MeasurementUnitSystem.imperial;
+              await ref
+                  .read(measurementUnitProvider.notifier)
+                  .setUnit(MeasurementUnitSystem.imperial);
             },
           ),
         ],
@@ -4688,31 +4701,24 @@ class AthleteProfileScreen extends ConsumerWidget {
                       ),
                       itemBuilder: (_, idx) {
                         final entry = entries[idx];
-                        final spec = kPhysicalBiometricSpecs.firstWhere(
-                          (s) => s.apiKey == entry.fieldName,
-                          orElse: () => PhysicalBiometricFieldSpec(
-                            apiKey: entry.fieldName,
-                            label: entry.fieldName,
-                            shortLabel: entry.fieldName.toUpperCase(),
-                            minCm: 1,
-                            maxCm: 300,
-                            maxExpectedCm: 100,
-                          ),
-                        );
+                        final spec =
+                            biometricSpecByApiKey(entry.fieldName);
+                        final fieldLabel = spec?.label ?? entry.fieldName;
                         final prevStr = entry.previousValue != null
-                            ? PhysicalUnitConverter.formatLength(
+                            ? PhysicalUnitConverter.formatLengthValue(
                                 entry.previousValue,
                                 unitSystem,
                               )
                             : 'Not set';
                         final newStr = entry.newValue != null
-                            ? PhysicalUnitConverter.formatLength(
+                            ? PhysicalUnitConverter.formatLengthValue(
                                 entry.newValue,
                                 unitSystem,
                               )
                             : 'Cleared (Not set)';
                         final isOfficial =
-                            entry.verificationStatus == 'OFFICIALLY_VERIFIED';
+                            entry.verificationStatus ==
+                                BiometricsTrustStatus.officiallyVerified;
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4721,7 +4727,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    spec.label,
+                                    fieldLabel,
                                     style: const TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 13,
@@ -4771,13 +4777,12 @@ class AthleteProfileScreen extends ConsumerWidget {
                             const SizedBox(height: 2),
                             Text(
                               [
-                                if (entry.updatedByName != null &&
-                                    entry.updatedByName!.isNotEmpty)
+                                if (entry.updatedByName.isNotEmpty)
                                   'Updated by ${entry.updatedByName}',
-                                if (entry.officialName != null &&
-                                    entry.officialName!.isNotEmpty)
-                                  'Official: ${entry.officialName}',
-                                _fmtDate(entry.createdAt.toIso8601String()),
+                                if (entry.verifiedByOfficialName != null &&
+                                    entry.verifiedByOfficialName!.isNotEmpty)
+                                  'Official: ${entry.verifiedByOfficialName}',
+                                _fmtDate(entry.createdAt?.toIso8601String()),
                               ].where((s) => s.isNotEmpty).join(' • '),
                               style: const TextStyle(
                                 fontSize: 11,
@@ -4892,10 +4897,10 @@ class AthleteProfileScreen extends ConsumerWidget {
     };
     final Map<String, String?> fieldErrors = {};
 
-    void switchEditorUnits(
+    Future<void> switchEditorUnits(
       MeasurementUnitSystem nextUnit,
       void Function(void Function()) setSheetState,
-    ) {
+    ) async {
       if (nextUnit == activeUnit) return;
       final prevUnit = activeUnit;
 
@@ -4922,7 +4927,7 @@ class AthleteProfileScreen extends ConsumerWidget {
         convertLengthField(ctrl);
       }
 
-      ref.read(measurementUnitProvider.notifier).state = nextUnit;
+      await ref.read(measurementUnitProvider.notifier).setUnit(nextUnit);
       setSheetState(() {
         activeUnit = nextUnit;
         fieldErrors.clear();
@@ -4993,8 +4998,8 @@ class AthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(activeUnit);
-            final wtSuffix = PhysicalUnitConverter.weightUnitLabel(activeUnit);
+            final lenSuffix = activeUnit.lengthUnit;
+            final wtSuffix = activeUnit.weightUnit;
 
             Future<void> submitChanges() async {
               CrystalModalSheet.unfocusActiveInput(ctx);
@@ -5012,8 +5017,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                   spec: spec,
                   unit: activeUnit,
                 );
-                if (!validation.isValid) {
-                  nextErrors[spec.apiKey] = validation.errorMessage;
+                if (validation.error != null) {
+                  nextErrors[spec.apiKey] = validation.error;
                 } else {
                   // Preserve explicit null when an athlete clears or leaves a field blank
                   bioPayload[spec.apiKey] = validation.canonicalCm;
@@ -5119,8 +5124,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                 ScaffoldMessenger.of(context).showSnackBar(
                   CrystalSnackBar(
                     content: Text(
-                      saveResult.message ??
-                          'A newer biometrics version exists on the server. Please review before overwriting.',
+                      saveResult.message.isNotEmpty
+                          ? saveResult.message
+                          : 'A newer biometrics version exists on the server. Please review before overwriting.',
                     ),
                     backgroundColor: AppTheme.error,
                   ),
@@ -5134,20 +5140,16 @@ class AthleteProfileScreen extends ConsumerWidget {
               switch (saveResult.status) {
                 case BiometricsSaveStatus.synced:
                   snackColor = AppTheme.success;
-                  snackText =
-                      saveResult.message ?? 'Profile & biometrics saved.';
+                  snackText = saveResult.message;
                   break;
                 case BiometricsSaveStatus.queuedOffline:
                   snackColor = AppTheme.warning;
-                  snackText = saveResult.message ??
-                      'Saved locally — pending sync when online.';
+                  snackText = saveResult.message;
                   break;
-                case BiometricsSaveStatus.validationError:
-                case BiometricsSaveStatus.error:
+                case BiometricsSaveStatus.failed:
                 case BiometricsSaveStatus.conflict:
                   snackColor = AppTheme.error;
-                  snackText =
-                      saveResult.message ?? 'Could not update biometrics.';
+                  snackText = saveResult.message;
                   break;
               }
               ScaffoldMessenger.of(context).showSnackBar(
@@ -5349,19 +5351,23 @@ class AthleteProfileScreen extends ConsumerWidget {
                       ChoiceChip(
                         label: const Text('Metric (cm / kg)'),
                         selected: activeUnit == MeasurementUnitSystem.metric,
-                        onSelected: (_) => switchEditorUnits(
-                          MeasurementUnitSystem.metric,
-                          setSheetState,
-                        ),
+                        onSelected: (_) async {
+                          await switchEditorUnits(
+                            MeasurementUnitSystem.metric,
+                            setSheetState,
+                          );
+                        },
                       ),
                       const SizedBox(width: 6),
                       ChoiceChip(
                         label: const Text('Imperial (in / lbs)'),
                         selected: activeUnit == MeasurementUnitSystem.imperial,
-                        onSelected: (_) => switchEditorUnits(
-                          MeasurementUnitSystem.imperial,
-                          setSheetState,
-                        ),
+                        onSelected: (_) async {
+                          await switchEditorUnits(
+                            MeasurementUnitSystem.imperial,
+                            setSheetState,
+                          );
+                        },
                       ),
                     ],
                   ),

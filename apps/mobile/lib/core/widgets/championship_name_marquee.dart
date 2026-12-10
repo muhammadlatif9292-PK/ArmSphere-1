@@ -256,6 +256,7 @@ class BiometricsHorizontalCarousel extends StatefulWidget {
   final VoidCallback? onEditTap;
   final MeasurementUnitSystem unitSystem;
   final bool showAllBiometricSlots;
+  final bool pendingOfflineSync;
 
   const BiometricsHorizontalCarousel({
     super.key,
@@ -263,6 +264,7 @@ class BiometricsHorizontalCarousel extends StatefulWidget {
     this.onEditTap,
     this.unitSystem = MeasurementUnitSystem.metric,
     this.showAllBiometricSlots = true,
+    this.pendingOfflineSync = false,
   });
 
   @override
@@ -316,8 +318,8 @@ class _BiometricsHorizontalCarouselState
     final biometrics = profile['biometrics'] as Map<String, dynamic>?;
     final bioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
     final unit = widget.unitSystem;
-    final lengthUnit = PhysicalUnitConverter.lengthUnitLabel(unit);
-    final weightUnit = PhysicalUnitConverter.weightUnitLabel(unit);
+    final lengthUnit = unit.lengthUnit;
+    final weightUnit = unit.weightUnit;
 
     final rawWeightKg = _parsePositiveDouble(
       profile['weightKg'] ??
@@ -491,11 +493,11 @@ class _BiometricsHorizontalCarouselState
   Widget build(BuildContext context) {
     final metrics = _buildMetricsList(widget.profile);
     final bioRecord = PhysicalBiometricsRecord.fromProfileMap(widget.profile);
-    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+    final latestWeighIn = OfficialWeighInRecord.fromMap(
       widget.profile['latestOfficialWeighIn'],
     );
     final bool isOfficiallyVerified = bioRecord.isOfficiallyVerified;
-    final bool isPendingSync = bioRecord.pendingOfflineSync;
+    final bool isPendingSync = widget.pendingOfflineSync;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -537,9 +539,9 @@ class _BiometricsHorizontalCarouselState
                     const SizedBox(width: 4),
                     Text(
                       isOfficiallyVerified
-                          ? (bioRecord.verifiedByName != null &&
-                                  bioRecord.verifiedByName!.isNotEmpty
-                              ? 'TAPE VERIFIED (${bioRecord.verifiedByName!.toUpperCase()})'
+                          ? (bioRecord.verifiedByOfficialName != null &&
+                                  bioRecord.verifiedByOfficialName!.isNotEmpty
+                              ? 'TAPE VERIFIED (${bioRecord.verifiedByOfficialName!.toUpperCase()})'
                               : 'OFFICIALLY VERIFIED TAPE')
                           : 'SELF-REPORTED TAPE',
                       style: TextStyle(
@@ -576,8 +578,8 @@ class _BiometricsHorizontalCarouselState
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, widget.unitSystem)}'
-                        '${latestWeighIn.eventTitle != null ? ' • ${latestWeighIn.eventTitle}' : ''}',
+                        'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeightValue(latestWeighIn.weightKg, widget.unitSystem)}'
+                        ' • ${latestWeighIn.eventTitle}',
                         style: const TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 9.5,

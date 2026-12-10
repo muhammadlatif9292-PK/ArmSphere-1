@@ -19,6 +19,11 @@ enum BiometricsTrustStatus {
   selfReported,
   officiallyVerified;
 
+  String get apiValue => switch (this) {
+        BiometricsTrustStatus.selfReported => 'SELF_REPORTED',
+        BiometricsTrustStatus.officiallyVerified => 'OFFICIALLY_VERIFIED',
+      };
+
   static BiometricsTrustStatus fromApi(dynamic raw) {
     final s = raw?.toString().trim().toUpperCase() ?? '';
     if (s == 'OFFICIALLY_VERIFIED') {
@@ -158,6 +163,26 @@ class PhysicalUnitConverter {
   static double? kgToDisplay(double? kg, MeasurementUnitSystem unit) {
     if (kg == null || !kg.isFinite || kg <= 0) return null;
     return unit == MeasurementUnitSystem.metric ? round1(kg) : round1(kg * lbsPerKg);
+  }
+
+  static double? inputToCanonicalCm(
+    double value,
+    MeasurementUnitSystem unit,
+  ) {
+    if (!value.isFinite || value <= 0) return null;
+    return unit == MeasurementUnitSystem.metric
+        ? round2(value)
+        : inchesToCm(value);
+  }
+
+  static double? inputToCanonicalKg(
+    double value,
+    MeasurementUnitSystem unit,
+  ) {
+    if (!value.isFinite || value <= 0) return null;
+    return unit == MeasurementUnitSystem.metric
+        ? round2(value)
+        : lbsToKg(value);
   }
 
   static String formatLengthValue(
@@ -377,7 +402,8 @@ class PhysicalBiometricsRecord {
           ? bio['measurementSource'].toString()
           : 'SELF_REPORTED',
       verifiedBy: bio['verifiedBy']?.toString(),
-      verifiedByOfficialName: bio['verifiedByOfficialName']?.toString(),
+      verifiedByOfficialName:
+          (bio['verifiedByOfficialName'] ?? bio['verifiedByName'])?.toString(),
       verifiedAt: bio['verifiedAt'] != null
           ? DateTime.tryParse(bio['verifiedAt'].toString())
           : null,
@@ -535,7 +561,8 @@ class BiometricHistoryEntry {
       updatedBy: map['updatedBy']?.toString() ?? '',
       updatedByName: map['updatedByName']?.toString() ?? 'Athlete',
       verifiedByOfficialId: map['verifiedByOfficialId']?.toString(),
-      verifiedByOfficialName: map['verifiedByOfficialName']?.toString(),
+      verifiedByOfficialName:
+          (map['verifiedByOfficialName'] ?? map['officialName'])?.toString(),
       eventId: map['eventId']?.toString(),
       createdAt: map['createdAt'] != null
           ? DateTime.tryParse(map['createdAt'].toString())

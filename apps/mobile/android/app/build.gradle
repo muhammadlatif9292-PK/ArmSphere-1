@@ -17,9 +17,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Replace with a production signing config before store submission.
-        // Release builds currently fall back to the debug key so CI can verify
-        // the production build pipeline (spec section 46 rule: verify real builds).
         applicationId = "com.armsphere.app"
         minSdk = 23
         targetSdk = 36
@@ -27,7 +24,7 @@ android {
         versionName = flutter.versionName
     }
 
-    def releaseSigningConfig = signingConfigs.debug
+    def releaseSigningConfig = null
     def keystoreProps = new Properties()
     def keyPropsFile = rootProject.file('key.properties')
     def keystorePropsFile = rootProject.file('keystore.properties')
@@ -35,40 +32,47 @@ android {
 
     if (propsFile.exists()) {
         keystoreProps.load(new FileInputStream(propsFile))
-        signingConfigs.create('productionRelease') {
-            def keystorePath = keystoreProps['storeFile'] ?: 'upload-keystore.jks'
+        def keystorePath = keystoreProps['storeFile']
+        def configuredStorePassword = keystoreProps['storePassword']
+        def configuredKeyAlias = keystoreProps['keyAlias']
+        def configuredKeyPassword = keystoreProps['keyPassword']
+        if (keystorePath && configuredStorePassword && configuredKeyAlias && configuredKeyPassword) {
+            def configuredFile = new File(keystorePath)
+            def keystoreFile = configuredFile.isAbsolute() ? configuredFile : new File(propsFile.parentFile, keystorePath)
+            if (keystoreFile.exists()) {
+                signingConfigs.create('productionRelease') {
+                    storeFile keystoreFile
+                    storePassword configuredStorePassword
+                    keyAlias configuredKeyAlias
+                    keyPassword configuredKeyPassword
+                }
+                releaseSigningConfig = signingConfigs.productionRelease
+            }
+        }
+    } else {
+        def keystorePath = System.getenv('KEYSTORE_PATH')
+        def configuredStorePassword = System.getenv('KEYSTORE_PASSWORD')
+        def configuredKeyAlias = System.getenv('KEY_ALIAS')
+        def configuredKeyPassword = System.getenv('KEY_PASSWORD')
+        if (keystorePath && configuredStorePassword && configuredKeyAlias && configuredKeyPassword) {
             def keystoreFile = file(keystorePath)
-            if (!keystoreFile.exists()) {
-                keystoreFile = rootProject.file(keystorePath)
+            if (keystoreFile.exists()) {
+                signingConfigs.create('productionRelease') {
+                    storeFile keystoreFile
+                    storePassword configuredStorePassword
+                    keyAlias configuredKeyAlias
+                    keyPassword configuredKeyPassword
+                }
+                releaseSigningConfig = signingConfigs.productionRelease
             }
-            if (!keystoreFile.exists()) {
-                keystoreFile = new File(propsFile.parentFile, keystorePath)
-            }
-            if (!keystoreFile.exists()) {
-                keystoreFile = file('upload-keystore.jks')
-            }
-            if (!keystoreFile.exists()) {
-                keystoreFile = rootProject.file('app/upload-keystore.jks')
-            }
-            storeFile keystoreFile
-            storePassword keystoreProps['storePassword']
-            keyAlias keystoreProps['keyAlias']
-            keyPassword keystoreProps['keyPassword']
         }
-        releaseSigningConfig = signingConfigs.productionRelease
-    } else if (System.getenv('KEYSTORE_PATH') && System.getenv('KEYSTORE_PASSWORD')) {
-        signingConfigs.create('productionRelease') {
-            storeFile file(System.getenv('KEYSTORE_PATH'))
-            storePassword System.getenv('KEYSTORE_PASSWORD')
-            keyAlias System.getenv('KEY_ALIAS') ?: 'upload'
-            keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD')
-        }
-        releaseSigningConfig = signingConfigs.productionRelease
     }
 
     buildTypes {
         release {
-            signingConfig releaseSigningConfig
+            if (releaseSigningConfig != null) {
+                signingConfig releaseSigningConfig
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -81,6 +85,15 @@ android {
             // native libs (including ML Kit / CameraX x86_64 binaries) so release packaging stays compact.
             excludes += ['lib/x86/**', 'lib/x86_64/**']
         }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def hasReleaseTask = taskGraph.allTasks.any { it.name.toLowerCase().contains('release') }
+    if (hasReleaseTask && releaseSigningConfig == null) {
+        throw new GradleException(
+            "Release builds require a real keystore and complete signing credentials in key.properties or KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD. Debug signing is not permitted."
+        )
     }
 }
 

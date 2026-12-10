@@ -362,6 +362,27 @@ describe("Task 23: Full Product Flow End-to-End Audit", () => {
     expect(eventsListRes.status).toBe(200);
     expect(eventsListRes.body.some((e: any) => e.id === eventId)).toBe(true);
 
+    // Both entrants have already completed the separately enforced phone and identity checks.
+    for (const [index, athleteUserId] of [athlete1Id, athlete2Id].entries()) {
+      const user = testDbStore.users.find((candidate) => candidate.id === athleteUserId);
+      if (user) {
+        user.phoneVerificationStatus = "VERIFIED";
+        user.phoneNumberE164 = `+92300123456${7 + index}`;
+      }
+      const verification = testDbStore.athleteVerifications.find(
+        (candidate) => candidate.athleteId === athleteUserId,
+      );
+      if (verification) {
+        verification.status = "VERIFIED";
+      } else {
+        testDbStore.athleteVerifications.push({
+          id: `verification-${athleteUserId}`,
+          athleteId: athleteUserId,
+          status: "VERIFIED",
+        });
+      }
+    }
+
     // Athlete 1 registers for tournament
     const reg1Res = await request(app)
       .post("/tournaments/registrations")
