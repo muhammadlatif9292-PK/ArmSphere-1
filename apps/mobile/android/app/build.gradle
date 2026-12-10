@@ -5,6 +5,8 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+def releaseSigningConfig = null
+
 android {
     namespace = "com.armsphere.app"
     compileSdk = 36
@@ -24,7 +26,6 @@ android {
         versionName = flutter.versionName
     }
 
-    def releaseSigningConfig = null
     def keystoreProps = new Properties()
     def keyPropsFile = rootProject.file('key.properties')
     def keystorePropsFile = rootProject.file('keystore.properties')
