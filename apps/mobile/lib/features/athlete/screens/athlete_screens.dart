@@ -27,6 +27,9 @@ import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
+import '../models/physical_biometrics.dart';
+import '../../verification/providers/verification_provider.dart';
+import '../../verification/widgets/verification_status_widgets.dart';
 
 const Map<int, String> _months = {
   1: 'Jan',
@@ -3978,14 +3981,12 @@ class AthleteProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    isOfficial
-                        ? 'Certified Organization Official'
-                        : (mergedProfile['weightClass'] != null &&
-                                mergedProfile['weightClass']
-                                    .toString()
-                                    .isNotEmpty
-                            ? 'Verified Competitor • ${mergedProfile['weightClass']}'
-                            : 'Verified ArmSphere Competitor'),
+                    formatHonestAthleteVerificationLabel(
+                      isOfficial: isOfficial,
+                      verificationStatus:
+                          ref.watch(verificationStatusProvider).valueOrNull,
+                      weightClass: mergedProfile['weightClass']?.toString(),
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 11.5,
@@ -3996,7 +3997,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            if (!isOfficial) ...[
+              const AthletePassportVerificationCard(),
+              const SizedBox(height: 16),
+            ],
 
             // 2. Competitive ELO Rating with Arm-Switch Flip (SIG-4 & SIG-3)
             const Text(
@@ -4318,7 +4323,479 @@ class AthleteProfileScreen extends ConsumerWidget {
   }
 
   Widget _buildBiometricsCard(Map<String, dynamic> profile) {
-    return BiometricsHorizontalCarousel(profile: profile);
+    final unitSystem = ref.watch(measurementUnitProvider);
+    final pendingSyncAsync = ref.watch(pendingBiometricsSyncProvider);
+    final pendingItems = pendingSyncAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+      profile['latestOfficialWeighIn'],
+    );
+    final athleteId = profile['id']?.toString() ?? '';
+
+    final conflictItem = pendingItems.cast<Map<String, dynamic>?>().firstWhere(
+          (item) => item?['status'] == 'CONFLICT_NEEDS_REVIEW',
+          orElse: () => null,
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _buildUnitToggleChip(unitSystem),
+            const Spacer(),
+            if (athleteId.isNotEmpty)
+              TextButton.icon(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  _showBiometricsHistorySheet(context, ref, athleteId);
+                },
+                icon: const Icon(
+                  Icons.history_rounded,
+                  size: 14,
+                  color: AppTheme.goldPrimary,
+                ),
+                label: const Text(
+                  'TAPE HISTORY',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: AppTheme.goldPrimary,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+          ],
+        ),
+        if (pendingItems.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: (conflictItem != null ? AppTheme.error : AppTheme.warning)
+                  .withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (conflictItem != null ? AppTheme.error : AppTheme.warning)
+                    .withValues(alpha: 0.45),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      conflictItem != null
+                          ? Icons.warning_amber_rounded
+                          : Icons.cloud_sync_rounded,
+                      size: 16,
+                      color: conflictItem != null
+                          ? AppTheme.error
+                          : AppTheme.warning,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        conflictItem != null
+                            ? 'BIOMETRICS VERSION CONFLICT DETECTED'
+                            : 'PENDING OFFLINE BIOMETRICS SYNC (${pendingItems.length})',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: conflictItem != null
+                              ? AppTheme.error
+                              : AppTheme.warning,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  conflictItem != null
+                      ? 'Newer biometric measurements were saved on the server while you were offline. Choose whether to keep the server record or apply your local measurements.'
+                      : 'Your physical measurement edits are saved locally and will sync automatically when connectivity returns.',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (conflictItem != null)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            final queueId = conflictItem['id']?.toString() ?? '';
+                            await ref
+                                .read(athleteProfileProvider.notifier)
+                                .resolveBiometricsConflictKeepServer(queueId);
+                          },
+                          child: const Text(
+                            'Keep Server Values',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final rawPayload = conflictItem['payload'];
+                            final localBio = rawPayload is Map
+                                ? Map<String, dynamic>.from(rawPayload)
+                                : <String, dynamic>{};
+                            await ref
+                                .read(athleteProfileProvider.notifier)
+                                .resolveBiometricsConflictUseLocal(
+                                  queueId: queueId,
+                                  localBiometricsPayload: localBio,
+                                );
+                          },
+                          child: const Text(
+                            'Apply My Edits',
+                            style: TextStyle(fontSize: 11.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        HapticFeedback.lightImpact();
+                        final synced = await ref
+                            .read(athleteProfileProvider.notifier)
+                            .retryPendingBiometricsSync();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            CrystalSnackBar(
+                              content: Text(
+                                synced
+                                    ? 'Pending biometrics synced with server.'
+                                    : 'Still offline — measurements remain safely queued.',
+                              ),
+                              backgroundColor:
+                                  synced ? AppTheme.success : AppTheme.warning,
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.sync_rounded, size: 14),
+                      label: const Text(
+                        'Retry Sync Now',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        BiometricsHorizontalCarousel(
+          profile: profile,
+          unitSystem: unitSystem,
+        ),
+        if (latestWeighIn != null) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0x38080D18),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppTheme.goldPrimary.withValues(alpha: 0.32),
+              ),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.scale_rounded,
+                  size: 16,
+                  color: AppTheme.goldPrimary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'STAGE 04 OFFICIAL EVENT WEIGH-IN (${latestWeighIn.status})',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, unitSystem)}'
+                        '${latestWeighIn.eventTitle != null ? ' • ${latestWeighIn.eventTitle}' : ''}'
+                        '${latestWeighIn.officialName != null ? ' • Certified by ${latestWeighIn.officialName}' : ''}',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 11.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildUnitToggleChip(MeasurementUnitSystem currentUnit) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0x38080D18),
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: const Color(0x33FFFFFF)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildUnitChipOption(
+            label: 'METRIC (cm / kg)',
+            selected: currentUnit == MeasurementUnitSystem.metric,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              ref.read(measurementUnitProvider.notifier).state =
+                  MeasurementUnitSystem.metric;
+            },
+          ),
+          _buildUnitChipOption(
+            label: 'IMPERIAL (in / lbs)',
+            selected: currentUnit == MeasurementUnitSystem.imperial,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              ref.read(measurementUnitProvider.notifier).state =
+                  MeasurementUnitSystem.imperial;
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUnitChipOption({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.goldPrimary.withValues(alpha: 0.22)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AppTheme.fontDisplay,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.6,
+            color: selected ? AppTheme.goldPrimary : AppTheme.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showBiometricsHistorySheet(
+    BuildContext context,
+    WidgetRef ref,
+    String athleteId,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0xAA030509),
+      builder: (sheetCtx) {
+        return Consumer(
+          builder: (ctx, sheetRef, _) {
+            final unitSystem = sheetRef.watch(measurementUnitProvider);
+            final historyAsync =
+                sheetRef.watch(biometricsHistoryProvider(athleteId));
+
+            return CrystalModalSheet(
+              title: 'BIOMETRIC MEASUREMENT HISTORY',
+              subtitle:
+                  'Audit trail of self-reported edits & official tape verifications',
+              headerIcon: Icons.history_edu_rounded,
+              secondaryActionLabel: 'Close',
+              child: SizedBox(
+                height: 360,
+                child: historyAsync.when(
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(
+                      color: AppTheme.goldPrimary,
+                    ),
+                  ),
+                  error: (err, _) => Center(
+                    child: Text(
+                      'Could not load measurement history: $err',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  data: (entries) {
+                    if (entries.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'No measurement history recorded yet.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      itemCount: entries.length,
+                      separatorBuilder: (_, __) => const Divider(
+                        height: 16,
+                        color: Color(0x22FFFFFF),
+                      ),
+                      itemBuilder: (_, idx) {
+                        final entry = entries[idx];
+                        final spec = kPhysicalBiometricSpecs.firstWhere(
+                          (s) => s.apiKey == entry.fieldName,
+                          orElse: () => PhysicalBiometricFieldSpec(
+                            apiKey: entry.fieldName,
+                            label: entry.fieldName,
+                            shortLabel: entry.fieldName.toUpperCase(),
+                            minCm: 1,
+                            maxCm: 300,
+                            maxExpectedCm: 100,
+                          ),
+                        );
+                        final prevStr = entry.previousValue != null
+                            ? PhysicalUnitConverter.formatLength(
+                                entry.previousValue,
+                                unitSystem,
+                              )
+                            : 'Not set';
+                        final newStr = entry.newValue != null
+                            ? PhysicalUnitConverter.formatLength(
+                                entry.newValue,
+                                unitSystem,
+                              )
+                            : 'Cleared (Not set)';
+                        final isOfficial =
+                            entry.verificationStatus == 'OFFICIALLY_VERIFIED';
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    spec.label,
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (isOfficial
+                                            ? AppTheme.emerald
+                                            : AppTheme.cyan)
+                                        .withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    isOfficial
+                                        ? 'OFFICIALLY VERIFIED'
+                                        : 'SELF-REPORTED',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      color: isOfficial
+                                          ? AppTheme.emerald
+                                          : AppTheme.cyan,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$prevStr  →  $newStr',
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontMono,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.goldPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              [
+                                if (entry.updatedByName != null &&
+                                    entry.updatedByName!.isNotEmpty)
+                                  'Updated by ${entry.updatedByName}',
+                                if (entry.officialName != null &&
+                                    entry.officialName!.isNotEmpty)
+                                  'Official: ${entry.officialName}',
+                                _fmtDate(entry.createdAt.toIso8601String()),
+                              ].where((s) => s.isNotEmpty).join(' • '),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _showEditProfileSheet(
@@ -4328,7 +4805,25 @@ class AthleteProfileScreen extends ConsumerWidget {
     String athleteId,
   ) async {
     final measurements = profile['measurements'] as Map<String, dynamic>?;
-    final biometrics = profile['biometrics'] as Map<String, dynamic>?;
+    final currentBioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
+    MeasurementUnitSystem activeUnit = ref.read(measurementUnitProvider);
+
+    double? parsePositive(dynamic v) {
+      if (v == null) return null;
+      if (v is num) return v.toDouble() > 0 ? v.toDouble() : null;
+      final p = double.tryParse(v.toString().trim());
+      return (p != null && p > 0) ? p : null;
+    }
+
+    final initialWeightKg = parsePositive(
+      profile['weight'] ?? profile['weightKg'] ?? measurements?['weight'],
+    );
+    final initialHeightCm = parsePositive(
+      profile['height'] ?? profile['heightCm'] ?? measurements?['height'],
+    );
+    final initialReachCm = parsePositive(
+      profile['reach'] ?? profile['reachCm'] ?? measurements?['reach'],
+    );
 
     final nameCtrl = TextEditingController(
       text: profile['displayName']?.toString() ?? '',
@@ -4337,23 +4832,102 @@ class AthleteProfileScreen extends ConsumerWidget {
       text: profile['biography']?.toString() ?? '',
     );
     final weightCtrl = TextEditingController(
-      text: (profile['weight'] ?? profile['weightKg'] ?? measurements?['weight'])?.toString() ?? '',
+      text: PhysicalUnitConverter.formatWeightForInput(
+        initialWeightKg,
+        activeUnit,
+      ),
     );
     final heightCtrl = TextEditingController(
-      text: (profile['height'] ?? profile['heightCm'] ?? measurements?['height'])?.toString() ?? '',
+      text: PhysicalUnitConverter.formatForInput(initialHeightCm, activeUnit),
     );
     final reachCtrl = TextEditingController(
-      text: (profile['reach'] ?? profile['reachCm'] ?? measurements?['reach'])?.toString() ?? '',
+      text: PhysicalUnitConverter.formatForInput(initialReachCm, activeUnit),
     );
+
+    // All six canonical physical biometric controllers — strict 1:1 field mapping
     final forearmCtrl = TextEditingController(
-      text: biometrics?['forearmCircumference']?.toString() ?? '',
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.forearmCircumference,
+        activeUnit,
+      ),
     );
     final bicepCtrl = TextEditingController(
-      text: biometrics?['bicepCircumference']?.toString() ?? '',
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.bicepCircumference,
+        activeUnit,
+      ),
     );
-    final handCtrl = TextEditingController(
-      text: (biometrics?['handLength'] ?? biometrics?['handWidth'])?.toString() ?? '',
+    final handLengthCtrl = TextEditingController(
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.handLength,
+        activeUnit,
+      ),
     );
+    final handWidthCtrl = TextEditingController(
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.handWidth,
+        activeUnit,
+      ),
+    );
+    final palmLengthCtrl = TextEditingController(
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.palmLength,
+        activeUnit,
+      ),
+    );
+    final armSpanCtrl = TextEditingController(
+      text: PhysicalUnitConverter.formatForInput(
+        currentBioRecord.armSpan,
+        activeUnit,
+      ),
+    );
+
+    final Map<String, TextEditingController> bioControllers = {
+      'forearmCircumference': forearmCtrl,
+      'bicepCircumference': bicepCtrl,
+      'handLength': handLengthCtrl,
+      'handWidth': handWidthCtrl,
+      'palmLength': palmLengthCtrl,
+      'armSpan': armSpanCtrl,
+    };
+    final Map<String, String?> fieldErrors = {};
+
+    void switchEditorUnits(
+      MeasurementUnitSystem nextUnit,
+      void Function(void Function()) setSheetState,
+    ) {
+      if (nextUnit == activeUnit) return;
+      final prevUnit = activeUnit;
+
+      void convertLengthField(TextEditingController ctrl) {
+        final raw = double.tryParse(ctrl.text.trim());
+        if (raw == null || raw <= 0) return;
+        final canonicalCm =
+            PhysicalUnitConverter.inputToCanonicalCm(raw, prevUnit);
+        ctrl.text =
+            PhysicalUnitConverter.formatForInput(canonicalCm, nextUnit);
+      }
+
+      final rawWeight = double.tryParse(weightCtrl.text.trim());
+      if (rawWeight != null && rawWeight > 0) {
+        final canonicalKg =
+            PhysicalUnitConverter.inputToCanonicalKg(rawWeight, prevUnit);
+        weightCtrl.text =
+            PhysicalUnitConverter.formatWeightForInput(canonicalKg, nextUnit);
+      }
+
+      convertLengthField(heightCtrl);
+      convertLengthField(reachCtrl);
+      for (final ctrl in bioControllers.values) {
+        convertLengthField(ctrl);
+      }
+
+      ref.read(measurementUnitProvider.notifier).state = nextUnit;
+      setSheetState(() {
+        activeUnit = nextUnit;
+        fieldErrors.clear();
+      });
+    }
 
     String recommendDivisionForWeight(double weightKg) {
       if (weightKg <= 65) return '65kg';
@@ -4378,13 +4952,13 @@ class AthleteProfileScreen extends ConsumerWidget {
     if (!weightClasses.contains(selectedWeightClass)) {
       selectedWeightClass = '85kg';
     }
-    final initialBodyWeight = double.tryParse(weightCtrl.text.trim());
-    if (initialBodyWeight != null && initialBodyWeight > 0) {
-      selectedWeightClass = recommendDivisionForWeight(initialBodyWeight);
+    if (initialWeightKg != null && initialWeightKg > 0) {
+      selectedWeightClass = recommendDivisionForWeight(initialWeightKg);
     }
 
     const arms = ['RIGHT', 'LEFT', 'AMBIDEXTROUS'];
-    String selectedArm = (profile['dominantArm']?.toString() ?? 'RIGHT').toUpperCase();
+    String selectedArm =
+        (profile['dominantArm']?.toString() ?? 'RIGHT').toUpperCase();
     if (!arms.contains(selectedArm)) {
       selectedArm = 'RIGHT';
     }
@@ -4419,10 +4993,96 @@ class AthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(activeUnit);
+            final wtSuffix = PhysicalUnitConverter.weightUnitLabel(activeUnit);
+
             Future<void> submitChanges() async {
               CrystalModalSheet.unfocusActiveInput(ctx);
               HapticFeedback.mediumImpact();
-              setSheetState(() => saving = true);
+
+              // Validate all six physical biometric inputs before sending
+              final nextErrors = <String, String?>{};
+              final bioPayload = <String, dynamic>{};
+
+              for (final spec in kPhysicalBiometricSpecs) {
+                final ctrl = bioControllers[spec.apiKey]!;
+                final validation =
+                    PhysicalUnitConverter.parseAndValidateBiometricInput(
+                  rawText: ctrl.text,
+                  spec: spec,
+                  unit: activeUnit,
+                );
+                if (!validation.isValid) {
+                  nextErrors[spec.apiKey] = validation.errorMessage;
+                } else {
+                  // Preserve explicit null when an athlete clears or leaves a field blank
+                  bioPayload[spec.apiKey] = validation.canonicalCm;
+                }
+              }
+
+              // Validate optional weight, height, reach inputs if non-empty
+              double? canonicalWeightKg;
+              if (weightCtrl.text.trim().isNotEmpty) {
+                final parsedW = double.tryParse(weightCtrl.text.trim());
+                final kg = parsedW != null
+                    ? PhysicalUnitConverter.inputToCanonicalKg(
+                        parsedW,
+                        activeUnit,
+                      )
+                    : null;
+                if (kg == null || kg < 30 || kg > 260) {
+                  nextErrors['weight'] = 'Enter a valid body weight.';
+                } else {
+                  canonicalWeightKg = kg;
+                }
+              }
+
+              double? canonicalHeightCm;
+              if (heightCtrl.text.trim().isNotEmpty) {
+                final parsedH = double.tryParse(heightCtrl.text.trim());
+                final cm = parsedH != null
+                    ? PhysicalUnitConverter.inputToCanonicalCm(
+                        parsedH,
+                        activeUnit,
+                      )
+                    : null;
+                if (cm == null || cm < 100 || cm > 250) {
+                  nextErrors['height'] = 'Enter a valid standing height.';
+                } else {
+                  canonicalHeightCm = cm;
+                }
+              }
+
+              double? canonicalReachCm;
+              if (reachCtrl.text.trim().isNotEmpty) {
+                final parsedR = double.tryParse(reachCtrl.text.trim());
+                final cm = parsedR != null
+                    ? PhysicalUnitConverter.inputToCanonicalCm(
+                        parsedR,
+                        activeUnit,
+                      )
+                    : null;
+                if (cm == null || cm < 100 || cm > 270) {
+                  nextErrors['reach'] = 'Enter a valid arm reach.';
+                } else {
+                  canonicalReachCm = cm;
+                }
+              }
+
+              if (nextErrors.isNotEmpty) {
+                setSheetState(() {
+                  fieldErrors
+                    ..clear()
+                    ..addAll(nextErrors);
+                });
+                return;
+              }
+
+              setSheetState(() {
+                fieldErrors.clear();
+                saving = true;
+              });
+
               final profilePayload = <String, dynamic>{
                 if (nameCtrl.text.trim().length >= 2)
                   'displayName': nameCtrl.text.trim(),
@@ -4431,46 +5091,101 @@ class AthleteProfileScreen extends ConsumerWidget {
                 'handedness': selectedArm,
                 'biography': bioCtrl.text.trim(),
                 if (selectedCity.trim().isNotEmpty) 'city': selectedCity.trim(),
-                if (selectedProvince.trim().isNotEmpty) 'province': selectedProvince.trim(),
+                if (selectedProvince.trim().isNotEmpty)
+                  'province': selectedProvince.trim(),
                 if (selectedLat != null) 'latitude': selectedLat,
                 if (selectedLng != null) 'longitude': selectedLng,
                 'locationVisibility': selectedLocationVisibility,
+                if (canonicalWeightKg != null) 'weight': canonicalWeightKg,
+                if (canonicalHeightCm != null) 'height': canonicalHeightCm,
+                if (canonicalReachCm != null) 'reach': canonicalReachCm,
               };
-              final w = double.tryParse(weightCtrl.text.trim());
-              final h = double.tryParse(heightCtrl.text.trim());
-              final r = double.tryParse(reachCtrl.text.trim());
-              if (w != null && w > 0) profilePayload['weight'] = w;
-              if (h != null && h > 0) profilePayload['height'] = h;
-              if (r != null && r > 0) profilePayload['reach'] = r;
 
-              final bioPayload = <String, dynamic>{};
-              final fa = double.tryParse(forearmCtrl.text.trim());
-              final bi = double.tryParse(bicepCtrl.text.trim());
-              final hl = double.tryParse(handCtrl.text.trim());
-              if (fa != null && fa > 0) bioPayload['forearmCircumference'] = fa;
-              if (bi != null && bi > 0) bioPayload['bicepCircumference'] = bi;
-              if (hl != null && hl > 0) bioPayload['handLength'] = hl;
-
-              final ok = await ref
+              final saveResult = await ref
                   .read(athleteProfileProvider.notifier)
-                  .updateProfileAndBiometrics(
+                  .updateProfileAndBiometricsDetailed(
                     athleteId: athleteId,
                     profileData: profilePayload,
                     biometricsData: bioPayload,
+                    expectedBiometricsVersion: currentBioRecord.version,
+                    clientUpdatedAt:
+                        currentBioRecord.updatedAt?.toIso8601String(),
                   );
-              if (ctx.mounted) {
-                Navigator.of(ctx).pop();
+
+              if (!ctx.mounted) return;
+              setSheetState(() => saving = false);
+
+              if (saveResult.status == BiometricsSaveStatus.conflict) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   CrystalSnackBar(
                     content: Text(
-                      ok
-                          ? 'Profile & biometrics updated.'
-                          : 'Could not update profile.',
+                      saveResult.message ??
+                          'A newer biometrics version exists on the server. Please review before overwriting.',
                     ),
-                    backgroundColor: ok ? AppTheme.success : AppTheme.error,
+                    backgroundColor: AppTheme.error,
                   ),
                 );
+                return;
               }
+
+              Navigator.of(ctx).pop();
+              final Color snackColor;
+              final String snackText;
+              switch (saveResult.status) {
+                case BiometricsSaveStatus.synced:
+                  snackColor = AppTheme.success;
+                  snackText =
+                      saveResult.message ?? 'Profile & biometrics saved.';
+                  break;
+                case BiometricsSaveStatus.queuedOffline:
+                  snackColor = AppTheme.warning;
+                  snackText = saveResult.message ??
+                      'Saved locally — pending sync when online.';
+                  break;
+                case BiometricsSaveStatus.validationError:
+                case BiometricsSaveStatus.error:
+                case BiometricsSaveStatus.conflict:
+                  snackColor = AppTheme.error;
+                  snackText =
+                      saveResult.message ?? 'Could not update biometrics.';
+                  break;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                CrystalSnackBar(
+                  content: Text(snackText),
+                  backgroundColor: snackColor,
+                ),
+              );
+            }
+
+            Widget buildBiometricInputField(PhysicalBiometricFieldSpec spec) {
+              final ctrl = bioControllers[spec.apiKey]!;
+              final minDisp =
+                  PhysicalUnitConverter.cmToDisplay(spec.minCm, activeUnit) ??
+                      spec.minCm;
+              final maxDisp =
+                  PhysicalUnitConverter.cmToDisplay(spec.maxCm, activeUnit) ??
+                      spec.maxCm;
+              return TextField(
+                key: Key('biometric_input_${spec.apiKey}'),
+                controller: ctrl,
+                onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) {
+                  if (fieldErrors.containsKey(spec.apiKey)) {
+                    setSheetState(() => fieldErrors.remove(spec.apiKey));
+                  }
+                },
+                decoration: CrystalModalSheet.inputDecoration(
+                  labelText: '${spec.label} ($lenSuffix)',
+                  hintText:
+                      '${minDisp.toStringAsFixed(0)}–${maxDisp.toStringAsFixed(0)} $lenSuffix',
+                  suffixText: lenSuffix,
+                ).copyWith(
+                  errorText: fieldErrors[spec.apiKey],
+                ),
+              );
             }
 
             return CrystalModalSheet(
@@ -4499,7 +5214,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 10),
                   TextField(
                     controller: nameCtrl,
-                    onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
+                    onTapOutside: (_) =>
+                        CrystalModalSheet.unfocusActiveInput(ctx),
                     style: const TextStyle(
                       fontFamily: AppTheme.fontBody,
                       fontSize: 15,
@@ -4519,7 +5235,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                           initialValue: selectedWeightClass,
                           isExpanded: true,
                           dropdownColor: const Color(0xF50E1525),
-                          onTap: () => CrystalModalSheet.unfocusActiveInput(ctx),
+                          onTap: () =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Competition Division',
                           ),
@@ -4550,7 +5267,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                           initialValue: selectedArm,
                           isExpanded: true,
                           dropdownColor: const Color(0xF50E1525),
-                          onTap: () => CrystalModalSheet.unfocusActiveInput(ctx),
+                          onTap: () =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Dominant Arm',
                           ),
@@ -4593,7 +5311,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: AppTheme.goldPrimary.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
@@ -4613,105 +5334,183 @@ class AthleteProfileScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Entering your actual Body Weight (kg) automatically syncs your Competition Division bracket above.',
-                    style: TextStyle(
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Text(
+                        'Input Units:',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 11.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Metric (cm / kg)'),
+                        selected: activeUnit == MeasurementUnitSystem.metric,
+                        onSelected: (_) => switchEditorUnits(
+                          MeasurementUnitSystem.metric,
+                          setSheetState,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Imperial (in / lbs)'),
+                        selected: activeUnit == MeasurementUnitSystem.imperial,
+                        onSelected: (_) => switchEditorUnits(
+                          MeasurementUnitSystem.imperial,
+                          setSheetState,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    currentBioRecord.isOfficiallyVerified
+                        ? 'Note: Your tape measurements are currently Officially Verified. Saving self-reported changes will mark updated measurements as Self-Reported until re-verified by an official.'
+                        : 'All measurements are stored canonically in cm/kg. Leave any unmeasured field blank to preserve its unset state.',
+                    style: const TextStyle(
                       fontFamily: AppTheme.fontBody,
                       fontSize: 11.5,
                       color: AppTheme.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // 2-Column Frosted Crystal Grid — zero label truncation
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: weightCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onTapOutside: (_) =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
                           onChanged: (val) {
+                            if (fieldErrors.containsKey('weight')) {
+                              setSheetState(() => fieldErrors.remove('weight'));
+                            }
                             final parsed = double.tryParse(val.trim());
-                            if (parsed != null && parsed > 0) {
-                              final recommended = recommendDivisionForWeight(parsed);
+                            final canonicalKg = parsed != null
+                                ? PhysicalUnitConverter.inputToCanonicalKg(
+                                    parsed,
+                                    activeUnit,
+                                  )
+                                : null;
+                            if (canonicalKg != null && canonicalKg > 0) {
+                              final recommended =
+                                  recommendDivisionForWeight(canonicalKg);
                               if (recommended != selectedWeightClass) {
-                                setSheetState(() => selectedWeightClass = recommended);
+                                setSheetState(
+                                  () => selectedWeightClass = recommended,
+                                );
                               }
                             }
                           },
                           decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Body Weight (kg)',
-                            suffixText: 'kg',
-                          ),
+                            labelText: 'Body Weight ($wtSuffix)',
+                            suffixText: wtSuffix,
+                          ).copyWith(errorText: fieldErrors['weight']),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextField(
                           controller: heightCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Height (cm)',
-                            suffixText: 'cm',
+                          onTapOutside: (_) =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
                           ),
+                          onChanged: (_) {
+                            if (fieldErrors.containsKey('height')) {
+                              setSheetState(() => fieldErrors.remove('height'));
+                            }
+                          },
+                          decoration: CrystalModalSheet.inputDecoration(
+                            labelText: 'Standing Height ($lenSuffix)',
+                            suffixText: lenSuffix,
+                          ).copyWith(errorText: fieldErrors['height']),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
+                  TextField(
+                    controller: reachCtrl,
+                    onTapOutside: (_) =>
+                        CrystalModalSheet.unfocusActiveInput(ctx),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) {
+                      if (fieldErrors.containsKey('reach')) {
+                        setSheetState(() => fieldErrors.remove('reach'));
+                      }
+                    },
+                    decoration: CrystalModalSheet.inputDecoration(
+                      labelText: 'Standing Arm Reach ($lenSuffix)',
+                      suffixText: lenSuffix,
+                    ).copyWith(errorText: fieldErrors['reach']),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'TALE OF THE TAPE — 6 ANTHROPOMETRIC MEASUREMENTS',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: AppTheme.goldPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Row 1: Forearm Circumference & Bicep Circumference
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: reachCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Arm Reach (cm)',
-                            suffixText: 'cm',
-                          ),
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[0], // Forearm Circumference
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextField(
-                          controller: forearmCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Forearm (cm)',
-                            suffixText: 'cm',
-                          ),
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[1], // Bicep Circumference
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
+                  // Row 2: Hand Length & Hand Width (distinct fields!)
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: bicepCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Bicep (cm)',
-                            suffixText: 'cm',
-                          ),
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[2], // Hand Length
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TextField(
-                          controller: handCtrl,
-                          onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Hand Span (cm)',
-                            suffixText: 'cm',
-                          ),
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[3], // Hand Width
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // Row 3: Palm Length & Arm Span
+                  Row(
+                    children: [
+                      Expanded(
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[4], // Palm Length
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: buildBiometricInputField(
+                          kPhysicalBiometricSpecs[5], // Arm Span
                         ),
                       ),
                     ],

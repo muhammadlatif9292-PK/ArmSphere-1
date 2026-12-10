@@ -17,6 +17,10 @@ class OfflineSyncManager {
   final HiveStorage hiveStorage;
   bool _isSyncing = false;
   StreamSubscription? _connectivitySubscription;
+  final StreamController<Map<String, dynamic>> _syncEventController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get syncEvents => _syncEventController.stream;
 
   OfflineSyncManager({required this.dioClient, required this.hiveStorage});
 
@@ -31,6 +35,7 @@ class OfflineSyncManager {
 
   void dispose() {
     _connectivitySubscription?.cancel();
+    _syncEventController.close();
   }
 
   /// Iterates and replays cached offline actions securely
@@ -87,12 +92,24 @@ class OfflineSyncManager {
             .firstOrNull;
         if (refreshed != null &&
             refreshed['status']?.toString() == 'CONFLICT_NEEDS_REVIEW') {
+          _syncEventController.add(<String, dynamic>{
+            'event': 'CONFLICT',
+            'actionType': item['actionType'],
+            'itemId': itemId,
+            'conflictPayload': refreshed['conflictPayload'],
+          });
           continue;
         }
         if (idempotencyKey.isNotEmpty) {
           await hiveStorage.markIdempotencyKeyCompleted(idempotencyKey);
         }
         await hiveStorage.removeQueueItem(itemId);
+        _syncEventController.add(<String, dynamic>{
+          'event': 'SYNCED',
+          'actionType': item['actionType'],
+          'itemId': itemId,
+          'idempotencyKey': idempotencyKey,
+        });
       } else {
         await hiveStorage.incrementRetryCount(itemId);
         // STRICT FIFO ORDERING: Stop flushing the remaining queue on network/server failure
@@ -150,6 +167,11 @@ class OfflineSyncManager {
       return true;
     }
     return endpoint.contains('/matches');
+  }
+
+  bool _isBiometricsUpdateItem(String actionType, String endpoint) {
+    return actionType.toUpperCase() == 'UPDATE_BIOMETRICS' ||
+        endpoint.contains('/athletes/biometrics');
   }
 
   /// Processes individual transaction with conflict resolution, /sync/queue envelope support, and replay safety
@@ -237,9 +259,11 @@ class OfflineSyncManager {
         return true;
       }
 
-      // Conflict Resolution: if match submission conflicts, pause for referee review
+      // Conflict Resolution: if match submission or biometrics update conflicts, pause for explicit review
       if (response.statusCode == 409) {
-        if (_isMatchSubmissionItem(actionType, endpoint) && response.data is Map) {
+        if ((_isMatchSubmissionItem(actionType, endpoint) ||
+                _isBiometricsUpdateItem(actionType, endpoint)) &&
+            response.data is Map) {
           await hiveStorage.markQueueItemConflict(
             itemId,
             Map<String, dynamic>.from(response.data as Map),
@@ -256,18 +280,24 @@ class OfflineSyncManager {
         statusCode = apiErr.status;
       }
 
-      // If a queued match submission returns HTTP 409 match conflict, pause the item
-      // with its structured conflict payload so the referee can review/override it.
-      if (statusCode == 409 && _isMatchSubmissionItem(actionType, endpoint)) {
+      // Pause queued match submission or biometrics update on HTTP 409 so user can resolve without silently overwriting newer server data
+      if (statusCode == 409 &&
+          (_isMatchSubmissionItem(actionType, endpoint) ||
+              _isBiometricsUpdateItem(actionType, endpoint))) {
         final conflictMap = apiErr?.rawData ??
             (e.response?.data is Map
                 ? Map<String, dynamic>.from(e.response!.data as Map)
                 : <String, dynamic>{
-                    'code': apiErr?.code ?? 'RECENT_MATCH_CONFLICT',
-                    'message': apiErr?.detail ?? 'Recent match conflict detected.',
-                    'canOverride': apiErr?.canOverride ?? true,
-                    'canRecordNextRound': apiErr?.canRecordNextRound ?? false,
-                    'existingMatch': apiErr?.existingMatch,
+                    'code': apiErr?.code ??
+                        (_isBiometricsUpdateItem(actionType, endpoint)
+                            ? 'BIOMETRICS_VERSION_CONFLICT'
+                            : 'RECENT_MATCH_CONFLICT'),
+                    'message': apiErr?.detail ?? 'Server conflict detected.',
+                    if (_isMatchSubmissionItem(actionType, endpoint)) ...{
+                      'canOverride': apiErr?.canOverride ?? true,
+                      'canRecordNextRound': apiErr?.canRecordNextRound ?? false,
+                      'existingMatch': apiErr?.existingMatch,
+                    },
                   });
         await hiveStorage.markQueueItemConflict(itemId, conflictMap);
         return true;

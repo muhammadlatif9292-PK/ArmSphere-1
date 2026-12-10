@@ -19,8 +19,10 @@ import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../../core/api/repositories.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
+import '../models/physical_biometrics.dart';
 import 'athlete_screens.dart' show ArmSwitchEloCard;
 
 class PublicAthleteProfileScreen extends ConsumerWidget {
@@ -151,15 +153,31 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                   final dominantArm = p['dominantArm']?.toString();
                   final clubName = p['club'] is Map ? p['club']['name']?.toString() : null;
                   final bio = p['biography']?.toString();
-                  final biometrics = p['biometrics'] is Map<String, dynamic>
-                      ? p['biometrics'] as Map<String, dynamic>
-                      : const <String, dynamic>{};
-                  final weightVal = p['weight'] ?? p['weightKg'] ?? biometrics['weightKg'];
-                  final heightVal = p['height'] ?? p['heightCm'] ?? biometrics['heightCm'];
-                  final reachVal = p['reach'] ?? p['reachCm'] ?? biometrics['reachCm'];
-                  final forearmVal = p['forearmCircumference'] ?? biometrics['forearmCircumference'];
-                  final bicepVal = p['bicepCircumference'] ?? biometrics['bicepCircumference'];
-                  final handVal = p['handLength'] ?? biometrics['handLength'] ?? biometrics['handWidth'];
+                  final unitSystem = ref.watch(measurementUnitProvider);
+                  final bioRecord = PhysicalBiometricsRecord.fromProfileMap(p);
+                  final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+                    p['latestOfficialWeighIn'],
+                  );
+                  final rawWeightVal = (p['weight'] ?? p['weightKg']);
+                  final rawHeightVal = (p['height'] ?? p['heightCm']);
+                  final rawReachVal = (p['reach'] ?? p['reachCm']);
+                  final double? weightKg = rawWeightVal is num
+                      ? (rawWeightVal.toDouble() > 0 ? rawWeightVal.toDouble() : null)
+                      : double.tryParse(rawWeightVal?.toString() ?? '');
+                  final double? heightCm = rawHeightVal is num
+                      ? (rawHeightVal.toDouble() > 0 ? rawHeightVal.toDouble() : null)
+                      : double.tryParse(rawHeightVal?.toString() ?? '');
+                  final double? reachCm = rawReachVal is num
+                      ? (rawReachVal.toDouble() > 0 ? rawReachVal.toDouble() : null)
+                      : double.tryParse(rawReachVal?.toString() ?? '');
+                  final canOfficialVerifyTape = !isSelf &&
+                      authState.hasAnyRole(const [
+                        'REFEREE',
+                        'TOURNAMENT_OPERATOR',
+                        'PROVINCIAL_DIRECTOR',
+                        'NATIONAL_DIRECTOR',
+                        'SYSTEM_ADMIN',
+                      ]);
 
                   final followersCount = followersAsync.value?.length ??
                       (p['followersCount'] as num?)?.toInt() ??
@@ -477,21 +495,69 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                 const SizedBox(height: AppTheme.space24),
 
                 // Specs — Biometrics & Specifications Horizontal Telemetry Carousel
-                Text(
-                  'BIOMETRICS & SPECIFICATIONS',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    letterSpacing: 1.2,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textSecondary,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'BIOMETRICS & SPECIFICATIONS',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (canOfficialVerifyTape)
+                      TextButton.icon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _showOfficialVerifyTapeSheet(
+                            context,
+                            ref,
+                            resolvedProfileId,
+                            displayName,
+                            bioRecord,
+                          );
+                        },
+                        icon: const Icon(
+                          Icons.verified_user_outlined,
+                          size: 14,
+                          color: AppTheme.emerald,
+                        ),
+                        label: const Text(
+                          'VERIFY TAPE',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: AppTheme.emerald,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppTheme.space10),
-                BiometricsHorizontalCarousel(profile: p),
+                BiometricsHorizontalCarousel(
+                  profile: p,
+                  unitSystem: unitSystem,
+                ),
                 const SizedBox(height: AppTheme.space12),
                 ElevatedActionCard(
                   padding: const EdgeInsets.all(AppTheme.space16),
                   child: Column(
                     children: [
+                      _SpecRow(
+                        label: 'Measurement Trust Status',
+                        value: bioRecord.isOfficiallyVerified
+                            ? (bioRecord.verifiedByName != null &&
+                                    bioRecord.verifiedByName!.isNotEmpty
+                                ? 'Officially Verified (${bioRecord.verifiedByName})'
+                                : 'Officially Verified')
+                            : 'Self-Reported',
+                        isHighlighted: bioRecord.isOfficiallyVerified,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
                         label: 'Weight Category',
                         value: (weightClass == null || weightClass.isEmpty) ? '—' : weightClass,
@@ -501,31 +567,102 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                         label: 'Dominant Arm',
                         value: (dominantArm == null || dominantArm.isEmpty)
                             ? '—'
-                            : (dominantArm == 'LEFT' ? 'Left Arm' : 'Right Arm'),
+                            : (dominantArm == 'LEFT'
+                                ? 'Left Arm'
+                                : (dominantArm == 'AMBIDEXTROUS'
+                                    ? 'Ambidextrous'
+                                    : 'Right Arm')),
                       ),
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
-                        label: 'Competition Weight',
-                        value: weightVal != null ? '$weightVal kg' : '—',
+                        label: 'Competition Body Weight',
+                        value: PhysicalUnitConverter.formatWeight(
+                          weightKg,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
                         isTabular: true,
                       ),
                       const Divider(height: 20, color: Color(0x22FFFFFF)),
                       _SpecRow(
-                        label: 'Height / Wingspan',
-                        value: (heightVal != null || reachVal != null)
-                            ? '${heightVal != null ? '$heightVal cm' : '—'} / ${reachVal != null ? '$reachVal cm' : '—'}'
-                            : '—',
+                        label: 'Standing Height / Reach',
+                        value: (heightCm != null || reachCm != null)
+                            ? '${PhysicalUnitConverter.formatLength(heightCm, unitSystem, unavailableLabel: 'Not set')} / ${PhysicalUnitConverter.formatLength(reachCm, unitSystem, unavailableLabel: 'Not set')}'
+                            : 'Not set',
                         isTabular: true,
                       ),
-                      if (forearmVal != null || bicepVal != null || handVal != null) ...[
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Forearm Circumference',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.forearmCircumference,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.forearmCircumference != null,
+                        isTabular: true,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Bicep Circumference',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.bicepCircumference,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.bicepCircumference != null,
+                        isTabular: true,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Hand Length',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.handLength,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.handLength != null,
+                        isTabular: true,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Hand Width',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.handWidth,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.handWidth != null,
+                        isTabular: true,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Palm Length',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.palmLength,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.palmLength != null,
+                        isTabular: true,
+                      ),
+                      const Divider(height: 20, color: Color(0x22FFFFFF)),
+                      _SpecRow(
+                        label: 'Arm Span',
+                        value: PhysicalUnitConverter.formatLength(
+                          bioRecord.armSpan,
+                          unitSystem,
+                          unavailableLabel: 'Not set',
+                        ),
+                        isHighlighted: bioRecord.armSpan != null,
+                        isTabular: true,
+                      ),
+                      if (latestWeighIn != null) ...[
                         const Divider(height: 20, color: Color(0x22FFFFFF)),
                         _SpecRow(
-                          label: 'Forearm / Bicep / Hand',
-                          value: [
-                            forearmVal != null ? '$forearmVal cm' : '—',
-                            bicepVal != null ? '$bicepVal cm' : '—',
-                            handVal != null ? '$handVal cm' : '—',
-                          ].join(' • '),
+                          label: 'Latest Event Official Weigh-In',
+                          value: '${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, unitSystem)}'
+                              '${latestWeighIn.eventTitle != null ? ' (${latestWeighIn.eventTitle})' : ''}',
                           isHighlighted: true,
                           isTabular: true,
                         ),
@@ -974,6 +1111,137 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
         );
       }
     }
+  }
+
+  Future<void> _showOfficialVerifyTapeSheet(
+    BuildContext context,
+    WidgetRef ref,
+    String targetAthleteId,
+    String athleteName,
+    PhysicalBiometricsRecord currentBio,
+  ) async {
+    final unit = ref.read(measurementUnitProvider);
+    final Map<String, TextEditingController> ctrls = {
+      for (final spec in kPhysicalBiometricSpecs)
+        spec.apiKey: TextEditingController(
+          text: PhysicalUnitConverter.formatForInput(
+            currentBio.valueForKey(spec.apiKey),
+            unit,
+          ),
+        ),
+    };
+    final Map<String, String?> errors = {};
+    bool saving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0xAA030509),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(unit);
+
+            Future<void> submitOfficialVerification() async {
+              CrystalModalSheet.unfocusActiveInput(ctx);
+              final payload = <String, dynamic>{};
+              final nextErrors = <String, String?>{};
+
+              for (final spec in kPhysicalBiometricSpecs) {
+                final v = PhysicalUnitConverter.parseAndValidateBiometricInput(
+                  rawText: ctrls[spec.apiKey]!.text,
+                  spec: spec,
+                  unit: unit,
+                );
+                if (!v.isValid) {
+                  nextErrors[spec.apiKey] = v.errorMessage;
+                } else {
+                  payload[spec.apiKey] = v.canonicalCm;
+                }
+              }
+
+              if (nextErrors.isNotEmpty) {
+                setSheetState(() {
+                  errors
+                    ..clear()
+                    ..addAll(nextErrors);
+                });
+                return;
+              }
+
+              setSheetState(() {
+                errors.clear();
+                saving = true;
+              });
+
+              try {
+                await ref
+                    .read(athleteRepositoryProvider)
+                    .verifyBiometricsByOfficial(
+                      athleteId: targetAthleteId,
+                      measurements: payload,
+                    );
+                ref.invalidate(publicAthleteProfileProvider(targetAthleteId));
+                ref.invalidate(biometricsHistoryProvider(targetAthleteId));
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    CrystalSnackBar(
+                      content: Text(
+                        'Official tape measurements certified for $athleteName.',
+                      ),
+                      backgroundColor: AppTheme.emerald,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  setSheetState(() => saving = false);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    CrystalSnackBar(
+                      content: Text('Could not certify measurements: $e'),
+                      backgroundColor: AppTheme.error,
+                    ),
+                  );
+                }
+              }
+            }
+
+            return CrystalModalSheet(
+              title: 'OFFICIAL TAPE CERTIFICATION',
+              subtitle:
+                  'Certify anthropometric measurements for $athleteName ($lenSuffix)',
+              headerIcon: Icons.verified_user_rounded,
+              secondaryActionLabel: 'Cancel',
+              primaryActionLabel: 'Certify Official Tape',
+              primaryActionIcon: Icons.verified_rounded,
+              isPrimaryLoading: saving,
+              onPrimaryAction: submitOfficialVerification,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final spec in kPhysicalBiometricSpecs) ...[
+                    TextField(
+                      controller: ctrls[spec.apiKey],
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: CrystalModalSheet.inputDecoration(
+                        labelText: '${spec.label} ($lenSuffix)',
+                        suffixText: lenSuffix,
+                      ).copyWith(errorText: errors[spec.apiKey]),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 }
 

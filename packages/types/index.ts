@@ -61,3 +61,40 @@ export enum SparringInviteStatus {
   CANCELLED = "CANCELLED",
   EXPIRED = "EXPIRED"
 }
+
+export enum PhoneVerificationStatus {
+  UNVERIFIED = "UNVERIFIED",
+  VERIFIED = "VERIFIED"
+}
+
+export enum IdentityVerificationStatus {
+  UNVERIFIED = "UNVERIFIED",
+  PENDING_REVIEW = "PENDING_REVIEW",
+  VERIFIED = "VERIFIED",
+  REJECTED = "REJECTED",
+  NEEDS_RESUBMISSION = "NEEDS_RESUBMISSION"
+}
+
+export enum PhoneOtpPurpose {
+  VERIFY_PHONE = "VERIFY_PHONE",
+  CHANGE_PHONE = "CHANGE_PHONE",
+  ACCOUNT_RECOVERY = "ACCOUNT_RECOVERY"
+}
+
+export enum IdentityReviewDecision {
+  APPROVE = "APPROVE",
+  REJECT = "REJECT",
+  REQUEST_RESUBMISSION = "REQUEST_RESUBMISSION"
+}
+
+export enum BiometricsVerificationStatus {
+  SELF_REPORTED = "SELF_REPORTED",
+  OFFICIALLY_VERIFIED = "OFFICIALLY_VERIFIED"
+}
+
+export enum BiometricsSource {
+  SELF_REPORTED = "SELF_REPORTED",
+  OFFICIAL_MEASUREMENT = "OFFICIAL_MEASUREMENT"
+}
+
+

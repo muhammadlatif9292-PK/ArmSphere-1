@@ -76,14 +76,32 @@ const verificationReviewSchema = z.object({
   rejectionReason: z.string().optional(),
 });
 
-const biometricsUpdateSchema = z.object({
-  handLength: z.number().positive().optional(),
-  handWidth: z.number().positive().optional(),
-  palmLength: z.number().positive().optional(),
-  armSpan: z.number().positive().optional(),
-  forearmCircumference: z.number().positive().optional(),
-  bicepCircumference: z.number().positive().optional(),
-});
+const biometricsUpdateSchema = z
+  .object({
+    handLength: z.number().min(10).max(35).nullable().optional(),
+    handWidth: z.number().min(5).max(20).nullable().optional(),
+    palmLength: z.number().min(6).max(25).nullable().optional(),
+    armSpan: z.number().min(110).max(260).nullable().optional(),
+    forearmCircumference: z.number().min(15).max(70).nullable().optional(),
+    bicepCircumference: z.number().min(18).max(80).nullable().optional(),
+    expectedVersion: z.number().int().positive().optional(),
+    clientUpdatedAt: z.string().optional(),
+    idempotencyKey: z.string().min(1).max(255).optional(),
+    offlineTimestamp: z.number().optional(),
+  })
+  .strict();
+
+const officialBiometricsVerifySchema = z
+  .object({
+    handLength: z.number().min(10).max(35).nullable().optional(),
+    handWidth: z.number().min(5).max(20).nullable().optional(),
+    palmLength: z.number().min(6).max(25).nullable().optional(),
+    armSpan: z.number().min(110).max(260).nullable().optional(),
+    forearmCircumference: z.number().min(15).max(70).nullable().optional(),
+    bicepCircumference: z.number().min(18).max(80).nullable().optional(),
+    eventId: z.string().uuid().nullable().optional(),
+  })
+  .strict();
 
 const createClubSchema = z.object({
   name: z.string().min(2, "Club name must be at least 2 characters"),
@@ -386,18 +404,103 @@ export class AthleteController {
   }
 
   /**
-   * Update Biometrics
+   * Update Self-Reported Physical Biometrics
    */
   static async updateBiometrics(req: Request, res: Response, next: NextFunction) {
     try {
-      const validated = biometricsUpdateSchema.parse(req.body);
-      const userId = req.user!.id;
+      const rawBody = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+      // Explicit 403 if an ordinary athlete tries to spoof official verification fields
+      if (
+        rawBody.verificationStatus !== undefined ||
+        rawBody.verifiedBy !== undefined ||
+        rawBody.verifiedAt !== undefined ||
+        rawBody.measurementSource !== undefined ||
+        rawBody.isOfficiallyVerified !== undefined ||
+        rawBody.isWeighInVerified !== undefined
+      ) {
+        throw new ForbiddenError(
+          "Athletes cannot set official measurement verification status.",
+          { code: "OFFICIAL_VERIFICATION_FORBIDDEN" }
+        );
+      }
+      if (rawBody.weight !== undefined || rawBody.weightKg !== undefined) {
+        throw new BadRequestError(
+          "Body weight is not accepted on the physical-biometrics endpoint.",
+          { code: "UNSUPPORTED_BIOMETRICS_FIELD" }
+        );
+      }
 
-      const result = await AthleteService.updateBiometrics(userId, validated);
+      const validated = biometricsUpdateSchema.parse(rawBody);
+      const userId = req.user!.id;
+      const headerIdem =
+        typeof req.headers["x-idempotency-key"] === "string"
+          ? req.headers["x-idempotency-key"]
+          : undefined;
+
+      const result = await AthleteService.updateBiometrics(userId, validated, {
+        idempotencyKey: validated.idempotencyKey || headerIdem,
+        expectedVersion: validated.expectedVersion,
+        clientUpdatedAt: validated.clientUpdatedAt,
+        ipAddress: req.ip,
+        userAgent: req.headers["user-agent"],
+      });
 
       res.status(200).json({
         success: true,
         data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Officially verify physical anthropometric measurements (authorized officials only)
+   */
+  static async verifyBiometricsByOfficial(req: Request, res: Response, next: NextFunction) {
+    try {
+      const targetId = athleteIdParamSchema.parse(req.params.id);
+      const validated = officialBiometricsVerifySchema.parse(req.body ?? {});
+
+      const result = await AthleteService.verifyBiometricsByOfficial(
+        req.user!.id,
+        req.user!.role,
+        targetId,
+        validated,
+        {
+          ipAddress: req.ip,
+          userAgent: req.headers["user-agent"],
+        }
+      );
+
+      res.status(200).json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Retrieve physical biometric measurement history
+   */
+  static async getBiometricsHistory(req: Request, res: Response, next: NextFunction) {
+    try {
+      const targetId =
+        req.params.id === "me" || !req.params.id
+          ? req.user!.id
+          : athleteIdParamSchema.parse(req.params.id);
+
+      const history = await AthleteService.getBiometricsHistory(
+        targetId,
+        req.user!.id,
+        req.user!.role
+      );
+
+      res.status(200).json({
+        success: true,
+        data: history,
       });
     } catch (error) {
       next(error);
@@ -480,7 +583,12 @@ export class AthleteController {
         throw new BadRequestError("Both athlete1Id (or id1) and athlete2Id (or id2) query parameters are required");
       }
 
-      const comparison = await AthleteService.compareAthletes(athlete1Id, athlete2Id);
+      const comparison = await AthleteService.compareAthletes(
+        athlete1Id,
+        athlete2Id,
+        req.user?.id,
+        req.user?.role
+      );
 
       res.status(200).json({
         success: true,

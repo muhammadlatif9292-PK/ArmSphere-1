@@ -23,6 +23,7 @@ import '../../../core/providers/referee_provider.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/live_matches_provider.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
 import '../../../core/providers/social_provider.dart';
@@ -983,6 +984,25 @@ class _RefereeDashboardScreenState
             TournamentOfflineStore.isMatchSubmissionLocked(hive, tId, mId))) {
       return;
     }
+
+    final confirmation = await ref.read(highStakesActionGuardProvider).confirm(
+          context: context,
+          action: isOverride
+              ? HighStakesActionType.matchResultOverride48h
+              : HighStakesActionType.refereeMatchSubmission,
+          summary: isOverride
+              ? 'Override completed bout result ($mId)'
+              : 'Submit official table bout result ($mId)',
+        );
+    if (!confirmation.confirmed) {
+      if (mounted && confirmation.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(content: Text(confirmation.message!)),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
 
     setState(() {
       _localSubmittedMatchLocks.add(lockKey);
@@ -4055,10 +4075,34 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     final winnerId = derivedWinnerSide == 'challenger' ? challengerId : opponentId;
 
     final normalizedMode = submissionMode.trim().toUpperCase();
+    final isOverrideMode = normalizedMode == 'OVERRIDE';
     final idempotencyKey =
         'idem_scorepad_${challengerId}_${opponentId}_${_arm}_${_score}_${normalizedMode}_${DateTime.now().millisecondsSinceEpoch}';
 
     setState(() => _isLoading = true);
+
+    final confirmation = await ref.read(highStakesActionGuardProvider).confirm(
+          context: context,
+          action: isOverrideMode
+              ? HighStakesActionType.matchResultOverride48h
+              : HighStakesActionType.refereeMatchSubmission,
+          summary: isOverrideMode
+              ? 'Override official match result ($_score)'
+              : 'Submit official match result ($_score)',
+        );
+    if (!confirmation.confirmed) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        if (confirmation.message != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            CrystalSnackBar(content: Text(confirmation.message!)),
+          );
+        }
+      }
+      return;
+    }
+    if (!mounted) return;
+
     try {
       final isTournamentMatch = widget.match != null &&
           widget.match!['id'] != null &&

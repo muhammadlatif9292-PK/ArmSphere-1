@@ -5,6 +5,7 @@ import { SyncStatus } from "@armsphere/types";
 import { ConflictError, BadRequestError, NotFoundError, logger } from "@armsphere/core";
 import { processedJobsTracker } from "./scheduledJobs.js";
 import { generateLocationFuzzSeed, normalizeLocationVisibility } from "./locationPrivacy.js";
+import { AthleteService } from "./athlete.js";
 
 export class SyncService {
   /**
@@ -307,6 +308,24 @@ export class SyncService {
           feePkr: payload?.feePkr || 0,
           status: "ACTIVE_ISSUED",
           outcome: "SPECTATOR_PASS_ISSUED",
+        };
+      }
+
+      case "UPDATE_BIOMETRICS": {
+        const result = await AthleteService.updateBiometrics(userId, payload || {}, {
+          idempotencyKey: action.idempotencyKey,
+          expectedVersion:
+            typeof payload?.expectedVersion === "number"
+              ? payload.expectedVersion
+              : undefined,
+          clientUpdatedAt:
+            typeof payload?.clientUpdatedAt === "string"
+              ? payload.clientUpdatedAt
+              : undefined,
+        });
+        return {
+          outcome: "BIOMETRICS_SYNCED",
+          biometrics: result,
         };
       }
 

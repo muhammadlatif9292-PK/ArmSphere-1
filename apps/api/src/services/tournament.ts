@@ -30,6 +30,7 @@ import { auditLedgerService } from "./auditLedger.js";
 import { StorageService } from "./storage.js";
 import { env } from "../config/env.js";
 import { UserRoleService } from "./userRole.js";
+import { IdentityVerificationService } from "./identityVerification.js";
 
 const eventStep1ConfigMap = new Map<string, Record<string, any>>();
 
@@ -1812,6 +1813,17 @@ export class TournamentService {
         throw new BadRequestError("Athlete is not eligible for Female division based on profile gender.");
       }
 
+      // Authoritative Pass 2 Official Event Eligibility Gate:
+      // Requires verified Pakistani WhatsApp phone + Admin-approved identity + configured age rules
+      await IdentityVerificationService.assertOfficialEventEligibility({
+        tx,
+        athleteUserId: athlete.userId,
+        eventId,
+        eventStartDate: event.startDate ?? null,
+        division: canonicalDivision,
+        eventStep1Config: persistedStep1 ?? null,
+      });
+
       const [athleteUser] = await tx
         .select({ profileQrCode: users.profileQrCode, fullName: users.fullName })
         .from(users)
@@ -2059,20 +2071,36 @@ export class TournamentService {
         registrationId,
         attemptNumber,
         weight,
+        unit: "kg",
         status,
         certifiedBy,
         isLocked: false
       })
       .returning();
 
-    // Auto audit log entry
+    // Auto audit log entry (explicitly records event, weight, canonical unit, and authorized official)
     await db.insert(auditLogs).values({
       userId: certifiedBy,
       action: "WEIGH_IN_RECORDED",
-      details: { registrationId, weight, attemptNumber, status }
+      details: {
+        registrationId,
+        eventId: reg.eventId,
+        athleteId: reg.athleteId,
+        weight,
+        unit: "kg",
+        attemptNumber,
+        status,
+        certifiedBy,
+      }
     });
 
-    return newWeighIn;
+    return {
+      ...newWeighIn,
+      unit: (newWeighIn as any).unit || "kg",
+      eventId: reg.eventId,
+      eventTitle: event?.name ?? (event as any)?.title ?? null,
+      athleteId: reg.athleteId,
+    };
   }
 
   static async reassignRegistration(
@@ -2189,7 +2217,29 @@ export class TournamentService {
       .set({ isLocked: true, updatedAt: new Date() })
       .where(eq(officialWeighins.registrationId, registrationId));
 
-    return { success: true };
+    if (actorId) {
+      await db.insert(auditLogs).values({
+        userId: actorId,
+        action: "WEIGH_IN_CERTIFIED",
+        details: {
+          registrationId,
+          eventId: reg.eventId,
+          athleteId: reg.athleteId,
+          certifiedBy: actorId,
+          unit: "kg",
+        },
+      });
+    }
+
+    return {
+      success: true,
+      registrationId,
+      eventId: reg.eventId,
+      athleteId: reg.athleteId,
+      certifiedBy: actorId ?? null,
+      unit: "kg",
+      isLocked: true,
+    };
   }
 
   // ==========================================

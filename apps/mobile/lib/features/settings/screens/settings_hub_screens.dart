@@ -328,6 +328,26 @@ class SettingsHubScreen extends ConsumerWidget {
                           ),
                           _SettingsTile(
                             rowIndex: 11,
+                            icon: Icons.switch_account_outlined,
+                            iconColor: AppTheme.textSecondary,
+                            title: 'Switch Account',
+                            onTap: () async {
+                              HapticFeedback.mediumImpact();
+                              await ref
+                                  .read(authProvider.notifier)
+                                  .switchAccount();
+                              if (context.mounted) {
+                                context.go('/login');
+                              }
+                            },
+                          ),
+                          const Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: Color(0x22FFFFFF),
+                          ),
+                          _SettingsTile(
+                            rowIndex: 12,
                             icon: Icons.logout,
                             iconColor: AppTheme.error,
                             title: 'Log Out',

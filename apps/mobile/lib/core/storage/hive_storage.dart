@@ -67,6 +67,7 @@ class HiveStorage {
     'SAVE_TOURNAMENT_DRAFT',
     'UPDATE_RELEASED_TOURNAMENT',
     'UPDATE_SPECTATOR_GATE_CONFIG',
+    'UPDATE_BIOMETRICS',
   };
 
   Set<String> _loadCompletedIdempotencyKeys() {
@@ -253,6 +254,14 @@ class HiveStorage {
     if (!_isInitialized) return const <Map<String, dynamic>>[];
     return getQueueItems()
         .where((item) => item['status']?.toString() == 'CONFLICT_NEEDS_REVIEW')
+        .toList();
+  }
+
+  List<Map<String, dynamic>> getQueueItemsByActionType(String actionType) {
+    if (!_isInitialized) return const <Map<String, dynamic>>[];
+    final target = actionType.trim().toUpperCase();
+    return getQueueItems()
+        .where((item) => (item['actionType']?.toString() ?? '').toUpperCase() == target)
         .toList();
   }
 

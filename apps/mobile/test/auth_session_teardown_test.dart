@@ -46,6 +46,10 @@ class FakeSecureStorage implements SecureStorage {
   @override
   Future<void> clearAll() async => data.clear();
   @override
+  Future<void> clearAppLockRuntimeStateForUser(String userId) async {}
+  @override
+  Future<void> clearAllAppLockStateForUser(String userId) async {}
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

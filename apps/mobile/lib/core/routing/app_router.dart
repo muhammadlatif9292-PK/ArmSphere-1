@@ -70,6 +70,8 @@ import '../../features/organization/screens/organization_deck_screen.dart';
 import '../../features/organization/screens/organization_certifications_screen.dart';
 import '../../features/tournament/screens/my_competitions_screen.dart';
 import '../../features/radar/screens/radar_screen.dart';
+import '../../features/verification/screens/phone_verification_screen.dart';
+import '../../features/verification/screens/identity_verification_screen.dart';
 import '../providers/organization_session_provider.dart';
 import '../security/admin_permissions.dart';
 import '../widgets/main_shell_screen.dart';
@@ -1669,6 +1671,39 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: RadarScreen(
               personalBeaconsOnly: scope == 'mine' || scope == 'personal',
             ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/verification',
+        name: 'athlete_verification',
+        pageBuilder: (context, state) {
+          final returnTo = state.uri.queryParameters['returnTo'];
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: IdentityVerificationScreen(returnTo: returnTo),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/verification/phone',
+        name: 'athlete_phone_verification',
+        pageBuilder: (context, state) {
+          final returnTo = state.uri.queryParameters['returnTo'];
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: PhoneVerificationScreen(returnTo: returnTo),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/verification/identity',
+        name: 'athlete_identity_verification',
+        pageBuilder: (context, state) {
+          final returnTo = state.uri.queryParameters['returnTo'];
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: IdentityVerificationScreen(returnTo: returnTo),
           );
         },
       ),

@@ -20,14 +20,60 @@ export const users = pgTable("users", {
   appleId: varchar("apple_id", { length: 255 }),
   regionalCoverage: varchar("regional_coverage", { length: 100 }),
   province: varchar("province", { length: 100 }),
+  phoneNumberE164: varchar("phone_number_e164", { length: 20 }),
+  phoneNumberHash: varchar("phone_number_hash", { length: 64 }),
+  phoneVerificationStatus: varchar("phone_verification_status", { length: 30 }).notNull().default("UNVERIFIED"),
+  phoneVerifiedAt: timestamp("phone_verified_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => {
   return {
     provinceIdx: index("idx_users_province").on(table.province),
     profileQrCodeIdx: uniqueIndex("idx_users_profile_qr_code").on(table.profileQrCode),
+    phoneHashIdx: index("idx_users_phone_hash").on(table.phoneNumberHash),
+    verifiedPhoneUniqueIdx: uniqueIndex("idx_users_verified_phone_unique")
+      .on(table.phoneNumberHash)
+      .where(sql`${table.phoneVerificationStatus} = 'VERIFIED' AND ${table.isActive} = true AND ${table.phoneNumberHash} IS NOT NULL`),
   };
 });
+
+export const phoneOtpChallenges = pgTable("phone_otp_challenges", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id),
+  phoneE164: varchar("phone_e164", { length: 20 }).notNull(),
+  phoneHash: varchar("phone_hash", { length: 64 }).notNull(),
+  purpose: varchar("purpose", { length: 32 }).notNull().default("VERIFY_PHONE"),
+  otpSalt: varchar("otp_salt", { length: 64 }).notNull(),
+  otpHash: varchar("otp_hash", { length: 128 }).notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  expiresAt: timestamp("expires_at").notNull(),
+  consumedAt: timestamp("consumed_at"),
+  providerMessageId: varchar("provider_message_id", { length: 255 }),
+  providerStatus: varchar("provider_status", { length: 50 }).notNull().default("DISPATCHED"),
+  installId: varchar("install_id", { length: 128 }),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  phoneHashIdx: index("idx_phone_otp_challenges_phone_hash").on(table.phoneHash),
+  userIdIdx: index("idx_phone_otp_challenges_user_id").on(table.userId),
+  expiresAtIdx: index("idx_phone_otp_challenges_expires_at").on(table.expiresAt),
+}));
+
+export const userDeviceBindings = pgTable("user_device_bindings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  installId: varchar("install_id", { length: 128 }).notNull(),
+  platform: varchar("platform", { length: 32 }).notNull().default("unknown"),
+  attestationSignal: varchar("attestation_signal", { length: 128 }),
+  riskScore: integer("risk_score").notNull().default(0),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userInstallUniqueIdx: uniqueIndex("idx_user_device_bindings_user_install").on(table.userId, table.installId),
+  installIdIdx: index("idx_user_device_bindings_install_id").on(table.installId),
+}));
 
 export const userSessions = pgTable("user_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -119,11 +165,35 @@ export const athleteVerifications = pgTable("athlete_verifications", {
   status: varchar("status", { length: 50 }).notNull().default("UNVERIFIED"),
   reviewerId: uuid("reviewer_id").references(() => users.id),
   rejectionReason: text("rejection_reason"),
+  cnicHash: varchar("cnic_hash", { length: 64 }),
+  cnicLast4: varchar("cnic_last4", { length: 4 }),
+  submittedFullName: varchar("submitted_full_name", { length: 255 }),
+  submittedDateOfBirth: timestamp("submitted_date_of_birth"),
+  profileNameSnapshot: varchar("profile_name_snapshot", { length: 255 }),
+  nameDiscrepancyFlag: boolean("name_discrepancy_flag").notNull().default(false),
+  duplicateCandidateIds: jsonb("duplicate_candidate_ids"),
+  cnicDocumentId: uuid("cnic_document_id"),
+  selfieDocumentId: uuid("selfie_document_id"),
+  ocrExtractedPayload: jsonb("ocr_extracted_payload"),
+  submittedAt: timestamp("submitted_at"),
+  reviewedAt: timestamp("reviewed_at"),
+  resubmissionRequestedFields: jsonb("resubmission_requested_fields"),
+  imagesPurgedAt: timestamp("images_purged_at"),
+  imagesPurgeReason: varchar("images_purge_reason", { length: 120 }),
+  privacyConsentAt: timestamp("privacy_consent_at"),
+  privacyPolicyVersion: varchar("privacy_policy_version", { length: 32 }),
+  reviewVersion: integer("review_version").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   athleteIdIdx: index("idx_athlete_verifications_athlete_id").on(table.athleteId),
   statusIdx: index("idx_athlete_verifications_status").on(table.status),
+  // Unique active/verified CNIC across accounts; allows same-account resubmission once REJECTED / NEEDS_RESUBMISSION.
+  activeCnicUniqueIdx: uniqueIndex("idx_athlete_verifications_active_cnic_unique")
+    .on(table.cnicHash)
+    .where(sql`${table.cnicHash} IS NOT NULL AND ${table.status} IN ('PENDING_REVIEW', 'PENDING', 'VERIFIED')`),
+  // Explicitly non-unique DOB lookup index to flag potential duplicate candidates for Admin review (never auto-reject).
+  submittedDobIdx: index("idx_athlete_verifications_submitted_dob").on(table.submittedDateOfBirth),
 }));
 
 export const athleteDocuments = pgTable("athlete_documents", {
@@ -133,10 +203,19 @@ export const athleteDocuments = pgTable("athlete_documents", {
   fileKey: varchar("file_key", { length: 512 }).notNull(),
   bucketName: varchar("bucket_name", { length: 100 }).notNull(),
   sha256Hash: varchar("sha256_hash", { length: 64 }).notNull(),
+  mimeType: varchar("mime_type", { length: 100 }),
+  sizeBytes: integer("size_bytes"),
+  retentionPolicy: varchar("retention_policy", { length: 64 }).notNull().default("PURGE_ON_FINAL_DECISION"),
   isDeleted: boolean("is_deleted").notNull().default(false),
+  deletedAt: timestamp("deleted_at"),
+  deletedReason: varchar("deleted_reason", { length: 120 }),
+  storagePurgedAt: timestamp("storage_purged_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  athleteDocIdx: index("idx_athlete_documents_athlete_id").on(table.athleteId),
+  activeDocIdx: index("idx_athlete_documents_active").on(table.athleteId, table.isDeleted),
+}));
 
 export const athleteBiometrics = pgTable("athlete_biometrics", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -147,9 +226,36 @@ export const athleteBiometrics = pgTable("athlete_biometrics", {
   armSpan: real("arm_span"),
   forearmCircumference: real("forearm_circumference"),
   bicepCircumference: real("bicep_circumference"),
+  canonicalUnit: varchar("canonical_unit", { length: 10 }).notNull().default("cm"),
+  verificationStatus: varchar("verification_status", { length: 40 }).notNull().default("SELF_REPORTED"),
+  measurementSource: varchar("measurement_source", { length: 40 }).notNull().default("SELF_REPORTED"),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: timestamp("verified_at"),
+  verifiedEventId: uuid("verified_event_id"),
+  version: integer("version").notNull().default(1),
+  lastIdempotencyKey: varchar("last_idempotency_key", { length: 255 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+export const athleteBiometricHistory = pgTable("athlete_biometric_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  athleteId: uuid("athlete_id").references(() => users.id).notNull(),
+  fieldName: varchar("field_name", { length: 64 }).notNull(),
+  previousValue: real("previous_value"),
+  newValue: real("new_value"),
+  canonicalUnit: varchar("canonical_unit", { length: 10 }).notNull().default("cm"),
+  source: varchar("source", { length: 40 }).notNull().default("SELF_REPORTED"),
+  verificationStatus: varchar("verification_status", { length: 40 }).notNull().default("SELF_REPORTED"),
+  updatedBy: uuid("updated_by").references(() => users.id).notNull(),
+  verifiedByOfficialId: uuid("verified_by_official_id").references(() => users.id),
+  eventId: uuid("event_id"),
+  idempotencyKey: varchar("idempotency_key", { length: 255 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  athleteCreatedIdx: index("idx_athlete_biometric_history_athlete_created").on(table.athleteId, table.createdAt),
+  idempotencyIdx: index("idx_athlete_biometric_history_idem").on(table.athleteId, table.idempotencyKey),
+}));
 
 export const athleteMeasurements = pgTable("athlete_measurements", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -590,6 +696,7 @@ export const officialWeighins = pgTable("official_weighins", {
   registrationId: uuid("registration_id").references(() => eventRegistrations.id).notNull(),
   attemptNumber: integer("attempt_number").notNull(),
   weight: real("weight").notNull(),
+  unit: varchar("unit", { length: 10 }).notNull().default("kg"),
   status: varchar("status", { length: 50 }).notNull(),
   certifiedBy: uuid("certified_by").references(() => users.id).notNull(),
   isLocked: boolean("is_locked").notNull().default(false),

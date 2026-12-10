@@ -2,40 +2,81 @@ import { Request, Response, NextFunction } from "express";
 
 export class CustomError extends Error {
   public status: number;
-  constructor(message: string, status: number) {
+  public code?: string;
+  public details?: Record<string, any>;
+  constructor(
+    message: string,
+    status: number,
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
     super(message);
     this.status = status;
+    this.code = options?.code;
+    this.details = options?.details;
     this.name = this.constructor.name;
   }
 }
 
 export class BadRequestError extends CustomError {
-  constructor(message = "Bad Request") {
-    super(message, 400);
+  constructor(
+    message = "Bad Request",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 400, options);
   }
 }
 
 export class UnauthorizedError extends CustomError {
-  constructor(message = "Unauthorized") {
-    super(message, 401);
+  constructor(
+    message = "Unauthorized",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 401, options);
   }
 }
 
 export class ForbiddenError extends CustomError {
-  constructor(message = "Forbidden") {
-    super(message, 403);
+  constructor(
+    message = "Forbidden",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 403, options);
   }
 }
 
 export class NotFoundError extends CustomError {
-  constructor(message = "Not Found") {
-    super(message, 404);
+  constructor(
+    message = "Not Found",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 404, options);
   }
 }
 
 export class ConflictError extends CustomError {
-  constructor(message = "Conflict") {
-    super(message, 409);
+  constructor(
+    message = "Conflict",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 409, options);
+  }
+}
+
+export class TooManyRequestsError extends CustomError {
+  constructor(
+    message = "Too Many Requests",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 429, options);
+  }
+}
+
+export class ServiceUnavailableError extends CustomError {
+  constructor(
+    message = "Service Unavailable",
+    options?: { code?: string; details?: Record<string, any> }
+  ) {
+    super(message, 503, options);
   }
 }
 
@@ -170,6 +211,9 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
   };
   if (err.code) {
     responseBody.code = err.code;
+  }
+  if (err.details && typeof err.details === "object") {
+    responseBody.details = err.details;
   }
 
   res.status(status).json(responseBody);

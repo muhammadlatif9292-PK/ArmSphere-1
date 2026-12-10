@@ -31,10 +31,16 @@ describe("Sprint 4: Rankings, Leaderboards & Championship Systems", () => {
     directorId = "00000000-0000-0000-0000-000000000004";
 
     testDbStore.users = [
-      { id: "user-a", role: UserRole.ATHLETE },
-      { id: "user-b", role: UserRole.ATHLETE },
-      { id: "user-c", role: UserRole.ATHLETE },
-      { id: "user-director", role: UserRole.NATIONAL_DIRECTOR },
+      { id: "user-a", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923002220001" },
+      { id: "user-b", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923002220002" },
+      { id: "user-c", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923002220003" },
+      { id: "user-director", role: UserRole.NATIONAL_DIRECTOR, isActive: true },
+    ];
+
+    testDbStore.athleteVerifications = [
+      { id: "verif-ca", athleteId: "user-a", status: "VERIFIED" },
+      { id: "verif-cb", athleteId: "user-b", status: "VERIFIED" },
+      { id: "verif-cc", athleteId: "user-c", status: "VERIFIED" },
     ];
 
     testDbStore.athleteProfiles = [

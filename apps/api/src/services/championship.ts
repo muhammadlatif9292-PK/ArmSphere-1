@@ -11,6 +11,7 @@ import {
 } from "@armsphere/db-schema";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, logger } from "@armsphere/core";
 import { RefereeCertificationService } from "./refereeCertification.js";
+import { IdentityVerificationService } from "./identityVerification.js";
 
 export class ChampionshipService {
   /**
@@ -78,6 +79,11 @@ export class ChampionshipService {
         }
       }
     }
+
+    await IdentityVerificationService.assertOfficialEventEligibility({
+      athleteUserId: challenger.userId,
+      division: title.division,
+    });
 
     const existingChallenges = await db
       .select()

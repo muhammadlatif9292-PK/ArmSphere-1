@@ -7,6 +7,7 @@ import 'core/theme/app_theme.dart';
 import 'core/providers/dependency_providers.dart';
 import 'core/storage/hive_storage.dart';
 import 'core/notifications/push_notification_manager.dart';
+import 'core/widgets/biometric_lock_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +91,11 @@ class _ArmSphereAppState extends ConsumerState<ArmSphereApp> {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
       routerConfig: router,
+      builder: (context, child) {
+        return BiometricLockGate(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

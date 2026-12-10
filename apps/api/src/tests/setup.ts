@@ -18,6 +18,7 @@ import {
   athleteVerifications,
   athleteDocuments,
   athleteBiometrics,
+  athleteBiometricHistory,
   athleteMeasurements,
   athleteSocialLinks,
   athleteProfileHistory,
@@ -77,7 +78,9 @@ import {
   organizations,
   radarBeacons,
   teamChallenges,
-  teamChallengeBouts
+  teamChallengeBouts,
+  phoneOtpChallenges,
+  userDeviceBindings
 } from "@armsphere/db-schema";
 import { createTestUserFixture } from "./factories.js";
 
@@ -109,6 +112,7 @@ export const testDbStore = {
   athleteVerifications: [] as any[],
   athleteDocuments: [] as any[],
   athleteBiometrics: [] as any[],
+  athleteBiometricHistory: [] as any[],
   athleteMeasurements: [] as any[],
   athleteSocialLinks: [] as any[],
   athleteProfileHistory: [] as any[],
@@ -169,6 +173,8 @@ export const testDbStore = {
   radarBeacons: [] as any[],
   teamChallenges: [] as any[],
   teamChallengeBouts: [] as any[],
+  phoneOtpChallenges: [] as any[],
+  userDeviceBindings: [] as any[],
 };
 
 // Reset store before each test run
@@ -208,6 +214,7 @@ beforeEach(() => {
   testDbStore.athleteVerifications = [];
   testDbStore.athleteDocuments = [];
   testDbStore.athleteBiometrics = [];
+  testDbStore.athleteBiometricHistory = [];
   testDbStore.athleteMeasurements = [];
   testDbStore.athleteSocialLinks = [];
   testDbStore.athleteProfileHistory = [];
@@ -267,6 +274,8 @@ beforeEach(() => {
   testDbStore.radarBeacons = [];
   testDbStore.teamChallenges = [];
   testDbStore.teamChallengeBouts = [];
+  testDbStore.phoneOtpChallenges = [];
+  testDbStore.userDeviceBindings = [];
 });
 
 // Helper to evaluate mock query matching conditions
@@ -542,8 +551,12 @@ const mockDrizzle = {
         results = testDbStore.athleteClubs;
       } else if (table === athleteVerifications) {
         results = testDbStore.athleteVerifications;
+      } else if (table === athleteDocuments) {
+        results = testDbStore.athleteDocuments;
       } else if (table === athleteBiometrics) {
         results = testDbStore.athleteBiometrics;
+      } else if (table === athleteBiometricHistory) {
+        results = testDbStore.athleteBiometricHistory;
       } else if (table === athleteMeasurements) {
         results = testDbStore.athleteMeasurements;
       } else if (table === athleteSocialLinks) {
@@ -622,6 +635,10 @@ const mockDrizzle = {
         results = testDbStore.userDeviceTokens;
       } else if (table === userDevices) {
         results = testDbStore.userDevices;
+      } else if (table === phoneOtpChallenges) {
+        results = testDbStore.phoneOtpChallenges;
+      } else if (table === userDeviceBindings) {
+        results = testDbStore.userDeviceBindings;
       } else if (table === follows) {
         results = testDbStore.follows;
       } else if (table === blockedUsers) {
@@ -937,6 +954,8 @@ const mockDrizzle = {
           testDbStore.athleteDocuments.push(record);
         } else if (table === athleteBiometrics) {
           testDbStore.athleteBiometrics.push(record);
+        } else if (table === athleteBiometricHistory) {
+          testDbStore.athleteBiometricHistory.push(record);
         } else if (table === athleteMeasurements) {
           testDbStore.athleteMeasurements.push(record);
         } else if (table === athleteSocialLinks) {
@@ -1013,6 +1032,10 @@ const mockDrizzle = {
           testDbStore.userDeviceTokens.push(record);
         } else if (table === userDevices) {
           testDbStore.userDevices.push(record);
+        } else if (table === phoneOtpChallenges) {
+          testDbStore.phoneOtpChallenges.push(record);
+        } else if (table === userDeviceBindings) {
+          testDbStore.userDeviceBindings.push(record);
         } else if (table === follows) {
           testDbStore.follows.push(record);
         } else if (table === blockedUsers) {
@@ -1143,6 +1166,15 @@ const mockDrizzle = {
               return updated;
             }
             return av;
+          });
+        } else if (table === athleteDocuments) {
+          testDbStore.athleteDocuments = testDbStore.athleteDocuments.map((ad) => {
+            if (checkMatch(ad, expression)) {
+              const updated = { ...ad, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return ad;
           });
         } else if (table === athleteBiometrics) {
           testDbStore.athleteBiometrics = testDbStore.athleteBiometrics.map((ab) => {
@@ -1422,6 +1454,24 @@ const mockDrizzle = {
               return updated;
             }
             return ud;
+          });
+        } else if (table === phoneOtpChallenges) {
+          testDbStore.phoneOtpChallenges = testDbStore.phoneOtpChallenges.map((poc) => {
+            if (checkMatch(poc, expression)) {
+              const updated = { ...poc, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return poc;
+          });
+        } else if (table === userDeviceBindings) {
+          testDbStore.userDeviceBindings = testDbStore.userDeviceBindings.map((udb) => {
+            if (checkMatch(udb, expression)) {
+              const updated = { ...udb, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return udb;
           });
         } else if (table === communityPosts) {
           testDbStore.communityPosts = testDbStore.communityPosts.map((cp) => {
@@ -1735,6 +1785,10 @@ const mockDrizzle = {
         testDbStore.userDeviceTokens = filterFn(testDbStore.userDeviceTokens);
       } else if (table === userDevices) {
         testDbStore.userDevices = filterFn(testDbStore.userDevices);
+      } else if (table === phoneOtpChallenges) {
+        testDbStore.phoneOtpChallenges = filterFn(testDbStore.phoneOtpChallenges);
+      } else if (table === userDeviceBindings) {
+        testDbStore.userDeviceBindings = filterFn(testDbStore.userDeviceBindings);
       } else if (table === follows) {
         testDbStore.follows = filterFn(testDbStore.follows);
       } else if (table === blockedUsers) {
@@ -1842,6 +1896,12 @@ const mockDrizzle = {
       teamMembers: [...testDbStore.teamMembers],
       teamChallenges: [...testDbStore.teamChallenges],
       teamChallengeBouts: [...testDbStore.teamChallengeBouts],
+      athleteVerifications: [...testDbStore.athleteVerifications],
+      athleteDocuments: [...testDbStore.athleteDocuments],
+      athleteBiometrics: [...testDbStore.athleteBiometrics],
+      athleteBiometricHistory: [...testDbStore.athleteBiometricHistory],
+      phoneOtpChallenges: [...testDbStore.phoneOtpChallenges],
+      userDeviceBindings: [...testDbStore.userDeviceBindings],
     };
 
     try {
@@ -1888,6 +1948,12 @@ const mockDrizzle = {
       testDbStore.supportTicketMessages = snapshot.supportTicketMessages;
       testDbStore.sparringInvites = snapshot.sparringInvites;
       testDbStore.radarBeacons = snapshot.radarBeacons;
+      testDbStore.athleteVerifications = snapshot.athleteVerifications;
+      testDbStore.athleteDocuments = snapshot.athleteDocuments;
+      testDbStore.athleteBiometrics = snapshot.athleteBiometrics;
+      testDbStore.athleteBiometricHistory = snapshot.athleteBiometricHistory;
+      testDbStore.phoneOtpChallenges = snapshot.phoneOtpChallenges;
+      testDbStore.userDeviceBindings = snapshot.userDeviceBindings;
       testDbStore.teams = snapshot.teams;
       testDbStore.teamMembers = snapshot.teamMembers;
       testDbStore.teamChallenges = snapshot.teamChallenges;

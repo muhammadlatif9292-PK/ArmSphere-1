@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/dependency_providers.dart';
+import '../../../core/providers/biometric_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/storage/hive_storage.dart';
 import '../../../core/storage/secure_storage.dart';
@@ -13,6 +14,15 @@ enum AuthStatus {
   mfaRequired,
   onboardingRequired,
   authenticated,
+}
+
+enum SessionOrigin {
+  /// Session was restored from encrypted local storage on cold start.
+  /// App Lock MUST engage before revealing private UI if enabled for the account.
+  restored,
+
+  /// Session was just established interactively via email+password or MFA.
+  interactive,
 }
 
 /// Role intents a user can express during first-run onboarding.
@@ -27,6 +37,7 @@ class AuthState {
   final List<String> verifiedRoles;
   final List<Map<String, dynamic>> pendingRoleApplications;
   final String? activeRole;
+  final SessionOrigin sessionOrigin;
 
   AuthState({
     required this.status,
@@ -36,6 +47,7 @@ class AuthState {
     this.verifiedRoles = const [],
     this.pendingRoleApplications = const [],
     this.activeRole,
+    this.sessionOrigin = SessionOrigin.restored,
   });
 
   AuthState copyWith({
@@ -46,6 +58,7 @@ class AuthState {
     List<String>? verifiedRoles,
     List<Map<String, dynamic>>? pendingRoleApplications,
     String? activeRole,
+    SessionOrigin? sessionOrigin,
   }) {
     return AuthState(
       status: status ?? this.status,
@@ -55,6 +68,7 @@ class AuthState {
       verifiedRoles: verifiedRoles ?? this.verifiedRoles,
       pendingRoleApplications: pendingRoleApplications ?? this.pendingRoleApplications,
       activeRole: activeRole ?? this.activeRole,
+      sessionOrigin: sessionOrigin ?? this.sessionOrigin,
     );
   }
 
@@ -155,6 +169,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         verifiedRoles: verified,
         pendingRoleApplications: pending,
         activeRole: activeRole,
+        sessionOrigin: SessionOrigin.restored,
       );
       if (onboarded) {
         _initializeSync();
@@ -421,6 +436,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         verifiedRoles: verified,
         pendingRoleApplications: pending,
         activeRole: activeRole,
+        sessionOrigin: SessionOrigin.interactive,
       );
       _bumpSessionScope((profile['id'] ?? profile['userId'])?.toString(), activeRole);
       if (onboarded) {
@@ -430,6 +446,75 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(errorMessage: e.toString());
       rethrow;
     }
+  }
+
+  /// Genuinely re-authenticates the currently locked account against the
+  /// backend using the account's password.
+  ///
+  /// Used as the secure fallback on [BiometricLockScreen] so password recovery
+  /// never bypasses authentication or silently reveals a locked session.
+  Future<void> reauthenticateLockedSession(String password) async {
+    final currentProfile = state.userProfile;
+    final currentUserId = resolveAuthenticatedUserId(state);
+    final email = (currentProfile?['email'] ??
+            (currentProfile?['user'] is Map
+                ? (currentProfile!['user'] as Map)['email']
+                : null))
+        ?.toString()
+        .trim();
+
+    if (currentUserId == null || email == null || email.isEmpty) {
+      throw Exception(
+        'Unable to verify account email. Please sign out and sign in again.',
+      );
+    }
+
+    final data = await ref.read(authRepositoryProvider).login(email, password);
+    if (data['mfaRequired'] == true) {
+      throw Exception(
+        'Multi-factor verification is required. Please sign out and sign in again.',
+      );
+    }
+
+    final rawProfile = data['user'] is Map
+        ? Map<String, dynamic>.from(data['user'])
+        : Map<String, dynamic>.from(data);
+    final returnedUserId =
+        (rawProfile['id'] ?? rawProfile['userId'])?.toString().trim();
+
+    if (returnedUserId != null &&
+        returnedUserId.isNotEmpty &&
+        returnedUserId != currentUserId) {
+      throw Exception(
+        'Credentials do not match the locked account. Use Switch Account instead.',
+      );
+    }
+
+    rawProfile['isOnboarded'] =
+        rawProfile['isOnboarded'] as bool? ?? (currentProfile?['isOnboarded'] as bool? ?? true);
+
+    await _persistSession(
+      rawProfile,
+      data['accessToken']?.toString(),
+      data['refreshToken']?.toString(),
+    );
+
+    final verified = _extractVerifiedRoles(rawProfile);
+    final pending = _extractPendingApplications(rawProfile);
+    state = state.copyWith(
+      userProfile: rawProfile,
+      verifiedRoles: verified,
+      pendingRoleApplications: pending,
+      sessionOrigin: SessionOrigin.interactive,
+      errorMessage: null,
+    );
+  }
+
+  /// Verifies the active user's account password against the backend for
+  /// high-stakes referee/admin confirmation fallback when biometrics fail or
+  /// are unavailable.
+  Future<void> verifyCurrentAccountPassword(String password) async {
+    await reauthenticateLockedSession(password);
   }
 
   Future<void> register(String email, String password, String name, {String? username}) async {
@@ -457,6 +542,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         verifiedRoles: verified,
         pendingRoleApplications: pending,
         activeRole: activeRole,
+        sessionOrigin: SessionOrigin.interactive,
       );
       _bumpSessionScope((profile['id'] ?? profile['userId'])?.toString(), activeRole);
     } catch (e) {
@@ -569,6 +655,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         verifiedRoles: verified,
         pendingRoleApplications: pending,
         activeRole: activeRole,
+        sessionOrigin: SessionOrigin.interactive,
       );
       _bumpSessionScope((profile['id'] ?? profile['userId'])?.toString(), activeRole);
       if (onboarded) {
@@ -585,6 +672,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout() async {
     if (_isLoggingOut) return;
     _isLoggingOut = true;
+    final outgoingUserId = resolveAuthenticatedUserId(state);
     try {
       // 1. Terminate realtime listeners and periodic sync tasks
       try {
@@ -608,11 +696,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
     } finally {
       // 5. Unconditional local credential & session destruction:
-      // Even if every network or auxiliary step above threw or timed out,
-      // local security credentials must NEVER survive logout.
+      // Clear active session credentials individually (never deleteAll), and
+      // clear transient lock runtime markers for the outgoing user while
+      // keeping their per-user App Lock preference isolated to their userId.
       try {
         final secureStorage = ref.read(secureStorageProvider);
         await secureStorage.clearSession();
+        if (outgoingUserId != null) {
+          await secureStorage.clearAppLockRuntimeStateForUser(outgoingUserId);
+        }
       } catch (_) {}
 
       try {
@@ -626,10 +718,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Performs a full account switch by revoking and clearing the active session
+  /// so no credentials or biometric authorization carry over to the next user.
+  Future<void> switchAccount() => logout();
+
   /// Phase 12: real in-app account deletion (DELETE /auth/me).
   /// Server deactivates + anonymizes the account and revokes every session;
-  /// local session material is cleared unconditionally.
+  /// local session material and per-user App Lock state are cleared unconditionally.
   Future<void> deleteAccount() async {
+    final outgoingUserId = resolveAuthenticatedUserId(state);
     try {
       try {
         _disposeSync();
@@ -643,6 +740,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       try {
         final secureStorage = ref.read(secureStorageProvider);
         await secureStorage.clearSession();
+        if (outgoingUserId != null) {
+          await secureStorage.clearAllAppLockStateForUser(outgoingUserId);
+          await ref
+              .read(biometricServiceProvider)
+              .clearEnrollmentBinding(userId: outgoingUserId);
+        }
       } catch (_) {}
 
       try {

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
@@ -86,6 +87,22 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       backgroundColor: AppTheme.error,
                     ),
                   );
+                  return;
+                }
+
+                final confirmation =
+                    await ref.read(highStakesActionGuardProvider).confirm(
+                          context: ctx,
+                          action: HighStakesActionType.adminRolePermissionChange,
+                          summary:
+                              'Grant ${AdminPermissions.formatRoleName(selectedRole)} role to $uid',
+                        );
+                if (!confirmation.confirmed) {
+                  if (mounted && confirmation.message != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      CrystalSnackBar(content: Text(confirmation.message!)),
+                    );
+                  }
                   return;
                 }
 
@@ -267,6 +284,21 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
               isPrimaryLoading: isSubmitting,
               secondaryActionLabel: 'Cancel',
               onPrimaryAction: () async {
+                final confirmation =
+                    await ref.read(highStakesActionGuardProvider).confirm(
+                          context: ctx,
+                          action: HighStakesActionType.adminRolePermissionChange,
+                          summary:
+                              '$primaryLabel (${AdminPermissions.formatRoleName(targetRole)}) for $applicantName',
+                        );
+                if (!confirmation.confirmed) {
+                  if (mounted && confirmation.message != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      CrystalSnackBar(content: Text(confirmation.message!)),
+                    );
+                  }
+                  return;
+                }
                 setSheetState(() => isSubmitting = true);
                 try {
                   await ref

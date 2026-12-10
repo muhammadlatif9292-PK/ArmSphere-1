@@ -48,14 +48,20 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
   beforeEach(() => {
     resetJobTrackers();
 
-    // Seed mock user records
+    // Seed mock user records (verified Tier 1 + Tier 2 so official tournament registration tests pass)
     testDbStore.users = [
-      { id: "user-a", role: UserRole.ATHLETE },
-      { id: "user-b", role: UserRole.ATHLETE },
-      { id: "user-c", role: UserRole.ATHLETE },
-      { id: UUID_DIRECTOR, role: UserRole.PROVINCIAL_DIRECTOR, province: "Ontario", regionalCoverage: "Ontario" },
-      { id: UUID_REFEREE, role: UserRole.REFEREE },
-      { id: "00000000-0000-0000-0000-000000000099", role: UserRole.ATHLETE }
+      { id: "user-a", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923001110001" },
+      { id: "user-b", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923001110002" },
+      { id: "user-c", role: UserRole.ATHLETE, isActive: true, phoneVerificationStatus: "VERIFIED", phoneNumberE164: "+923001110003" },
+      { id: UUID_DIRECTOR, role: UserRole.PROVINCIAL_DIRECTOR, isActive: true, province: "Ontario", regionalCoverage: "Ontario" },
+      { id: UUID_REFEREE, role: UserRole.REFEREE, isActive: true },
+      { id: "00000000-0000-0000-0000-000000000099", role: UserRole.ATHLETE, isActive: true }
+    ];
+
+    testDbStore.athleteVerifications = [
+      { id: "verif-a", athleteId: "user-a", status: "VERIFIED" },
+      { id: "verif-b", athleteId: "user-b", status: "VERIFIED" },
+      { id: "verif-c", athleteId: "user-c", status: "VERIFIED" },
     ];
 
     // Seed referee certifications

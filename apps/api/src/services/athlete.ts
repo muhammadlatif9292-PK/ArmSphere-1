@@ -7,6 +7,7 @@ import {
   athleteVerifications, 
   athleteDocuments, 
   athleteBiometrics, 
+  athleteBiometricHistory,
   athleteMeasurements, 
   athleteSocialLinks, 
   athleteProfileHistory,
@@ -16,7 +17,10 @@ import {
   matches,
   championshipTitles,
   refereeCertifications,
-  organizations
+  organizations,
+  officialWeighins,
+  eventRegistrations,
+  events
 } from "@armsphere/db-schema";
 import { 
   NotFoundError, 
@@ -25,12 +29,90 @@ import {
   ConflictError, 
   logger 
 } from "@armsphere/core";
-import { UserRole } from "@armsphere/types";
+import {
+  UserRole,
+  IdentityVerificationStatus,
+  PhoneVerificationStatus,
+  BiometricsVerificationStatus,
+  BiometricsSource,
+} from "@armsphere/types";
+import { auditLedgerService } from "./auditLedger.js";
 import {
   generateLocationFuzzSeed,
   normalizeLocationVisibility,
   sanitizeAthleteLocationForViewer,
 } from "./locationPrivacy.js";
+import {
+  formatMaskedCnicFromLast4,
+  maskPhoneE164,
+  normalizeIdentityStatus,
+  normalizePhoneStatus,
+} from "./identityVerification.js";
+
+export const PHYSICAL_BIOMETRIC_FIELDS = [
+  "forearmCircumference",
+  "bicepCircumference",
+  "handLength",
+  "handWidth",
+  "palmLength",
+  "armSpan",
+] as const;
+
+export type PhysicalBiometricField = (typeof PHYSICAL_BIOMETRIC_FIELDS)[number];
+
+export const PHYSICAL_BIOMETRIC_BOUNDS_CM: Record<
+  PhysicalBiometricField,
+  { min: number; max: number; label: string }
+> = {
+  forearmCircumference: { min: 15, max: 70, label: "Forearm Circumference" },
+  bicepCircumference: { min: 18, max: 80, label: "Bicep Circumference" },
+  handLength: { min: 10, max: 35, label: "Hand Length" },
+  handWidth: { min: 5, max: 20, label: "Hand Width" },
+  palmLength: { min: 6, max: 25, label: "Palm Length" },
+  armSpan: { min: 110, max: 260, label: "Arm Span" },
+};
+
+const OFFICIAL_BIOMETRICS_ROLES = new Set<string>([
+  UserRole.REFEREE,
+  UserRole.TOURNAMENT_OPERATOR,
+  UserRole.PROVINCIAL_DIRECTOR,
+  UserRole.NATIONAL_DIRECTOR,
+  UserRole.SYSTEM_ADMIN,
+]);
+
+function roundTo2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+function validateCanonicalBiometricPayload(
+  raw: Record<string, unknown>
+): Partial<Record<PhysicalBiometricField, number | null>> {
+  const sanitized: Partial<Record<PhysicalBiometricField, number | null>> = {};
+  for (const field of PHYSICAL_BIOMETRIC_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(raw, field)) continue;
+    const val = raw[field];
+    if (val === undefined) continue;
+    if (val === null) {
+      sanitized[field] = null;
+      continue;
+    }
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      throw new BadRequestError(
+        `${PHYSICAL_BIOMETRIC_BOUNDS_CM[field].label} must be a valid positive number in cm.`,
+        { code: "INVALID_BIOMETRIC_VALUE", details: { field } }
+      );
+    }
+    const { min, max, label } = PHYSICAL_BIOMETRIC_BOUNDS_CM[field];
+    if (val <= 0 || val < min || val > max) {
+      throw new BadRequestError(
+        `${label} must be between ${min} cm and ${max} cm.`,
+        { code: "BIOMETRIC_OUT_OF_RANGE", details: { field, minCm: min, maxCm: max } }
+      );
+    }
+    sanitized[field] = roundTo2(val);
+  }
+  return sanitized;
+}
 
 export interface CreateProfileInput {
   displayName: string;
@@ -249,7 +331,12 @@ export class AthleteService {
     ] = await Promise.all([
       Promise.resolve(
         db
-          .select({ profileQrCode: users.profileQrCode, fullName: users.fullName })
+          .select({
+            profileQrCode: users.profileQrCode,
+            fullName: users.fullName,
+            phoneVerificationStatus: users.phoneVerificationStatus,
+            phoneNumberE164: users.phoneNumberE164,
+          })
           .from(users)
           .where(eq(users.id, ownerUserId))
           .limit(1)
@@ -347,9 +434,107 @@ export class AthleteService {
 
     const club = clubRows[0] || null;
     const verification = verificationRows[0] || null;
-    const biometrics = biometricsRows[0] || null;
+    const rawBiometrics = biometricsRows[0] || null;
     const measurements = measurementsRows[0] || null;
     const socials = socialsRows[0] || null;
+
+    // Resolve verifier official name if anthropometrics were officially verified
+    let verifiedByOfficialName: string | null = null;
+    if (rawBiometrics && (rawBiometrics as any).verifiedBy) {
+      try {
+        const [officialRow] = await db
+          .select({ fullName: users.fullName })
+          .from(users)
+          .where(eq(users.id, (rawBiometrics as any).verifiedBy))
+          .limit(1);
+        verifiedByOfficialName = officialRow?.fullName ?? null;
+      } catch (_) {}
+    }
+
+    const biometrics = rawBiometrics
+      ? {
+          ...rawBiometrics,
+          canonicalUnit: (rawBiometrics as any).canonicalUnit || "cm",
+          verificationStatus:
+            (rawBiometrics as any).verificationStatus ||
+            BiometricsVerificationStatus.SELF_REPORTED,
+          measurementSource:
+            (rawBiometrics as any).measurementSource ||
+            BiometricsSource.SELF_REPORTED,
+          verifiedBy: (rawBiometrics as any).verifiedBy ?? null,
+          verifiedByOfficialName,
+          verifiedAt: (rawBiometrics as any).verifiedAt ?? null,
+          verifiedEventId: (rawBiometrics as any).verifiedEventId ?? null,
+          version: Number((rawBiometrics as any).version ?? 1),
+        }
+      : null;
+
+    // Load event-scoped official weigh-ins SEPARATELY from self-reported anthropometrics.
+    // An official weigh-in confirms event body weight only; it does NOT verify the 6 Tale-of-the-Tape fields.
+    let officialWeighInsList: Array<Record<string, any>> = [];
+    try {
+      const athleteRegs = await db
+        .select()
+        .from(eventRegistrations)
+        .where(inArray(eventRegistrations.athleteId, candidateIds));
+      if (athleteRegs.length > 0) {
+        const regIds = athleteRegs.map((r: any) => r.id).filter(Boolean);
+        const eventIds = Array.from(new Set(athleteRegs.map((r: any) => r.eventId).filter(Boolean)));
+        const [weighInRows, eventRows] = await Promise.all([
+          db
+            .select()
+            .from(officialWeighins)
+            .where(inArray(officialWeighins.registrationId, regIds)),
+          eventIds.length > 0
+            ? db.select().from(events).where(inArray(events.id, eventIds))
+            : Promise.resolve([]),
+        ]);
+        const officialUserIds = Array.from(
+          new Set(weighInRows.map((w: any) => w.certifiedBy).filter(Boolean))
+        );
+        const officialUsers =
+          officialUserIds.length > 0
+            ? await db
+                .select({ id: users.id, fullName: users.fullName })
+                .from(users)
+                .where(inArray(users.id, officialUserIds))
+            : [];
+        const regById = new Map<string, any>(athleteRegs.map((r: any) => [r.id, r]));
+        const eventById = new Map<string, any>((eventRows as any[]).map((e: any) => [e.id, e]));
+        const officialById = new Map<string, string>(
+          (officialUsers as any[]).map((u: any) => [u.id, u.fullName])
+        );
+
+        officialWeighInsList = (weighInRows as any[])
+          .map((w) => {
+            const reg = regById.get(w.registrationId);
+            const ev = reg ? eventById.get(reg.eventId) : null;
+            return {
+              id: w.id,
+              registrationId: w.registrationId,
+              eventId: reg?.eventId ?? null,
+              eventTitle: ev?.name ?? ev?.title ?? "Official Event",
+              eventDate: ev?.startDate ?? null,
+              weight: w.weight,
+              unit: w.unit || "kg",
+              weightClass: reg?.weightClass ?? null,
+              division: reg?.division ?? null,
+              arm: reg?.arm ?? null,
+              attemptNumber: w.attemptNumber,
+              status: w.status,
+              isLocked: Boolean(w.isLocked),
+              certifiedBy: w.certifiedBy,
+              officialName: officialById.get(w.certifiedBy) ?? "Authorized Official",
+              recordedAt: w.createdAt,
+            };
+          })
+          .sort(
+            (a, b) =>
+              new Date(b.recordedAt || 0).getTime() - new Date(a.recordedAt || 0).getTime()
+          );
+      }
+    } catch (_) {}
+
     const formattedCertifications = (certRows as any[]).map((c) => ({
       id: c.id,
       userId: c.userId,
@@ -422,6 +607,14 @@ export class AthleteService {
       (profile as any).profileQrCode ||
       `ARMSPHERE-ATHLETE-QR:${ownerUserId}`;
 
+    const phoneVerificationStatus = normalizePhoneStatus(
+      (userRows[0] as any)?.phoneVerificationStatus
+    );
+    const identityVerificationStatus = normalizeIdentityStatus(verification?.status);
+    const officialEventEligible =
+      phoneVerificationStatus === PhoneVerificationStatus.VERIFIED &&
+      identityVerificationStatus === IdentityVerificationStatus.VERIFIED;
+
     return {
       ...safeProfile,
       profileQrCode: canonicalQr,
@@ -437,9 +630,20 @@ export class AthleteService {
       titlesCount,
       club,
       verificationStatus: verification?.status || "UNVERIFIED",
+      phoneVerificationStatus,
+      identityVerificationStatus,
+      officialEventEligible,
+      maskedPhoneNumber: (isOwner || isPrivileged) ? maskPhoneE164((userRows[0] as any)?.phoneNumberE164) : null,
+      maskedCnic: (isOwner || isPrivileged) ? formatMaskedCnicFromLast4((verification as any)?.cnicLast4) : null,
+      resubmissionRequestedFields:
+        (isOwner || isPrivileged) && Array.isArray((verification as any)?.resubmissionRequestedFields)
+          ? (verification as any).resubmissionRequestedFields
+          : [],
       rejectionReason: (isOwner || isPrivileged) ? (verification?.rejectionReason || null) : null,
       biometrics: biometrics || null,
       measurements: measurements || null,
+      officialWeighIns: officialWeighInsList,
+      latestOfficialWeighIn: officialWeighInsList[0] ?? null,
       socialLinks: socials || null,
       refereeCertifications: formattedCertifications,
     };
@@ -875,36 +1079,550 @@ export class AthleteService {
   }
 
   /**
-   * Biometrics updates
+   * Self-reported physical biometrics update with canonical cm bounds,
+   * null-value preservation, idempotency deduplication, optimistic version conflict
+   * protection, and full per-field measurement history & audit logging.
+   *
+   * Ordinary athletes can NEVER grant themselves OFFICIALLY_VERIFIED status.
    */
-  static async updateBiometrics(userId: string, data: any) {
+  static async updateBiometrics(
+    userId: string,
+    rawInput: Record<string, unknown>,
+    options?: {
+      idempotencyKey?: string;
+      expectedVersion?: number;
+      clientUpdatedAt?: string;
+      ipAddress?: string;
+      userAgent?: string;
+    }
+  ) {
+    // Hard security boundary: athletes cannot set official verification fields via self-edit
+    if (
+      rawInput.verificationStatus !== undefined ||
+      rawInput.verifiedBy !== undefined ||
+      rawInput.verifiedAt !== undefined ||
+      rawInput.measurementSource !== undefined ||
+      rawInput.isOfficiallyVerified !== undefined ||
+      rawInput.isWeighInVerified !== undefined
+    ) {
+      throw new ForbiddenError(
+        "Athletes cannot set official measurement verification status. Only an authorized ArmSphere official may verify physical measurements.",
+        { code: "OFFICIAL_VERIFICATION_FORBIDDEN" }
+      );
+    }
+
+    // Reject legacy unsupported weight field on physical-biometrics endpoint
+    if (rawInput.weight !== undefined || rawInput.weightKg !== undefined) {
+      throw new BadRequestError(
+        "Body weight is not stored on the physical-biometrics endpoint. Use profile updates for self-reported weight or official event weigh-ins.",
+        { code: "UNSUPPORTED_BIOMETRICS_FIELD" }
+      );
+    }
+
+    const sanitized = validateCanonicalBiometricPayload(rawInput);
+    const idempotencyKey =
+      (options?.idempotencyKey || (typeof rawInput.idempotencyKey === "string" ? rawInput.idempotencyKey : undefined))?.trim() ||
+      undefined;
+    const expectedVersion =
+      typeof options?.expectedVersion === "number"
+        ? options.expectedVersion
+        : typeof rawInput.expectedVersion === "number"
+          ? rawInput.expectedVersion
+          : undefined;
+    const clientUpdatedAtRaw =
+      options?.clientUpdatedAt ||
+      (typeof rawInput.clientUpdatedAt === "string" ? rawInput.clientUpdatedAt : undefined);
+
     const [existing] = await db
       .select()
       .from(athleteBiometrics)
       .where(eq(athleteBiometrics.athleteId, userId))
       .limit(1);
 
+    // 1. Idempotency check (prevents duplicate offline sync writes and duplicate history rows)
+    if (idempotencyKey && existing && (existing as any).lastIdempotencyKey === idempotencyKey) {
+      return {
+        ...existing,
+        canonicalUnit: (existing as any).canonicalUnit || "cm",
+        verificationStatus:
+          (existing as any).verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+        measurementSource:
+          (existing as any).measurementSource || BiometricsSource.SELF_REPORTED,
+        version: Number((existing as any).version ?? 1),
+        deduplicated: true,
+        idempotentReplay: true,
+      };
+    }
+    if (idempotencyKey) {
+      const priorIdem = await db
+        .select()
+        .from(athleteBiometricHistory)
+        .where(
+          and(
+            eq(athleteBiometricHistory.athleteId, userId),
+            eq(athleteBiometricHistory.idempotencyKey, idempotencyKey)
+          )
+        )
+        .limit(1);
+      if (priorIdem.length > 0 && existing) {
+        return {
+          ...existing,
+          canonicalUnit: (existing as any).canonicalUnit || "cm",
+          verificationStatus:
+            (existing as any).verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+          measurementSource:
+            (existing as any).measurementSource || BiometricsSource.SELF_REPORTED,
+          version: Number((existing as any).version ?? 1),
+          deduplicated: true,
+          idempotentReplay: true,
+        };
+      }
+    }
+
+    // 2. Optimistic concurrency conflict check (prevents stale offline sync from overwriting newer server data)
+    if (existing) {
+      const currentVersion = Number((existing as any).version ?? 1);
+      if (expectedVersion !== undefined && expectedVersion !== currentVersion) {
+        throw new ConflictError(
+          "Your physical measurements were updated elsewhere since your offline edit. Review the latest server values before saving.",
+          {
+            code: "BIOMETRICS_VERSION_CONFLICT",
+            details: {
+              serverBiometrics: {
+                ...existing,
+                version: currentVersion,
+                canonicalUnit: (existing as any).canonicalUnit || "cm",
+                verificationStatus:
+                  (existing as any).verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+              },
+              serverVersion: currentVersion,
+              expectedVersion,
+              serverUpdatedAt: existing.updatedAt,
+            },
+          }
+        );
+      }
+
+      if (expectedVersion === undefined && clientUpdatedAtRaw && existing.updatedAt) {
+        const clientDt = new Date(clientUpdatedAtRaw);
+        const serverDt = new Date(existing.updatedAt);
+        if (!Number.isNaN(clientDt.getTime()) && serverDt.getTime() - clientDt.getTime() > 1000) {
+          throw new ConflictError(
+            "Your physical measurements were updated on the server after this offline edit was created.",
+            {
+              code: "BIOMETRICS_VERSION_CONFLICT",
+              details: {
+                serverBiometrics: {
+                  ...existing,
+                  version: currentVersion,
+                  canonicalUnit: (existing as any).canonicalUnit || "cm",
+                  verificationStatus:
+                    (existing as any).verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+                },
+                serverVersion: currentVersion,
+                serverUpdatedAt: existing.updatedAt,
+              },
+            }
+          );
+        }
+      }
+    }
+
+    const now = new Date();
+    const changedFields: Array<{
+      fieldName: PhysicalBiometricField;
+      previousValue: number | null;
+      newValue: number | null;
+    }> = [];
+
+    for (const field of PHYSICAL_BIOMETRIC_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(sanitized, field)) continue;
+      const prevVal =
+        existing && typeof (existing as any)[field] === "number"
+          ? roundTo2((existing as any)[field])
+          : null;
+      const nextVal = sanitized[field] ?? null;
+      if (prevVal !== nextVal) {
+        changedFields.push({
+          fieldName: field,
+          previousValue: prevVal,
+          newValue: nextVal,
+        });
+      }
+    }
+
+    let saved: any;
     if (!existing) {
       const [inserted] = await db
         .insert(athleteBiometrics)
         .values({
           athleteId: userId,
-          ...data,
+          forearmCircumference: sanitized.forearmCircumference ?? null,
+          bicepCircumference: sanitized.bicepCircumference ?? null,
+          handLength: sanitized.handLength ?? null,
+          handWidth: sanitized.handWidth ?? null,
+          palmLength: sanitized.palmLength ?? null,
+          armSpan: sanitized.armSpan ?? null,
+          canonicalUnit: "cm",
+          verificationStatus: BiometricsVerificationStatus.SELF_REPORTED,
+          measurementSource: BiometricsSource.SELF_REPORTED,
+          verifiedBy: null,
+          verifiedAt: null,
+          verifiedEventId: null,
+          version: 1,
+          lastIdempotencyKey: idempotencyKey ?? null,
+          createdAt: now,
+          updatedAt: now,
         })
         .returning();
-      return inserted;
+      saved = inserted;
+    } else {
+      const nextVersion = Number((existing as any).version ?? 1) + (changedFields.length > 0 ? 1 : 0);
+      const updateValues: Record<string, any> = {
+        ...sanitized,
+        canonicalUnit: "cm",
+        lastIdempotencyKey: idempotencyKey ?? (existing as any).lastIdempotencyKey ?? null,
+        version: nextVersion,
+        updatedAt: now,
+      };
+      // Any self-reported modification resets trust status to SELF_REPORTED
+      if (changedFields.length > 0) {
+        updateValues.verificationStatus = BiometricsVerificationStatus.SELF_REPORTED;
+        updateValues.measurementSource = BiometricsSource.SELF_REPORTED;
+        updateValues.verifiedBy = null;
+        updateValues.verifiedAt = null;
+        updateValues.verifiedEventId = null;
+      }
+      const [updated] = await db
+        .update(athleteBiometrics)
+        .set(updateValues)
+        .where(eq(athleteBiometrics.athleteId, userId))
+        .returning();
+      saved = updated;
     }
 
-    const [updated] = await db
-      .update(athleteBiometrics)
-      .set({
-        ...data,
-        updatedAt: new Date(),
-      })
-      .where(eq(athleteBiometrics.athleteId, userId))
-      .returning();
+    // 3. Record per-field measurement history & audit log
+    if (changedFields.length > 0) {
+      for (const ch of changedFields) {
+        await db.insert(athleteBiometricHistory).values({
+          athleteId: userId,
+          fieldName: ch.fieldName,
+          previousValue: ch.previousValue,
+          newValue: ch.newValue,
+          canonicalUnit: "cm",
+          source: BiometricsSource.SELF_REPORTED,
+          verificationStatus: BiometricsVerificationStatus.SELF_REPORTED,
+          updatedBy: userId,
+          verifiedByOfficialId: null,
+          eventId: null,
+          idempotencyKey: idempotencyKey ?? null,
+          createdAt: now,
+        });
+      }
 
-    return updated;
+      await db.insert(auditLogs).values({
+        userId,
+        action: "ATHLETE_BIOMETRICS_UPDATED",
+        details: {
+          athleteId: userId,
+          source: BiometricsSource.SELF_REPORTED,
+          verificationStatus: BiometricsVerificationStatus.SELF_REPORTED,
+          canonicalUnit: "cm",
+          version: Number((saved as any)?.version ?? 1),
+          changes: changedFields,
+        },
+        ipAddress: options?.ipAddress,
+        userAgent: options?.userAgent,
+      });
+
+      try {
+        await auditLedgerService.logEvent({
+          actorId: userId,
+          entityType: "ATHLETE_BIOMETRICS",
+          entityId: userId,
+          action: "ATHLETE_BIOMETRICS_UPDATED",
+          payload: {
+            source: BiometricsSource.SELF_REPORTED,
+            verificationStatus: BiometricsVerificationStatus.SELF_REPORTED,
+            changedFields: changedFields.map((c) => c.fieldName),
+            version: Number((saved as any)?.version ?? 1),
+          },
+        });
+      } catch (err) {
+        logger.warn({ err }, "Immutable audit ledger write skipped for biometrics update");
+      }
+    }
+
+    return {
+      ...saved,
+      canonicalUnit: (saved as any)?.canonicalUnit || "cm",
+      verificationStatus:
+        (saved as any)?.verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+      measurementSource:
+        (saved as any)?.measurementSource || BiometricsSource.SELF_REPORTED,
+      version: Number((saved as any)?.version ?? 1),
+      changedFields: changedFields.map((c) => c.fieldName),
+    };
+  }
+
+  /**
+   * Authorized ArmSphere official verification of physical anthropometric measurements.
+   * Distinct from event weigh-in (which verifies body weight for a specific event only).
+   */
+  static async verifyBiometricsByOfficial(
+    officialUserId: string,
+    officialRole: string,
+    targetAthleteIdOrUserId: string,
+    rawInput: Record<string, unknown> & { eventId?: string | null },
+    options?: { ipAddress?: string; userAgent?: string }
+  ) {
+    const normalizedRole = (officialRole || "").trim().toUpperCase();
+    if (!OFFICIAL_BIOMETRICS_ROLES.has(normalizedRole)) {
+      throw new ForbiddenError(
+        "Only authorized ArmSphere referees, tournament operators, or federation administrators may officially verify physical measurements.",
+        { code: "OFFICIAL_VERIFICATION_FORBIDDEN" }
+      );
+    }
+
+    const targetUserId = await this.resolveUserId(targetAthleteIdOrUserId);
+    if (targetUserId === officialUserId && normalizedRole !== UserRole.SYSTEM_ADMIN) {
+      throw new ForbiddenError(
+        "Officials cannot self-verify their own physical measurements.",
+        { code: "SELF_VERIFICATION_FORBIDDEN" }
+      );
+    }
+
+    const [targetProfile] = await db
+      .select()
+      .from(athleteProfiles)
+      .where(and(eq(athleteProfiles.userId, targetUserId), eq(athleteProfiles.isDeleted, false)))
+      .limit(1);
+    if (!targetProfile) {
+      throw new NotFoundError("Athlete profile not found.");
+    }
+
+    const sanitized = validateCanonicalBiometricPayload(rawInput);
+    const [existing] = await db
+      .select()
+      .from(athleteBiometrics)
+      .where(eq(athleteBiometrics.athleteId, targetUserId))
+      .limit(1);
+
+    // Ensure at least one of the 6 measurements has a non-null verified value
+    const mergedValues: Record<PhysicalBiometricField, number | null> = {
+      forearmCircumference: Object.prototype.hasOwnProperty.call(sanitized, "forearmCircumference")
+        ? sanitized.forearmCircumference ?? null
+        : existing?.forearmCircumference ?? null,
+      bicepCircumference: Object.prototype.hasOwnProperty.call(sanitized, "bicepCircumference")
+        ? sanitized.bicepCircumference ?? null
+        : existing?.bicepCircumference ?? null,
+      handLength: Object.prototype.hasOwnProperty.call(sanitized, "handLength")
+        ? sanitized.handLength ?? null
+        : existing?.handLength ?? null,
+      handWidth: Object.prototype.hasOwnProperty.call(sanitized, "handWidth")
+        ? sanitized.handWidth ?? null
+        : existing?.handWidth ?? null,
+      palmLength: Object.prototype.hasOwnProperty.call(sanitized, "palmLength")
+        ? sanitized.palmLength ?? null
+        : existing?.palmLength ?? null,
+      armSpan: Object.prototype.hasOwnProperty.call(sanitized, "armSpan")
+        ? sanitized.armSpan ?? null
+        : existing?.armSpan ?? null,
+    };
+
+    const verifiedFields = PHYSICAL_BIOMETRIC_FIELDS.filter((f) => mergedValues[f] !== null);
+    if (verifiedFields.length === 0) {
+      throw new BadRequestError(
+        "At least one physical measurement must be provided to complete official verification.",
+        { code: "NO_MEASUREMENTS_TO_VERIFY" }
+      );
+    }
+
+    const now = new Date();
+    const eventId =
+      typeof rawInput.eventId === "string" && rawInput.eventId.trim().length > 0
+        ? rawInput.eventId.trim()
+        : null;
+
+    let saved: any;
+    if (!existing) {
+      const [inserted] = await db
+        .insert(athleteBiometrics)
+        .values({
+          athleteId: targetUserId,
+          ...mergedValues,
+          canonicalUnit: "cm",
+          verificationStatus: BiometricsVerificationStatus.OFFICIALLY_VERIFIED,
+          measurementSource: BiometricsSource.OFFICIAL_MEASUREMENT,
+          verifiedBy: officialUserId,
+          verifiedAt: now,
+          verifiedEventId: eventId,
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+      saved = inserted;
+    } else {
+      const nextVersion = Number((existing as any).version ?? 1) + 1;
+      const [updated] = await db
+        .update(athleteBiometrics)
+        .set({
+          ...mergedValues,
+          canonicalUnit: "cm",
+          verificationStatus: BiometricsVerificationStatus.OFFICIALLY_VERIFIED,
+          measurementSource: BiometricsSource.OFFICIAL_MEASUREMENT,
+          verifiedBy: officialUserId,
+          verifiedAt: now,
+          verifiedEventId: eventId,
+          version: nextVersion,
+          updatedAt: now,
+        })
+        .where(eq(athleteBiometrics.athleteId, targetUserId))
+        .returning();
+      saved = updated;
+    }
+
+    // Record history entry for every verified field (including confirming previously self-reported values)
+    const historyEntries: Array<{
+      fieldName: PhysicalBiometricField;
+      previousValue: number | null;
+      newValue: number | null;
+    }> = [];
+    for (const field of PHYSICAL_BIOMETRIC_FIELDS) {
+      const prevVal =
+        existing && typeof (existing as any)[field] === "number"
+          ? roundTo2((existing as any)[field])
+          : null;
+      const nextVal = mergedValues[field];
+      const explicitlyProvided = Object.prototype.hasOwnProperty.call(sanitized, field);
+      if (explicitlyProvided || prevVal !== nextVal || nextVal !== null) {
+        historyEntries.push({ fieldName: field, previousValue: prevVal, newValue: nextVal });
+        await db.insert(athleteBiometricHistory).values({
+          athleteId: targetUserId,
+          fieldName: field,
+          previousValue: prevVal,
+          newValue: nextVal,
+          canonicalUnit: "cm",
+          source: BiometricsSource.OFFICIAL_MEASUREMENT,
+          verificationStatus: BiometricsVerificationStatus.OFFICIALLY_VERIFIED,
+          updatedBy: officialUserId,
+          verifiedByOfficialId: officialUserId,
+          eventId,
+          createdAt: now,
+        });
+      }
+    }
+
+    await db.insert(auditLogs).values({
+      userId: officialUserId,
+      action: "ATHLETE_BIOMETRICS_OFFICIALLY_VERIFIED",
+      details: {
+        athleteId: targetUserId,
+        officialId: officialUserId,
+        officialRole: normalizedRole,
+        eventId,
+        source: BiometricsSource.OFFICIAL_MEASUREMENT,
+        verificationStatus: BiometricsVerificationStatus.OFFICIALLY_VERIFIED,
+        verifiedFields: historyEntries,
+      },
+      ipAddress: options?.ipAddress,
+      userAgent: options?.userAgent,
+    });
+
+    try {
+      await auditLedgerService.logEvent({
+        actorId: officialUserId,
+        entityType: "ATHLETE_BIOMETRICS",
+        entityId: targetUserId,
+        action: "ATHLETE_BIOMETRICS_OFFICIALLY_VERIFIED",
+        payload: {
+          officialId: officialUserId,
+          officialRole: normalizedRole,
+          eventId,
+          verifiedFields: verifiedFields,
+          version: Number((saved as any)?.version ?? 1),
+        },
+      });
+    } catch (err) {
+      logger.warn({ err }, "Immutable audit ledger write skipped for official biometrics verification");
+    }
+
+    const [officialRow] = await db
+      .select({ fullName: users.fullName })
+      .from(users)
+      .where(eq(users.id, officialUserId))
+      .limit(1);
+
+    return {
+      ...saved,
+      canonicalUnit: "cm",
+      verificationStatus: BiometricsVerificationStatus.OFFICIALLY_VERIFIED,
+      measurementSource: BiometricsSource.OFFICIAL_MEASUREMENT,
+      verifiedBy: officialUserId,
+      verifiedByOfficialName: officialRow?.fullName ?? null,
+      verifiedAt: now,
+      verifiedEventId: eventId,
+      version: Number((saved as any)?.version ?? 1),
+    };
+  }
+
+  /**
+   * Retrieve physical measurement history for an athlete, respecting profile visibility.
+   */
+  static async getBiometricsHistory(
+    targetAthleteIdOrUserId: string,
+    viewerUserId: string,
+    viewerRole?: string
+  ) {
+    const resolvedUserId = await this.resolveUserId(targetAthleteIdOrUserId);
+    // Enforce visibility (throws 403 if GYM_ONLY and viewer is not in same club, 404 if not found)
+    await this.getProfileByUserId(resolvedUserId, viewerUserId, viewerRole);
+
+    const rows = await db
+      .select()
+      .from(athleteBiometricHistory)
+      .where(eq(athleteBiometricHistory.athleteId, resolvedUserId));
+
+    const actorIds = Array.from(
+      new Set(
+        rows
+          .flatMap((r: any) => [r.updatedBy, r.verifiedByOfficialId])
+          .filter((id): id is string => typeof id === "string" && id.length > 0)
+      )
+    );
+    const actorUsers =
+      actorIds.length > 0
+        ? await db
+            .select({ id: users.id, fullName: users.fullName })
+            .from(users)
+            .where(inArray(users.id, actorIds))
+        : [];
+    const nameById = new Map<string, string>(
+      (actorUsers as any[]).map((u) => [u.id, u.fullName])
+    );
+
+    return (rows as any[])
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+      .map((r) => ({
+        id: r.id,
+        athleteId: r.athleteId,
+        fieldName: r.fieldName,
+        previousValue: r.previousValue ?? null,
+        newValue: r.newValue ?? null,
+        canonicalUnit: r.canonicalUnit || "cm",
+        source: r.source || BiometricsSource.SELF_REPORTED,
+        verificationStatus:
+          r.verificationStatus || BiometricsVerificationStatus.SELF_REPORTED,
+        updatedBy: r.updatedBy,
+        updatedByName: nameById.get(r.updatedBy) ?? "Athlete",
+        verifiedByOfficialId: r.verifiedByOfficialId ?? null,
+        verifiedByOfficialName: r.verifiedByOfficialId
+          ? nameById.get(r.verifiedByOfficialId) ?? "Authorized Official"
+          : null,
+        eventId: r.eventId ?? null,
+        createdAt: r.createdAt,
+      }));
   }
 
   /**
@@ -944,14 +1662,19 @@ export class AthleteService {
   /**
    * Compare two athletes head-to-head with Tale of the Tape and win expectancy
    */
-  static async compareAthletes(athlete1Id: string, athlete2Id: string) {
+  static async compareAthletes(
+    athlete1Id: string,
+    athlete2Id: string,
+    viewerUserId?: string,
+    viewerRole?: string
+  ) {
     if (!athlete1Id || !athlete2Id) {
       throw new BadRequestError("Both athlete1Id and athlete2Id are required for comparison");
     }
 
     const [athlete1, athlete2] = await Promise.all([
-      AthleteService.getProfileByUserId(athlete1Id),
-      AthleteService.getProfileByUserId(athlete2Id),
+      AthleteService.getProfileByUserId(athlete1Id, viewerUserId, viewerRole),
+      AthleteService.getProfileByUserId(athlete2Id, viewerUserId, viewerRole),
     ]);
 
     if (!athlete1 || !athlete2) {
@@ -1107,6 +1830,7 @@ export class AthleteService {
         weightClass: athlete1.weightClass,
         measurements: athlete1.measurements,
         biometrics: athlete1.biometrics,
+        latestOfficialWeighIn: (athlete1 as any).latestOfficialWeighIn ?? null,
       },
       athlete2: {
         id: athlete2.id,
@@ -1134,6 +1858,7 @@ export class AthleteService {
         weightClass: athlete2.weightClass,
         measurements: athlete2.measurements,
         biometrics: athlete2.biometrics,
+        latestOfficialWeighIn: (athlete2 as any).latestOfficialWeighIn ?? null,
       },
       headToHead: {
         totalEncounters: combinedH2H.length,

@@ -32,6 +32,7 @@ import { sparringInviteRouter } from "./routes/sparringInvite.js";
 import { organizationRouter } from "./routes/organization.js";
 import { radarRouter } from "./routes/radar.js";
 import { teamChallengeRouter } from "./routes/teamChallenge.js";
+import { verificationRouter } from "./routes/verification.js";
 import env from "./config/env.js";
 
 export const app = express();
@@ -123,6 +124,8 @@ app.use("/sync", syncRouter);
 app.use("/api/v1/sync", syncRouter);
 app.use("/athletes", athleteRouter);
 app.use("/api/v1/athletes", athleteRouter);
+app.use("/verification", verificationRouter);
+app.use("/api/v1/verification", verificationRouter);
 app.use("/social", socialRouter);
 app.use("/api/v1/social", socialRouter);
 app.use("/community", communityRouter);
@@ -218,6 +221,7 @@ const apiPrefixes = [
   "/referee",
   "/tickets",
   "/events",
+  "/verification",
   "/health",
 ];
 

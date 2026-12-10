@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,9 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
 import '../../../features/auth/providers/auth_provider.dart';
+import '../../verification/models/verification_models.dart';
+import '../../verification/providers/verification_provider.dart';
+import '../../verification/widgets/verification_status_widgets.dart';
 import '../services/tournament_offline_store.dart';
 import 'tournament_screens.dart';
 
@@ -255,6 +259,25 @@ class _EventRegistrationScreenState
     }
     if (_selectedWeightClass.trim().isEmpty) return;
 
+    // Pre-submit verification check: do not queue or falsely confirm
+    // applications for athletes who have not completed Tier 1 + Tier 2.
+    VerificationStatusSummary verificationStatus;
+    try {
+      verificationStatus = await ref.read(verificationStatusProvider.future);
+    } catch (_) {
+      verificationStatus = VerificationStatusSummary.unverified();
+    }
+    if (!mounted) return;
+    if (!verificationStatus.officialEventEligible) {
+      await showOfficialEventVerificationGateDialog(
+        context: context,
+        ref: ref,
+        status: verificationStatus,
+        returnRoute: '/tournament/${widget.tournamentId}/register',
+      );
+      return;
+    }
+
     final athleteId = _currentAthleteId();
     final athleteName = _currentAthleteName();
 
@@ -299,10 +322,57 @@ class _EventRegistrationScreenState
     final double? realPrKg = (athleteProf?['prKg'] as num?)?.toDouble() ??
         (authProfile?['prKg'] as num?)?.toDouble();
 
+    bool backendSucceeded = false;
+    try {
+      await ref.read(tournamentProvider.notifier).registerAthlete(
+            eventId: widget.tournamentId,
+            athleteId: athleteId,
+            division: _selectedDivision,
+            divisionId: _selectedDivisionId,
+            weightClass: _selectedWeightClass,
+            arm: _armChoice,
+          );
+      backendSucceeded = true;
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      if (statusCode != null && statusCode >= 400 && statusCode < 500) {
+        if (mounted) setState(() => _isLoading = false);
+        final apiErr = VerificationApiException.fromDio(e);
+        if (!mounted) return;
+        if (statusCode == 403 &&
+            (apiErr.code == 'PHONE_VERIFICATION_REQUIRED' ||
+                apiErr.code == 'IDENTITY_VERIFICATION_REQUIRED' ||
+                apiErr.code == 'IDENTITY_PENDING_REVIEW' ||
+                apiErr.code == 'IDENTITY_REJECTED' ||
+                apiErr.code == 'IDENTITY_NEEDS_RESUBMISSION')) {
+          ref.invalidate(verificationStatusProvider);
+          await showOfficialEventVerificationGateDialog(
+            context: context,
+            ref: ref,
+            status: verificationStatus,
+            returnRoute: '/tournament/${widget.tournamentId}/register',
+            customMessage: apiErr.message,
+          );
+          return;
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: Text(apiErr.message),
+            backgroundColor: AppTheme.crimson,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      // Genuine connectivity/5xx error: allow offline queue below
+    } catch (_) {
+      // Allow offline queue below for transient network errors
+    }
+
     final localEntry =
         await TournamentOfflineStore.submitAthleteApplicationOfflineSafe(
           hive: hive,
-          syncManager: syncManager,
+          syncManager: backendSucceeded ? null : syncManager,
           tournamentId: widget.tournamentId,
           athleteId: athleteId,
           userId: effectiveUserId,
@@ -319,22 +389,7 @@ class _EventRegistrationScreenState
           prKg: realPrKg,
         );
 
-    try {
-      await ref
-          .read(tournamentProvider.notifier)
-          .registerAthlete(
-            eventId: widget.tournamentId,
-            athleteId: athleteId,
-            division: _selectedDivision,
-            divisionId: _selectedDivisionId,
-            weightClass: _selectedWeightClass,
-            arm: _armChoice,
-          );
-    } catch (_) {
-      // Offline sync queue already holds SUBMIT_ATHLETE_APPLICATION
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
+    if (mounted) setState(() => _isLoading = false);
 
     ref.invalidate(eventDetailProvider(widget.tournamentId));
     ref.invalidate(myRegistrationsProvider);

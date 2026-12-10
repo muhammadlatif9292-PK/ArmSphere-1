@@ -1,10 +1,45 @@
 import crypto from "crypto";
 import { b2Client } from "../config/b2.js";
-import { PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import env from "../config/env.js";
 import { BadRequestError, logger } from "@armsphere/core";
+
+/**
+ * In-memory tracker populated ONLY in test runs (NODE_ENV=test / VITEST) so
+ * automated suites can verify that sensitive CNIC/selfie objects were genuinely
+ * purged from object storage upon final Admin review decisions.
+ */
+export const testStorageTracker = {
+  uploadedObjects: new Map<string, { bucketName: string; fileKey: string; mimeType: string; size: number; sha256Hash: string }>(),
+  deletedObjects: [] as Array<{ bucketName: string; fileKey: string; deletedAt: Date }>,
+  reset() {
+    this.uploadedObjects.clear();
+    this.deletedObjects.length = 0;
+  },
+};
+
+function matchesImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  const lower = mimeType.toLowerCase();
+  if (lower === "image/jpeg" || lower === "image/jpg") {
+    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (lower === "image/png") {
+    return (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  return false;
+}
 
 export function stripExif(buffer: Buffer): Buffer {
   // Safe JPEG EXIF stripper
@@ -138,6 +173,8 @@ export interface StorageProvider {
     maxSizeBytes: number,
     mimeType: string
   ): Promise<{ postURL: string; formData: Record<string, string> }>;
+
+  deleteObject(bucketName: string, fileKey: string): Promise<void>;
 }
 
 export class B2Provider implements StorageProvider {
@@ -149,6 +186,13 @@ export class B2Provider implements StorageProvider {
     sha256Hash: string
   ): Promise<void> {
     if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      testStorageTracker.uploadedObjects.set(`${bucketName}/${fileKey}`, {
+        bucketName,
+        fileKey,
+        mimeType: contentType,
+        size: buffer.length,
+        sha256Hash,
+      });
       return;
     }
     const command = new PutObjectCommand({
@@ -156,9 +200,27 @@ export class B2Provider implements StorageProvider {
       Key: fileKey,
       Body: buffer,
       ContentType: contentType,
+      ServerSideEncryption: "AES256",
       Metadata: {
         sha256: sha256Hash,
       },
+    });
+    await b2Client.send(command);
+  }
+
+  async deleteObject(bucketName: string, fileKey: string): Promise<void> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      testStorageTracker.uploadedObjects.delete(`${bucketName}/${fileKey}`);
+      testStorageTracker.deletedObjects.push({
+        bucketName,
+        fileKey,
+        deletedAt: new Date(),
+      });
+      return;
+    }
+    const command = new DeleteObjectCommand({
+      Bucket: bucketName,
+      Key: fileKey,
     });
     await b2Client.send(command);
   }
@@ -382,5 +444,103 @@ export class StorageService {
     const downloadUrl = await provider.generatePresignedDownloadUrl(bucketName, fileKey, 3600); // 1 hour validity
     return downloadUrl;
   }
+
+  /**
+   * Private, access-controlled upload for highly sensitive CNIC & live selfie images.
+   * - Strictly image/jpeg or image/png with magic-byte validation.
+   * - Enforces 5MB upper limit.
+   * - Strips JPEG EXIF / PNG metadata chunks before encryption at rest (SSE-AES256).
+   * - Never generates a public URL and never logs raw image bytes or sensitive filenames.
+   */
+  static async uploadPrivateIdentityImage(
+    kind: "CNIC_FRONT" | "LIVE_SELFIE",
+    mimeType: string,
+    rawBuffer: Buffer
+  ) {
+    const normalizedMime = mimeType.trim().toLowerCase();
+    const allowedMimes = ["image/jpeg", "image/jpg", "image/png"];
+    if (!allowedMimes.includes(normalizedMime)) {
+      throw new BadRequestError(
+        `Unsupported identity image MIME type '${mimeType}'. Only JPEG and PNG photographs are accepted.`,
+        { code: "INVALID_IDENTITY_IMAGE_MIME" }
+      );
+    }
+
+    const maxBytes = 5 * 1024 * 1024; // 5MB
+    if (rawBuffer.length === 0) {
+      throw new BadRequestError("Identity photograph payload is empty.", {
+        code: "EMPTY_IDENTITY_IMAGE",
+      });
+    }
+    if (rawBuffer.length > maxBytes) {
+      throw new BadRequestError("Identity photograph exceeds the maximum 5MB size limit.", {
+        code: "IDENTITY_IMAGE_TOO_LARGE",
+      });
+    }
+
+    if (!matchesImageMagicBytes(rawBuffer, normalizedMime)) {
+      throw new BadRequestError(
+        "Uploaded identity image content does not match its declared JPEG/PNG format.",
+        { code: "INVALID_IDENTITY_IMAGE_SIGNATURE" }
+      );
+    }
+
+    const processedBuffer =
+      normalizedMime === "image/png" ? stripPngMetadata(rawBuffer) : stripExif(rawBuffer);
+
+    const sha256Hash = crypto.createHash("sha256").update(processedBuffer).digest("hex");
+    const ext = normalizedMime === "image/png" ? "png" : "jpg";
+    const fileKey = `identity-private/${kind.toLowerCase()}/${crypto.randomUUID()}.${ext}`;
+    const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
+
+    const provider = this.getProvider();
+    await provider.putObject(bucketName, fileKey, processedBuffer, normalizedMime, sha256Hash);
+
+    logger.info(
+      { kind, bucket: bucketName, sizeBytes: processedBuffer.length, sha256Prefix: sha256Hash.slice(0, 12) },
+      "Stored private identity image securely with metadata stripped"
+    );
+
+    return {
+      fileKey,
+      bucketName,
+      sha256Hash,
+      mimeType: normalizedMime,
+      sizeBytes: processedBuffer.length,
+    };
+  }
+
+  /**
+   * Generates a strictly short-lived (default 120s) signed retrieval URL for
+   * authorized Admin identity review only.
+   */
+  static async generateShortLivedIdentityImageUrl(
+    bucketName: string,
+    fileKey: string,
+    expirySeconds = 120
+  ): Promise<{ signedUrl: string; expiresInSeconds: number; expiresAt: string }> {
+    const safeExpiry = Math.max(30, Math.min(expirySeconds, 300));
+    const provider = this.getProvider();
+    const signedUrl = await provider.generatePresignedDownloadUrl(bucketName, fileKey, safeExpiry);
+    return {
+      signedUrl,
+      expiresInSeconds: safeExpiry,
+      expiresAt: new Date(Date.now() + safeExpiry * 1000).toISOString(),
+    };
+  }
+
+  /**
+   * Permanently deletes a private object from storage (used for automatic
+   * CNIC/selfie retention purge once an Admin completes a review decision).
+   */
+  static async deletePrivateObject(bucketName: string, fileKey: string): Promise<void> {
+    const provider = this.getProvider();
+    await provider.deleteObject(bucketName, fileKey);
+    logger.info(
+      { bucket: bucketName, keyPrefix: fileKey.split("/").slice(0, 2).join("/") },
+      "Purged private identity object from storage"
+    );
+  }
 }
+
 

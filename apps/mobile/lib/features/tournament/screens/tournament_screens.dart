@@ -30,6 +30,9 @@ import '../../../core/security/admin_permissions.dart';
 import '../services/tournament_offline_store.dart';
 import '../widgets/tournament_widgets.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../verification/models/verification_models.dart';
+import '../../verification/providers/verification_provider.dart';
+import '../../verification/widgets/verification_status_widgets.dart';
 
 /// Shared formatting helpers for event data (used by list, detail and
 /// registration screens so every surface renders the same real values).
@@ -337,6 +340,26 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     Map<String, dynamic> event,
   ) async {
     HapticFeedback.selectionClick();
+
+    // Official-event eligibility check: intercept unverified athletes cleanly,
+    // preserve their return target, and route them to Tier 1 / Tier 2 verification.
+    VerificationStatusSummary verificationStatus;
+    try {
+      verificationStatus = await ref.read(verificationStatusProvider.future);
+    } catch (_) {
+      verificationStatus = VerificationStatusSummary.unverified();
+    }
+    if (!mounted) return;
+    if (!verificationStatus.officialEventEligible) {
+      await showOfficialEventVerificationGateDialog(
+        context: context,
+        ref: ref,
+        status: verificationStatus,
+        returnRoute: '/tournament/${widget.tournamentId}/register',
+      );
+      return;
+    }
+
     final result = await context.push<Map<String, dynamic>>(
       '/tournament/${widget.tournamentId}/register',
       extra: event,

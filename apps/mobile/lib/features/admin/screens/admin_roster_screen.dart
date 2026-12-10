@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
@@ -142,8 +143,27 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
               builder: (sCtx, setSheetState) {
                 Future<void> runMutation(
                   Future<void> Function() call,
-                  String successMsg,
-                ) async {
+                  String successMsg, {
+                  HighStakesActionType? highStakesAction,
+                  String? highStakesSummary,
+                }) async {
+                  if (highStakesAction != null) {
+                    final confirmation = await ref
+                        .read(highStakesActionGuardProvider)
+                        .confirm(
+                          context: sCtx,
+                          action: highStakesAction,
+                          summary: highStakesSummary ?? successMsg,
+                        );
+                    if (!confirmation.confirmed) {
+                      if (mounted && confirmation.message != null) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          CrystalSnackBar(content: Text(confirmation.message!)),
+                        );
+                      }
+                      return;
+                    }
+                  }
                   setSheetState(() => isSubmitting = true);
                   try {
                     await call();
@@ -433,6 +453,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                         reason: reasonCtrl.text.trim(),
                                       ),
                                   'Revoked verification for $displayName',
+                                  highStakesAction:
+                                      HighStakesActionType.adminAthleteVerification,
+                                  highStakesSummary:
+                                      'Revoke official verification for $displayName',
                                 );
                               },
                             ),
@@ -524,6 +548,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                                 : reasonCtrl.text.trim(),
                                           ),
                                       'Approved athlete $displayName after re-evaluation',
+                                      highStakesAction: HighStakesActionType
+                                          .adminAthleteVerification,
+                                      highStakesSummary:
+                                          'Re-evaluate and verify athlete $displayName',
                                     ),
                                   ),
                                 ),
@@ -751,6 +779,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                             reason: reasonCtrl.text.trim(),
                                           ),
                                       'Verified athlete $displayName',
+                                      highStakesAction: HighStakesActionType
+                                          .adminAthleteVerification,
+                                      highStakesSummary:
+                                          'Approve official verification for $displayName',
                                     ),
                                   ),
                                 ),
@@ -770,6 +802,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                                 : reasonCtrl.text.trim(),
                                           ),
                                       'Rejected athlete $displayName',
+                                      highStakesAction: HighStakesActionType
+                                          .adminAthleteVerification,
+                                      highStakesSummary:
+                                          'Reject verification application for $displayName',
                                     ),
                                   ),
                                 ),

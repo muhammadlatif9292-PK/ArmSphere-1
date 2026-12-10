@@ -40,11 +40,25 @@ athleteRouter.post(
   AthleteController.reviewVerification
 );
 
-// Biometrics update
+// Biometrics update, history & official verification
 athleteRouter.post("/biometrics", authenticate, AthleteController.updateBiometrics);
+athleteRouter.get("/me/biometrics/history", authenticate, AthleteController.getBiometricsHistory);
 
 // Specific profile detail retrieval & editing
 athleteRouter.get("/:id", authenticate, AthleteController.getProfile);
+athleteRouter.get("/:id/biometrics/history", authenticate, AthleteController.getBiometricsHistory);
+athleteRouter.post(
+  "/:id/biometrics/verify",
+  authenticate,
+  requireRole(
+    UserRole.REFEREE,
+    UserRole.TOURNAMENT_OPERATOR,
+    UserRole.PROVINCIAL_DIRECTOR,
+    UserRole.NATIONAL_DIRECTOR,
+    UserRole.SYSTEM_ADMIN
+  ),
+  AthleteController.verifyBiometricsByOfficial
+);
 athleteRouter.get("/:id/matches", authenticate, AthleteController.getAthleteMatches);
 athleteRouter.get("/:id/training-log", authenticate, CommunityController.getTrainingLog);
 athleteRouter.get("/:id/training-log/prs", authenticate, CommunityController.getTrainingLogPRs);

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/security/admin_permissions.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
@@ -155,6 +156,21 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       backgroundColor: AppTheme.error,
                     ),
                   );
+                  return;
+                }
+                final confirmation =
+                    await ref.read(highStakesActionGuardProvider).confirm(
+                          context: ctx,
+                          action: HighStakesActionType.matchResultOverride48h,
+                          summary:
+                              'Override official match score for $athleteAName vs. $athleteBName',
+                        );
+                if (!confirmation.confirmed) {
+                  if (mounted && confirmation.message != null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      CrystalSnackBar(content: Text(confirmation.message!)),
+                    );
+                  }
                   return;
                 }
                 setSheetState(() => isSubmitting = true);

@@ -13,6 +13,14 @@ import { SessionSecurityService } from "./sessionSecurity.js";
 import { auditLedgerService } from "./auditLedger.js";
 import { EmailDeliveryService } from "./emailDelivery.js";
 import { UserRoleService } from "./userRole.js";
+import {
+  formatMaskedCnicFromLast4,
+  maskPhoneE164,
+  normalizeIdentityStatus,
+  normalizePhoneStatus,
+} from "./identityVerification.js";
+import { athleteVerifications } from "@armsphere/db-schema";
+import { IdentityVerificationStatus, PhoneVerificationStatus } from "@armsphere/types";
 
 // Zero-cost TTL-supported in-memory store for ephemeral auth rate-limiting & lockout caching (background scheduled jobs use PostgreSQL scheduled_jobs)
 const inMemoryStore = new Map<string, { value: string; expiresAt?: number }>();
@@ -490,6 +498,17 @@ export class AuthService {
     const isOnboarded = !!athleteProfile;
 
     const rolesOverview = await UserRoleService.getUserRolesOverview(user.id);
+    const [verificationRecord] = await db
+      .select()
+      .from(athleteVerifications)
+      .where(eq(athleteVerifications.athleteId, user.id))
+      .limit(1);
+
+    const phoneVerificationStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
+    const identityVerificationStatus = normalizeIdentityStatus(verificationRecord?.status);
+    const officialEventEligible =
+      phoneVerificationStatus === PhoneVerificationStatus.VERIFIED &&
+      identityVerificationStatus === IdentityVerificationStatus.VERIFIED;
 
     const { passwordHash, ...userResponse } = user;
     const profileQrCode =
@@ -500,6 +519,11 @@ export class AuthService {
         ...userResponse,
         profileQrCode,
         isOnboarded,
+        phoneVerificationStatus,
+        maskedPhoneNumber: maskPhoneE164((user as any).phoneNumberE164),
+        identityVerificationStatus,
+        maskedCnic: formatMaskedCnicFromLast4((verificationRecord as any)?.cnicLast4),
+        officialEventEligible,
         verifiedRoles: rolesOverview.verifiedRoles,
         roleGrants: rolesOverview.roleGrants,
         pendingApplications: rolesOverview.pendingApplications,
@@ -634,6 +658,17 @@ export class AuthService {
     const isOnboarded = !!athleteProfile;
 
     const rolesOverview = await UserRoleService.getUserRolesOverview(userId);
+    const [verificationRecord] = await db
+      .select()
+      .from(athleteVerifications)
+      .where(eq(athleteVerifications.athleteId, userId))
+      .limit(1);
+
+    const phoneVerificationStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
+    const identityVerificationStatus = normalizeIdentityStatus(verificationRecord?.status);
+    const officialEventEligible =
+      phoneVerificationStatus === PhoneVerificationStatus.VERIFIED &&
+      identityVerificationStatus === IdentityVerificationStatus.VERIFIED;
 
     const { passwordHash, ...profile } = user;
     const profileQrCode =
@@ -642,6 +677,11 @@ export class AuthService {
       ...profile,
       profileQrCode,
       isOnboarded,
+      phoneVerificationStatus,
+      maskedPhoneNumber: maskPhoneE164((user as any).phoneNumberE164),
+      identityVerificationStatus,
+      maskedCnic: formatMaskedCnicFromLast4((verificationRecord as any)?.cnicLast4),
+      officialEventEligible,
       verifiedRoles: rolesOverview.verifiedRoles,
       roleGrants: rolesOverview.roleGrants,
       pendingApplications: rolesOverview.pendingApplications,

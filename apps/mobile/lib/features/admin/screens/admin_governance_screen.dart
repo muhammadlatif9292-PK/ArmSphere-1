@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
@@ -15,7 +16,9 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../verification/providers/verification_provider.dart';
 import '../widgets/admin_crystal_widgets.dart';
+import '../widgets/admin_identity_review_queue.dart';
 
 /// Tab 4 (`Governance` — `/community/feed` in Admin Mode):
 /// Arbitration Rulings, Community Video Moderation, Partner Gym Certification,
@@ -58,8 +61,10 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
       ref.invalidate(adminPendingCommunityLinksProvider);
     } else if (segment == 2) {
       ref.invalidate(adminVenuesProvider);
-    } else {
+    } else if (segment == 3) {
       ref.invalidate(adminSupportTicketsProvider(supportFilter));
+    } else {
+      ref.invalidate(adminIdentityQueueProvider);
     }
   }
 
@@ -116,6 +121,22 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             backgroundColor: AppTheme.error,
                           ),
                         );
+                        return;
+                      }
+                      final confirmation = await ref
+                          .read(highStakesActionGuardProvider)
+                          .confirm(
+                            context: ctx,
+                            action: HighStakesActionType.officialDisputeResolution,
+                            summary:
+                                'Issue official dispute ruling ($selectedRuling) for Case #$disputeId',
+                          );
+                      if (!confirmation.confirmed) {
+                        if (mounted && confirmation.message != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            CrystalSnackBar(content: Text(confirmation.message!)),
+                          );
+                        }
                         return;
                       }
                       setSheetState(() => isSubmitting = true);
@@ -625,6 +646,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
     final pendingLinksAsync = ref.watch(adminPendingCommunityLinksProvider);
     final venuesAsync = ref.watch(adminVenuesProvider);
     final ticketsAsync = ref.watch(adminSupportTicketsProvider(supportFilter));
+    final pendingIdentityAsync = ref.watch(
+      adminIdentityQueueProvider(const AdminIdentityQueueFilter(status: 'PENDING_REVIEW')),
+    );
 
     final bool insideRootShell = MainShellScope.isInsideShell(context);
     final double bottomDockGap = insideRootShell
@@ -701,6 +725,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                 icon: Icons.support_agent_rounded,
                                 count: ticketsAsync.valueOrNull?.length,
                               ),
+                              AdminSegmentItem(
+                                label: 'Identity',
+                                icon: Icons.verified_user_rounded,
+                                count: pendingIdentityAsync.valueOrNull?.length,
+                              ),
                             ],
                           ),
                           const SizedBox(height: 14),
@@ -721,12 +750,14 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               activeRole: activeRole,
                               jurisdiction: jurisdiction,
                             )
-                          else
+                          else if (selectedSegment == 3)
                             _buildHelpdeskSegment(
                               ticketsAsync: ticketsAsync,
                               currentUserId: currentUserId,
                               supportFilter: supportFilter,
-                            ),
+                            )
+                          else
+                            const AdminIdentityReviewQueue(),
                         ],
                       ),
                     ),

@@ -36,6 +36,9 @@ if (!isProduction) {
   if (!process.env.CRON_SECRET) {
     process.env.CRON_SECRET = "dev_cron_secret_armsphere_local_1234567890";
   }
+  if (!process.env.IDENTITY_HMAC_SECRET) {
+    process.env.IDENTITY_HMAC_SECRET = "dev_identity_hmac_secret_armsphere_local_only_not_for_prod_32b";
+  }
 }
 
 const PLACEHOLDER_SECRET_PATTERNS = [
@@ -133,7 +136,22 @@ export const envSchema = z.object({
     if (val === undefined || val === null || val === "") return 5000;
     const parsed = Number(val);
     return Number.isFinite(parsed) ? parsed : 5000;
-  }, z.number().int().min(500).max(60000)).default(5000)
+  }, z.number().int().min(500).max(60000)).default(5000),
+  // Pakistani Identity Verification & Official WhatsApp Cloud API (server-side only)
+  IDENTITY_HMAC_SECRET: z.preprocess(
+    (val) => (typeof val === "string" && val.trim().length >= 32 ? val : undefined),
+    z.string().min(32).optional()
+  ),
+  WHATSAPP_CLOUD_ACCESS_TOKEN: z.string().optional().default(""),
+  WHATSAPP_CLOUD_PHONE_NUMBER_ID: z.string().optional().default(""),
+  WHATSAPP_CLOUD_API_VERSION: z.string().optional().default("v21.0"),
+  WHATSAPP_OTP_TEMPLATE_NAME: z.string().optional().default("armsphere_otp_verification"),
+  WHATSAPP_OTP_TEMPLATE_LANG: z.string().optional().default("en_US"),
+  IDENTITY_DOC_RETENTION_HOURS_REJECTED: z.preprocess((val) => {
+    if (val === undefined || val === null || val === "") return 0;
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }, z.number().int().min(0).max(720)).default(0),
 }).superRefine((data, ctx) => {
 
   if (data.NODE_ENV === "production") {
@@ -184,6 +202,14 @@ export const envSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ["STRIPE_WEBHOOK_SECRET"],
         message: "Production STRIPE_WEBHOOK_SECRET is required to verify Stripe webhook signatures.",
+      });
+    }
+
+    if (!data.IDENTITY_HMAC_SECRET || hasUnsafeSecret(data.IDENTITY_HMAC_SECRET)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["IDENTITY_HMAC_SECRET"],
+        message: "Production IDENTITY_HMAC_SECRET (>= 32 chars) is required for keyed CNIC/phone/OTP HMAC hashing.",
       });
     }
   }

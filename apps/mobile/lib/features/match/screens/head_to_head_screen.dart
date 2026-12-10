@@ -14,6 +14,7 @@ import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../athlete/models/physical_biometrics.dart';
 
 /// Canary 5: Head-to-Head Comparison Screen (`/matches/head-to-head`)
 ///
@@ -236,25 +237,35 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         ? rawLeftRate
         : (leftTotal > 0 ? computedLeftRate : careerRate);
 
-    final forearmCm = (biometrics?['forearmCircumference'] as num?)?.toDouble() ??
-        (measurements?['forearmCircumference'] as num?)?.toDouble() ??
-        0.0;
-    final bicepCm = (biometrics?['bicepCircumference'] as num?)?.toDouble() ??
-        (measurements?['bicepCircumference'] as num?)?.toDouble() ??
-        0.0;
-    final handSpanCm = (biometrics?['handLength'] as num?)?.toDouble() ??
-        (biometrics?['handWidth'] as num?)?.toDouble() ??
-        (measurements?['handSpan'] as num?)?.toDouble() ??
-        0.0;
-    final reachCm = (a['reachCm'] as num?)?.toDouble() ??
-        (a['reach'] as num?)?.toDouble() ??
-        (measurements?['reach'] as num?)?.toDouble() ??
-        (biometrics?['armSpan'] as num?)?.toDouble() ??
-        0.0;
-    final weightKg = (a['weightKg'] as num?)?.toDouble() ??
-        (a['weight'] as num?)?.toDouble() ??
-        (measurements?['weight'] as num?)?.toDouble() ??
-        0.0;
+    final bioRecord = PhysicalBiometricsRecord.fromProfileMap(a);
+    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+      a['latestOfficialWeighIn'],
+    );
+
+    double? parsePositiveNullable(dynamic v) {
+      if (v == null) return null;
+      if (v is num) {
+        final d = v.toDouble();
+        return d.isFinite && d > 0 ? d : null;
+      }
+      final parsed = double.tryParse(v.toString().trim());
+      return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
+    }
+
+    // Strict 1:1 field extraction — never collapse handLength with handWidth
+    // or reachCm with armSpan, and never invent 0.0 for missing measurements.
+    final double? forearmCm = bioRecord.forearmCircumference;
+    final double? bicepCm = bioRecord.bicepCircumference;
+    final double? handLengthCm = bioRecord.handLength;
+    final double? handWidthCm = bioRecord.handWidth;
+    final double? palmLengthCm = bioRecord.palmLength;
+    final double? armSpanCm = bioRecord.armSpan;
+    final double? reachCm = parsePositiveNullable(
+      a['reachCm'] ?? a['reach'] ?? measurements?['reach'],
+    );
+    final double? weightKg = parsePositiveNullable(
+      a['weightKg'] ?? a['weight'] ?? measurements?['weight'],
+    );
 
     final name = a['displayName']?.toString() ?? defaultName;
 
@@ -286,9 +297,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'leftArmLosses': rawLeftLosses,
       'forearmCm': forearmCm,
       'bicepCm': bicepCm,
-      'handSpanCm': handSpanCm,
+      'handLengthCm': handLengthCm,
+      'handWidthCm': handWidthCm,
+      'palmLengthCm': palmLengthCm,
+      'armSpanCm': armSpanCm,
       'reachCm': reachCm,
       'weightKg': weightKg,
+      'biometricsVerified': bioRecord.isOfficiallyVerified,
+      'biometricsVerificationStatus': bioRecord.verificationStatus.apiValue,
+      'latestOfficialWeighIn': latestWeighIn,
       'pullStyle': dominant == 'LEFT'
           ? 'OUTSIDE TOP-ROLL (LEFT)'
           : (dominant == 'AMBIDEXTROUS' ? 'VERSATILE DUAL-ARM' : 'INSIDE HOOK & TOP-ROLL'),
@@ -1169,6 +1186,38 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required int redElo,
     required int blueElo,
   }) {
+    final unitSystem = ref.watch(measurementUnitProvider);
+    final lenUnit = PhysicalUnitConverter.lengthUnitLabel(unitSystem);
+    final wtUnit = PhysicalUnitConverter.weightUnitLabel(unitSystem);
+
+    double? convertCm(dynamic rawCm) => PhysicalUnitConverter.cmToDisplay(
+          (rawCm as num?)?.toDouble(),
+          unitSystem,
+        );
+    double? convertKg(dynamic rawKg) => PhysicalUnitConverter.kgToDisplay(
+          (rawKg as num?)?.toDouble(),
+          unitSystem,
+        );
+    double convertMaxCm(double cm) =>
+        PhysicalUnitConverter.cmToDisplay(cm, unitSystem) ?? cm;
+    double convertMaxKg(double kg) =>
+        PhysicalUnitConverter.kgToDisplay(kg, unitSystem) ?? kg;
+
+    final bool redVerified = red['biometricsVerified'] == true;
+    final bool blueVerified = blue['biometricsVerified'] == true;
+    final OfficialWeighInRecord? redWeighIn =
+        red['latestOfficialWeighIn'] is OfficialWeighInRecord
+            ? red['latestOfficialWeighIn'] as OfficialWeighInRecord
+            : OfficialWeighInRecord.tryFromDynamic(
+                red['latestOfficialWeighIn'],
+              );
+    final OfficialWeighInRecord? blueWeighIn =
+        blue['latestOfficialWeighIn'] is OfficialWeighInRecord
+            ? blue['latestOfficialWeighIn'] as OfficialWeighInRecord
+            : OfficialWeighInRecord.tryFromDynamic(
+                blue['latestOfficialWeighIn'],
+              );
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1215,61 +1264,146 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                redVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color: redVerified ? AppTheme.emerald : AppTheme.textSecondary,
+                ),
+              ),
+              Text(
+                blueVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  color:
+                      blueVerified ? AppTheme.emerald : AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          if (redWeighIn != null || blueWeighIn != null) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  redWeighIn != null
+                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(redWeighIn.weightKg, unitSystem)}'
+                      : 'NO EVENT WEIGH-IN',
+                  style: const TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.goldPrimary,
+                  ),
+                ),
+                Text(
+                  blueWeighIn != null
+                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(blueWeighIn.weightKg, unitSystem)}'
+                      : 'NO EVENT WEIGH-IN',
+                  style: const TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.goldPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
           const Divider(color: Color(0x22FFFFFF), height: 1, thickness: 1),
           const SizedBox(height: 12),
 
           // 1. Forearm Circumference
           _buildBilateralBar(
-            label: 'FOREARM',
-            redVal: red['forearmCm'] as double,
-            blueVal: blue['forearmCm'] as double,
-            unit: 'cm',
-            maxExpected: 50.0,
+            label: 'FOREARM CIRCUMFERENCE',
+            redVal: convertCm(red['forearmCm']),
+            blueVal: convertCm(blue['forearmCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(50.0),
           ),
           const SizedBox(height: 12),
 
-          // 2. Bicep Measurement
+          // 2. Bicep Circumference
           _buildBilateralBar(
-            label: 'BICEP',
-            redVal: red['bicepCm'] as double,
-            blueVal: blue['bicepCm'] as double,
-            unit: 'cm',
-            maxExpected: 52.0,
+            label: 'BICEP CIRCUMFERENCE',
+            redVal: convertCm(red['bicepCm']),
+            blueVal: convertCm(blue['bicepCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(55.0),
           ),
           const SizedBox(height: 12),
 
-          // 3. Hand Span / Palm Length
+          // 3. Hand Length (distinct from Hand Width!)
           _buildBilateralBar(
-            label: 'HAND SPAN',
-            redVal: red['handSpanCm'] as double,
-            blueVal: blue['handSpanCm'] as double,
-            unit: 'cm',
-            maxExpected: 26.0,
+            label: 'HAND LENGTH',
+            redVal: convertCm(red['handLengthCm']),
+            blueVal: convertCm(blue['handLengthCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(26.0),
           ),
           const SizedBox(height: 12),
 
-          // 4. Reach
+          // 4. Hand Width (distinct from Hand Length!)
           _buildBilateralBar(
-            label: 'REACH',
-            redVal: red['reachCm'] as double,
-            blueVal: blue['reachCm'] as double,
-            unit: 'cm',
-            maxExpected: 200.0,
+            label: 'HAND WIDTH',
+            redVal: convertCm(red['handWidthCm']),
+            blueVal: convertCm(blue['handWidthCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(16.0),
           ),
           const SizedBox(height: 12),
 
-          // 5. Official Weighed Weight
+          // 5. Palm Length
           _buildBilateralBar(
-            label: 'WEIGHT',
-            redVal: red['weightKg'] as double,
-            blueVal: blue['weightKg'] as double,
-            unit: 'kg',
-            maxExpected: 100.0,
+            label: 'PALM LENGTH',
+            redVal: convertCm(red['palmLengthCm']),
+            blueVal: convertCm(blue['palmLengthCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(16.0),
           ),
           const SizedBox(height: 12),
 
-          // 6. Verified Career Wins
+          // 6. Arm Span
+          _buildBilateralBar(
+            label: 'ARM SPAN',
+            redVal: convertCm(red['armSpanCm']),
+            blueVal: convertCm(blue['armSpanCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(225.0),
+          ),
+          const SizedBox(height: 12),
+
+          // 7. Standing Reach
+          _buildBilateralBar(
+            label: 'STANDING REACH',
+            redVal: convertCm(red['reachCm']),
+            blueVal: convertCm(blue['reachCm']),
+            unit: lenUnit,
+            maxExpected: convertMaxCm(220.0),
+          ),
+          const SizedBox(height: 12),
+
+          // 8. Body Weight
+          _buildBilateralBar(
+            label: 'BODY WEIGHT',
+            redVal: convertKg(red['weightKg']),
+            blueVal: convertKg(blue['weightKg']),
+            unit: wtUnit,
+            maxExpected: convertMaxKg(130.0),
+          ),
+          const SizedBox(height: 12),
+
+          // 9. Verified Career Wins
           Builder(
             builder: (context) {
               final redArmWins = (_isRightArm
@@ -1295,22 +1429,24 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 unit: 'wins',
                 maxExpected: maxWins,
                 isInteger: true,
+                isPhysical: false,
               );
             },
           ),
           const SizedBox(height: 12),
 
-          // 7. Career Win Rate
+          // 10. Career Win Rate
           _buildBilateralBar(
             label: 'WIN RATE',
             redVal: redWinRate,
             blueVal: blueWinRate,
             unit: '%',
             maxExpected: 100.0,
+            isPhysical: false,
           ),
           const SizedBox(height: 12),
 
-          // 8. Official ELO Rating
+          // 11. Official ELO Rating
           _buildBilateralBar(
             label: 'ELO SCORE',
             redVal: redElo.toDouble(),
@@ -1318,6 +1454,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             unit: 'pts',
             maxExpected: 2200.0,
             isInteger: true,
+            isPhysical: false,
           ),
         ],
       ),
@@ -1326,23 +1463,39 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
 
   Widget _buildBilateralBar({
     required String label,
-    required double redVal,
-    required double blueVal,
+    required double? redVal,
+    required double? blueVal,
     required String unit,
     required double maxExpected,
     bool isInteger = false,
+    bool isPhysical = true,
   }) {
-    final redRatio = (redVal / maxExpected).clamp(0.0, 1.0);
-    final blueRatio = (blueVal / maxExpected).clamp(0.0, 1.0);
-    final redLeads = redVal >= blueVal;
-    final isPhysical = unit == 'cm' || unit == 'kg';
+    final bool hasRed = redVal != null && (!isPhysical || redVal > 0.0);
+    final bool hasBlue = blueVal != null && (!isPhysical || blueVal > 0.0);
 
-    final redStr = (isPhysical && redVal <= 0.0)
-        ? '—'
-        : (isInteger ? '${redVal.toInt()} $unit' : '${redVal.toStringAsFixed(1)} $unit');
-    final blueStr = (isPhysical && blueVal <= 0.0)
-        ? '—'
-        : (isInteger ? '${blueVal.toInt()} $unit' : '${blueVal.toStringAsFixed(1)} $unit');
+    final double safeRed = hasRed ? redVal : 0.0;
+    final double safeBlue = hasBlue ? blueVal : 0.0;
+
+    final double redRatio =
+        hasRed ? (safeRed / maxExpected).clamp(0.0, 1.0) : 0.0;
+    final double blueRatio =
+        hasBlue ? (safeBlue / maxExpected).clamp(0.0, 1.0) : 0.0;
+
+    final bool redLeads =
+        hasRed && (!hasBlue || safeRed >= safeBlue);
+    final bool blueLeads =
+        hasBlue && (!hasRed || safeBlue > safeRed);
+
+    final String redStr = !hasRed
+        ? 'Not set'
+        : (isInteger
+            ? '${safeRed.toInt()} $unit'
+            : '${safeRed.toStringAsFixed(1)} $unit');
+    final String blueStr = !hasBlue
+        ? 'Not set'
+        : (isInteger
+            ? '${safeBlue.toInt()} $unit'
+            : '${safeBlue.toStringAsFixed(1)} $unit');
 
     return AnimatedBuilder(
       animation: _barsGrowthAnim,
@@ -1362,7 +1515,11 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     fontFamily: 'Space Grotesk',
                     fontWeight: redLeads ? FontWeight.w900 : FontWeight.w600,
                     fontSize: 12,
-                    color: redLeads ? const Color(0xFFEF4444) : Colors.white70,
+                    color: !hasRed
+                        ? AppTheme.textMuted
+                        : (redLeads
+                            ? const Color(0xFFEF4444)
+                            : Colors.white70),
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -1380,9 +1537,13 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   blueStr,
                   style: TextStyle(
                     fontFamily: 'Space Grotesk',
-                    fontWeight: !redLeads ? FontWeight.w900 : FontWeight.w600,
+                    fontWeight: blueLeads ? FontWeight.w900 : FontWeight.w600,
                     fontSize: 12,
-                    color: !redLeads ? const Color(0xFF38BDF8) : Colors.white70,
+                    color: !hasBlue
+                        ? AppTheme.textMuted
+                        : (blueLeads
+                            ? const Color(0xFF38BDF8)
+                            : Colors.white70),
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -1398,18 +1559,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: FractionallySizedBox(
-                      widthFactor: animatedRedRatio.clamp(0.01, 1.0),
+                      widthFactor: hasRed
+                          ? animatedRedRatio.clamp(0.02, 1.0)
+                          : 0.0,
                       child: Container(
                         height: 7,
                         decoration: BoxDecoration(
-                          borderRadius: const BorderRadius.horizontal(left: Radius.circular(3)),
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(3),
+                          ),
                           gradient: const LinearGradient(
                             colors: [Color(0xFF991B1B), Color(0xFFEF4444)],
                           ),
                           boxShadow: redLeads
                               ? [
                                   BoxShadow(
-                                    color: const Color(0xFFEF4444).withValues(alpha: 0.4),
+                                    color: const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.4),
                                     blurRadius: 4,
                                   ),
                                 ]
@@ -1432,18 +1598,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
-                      widthFactor: animatedBlueRatio.clamp(0.01, 1.0),
+                      widthFactor: hasBlue
+                          ? animatedBlueRatio.clamp(0.02, 1.0)
+                          : 0.0,
                       child: Container(
                         height: 7,
                         decoration: BoxDecoration(
-                          borderRadius: const BorderRadius.horizontal(right: Radius.circular(3)),
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(3),
+                          ),
                           gradient: const LinearGradient(
                             colors: [Color(0xFF38BDF8), Color(0xFF0284C7)],
                           ),
-                          boxShadow: !redLeads
+                          boxShadow: blueLeads
                               ? [
                                   BoxShadow(
-                                    color: const Color(0xFF38BDF8).withValues(alpha: 0.4),
+                                    color: const Color(0xFF38BDF8)
+                                        .withValues(alpha: 0.4),
                                     blurRadius: 4,
                                   ),
                                 ]

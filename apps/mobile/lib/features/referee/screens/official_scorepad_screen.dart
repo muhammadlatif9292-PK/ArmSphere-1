@@ -17,6 +17,7 @@ import '../../../core/widgets/celebration_overlay.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/foul_sheet_modal.dart';
 import 'referee_screens.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
 // ==========================================
@@ -2449,6 +2450,26 @@ class _OfficialScorepadScreenState
     String? overrideReason,
     String? targetMatchId,
   }) async {
+    if (_isSubmitting) return;
+    final isOverride = submissionMode.toUpperCase() == 'OVERRIDE';
+    final confirmation = await ref.read(highStakesActionGuardProvider).confirm(
+          context: context,
+          action: isOverride
+              ? HighStakesActionType.matchResultOverride48h
+              : HighStakesActionType.refereeMatchSubmission,
+          summary: isOverride
+              ? 'Override official bout result (score $_scoreA-$_scoreB)'
+              : 'Certify official bout result (score $_scoreA-$_scoreB)',
+        );
+    if (!confirmation.confirmed) {
+      if (mounted && confirmation.message != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(content: Text(confirmation.message!)),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
     setState(() => _isSubmitting = true);
 
     try {

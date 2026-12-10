@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../../features/athlete/models/physical_biometrics.dart';
 import '../theme/app_theme.dart';
 import 'crystal_slash_painter.dart';
 
@@ -253,11 +254,15 @@ class BiometricMetricSpec {
 class BiometricsHorizontalCarousel extends StatefulWidget {
   final Map<String, dynamic> profile;
   final VoidCallback? onEditTap;
+  final MeasurementUnitSystem unitSystem;
+  final bool showAllBiometricSlots;
 
   const BiometricsHorizontalCarousel({
     super.key,
     required this.profile,
     this.onEditTap,
+    this.unitSystem = MeasurementUnitSystem.metric,
+    this.showAllBiometricSlots = true,
   });
 
   @override
@@ -296,16 +301,42 @@ class _BiometricsHorizontalCarouselState
     super.dispose();
   }
 
+  double? _parsePositiveDouble(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is num) {
+      final v = raw.toDouble();
+      return v.isFinite && v > 0 ? v : null;
+    }
+    final parsed = double.tryParse(raw.toString().trim());
+    return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
+  }
+
   List<BiometricMetricSpec> _buildMetricsList(Map<String, dynamic> profile) {
     final measurements = profile['measurements'] as Map<String, dynamic>?;
     final biometrics = profile['biometrics'] as Map<String, dynamic>?;
+    final bioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
+    final unit = widget.unitSystem;
+    final lengthUnit = PhysicalUnitConverter.lengthUnitLabel(unit);
+    final weightUnit = PhysicalUnitConverter.weightUnitLabel(unit);
 
-    final rawWeight =
-        profile['weightKg'] ?? profile['weight'] ?? measurements?['weight'] ?? biometrics?['weightKg'];
-    final rawHeight =
-        profile['heightCm'] ?? profile['height'] ?? measurements?['height'] ?? biometrics?['heightCm'];
-    final rawReach =
-        profile['reachCm'] ?? profile['reach'] ?? measurements?['reach'] ?? biometrics?['reachCm'];
+    final rawWeightKg = _parsePositiveDouble(
+      profile['weightKg'] ??
+          profile['weight'] ??
+          measurements?['weight'] ??
+          biometrics?['weightKg'],
+    );
+    final rawHeightCm = _parsePositiveDouble(
+      profile['heightCm'] ??
+          profile['height'] ??
+          measurements?['height'] ??
+          biometrics?['heightCm'],
+    );
+    final rawReachCm = _parsePositiveDouble(
+      profile['reachCm'] ??
+          profile['reach'] ??
+          measurements?['reach'] ??
+          biometrics?['reachCm'],
+    );
     final rawDominance = (profile['armDominance'] ??
             profile['dominantArm'] ??
             biometrics?['dominantArm'])
@@ -313,13 +344,6 @@ class _BiometricsHorizontalCarouselState
         .trim();
     final rawWeightClass = profile['weightClass']?.toString().trim();
     final rawDivision = profile['division']?.toString().trim();
-    final rawForearm =
-        profile['forearmCircumference'] ?? biometrics?['forearmCircumference'];
-    final rawBicep =
-        profile['bicepCircumference'] ?? biometrics?['bicepCircumference'];
-    final rawHand = profile['handLength'] ??
-        biometrics?['handLength'] ??
-        biometrics?['handWidth'];
 
     String formatHandOfPlay(String? dom) {
       if (dom == null || dom.isEmpty) return 'RIGHT / LEFT';
@@ -328,6 +352,40 @@ class _BiometricsHorizontalCarouselState
       if (upper == 'LEFT' || upper == 'LEFT ARM') return 'LEFT ARM';
       if (upper == 'RIGHT' || upper == 'RIGHT ARM') return 'RIGHT ARM';
       return upper;
+    }
+
+    String formatLengthValue(double? canonicalCm) {
+      final converted = PhysicalUnitConverter.cmToDisplay(canonicalCm, unit);
+      if (converted == null) return 'Not set';
+      return converted == converted.roundToDouble()
+          ? converted.toStringAsFixed(0)
+          : converted.toStringAsFixed(1);
+    }
+
+    String formatWeightValue(double? canonicalKg) {
+      final converted = PhysicalUnitConverter.kgToDisplay(canonicalKg, unit);
+      if (converted == null) return 'Not set';
+      return converted == converted.roundToDouble()
+          ? converted.toStringAsFixed(0)
+          : converted.toStringAsFixed(1);
+    }
+
+    BiometricMetricSpec buildAnthropometricCard({
+      required String tag,
+      required String label,
+      required double? canonicalCm,
+      required IconData icon,
+      required Color accentColor,
+    }) {
+      final hasVal = canonicalCm != null && canonicalCm > 0;
+      return BiometricMetricSpec(
+        tag: tag,
+        label: label,
+        value: formatLengthValue(canonicalCm),
+        unit: hasVal ? lengthUnit : null,
+        icon: icon,
+        accentColor: accentColor,
+      );
     }
 
     final List<BiometricMetricSpec> items = [
@@ -342,30 +400,24 @@ class _BiometricsHorizontalCarouselState
       BiometricMetricSpec(
         tag: 'MASS',
         label: 'Body Weight',
-        value: rawWeight != null && rawWeight.toString().isNotEmpty
-            ? '$rawWeight'
-            : '--',
-        unit: rawWeight != null && rawWeight.toString().isNotEmpty ? 'kg' : null,
+        value: formatWeightValue(rawWeightKg),
+        unit: rawWeightKg != null ? weightUnit : null,
         icon: Icons.monitor_weight_outlined,
         accentColor: AppTheme.crimson,
       ),
       BiometricMetricSpec(
         tag: 'STATURE',
         label: 'Standing Height',
-        value: rawHeight != null && rawHeight.toString().isNotEmpty
-            ? '$rawHeight'
-            : '--',
-        unit: rawHeight != null && rawHeight.toString().isNotEmpty ? 'cm' : null,
+        value: formatLengthValue(rawHeightCm),
+        unit: rawHeightCm != null ? lengthUnit : null,
         icon: Icons.height_rounded,
         accentColor: AppTheme.cyan,
       ),
       BiometricMetricSpec(
-        tag: 'WINGSPAN',
-        label: 'Arm Reach',
-        value: rawReach != null && rawReach.toString().isNotEmpty
-            ? '$rawReach'
-            : '--',
-        unit: rawReach != null && rawReach.toString().isNotEmpty ? 'cm' : null,
+        tag: 'REACH',
+        label: 'Standing Reach',
+        value: formatLengthValue(rawReachCm),
+        unit: rawReachCm != null ? lengthUnit : null,
         icon: Icons.open_in_full_rounded,
         accentColor: AppTheme.goldPrimary,
       ),
@@ -382,31 +434,52 @@ class _BiometricsHorizontalCarouselState
         icon: Icons.shield_outlined,
         accentColor: AppTheme.emerald,
       ),
-      if (rawForearm != null && rawForearm.toString().isNotEmpty)
-        BiometricMetricSpec(
+      if (widget.showAllBiometricSlots || bioRecord.forearmCircumference != null)
+        buildAnthropometricCard(
           tag: 'LEVERAGE',
-          label: 'Forearm Girth',
-          value: '$rawForearm',
-          unit: 'cm',
+          label: 'Forearm Circumference',
+          canonicalCm: bioRecord.forearmCircumference,
           icon: Icons.fitness_center_rounded,
           accentColor: AppTheme.crimson,
         ),
-      if (rawBicep != null && rawBicep.toString().isNotEmpty)
-        BiometricMetricSpec(
+      if (widget.showAllBiometricSlots || bioRecord.bicepCircumference != null)
+        buildAnthropometricCard(
           tag: 'POWER',
-          label: 'Bicep Girth',
-          value: '$rawBicep',
-          unit: 'cm',
+          label: 'Bicep Circumference',
+          canonicalCm: bioRecord.bicepCircumference,
           icon: Icons.bolt_rounded,
           accentColor: AppTheme.goldPrimary,
         ),
-      if (rawHand != null && rawHand.toString().isNotEmpty)
-        BiometricMetricSpec(
-          tag: 'GRIP',
-          label: 'Hand Span',
-          value: '$rawHand',
-          unit: 'cm',
+      if (widget.showAllBiometricSlots || bioRecord.handLength != null)
+        buildAnthropometricCard(
+          tag: 'GRIP LENGTH',
+          label: 'Hand Length',
+          canonicalCm: bioRecord.handLength,
           icon: Icons.pan_tool_alt_outlined,
+          accentColor: AppTheme.cyan,
+        ),
+      if (widget.showAllBiometricSlots || bioRecord.handWidth != null)
+        buildAnthropometricCard(
+          tag: 'GRIP WIDTH',
+          label: 'Hand Width',
+          canonicalCm: bioRecord.handWidth,
+          icon: Icons.swap_horiz_rounded,
+          accentColor: AppTheme.emerald,
+        ),
+      if (widget.showAllBiometricSlots || bioRecord.palmLength != null)
+        buildAnthropometricCard(
+          tag: 'CUP DEPTH',
+          label: 'Palm Length',
+          canonicalCm: bioRecord.palmLength,
+          icon: Icons.back_hand_outlined,
+          accentColor: AppTheme.goldPrimary,
+        ),
+      if (widget.showAllBiometricSlots || bioRecord.armSpan != null)
+        buildAnthropometricCard(
+          tag: 'WINGSPAN',
+          label: 'Arm Span',
+          canonicalCm: bioRecord.armSpan,
+          icon: Icons.straighten_rounded,
           accentColor: AppTheme.cyan,
         ),
     ];
@@ -417,12 +490,143 @@ class _BiometricsHorizontalCarouselState
   @override
   Widget build(BuildContext context) {
     final metrics = _buildMetricsList(widget.profile);
+    final bioRecord = PhysicalBiometricsRecord.fromProfileMap(widget.profile);
+    final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
+      widget.profile['latestOfficialWeighIn'],
+    );
+    final bool isOfficiallyVerified = bioRecord.isOfficiallyVerified;
+    final bool isPendingSync = bioRecord.pendingOfflineSync;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (isOfficiallyVerified
+                          ? AppTheme.emerald
+                          : AppTheme.cyan)
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: (isOfficiallyVerified
+                            ? AppTheme.emerald
+                            : AppTheme.cyan)
+                        .withValues(alpha: 0.42),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isOfficiallyVerified
+                          ? Icons.verified_rounded
+                          : Icons.edit_note_rounded,
+                      size: 12,
+                      color: isOfficiallyVerified
+                          ? AppTheme.emerald
+                          : AppTheme.cyan,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      isOfficiallyVerified
+                          ? (bioRecord.verifiedByName != null &&
+                                  bioRecord.verifiedByName!.isNotEmpty
+                              ? 'TAPE VERIFIED (${bioRecord.verifiedByName!.toUpperCase()})'
+                              : 'OFFICIALLY VERIFIED TAPE')
+                          : 'SELF-REPORTED TAPE',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: isOfficiallyVerified
+                            ? AppTheme.emerald
+                            : AppTheme.cyan,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (latestWeighIn != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTheme.goldPrimary.withValues(alpha: 0.42),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.scale_rounded,
+                        size: 11,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, widget.unitSystem)}'
+                        '${latestWeighIn.eventTitle != null ? ' • ${latestWeighIn.eventTitle}' : ''}',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (isPendingSync)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppTheme.warning.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTheme.warning.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.cloud_upload_outlined,
+                        size: 11,
+                        color: AppTheme.warning,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'PENDING SYNC',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: AppTheme.warning,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
         SizedBox(
-          height: 112,
+          height: 114,
           child: ListView.separated(
             controller: _scrollController,
             scrollDirection: Axis.horizontal,
@@ -509,7 +713,11 @@ class _BiometricCarouselCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double cardWidth = spec.isWide ? 168.0 : 132.0;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final bool isCompactScreen = screenWidth < 360;
+    final double cardWidth = spec.isWide
+        ? (isCompactScreen ? 156.0 : 172.0)
+        : (isCompactScreen ? 136.0 : 148.0);
 
     return Container(
       width: cardWidth,

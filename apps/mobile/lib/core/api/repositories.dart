@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'dio_client.dart';
 import '../storage/hive_storage.dart';
 import '../utils/error_formatter.dart';
+import '../../features/athlete/models/physical_biometrics.dart';
 import '../../features/tournament/services/tournament_offline_store.dart';
 
 /// Base Repository with support for retries, cancellation, and offline fallback
@@ -328,17 +329,142 @@ class AthleteRepository extends BaseRepository {
     );
   }
 
+  /// Persists the 6 canonical physical-biometrics measurements (in cm) with
+  /// idempotency protection, optimistic version conflict detection, and reliable
+  /// offline queueing via the shared HiveStorage outbox.
   Future<Map<String, dynamic>> updateBiometricsDetails(
     Map<String, dynamic> data, {
+    int? expectedVersion,
+    String? clientUpdatedAt,
+    String? idempotencyKey,
     CancelToken? cancelToken,
   }) async {
+    final resolvedIdemKey = (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+        ? idempotencyKey.trim()
+        : 'biometrics_self_${DateTime.now().millisecondsSinceEpoch}';
+
+    final payload = <String, dynamic>{
+      ...data,
+      if (expectedVersion != null) 'expectedVersion': expectedVersion,
+      if (clientUpdatedAt != null && clientUpdatedAt.trim().isNotEmpty)
+        'clientUpdatedAt': clientUpdatedAt.trim(),
+      'idempotencyKey': resolvedIdemKey,
+    };
+
+    try {
+      final result = await executeRequest(
+        cacheKey: 'athlete_biometrics_self',
+        cancelToken: cancelToken,
+        isMutation: true,
+        request: (token) => dioClient.dio.post(
+          '/athletes/biometrics',
+          data: payload,
+          options: Options(headers: {'X-Idempotency-Key': resolvedIdemKey}),
+          cancelToken: token,
+        ),
+        parse: (res) {
+          final unwrapped = (res is Map && res['data'] is Map) ? res['data'] : res;
+          return Map<String, dynamic>.from(unwrapped as Map);
+        },
+      );
+      await hiveStorage.markIdempotencyKeyCompleted(resolvedIdemKey);
+      return <String, dynamic>{
+        ...result,
+        'queuedOffline': false,
+      };
+    } on OfflineException {
+      // Reuse the single established offline outbox queue; preserve original expectedVersion if coalescing.
+      final existingQueued = hiveStorage.getQueueItemsByActionType('UPDATE_BIOMETRICS');
+      final existingFirst = existingQueued.isNotEmpty ? existingQueued.first : null;
+      final existingKey = existingFirst?['idempotencyKey']?.toString();
+      final preservedVersion =
+          (existingFirst?['payload'] is Map ? (existingFirst!['payload'] as Map)['expectedVersion'] : null) ??
+              expectedVersion;
+
+      final queued = await hiveStorage.enqueueAction(
+        actionType: 'UPDATE_BIOMETRICS',
+        endpoint: '/athletes/biometrics',
+        method: 'POST',
+        idempotencyKey: existingKey ?? resolvedIdemKey,
+        payload: <String, dynamic>{
+          ...data,
+          if (preservedVersion != null) 'expectedVersion': preservedVersion,
+          if (clientUpdatedAt != null && clientUpdatedAt.trim().isNotEmpty)
+            'clientUpdatedAt': clientUpdatedAt.trim(),
+        },
+      );
+      return <String, dynamic>{
+        ...data,
+        'queuedOffline': true,
+        'queueItemId': queued['id'],
+        'idempotencyKey': queued['idempotencyKey'],
+      };
+    } on ApiException catch (e) {
+      if (e.status == 409) {
+        final raw = e.rawData ?? const <String, dynamic>{};
+        final details = raw['details'] is Map
+            ? Map<String, dynamic>.from(raw['details'] as Map)
+            : const <String, dynamic>{};
+        final serverBio = details['serverBiometrics'] is Map
+            ? Map<String, dynamic>.from(details['serverBiometrics'] as Map)
+            : <String, dynamic>{};
+        final serverVer = (details['serverVersion'] as num?)?.toInt() ??
+            (serverBio['version'] as num?)?.toInt() ??
+            1;
+        throw BiometricsConflictException(
+          message: e.detail,
+          serverBiometrics: serverBio,
+          serverVersion: serverVer,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getBiometricsHistory(
+    String athleteId, {
+    CancelToken? cancelToken,
+  }) async {
+    final isSelf = athleteId.isEmpty || athleteId == 'self' || athleteId == 'me';
+    final endpoint =
+        isSelf ? '/athletes/me/biometrics/history' : '/athletes/$athleteId/biometrics/history';
+    final key = isSelf ? 'athlete_biometrics_history_self' : 'athlete_biometrics_history_$athleteId';
+
     return executeRequest(
-      cacheKey: 'athlete_biometrics_self',
+      cacheKey: key,
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(endpoint, cancelToken: token),
+      parse: (res) {
+        final payload = (res is Map && res['data'] is List) ? res['data'] : res;
+        if (payload is List) {
+          return payload
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+        return const <Map<String, dynamic>>[];
+      },
+    );
+  }
+
+  /// Authorized ArmSphere official verification of anthropometric measurements.
+  Future<Map<String, dynamic>> verifyBiometricsByOfficial(
+    String athleteId,
+    Map<String, dynamic> data, {
+    String? eventId,
+    CancelToken? cancelToken,
+  }) async {
+    final body = <String, dynamic>{
+      ...data,
+      if (eventId != null && eventId.trim().isNotEmpty) 'eventId': eventId.trim(),
+    };
+    return executeRequest(
+      cacheKey: 'athlete_biometrics_verify_$athleteId',
       cancelToken: cancelToken,
       isMutation: true,
       request: (token) => dioClient.dio.post(
-        '/athletes/biometrics',
-        data: data,
+        '/athletes/$athleteId/biometrics/verify',
+        data: body,
         cancelToken: token,
       ),
       parse: (res) {
@@ -470,17 +596,11 @@ class AthleteRepository extends BaseRepository {
     }
   }
 
-  Future<Map<String, dynamic>> updateBiometrics(String athleteId, double weight, {CancelToken? cancelToken}) async {
-    return executeRequest(
-      cacheKey: 'athlete_biometrics_$athleteId',
-      cancelToken: cancelToken,
-      request: (token) => dioClient.dio.post('/athletes/biometrics', data: {
-        'athleteId': athleteId,
-        'weight': weight,
-      }, cancelToken: token),
-      parse: (data) => Map<String, dynamic>.from(data),
-    );
-  }
+  // Removed legacy unused `updateBiometrics(athleteId, weight)` method that
+  // previously sent an unsupported `weight` field to `/athletes/biometrics`.
+  // Physical measurements use `updateBiometricsDetails(...)`, self-reported body
+  // weight uses `updateProfile(...)`, and official event weigh-ins use
+  // `TournamentRepository.recordWeighIn(...)`.
 
   Future<Map<String, dynamic>> updateVisibility(
     String profileVisibility,
