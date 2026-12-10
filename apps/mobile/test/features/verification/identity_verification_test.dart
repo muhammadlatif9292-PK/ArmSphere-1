@@ -109,9 +109,17 @@ void main() {
 
       // OCR failed gracefully and showed manual fallback note while keeping fields editable
       expect(find.textContaining('manual'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('identity_full_name_field')),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.enterText(
         find.byKey(const Key('identity_full_name_field')),
         'Ali Raza',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('identity_cnic_number_field')),
       );
       await tester.enterText(
         find.byKey(const Key('identity_cnic_number_field')),
@@ -119,8 +127,10 @@ void main() {
       );
 
       // Step 3: Capture live selfie (front camera -> useFrontCamera == true)
-      await tester.ensureVisible(
+      await tester.scrollUntilVisible(
         find.byKey(const Key('capture_selfie_camera_button')),
+        250,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.byKey(const Key('capture_selfie_camera_button')));
       await tester.pumpAndSettle();

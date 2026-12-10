@@ -566,8 +566,11 @@ void main() {
         find.byKey(const ValueKey('biometric_recovery_password_input')),
         'WrongPassword!',
       );
+      final recoverySubmitButton =
+          find.byKey(const ValueKey('biometric_recovery_submit_btn'));
+      await tester.ensureVisible(recoverySubmitButton);
       await tester
-          .tap(find.byKey(const ValueKey('biometric_recovery_submit_btn')));
+          .tap(recoverySubmitButton);
       await tester.pumpAndSettle();
 
       expect(
@@ -590,8 +593,8 @@ void main() {
         find.byKey(const ValueKey('biometric_recovery_password_input')),
         'CorrectPassA!',
       );
-      await tester
-          .tap(find.byKey(const ValueKey('biometric_recovery_submit_btn')));
+      await tester.ensureVisible(recoverySubmitButton);
+      await tester.tap(recoverySubmitButton);
       await tester.pumpAndSettle();
 
       expect(authNotifier.reauthAttempts, equals(2));

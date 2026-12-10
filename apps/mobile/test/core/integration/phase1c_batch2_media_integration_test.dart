@@ -9,6 +9,8 @@ import 'package:mobile/features/athlete/screens/rankings_screen.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/rankings_provider.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   _FakeAuthNotifier(super.state);
@@ -59,6 +61,9 @@ void main() {
                   'weightKg': 105,
                   'weightClass': 'Heavyweight',
                 })),
+            verificationStatusProvider.overrideWith(
+              (ref) async => VerificationStatusSummary.unverified(),
+            ),
           ],
           child: const MaterialApp(
             home: AthleteProfileScreen(),

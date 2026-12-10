@@ -135,14 +135,6 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(authenticatedAuth)),
             tournamentProvider.overrideWith(() => fakeTournament),
             eventDetailProvider(testTournamentId).overrideWith((ref) async => standardEvent),
-            verificationStatusProvider.overrideWith(
-              (ref) async => const VerificationStatusSummary(
-                phoneVerificationStatus: PhoneVerificationStatus.verified,
-                identityVerificationStatus:
-                    IdentityVerificationStatus.verified,
-                officialEventEligible: true,
-              ),
-            ),
           ],
           child: const MaterialApp(
             home: EventRegistrationScreen(tournamentId: testTournamentId),
@@ -372,6 +364,14 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(authenticatedAuth)),
             tournamentProvider.overrideWith(() => fakeTournament),
             eventDetailProvider(testTournamentId).overrideWith((ref) async => standardEvent),
+            verificationStatusProvider.overrideWith(
+              (ref) async => const VerificationStatusSummary(
+                phoneVerificationStatus: PhoneVerificationStatus.verified,
+                identityVerificationStatus:
+                    IdentityVerificationStatus.verified,
+                officialEventEligible: true,
+              ),
+            ),
           ],
           child: MaterialApp.router(
             routerConfig: router,
