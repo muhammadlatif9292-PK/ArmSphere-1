@@ -21,10 +21,11 @@ export class AuditLedgerService {
     entityId: string;
     action: string;
     payload?: any;
-  }) {
+  }, options: { database?: any; throwOnError?: boolean } = {}) {
+    const database = options.database ?? db;
     try {
       // 1. Fetch the absolute latest audit event to get the parent hash
-      const [lastEvent] = await db
+      const [lastEvent] = await database
         .select()
         .from(auditEvents)
         .orderBy(desc(auditEvents.createdAt))
@@ -52,7 +53,7 @@ export class AuditLedgerService {
       const eventHash = this.sha256(dataToHash);
 
       // 3. Write event to the immutable ledger
-      await db.insert(auditEvents).values({
+      await database.insert(auditEvents).values({
         eventId,
         parentHash,
         eventHash,
@@ -70,6 +71,7 @@ export class AuditLedgerService {
       );
     } catch (error) {
       logger.error({ error, input }, "Failed to append cryptographic audit log");
+      if (options.throwOnError) throw error;
     }
   }
 

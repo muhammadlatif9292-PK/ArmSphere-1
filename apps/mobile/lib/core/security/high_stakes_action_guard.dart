@@ -12,6 +12,7 @@ enum HighStakesActionType {
   adminAthleteVerification,
   adminRolePermissionChange,
   officialDisputeResolution,
+  tournamentPaymentVerification,
 }
 
 /// Verification method that satisfied a [HighStakesActionGuard] check.
@@ -82,6 +83,8 @@ class HighStakesActionGuard {
         return 'Confirm Role & Permission Change';
       case HighStakesActionType.officialDisputeResolution:
         return 'Confirm Official Dispute Ruling';
+      case HighStakesActionType.tournamentPaymentVerification:
+        return 'Confirm Tournament Payment Decision';
     }
   }
 

@@ -510,6 +510,34 @@ export class StorageService {
     };
   }
 
+  static async uploadPrivatePaymentReceipt(mimeType: string, rawBuffer: Buffer) {
+    const normalizedMime = mimeType.trim().toLowerCase();
+    if (!["image/jpeg", "image/jpg", "image/png"].includes(normalizedMime)) {
+      throw new BadRequestError("Payment receipt must be a JPEG or PNG image.");
+    }
+    if (rawBuffer.length === 0 || rawBuffer.length > 5 * 1024 * 1024) {
+      throw new BadRequestError("Payment receipt must be between 1 byte and 5 MB.");
+    }
+    if (!matchesImageMagicBytes(rawBuffer, normalizedMime)) {
+      throw new BadRequestError("Payment receipt content does not match its declared JPEG/PNG format.");
+    }
+
+    const processedBuffer =
+      normalizedMime === "image/png" ? stripPngMetadata(rawBuffer) : stripExif(rawBuffer);
+    const sha256Hash = crypto.createHash("sha256").update(processedBuffer).digest("hex");
+    const ext = normalizedMime === "image/png" ? "png" : "jpg";
+    const fileKey = `payment-private/receipts/${crypto.randomUUID()}.${ext}`;
+    const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
+
+    await this.getProvider().putObject(bucketName, fileKey, processedBuffer, normalizedMime, sha256Hash);
+    logger.info(
+      { bucket: bucketName, sizeBytes: processedBuffer.length, sha256Prefix: sha256Hash.slice(0, 12) },
+      "Stored private payment receipt with metadata stripped"
+    );
+
+    return { fileKey, bucketName, mimeType: normalizedMime, sizeBytes: processedBuffer.length };
+  }
+
   /**
    * Generates a strictly short-lived (default 120s) signed retrieval URL for
    * authorized Admin identity review only.

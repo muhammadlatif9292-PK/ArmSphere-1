@@ -17,6 +17,7 @@ import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
+import '../../../core/security/high_stakes_action_guard.dart';
 import '../../auth/providers/auth_provider.dart';
 import 'tournament_screens.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -151,6 +152,373 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _configurePayments() async {
+    final repository = ref.read(tournamentRepositoryProvider);
+    Map<String, dynamic> options;
+    try {
+      options = await repository.getTournamentPaymentOptions(
+        eventId: widget.tournamentId,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: Text('Could not load payment settings: $error'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    final accounts = options['payoutAccounts'] is Map
+        ? Map<String, dynamic>.from(options['payoutAccounts'] as Map)
+        : <String, dynamic>{};
+    final fields = <String, TextEditingController>{
+      'raastId': TextEditingController(text: accounts['raastId']?.toString() ?? ''),
+      'easypaisaNumber': TextEditingController(
+        text: accounts['easypaisaNumber']?.toString() ?? '',
+      ),
+      'jazzcashNumber': TextEditingController(
+        text: accounts['jazzcashNumber']?.toString() ?? '',
+      ),
+      'bankName': TextEditingController(text: accounts['bankName']?.toString() ?? ''),
+      'bankIban': TextEditingController(text: accounts['bankIban']?.toString() ?? ''),
+      'accountTitle': TextEditingController(
+        text: accounts['accountTitle']?.toString() ?? '',
+      ),
+      'instructions': TextEditingController(
+        text: accounts['instructions']?.toString() ?? '',
+      ),
+    };
+    var cashAtVenueEnabled =
+        (options['methods'] as List? ?? const []).contains('CASH_AT_VENUE');
+    var saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('PKR payment methods'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final entry in fields.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: entry.value,
+                        maxLines: entry.key == 'instructions' ? 3 : 1,
+                        decoration: InputDecoration(
+                          labelText: switch (entry.key) {
+                            'raastId' => 'Raast ID',
+                            'easypaisaNumber' => 'EasyPaisa number',
+                            'jazzcashNumber' => 'JazzCash number',
+                            'bankName' => 'Bank name',
+                            'bankIban' => 'Bank IBAN',
+                            'accountTitle' => 'Account title',
+                            _ => 'Payment instructions',
+                          },
+                        ),
+                      ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Allow cash at venue'),
+                    value: cashAtVenueEnabled,
+                    onChanged: saving
+                        ? null
+                        : (value) => setDialogState(
+                              () => cashAtVenueEnabled = value,
+                            ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDialogState(() => saving = true);
+                      try {
+                        await repository.updateTournamentPaymentConfig(
+                          eventId: widget.tournamentId,
+                          config: {
+                            for (final entry in fields.entries)
+                              entry.key: entry.value.text.trim(),
+                            'cashAtVenueEnabled': cashAtVenueEnabled,
+                          },
+                        );
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext);
+                        }
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            CrystalSnackBar(
+                              content: Text('Payment methods saved.'),
+                              backgroundColor: AppTheme.success,
+                            ),
+                          );
+                        }
+                      } catch (error) {
+                        setDialogState(() => saving = false);
+                        if (dialogContext.mounted) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            CrystalSnackBar(
+                              content: Text('Could not save payment settings: $error'),
+                              backgroundColor: AppTheme.error,
+                            ),
+                          );
+                        }
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _showPaymentQueue() async {
+    final repository = ref.read(tournamentRepositoryProvider);
+    List<Map<String, dynamic>> payments;
+    try {
+      payments = await repository.getTournamentPayments(
+        eventId: widget.tournamentId,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: Text('Could not load payment queue: $error'),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+      }
+      return;
+    }
+    payments = payments.where((payment) {
+      final status = payment['status']?.toString().toUpperCase();
+      return status == 'PENDING_VERIFICATION' || status == 'CASH_DUE_AT_VENUE';
+    }).toList();
+    var reviewing = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Tournament payments queue'),
+          content: SizedBox(
+            width: 760,
+            height: 560,
+            child: payments.isEmpty
+                ? const Center(
+                    child: Text('No payments are waiting for review.'),
+                  )
+                : ListView.separated(
+                    itemCount: payments.length,
+                    separatorBuilder: (_, __) =>
+                        const Divider(color: AppTheme.cardBorder),
+                    itemBuilder: (context, index) {
+                      final payment = payments[index];
+                      final paymentId = payment['id']?.toString() ?? '';
+                      final receiptUrl =
+                          payment['receiptPreviewUrl']?.toString();
+                      final method = payment['method']?.toString() ?? 'Payment';
+                      final reference =
+                          payment['transactionReference']?.toString() ?? '—';
+
+                      Future<void> decide(String decision) async {
+                        var reason = '';
+                        if (decision == 'REJECT') {
+                          final reasonController = TextEditingController();
+                          reason = await showDialog<String>(
+                                context: dialogContext,
+                                builder: (reasonContext) => AlertDialog(
+                                  title: const Text('Reject payment'),
+                                  content: TextField(
+                                    controller: reasonController,
+                                    minLines: 2,
+                                    maxLines: 4,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Reason (required)',
+                                    ),
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(reasonContext),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(
+                                        reasonContext,
+                                        reasonController.text.trim(),
+                                      ),
+                                      child: const Text('Continue'),
+                                    ),
+                                  ],
+                                ),
+                              ) ??
+                              '';
+                          reasonController.dispose();
+                          if (reason.trim().isEmpty) return;
+                        }
+
+                        final confirmation = await ref
+                            .read(highStakesActionGuardProvider)
+                            .confirm(
+                              context: dialogContext,
+                              action: HighStakesActionType
+                                  .tournamentPaymentVerification,
+                              summary:
+                                  '$decision PKR ${payment['amountPkr']} payment for ${payment['athleteName'] ?? 'athlete'}',
+                            );
+                        if (!confirmation.confirmed) {
+                          if (mounted && confirmation.message != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              CrystalSnackBar(
+                                content: Text(confirmation.message!),
+                              ),
+                            );
+                          }
+                          return;
+                        }
+
+                        setDialogState(() => reviewing = true);
+                        try {
+                          await repository.reviewTournamentPayment(
+                            eventId: widget.tournamentId,
+                            paymentId: paymentId,
+                            decision: decision,
+                            reason: reason.isEmpty ? null : reason,
+                          );
+                          setDialogState(() {
+                            payments = payments
+                                .where((item) => item['id'] != paymentId)
+                                .toList();
+                            reviewing = false;
+                          });
+                          ref.invalidate(
+                            eventRegistrationsProvider(widget.tournamentId),
+                          );
+                          ref.invalidate(eventStatsProvider(widget.tournamentId));
+                        } catch (error) {
+                          setDialogState(() => reviewing = false);
+                          if (dialogContext.mounted) {
+                            ScaffoldMessenger.of(dialogContext).showSnackBar(
+                              CrystalSnackBar(
+                                content: Text('Payment review failed: $error'),
+                                backgroundColor: AppTheme.error,
+                              ),
+                            );
+                          }
+                        }
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              payment['athleteName']?.toString() ?? 'Athlete',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'PKR ${payment['amountPkr']} • $method • Ref: $reference'
+                              '${payment['weightClass'] == null ? '' : ' • ${payment['weightClass']}'}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                            if (receiptUrl != null &&
+                                receiptUrl.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: SizedBox(
+                                  height: 220,
+                                  width: double.infinity,
+                                  child: InteractiveViewer(
+                                    minScale: 1,
+                                    maxScale: 4,
+                                    child: Image.network(
+                                      receiptUrl,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) =>
+                                          const SizedBox(
+                                        height: 80,
+                                        child: Center(
+                                          child: Text(
+                                            'Receipt preview unavailable',
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                FilledButton.tonal(
+                                  onPressed: reviewing
+                                      ? null
+                                      : () => decide('APPROVE'),
+                                  child: const Text('Verify payment'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: reviewing
+                                      ? null
+                                      : () => decide('REJECT'),
+                                  child: const Text('Reject'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _weighInDialog(Map<String, dynamic> reg) async {
@@ -1147,6 +1515,25 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
                           ),
                         ],
                       ),
+                      if (canManageTables) ...[
+                        const SizedBox(height: AppTheme.space12),
+                        Wrap(
+                          spacing: AppTheme.space8,
+                          runSpacing: AppTheme.space8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _configurePayments,
+                              icon: const Icon(Icons.account_balance_outlined),
+                              label: const Text('PKR payment setup'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _showPaymentQueue,
+                              icon: const Icon(Icons.fact_check_outlined),
+                              label: const Text('Payments queue'),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (showLifecycleControls) ...[
                         const SizedBox(height: AppTheme.space12),
                         const Divider(color: AppTheme.cardBorder, height: 1),
@@ -1785,10 +2172,8 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
                   OutlinedButton(
                     onPressed: _busy
                         ? null
-                        : () => _run(widget.tournamentId,
-                            () => ref.read(tournamentRepositoryProvider).confirmManualPayment(registrationId: regId),
-                            successMessage: 'Payment confirmed.'),
-                    child: const Text('Confirm Payment'),
+                        : _showPaymentQueue,
+                    child: const Text('Review payment submission'),
                   ),
                 if (status == 'PENDING')
                   OutlinedButton(

@@ -44199,6 +44199,7 @@ __export(dist_exports, {
   ticketTypes: () => ticketTypes,
   tickets: () => tickets,
   tournamentMatches: () => tournamentMatches,
+  tournamentPaymentSubmissions: () => tournamentPaymentSubmissions,
   tournamentTableQueue: () => tournamentTableQueue,
   userCommunicationPreferences: () => userCommunicationPreferences,
   userDeviceBindings: () => userDeviceBindings,
@@ -44209,7 +44210,7 @@ __export(dist_exports, {
   users: () => users,
   venuePartners: () => venuePartners
 });
-var users, phoneOtpChallenges, userDeviceBindings, userSessions, auditLogs, athleteProfiles, athleteClubs, athleteVerifications, athleteDocuments, athleteBiometrics, athleteBiometricHistory, athleteMeasurements, athleteSocialLinks, athleteProfileHistory, authTokens, auditEvents, venuePartners, rankingSnapshots, payments, eventRegistrations, processedStripeEvents, ticketTypes, tickets, organizations, events, announcements, matches, disputes, disputeEvidence, disputeComments, sanctions, blockedUsers, eloLedger, brackets, bracketSeeds, matchTables, tournamentMatches, tournamentTableQueue, officialWeighins, pendingActions, syncTombstones, scheduledJobs, informalEvents, informalEventParticipants, userDevices, userDeviceTokens, notifications, refereeCertifications, officialCertificates, talentNominations, teamMembers, teams, communityPosts, postComments, postLikes, championshipTitles, beltLineage, championshipChallenges, prestigeMetrics, conversations, conversationParticipants, messages, userCommunicationPreferences, follows, userRoleGrants, roleApplications, supportTickets, supportTicketMessages, sparringInvites, radarBeacons, teamChallenges, teamChallengeBouts;
+var users, phoneOtpChallenges, userDeviceBindings, userSessions, auditLogs, athleteProfiles, athleteClubs, athleteVerifications, athleteDocuments, athleteBiometrics, athleteBiometricHistory, athleteMeasurements, athleteSocialLinks, athleteProfileHistory, authTokens, auditEvents, venuePartners, rankingSnapshots, payments, eventRegistrations, tournamentPaymentSubmissions, processedStripeEvents, ticketTypes, tickets, organizations, events, announcements, matches, disputes, disputeEvidence, disputeComments, sanctions, blockedUsers, eloLedger, brackets, bracketSeeds, matchTables, tournamentMatches, tournamentTableQueue, officialWeighins, pendingActions, syncTombstones, scheduledJobs, informalEvents, informalEventParticipants, userDevices, userDeviceTokens, notifications, refereeCertifications, officialCertificates, talentNominations, teamMembers, teams, communityPosts, postComments, postLikes, championshipTitles, beltLineage, championshipChallenges, prestigeMetrics, conversations, conversationParticipants, messages, userCommunicationPreferences, follows, userRoleGrants, roleApplications, supportTickets, supportTicketMessages, sparringInvites, radarBeacons, teamChallenges, teamChallengeBouts;
 var init_dist2 = __esm({
   "packages/db-schema/dist/index.js"() {
     "use strict";
@@ -44568,6 +44569,28 @@ var init_dist2 = __esm({
       eventAthleteIdx: index("idx_event_registrations_event_athlete").on(table.eventId, table.athleteId),
       statusIdx: index("idx_event_registrations_status").on(table.status),
       profileQrCodeIdx: index("idx_event_registrations_profile_qr_code").on(table.profileQrCode)
+    }));
+    tournamentPaymentSubmissions = pgTable("tournament_payment_submissions", {
+      id: uuid("id").primaryKey().defaultRandom(),
+      registrationId: uuid("registration_id").references(() => eventRegistrations.id).notNull(),
+      tournamentId: uuid("tournament_id").references(() => events.id).notNull(),
+      athleteId: uuid("athlete_id").references(() => athleteProfiles.id).notNull(),
+      organizationId: uuid("organization_id").references(() => organizations.id),
+      method: varchar("method", { length: 32 }).notNull(),
+      amountPkr: integer("amount_pkr").notNull(),
+      transactionReference: varchar("transaction_reference", { length: 128 }),
+      receiptBucket: varchar("receipt_bucket", { length: 255 }),
+      receiptImageKey: text("receipt_image_key"),
+      status: varchar("status", { length: 32 }).notNull().default("PENDING_VERIFICATION"),
+      reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+      reviewNotes: text("review_notes"),
+      reviewedAt: timestamp("reviewed_at"),
+      createdAt: timestamp("created_at").notNull().defaultNow(),
+      updatedAt: timestamp("updated_at").notNull().defaultNow()
+    }, (table) => ({
+      registrationIdx: index("idx_tournament_payment_submissions_registration").on(table.registrationId),
+      tournamentStatusIdx: index("idx_tournament_payment_submissions_tournament_status").on(table.tournamentId, table.status),
+      referenceUniqueIdx: uniqueIndex("uq_tournament_payment_reference_active").on(table.organizationId, table.method, table.transactionReference).where(sql`${table.transactionReference} IS NOT NULL AND ${table.status} IN ('PENDING_VERIFICATION', 'VERIFIED')`)
     }));
     processedStripeEvents = pgTable("processed_stripe_events", {
       id: varchar("id", { length: 255 }).primaryKey(),
@@ -50989,9 +51012,10 @@ var init_auditLedger = __esm({
       /**
        * Logs a security audit event and appends it to the cryptographically linked hash chain.
        */
-      async logEvent(input) {
+      async logEvent(input, options = {}) {
+        const database = options.database ?? db;
         try {
-          const [lastEvent] = await db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(1);
+          const [lastEvent] = await database.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(1);
           const parentHash = lastEvent ? lastEvent.eventHash : this.genesisHash;
           const eventId = v4_default();
           const createdAt = /* @__PURE__ */ new Date();
@@ -51008,7 +51032,7 @@ var init_auditLedger = __esm({
             createdAt.toISOString()
           ].join("|");
           const eventHash = this.sha256(dataToHash);
-          await db.insert(auditEvents).values({
+          await database.insert(auditEvents).values({
             eventId,
             parentHash,
             eventHash,
@@ -51025,6 +51049,7 @@ var init_auditLedger = __esm({
           );
         } catch (error2) {
           logger.error({ error: error2, input }, "Failed to append cryptographic audit log");
+          if (options.throwOnError) throw error2;
         }
       }
       /**
@@ -87787,6 +87812,29 @@ var init_storage = __esm({
           mimeType: normalizedMime,
           sizeBytes: processedBuffer.length
         };
+      }
+      static async uploadPrivatePaymentReceipt(mimeType, rawBuffer) {
+        const normalizedMime = mimeType.trim().toLowerCase();
+        if (!["image/jpeg", "image/jpg", "image/png"].includes(normalizedMime)) {
+          throw new BadRequestError("Payment receipt must be a JPEG or PNG image.");
+        }
+        if (rawBuffer.length === 0 || rawBuffer.length > 5 * 1024 * 1024) {
+          throw new BadRequestError("Payment receipt must be between 1 byte and 5 MB.");
+        }
+        if (!matchesImageMagicBytes(rawBuffer, normalizedMime)) {
+          throw new BadRequestError("Payment receipt content does not match its declared JPEG/PNG format.");
+        }
+        const processedBuffer = normalizedMime === "image/png" ? stripPngMetadata(rawBuffer) : stripExif(rawBuffer);
+        const sha256Hash = crypto9.createHash("sha256").update(processedBuffer).digest("hex");
+        const ext = normalizedMime === "image/png" ? "png" : "jpg";
+        const fileKey = `payment-private/receipts/${crypto9.randomUUID()}.${ext}`;
+        const bucketName = env_default.B2_BUCKET_COMPLIANCE_DOCS;
+        await this.getProvider().putObject(bucketName, fileKey, processedBuffer, normalizedMime, sha256Hash);
+        logger.info(
+          { bucket: bucketName, sizeBytes: processedBuffer.length, sha256Prefix: sha256Hash.slice(0, 12) },
+          "Stored private payment receipt with metadata stripped"
+        );
+        return { fileKey, bucketName, mimeType: normalizedMime, sizeBytes: processedBuffer.length };
       }
       /**
        * Generates a strictly short-lived (default 120s) signed retrieval URL for
@@ -134463,6 +134511,12 @@ var init_stripe = __esm({
 
 // apps/api/src/services/tournament.ts
 import crypto15 from "crypto";
+function getConfiguredEntryFeePkr(event) {
+  const step1Config = event.step1Config;
+  const rawFee = step1Config && typeof step1Config === "object" ? step1Config.entryFeePkr ?? event.entryFeePkr : event.entryFeePkr;
+  const fee = typeof rawFee === "number" ? rawFee : Number(rawFee);
+  return Number.isSafeInteger(fee) && fee >= 0 ? fee : 0;
+}
 function normalizeArmCode(armRaw) {
   const upper = (armRaw || "RIGHT").toString().trim().toUpperCase();
   if (upper === "BOTH" || upper.includes("BOTH") || upper === "L/R" || upper === "LEFT & RIGHT") {
@@ -135361,7 +135415,10 @@ var init_tournament = __esm({
           status: data.status || "DRAFT",
           organizerId: finalOrganizerId,
           organizationId: finalOrganizationId,
-          paymentMethod: data.paymentMethod || "STRIPE",
+          paymentMethod: getConfiguredEntryFeePkr({
+            entryFeePkr: data.entryFeePkr,
+            step1Config: mergedStep1
+          }) > 0 ? "MANUAL_QR" : data.paymentMethod || "STRIPE",
           paymentQrImageUrl: data.paymentQrImageUrl || null,
           step1Config: mergedStep1 ?? null,
           scheduleMilestones: normalizedMilestones ?? null,
@@ -135540,8 +135597,14 @@ var init_tournament = __esm({
           ...data,
           ...normalizedMilestones ? { scheduleMilestones: normalizedMilestones } : {}
         });
+        const usesPkrEntryFee = getConfiguredEntryFeePkr({
+          ...event,
+          ...data,
+          step1Config: mergedStep1
+        }) > 0;
         const [updatedEvent] = await db.update(events).set({
           ...dbColumns,
+          ...usesPkrEntryFee ? { paymentMethod: "MANUAL_QR" } : {},
           ...mergedStep1 !== void 0 ? { step1Config: mergedStep1 } : {},
           ...normalizedMilestones !== void 0 ? { scheduleMilestones: normalizedMilestones } : {},
           updatedAt: /* @__PURE__ */ new Date()
@@ -135824,7 +135887,8 @@ var init_tournament = __esm({
               not(eq(eventRegistrations.status, "REJECTED"))
             )
           );
-          const isPaidEvent = event.registrationFeeCents !== null && event.registrationFeeCents !== void 0 && event.registrationFeeCents > 0;
+          const isPkrEvent = getConfiguredEntryFeePkr(event) > 0;
+          const isPaidEvent = isPkrEvent || event.registrationFeeCents !== null && event.registrationFeeCents !== void 0 && event.registrationFeeCents > 0;
           const isAtCapacity = currentActiveRegs.length >= event.capacity;
           const status = isAtCapacity ? "WAITLISTED" : isPaidEvent ? "PENDING_PAYMENT" : "PENDING";
           const [newReg] = await tx.insert(eventRegistrations).values({
@@ -135845,7 +135909,7 @@ var init_tournament = __esm({
             categoryLabel: canonicalDivisionLabel
           };
           let clientSecret = null;
-          if (status === "PENDING_PAYMENT" && event.paymentMethod !== "MANUAL_QR") {
+          if (status === "PENDING_PAYMENT" && event.paymentMethod !== "MANUAL_QR" && !isPkrEvent) {
             const stripe = getStripe();
             const paymentIntent = await stripe.paymentIntents.create({
               amount: event.registrationFeeCents,
@@ -137656,6 +137720,11 @@ var init_tournament = __esm({
           if (!isOrganizer && !isAdmin) {
             throw new ForbiddenError("Only the event's organizer or an admin can confirm manual payments.");
           }
+        }
+        if (getConfiguredEntryFeePkr(event) > 0) {
+          throw new BadRequestError(
+            "PKR payments must be verified through a payment submission."
+          );
         }
         if (!event.registrationFeeCents || event.registrationFeeCents <= 0) {
           throw new BadRequestError("This event does not require payment.");
@@ -186907,6 +186976,320 @@ var FederationCertificateService = class {
 // apps/api/src/controllers/tournament.ts
 init_zod();
 init_dist();
+
+// apps/api/src/services/tournamentPayment.ts
+init_drizzle_orm();
+init_dist2();
+init_dist();
+init_db2();
+init_auditLedger();
+init_storage();
+init_tournament();
+var ACTIVE_PAYMENT_STATUSES = ["PENDING_VERIFICATION", "VERIFIED"];
+var REVIEWABLE_PAYMENT_STATUSES = ["PENDING_VERIFICATION", "CASH_DUE_AT_VENUE"];
+var PAYMENT_METHODS = ["RAAST", "EASYPAISA", "JAZZCASH", "BANK_IBFT", "CASH_AT_VENUE"];
+function getStep1Config(event) {
+  return event.step1Config && typeof event.step1Config === "object" ? event.step1Config : {};
+}
+function getPaymentConfig(event) {
+  const config = getStep1Config(event).paymentConfig;
+  return config && typeof config === "object" ? config : {};
+}
+function getAmountPkr(event) {
+  const config = getStep1Config(event);
+  const raw = config.entryFeePkr ?? event.entryFeePkr;
+  const fee = typeof raw === "number" ? raw : Number(raw);
+  if (Number.isSafeInteger(fee) && fee >= 0) return fee;
+  const cents = event.registrationFeeCents ?? 0;
+  return cents > 0 ? Math.ceil(cents / 100) : 0;
+}
+function getEnabledMethods(config) {
+  const enabled = [];
+  if (config.raastId?.trim()) enabled.push("RAAST");
+  if (config.easypaisaNumber?.trim()) enabled.push("EASYPAISA");
+  if (config.jazzcashNumber?.trim()) enabled.push("JAZZCASH");
+  if (config.bankIban?.trim()) enabled.push("BANK_IBFT");
+  if (config.cashAtVenueEnabled === true) enabled.push("CASH_AT_VENUE");
+  return enabled;
+}
+function normalizeReference(value) {
+  return value.trim().replace(/\s+/g, "").toUpperCase();
+}
+function isUniqueReferenceError(error2) {
+  const candidate = error2;
+  return candidate?.code === "23505" || candidate?.constraint === "uq_tournament_payment_reference_active" || candidate?.message?.includes("uq_tournament_payment_reference_active") === true;
+}
+async function loadEvent(eventId) {
+  const [event] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+  if (!event) throw new NotFoundError("Tournament event not found.");
+  return event;
+}
+var TournamentPaymentService = class {
+  static async getPaymentOptions(eventId) {
+    const event = await loadEvent(eventId);
+    const config = getPaymentConfig(event);
+    return {
+      eventId: event.id,
+      amountPkr: getAmountPkr(event),
+      methods: getEnabledMethods(config),
+      payoutAccounts: {
+        raastId: config.raastId ?? null,
+        easypaisaNumber: config.easypaisaNumber ?? null,
+        jazzcashNumber: config.jazzcashNumber ?? null,
+        bankName: config.bankName ?? null,
+        bankIban: config.bankIban ?? null,
+        accountTitle: config.accountTitle ?? null,
+        instructions: config.instructions ?? null
+      }
+    };
+  }
+  static async updatePaymentConfig(eventId, actorId, patch) {
+    const event = await loadEvent(eventId);
+    await TournamentService.authorizeEventModification(event, actorId, "configure payment accounts for");
+    const existing = getPaymentConfig(event);
+    const nextConfig = { ...existing };
+    for (const key of [
+      "raastId",
+      "easypaisaNumber",
+      "jazzcashNumber",
+      "bankName",
+      "bankIban",
+      "accountTitle",
+      "instructions"
+    ]) {
+      if (patch[key] !== void 0) {
+        nextConfig[key] = patch[key]?.trim() || void 0;
+      }
+    }
+    if (patch.cashAtVenueEnabled !== void 0) {
+      nextConfig.cashAtVenueEnabled = patch.cashAtVenueEnabled;
+    }
+    const step1Config = { ...getStep1Config(event), paymentConfig: nextConfig };
+    const [updated] = await db.update(events).set({ step1Config, updatedAt: /* @__PURE__ */ new Date() }).where(eq(events.id, eventId)).returning();
+    return {
+      eventId,
+      methods: getEnabledMethods(nextConfig),
+      payoutAccounts: {
+        raastId: nextConfig.raastId ?? null,
+        easypaisaNumber: nextConfig.easypaisaNumber ?? null,
+        jazzcashNumber: nextConfig.jazzcashNumber ?? null,
+        bankName: nextConfig.bankName ?? null,
+        bankIban: nextConfig.bankIban ?? null,
+        accountTitle: nextConfig.accountTitle ?? null,
+        instructions: nextConfig.instructions ?? null
+      },
+      updatedAt: updated.updatedAt
+    };
+  }
+  static async submitPayment(input) {
+    const event = await loadEvent(input.eventId);
+    const amountPkr = getAmountPkr(event);
+    if (amountPkr <= 0) throw new BadRequestError("This event has free entry and does not require payment.");
+    const [registration] = await db.select().from(eventRegistrations).where(and(eq(eventRegistrations.id, input.registrationId), eq(eventRegistrations.eventId, event.id))).limit(1);
+    if (!registration) throw new NotFoundError("Tournament registration not found.");
+    const [athlete] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.id, registration.athleteId)).limit(1);
+    if (!athlete || athlete.userId !== input.athleteUserId) {
+      throw new ForbiddenError("You can only submit payment for your own tournament registration.");
+    }
+    if (registration.status !== "PENDING_PAYMENT") {
+      throw new ConflictError("This registration is not awaiting payment.");
+    }
+    const config = getPaymentConfig(event);
+    if (!PAYMENT_METHODS.includes(input.method) || !getEnabledMethods(config).includes(input.method)) {
+      throw new BadRequestError("The selected payment method is not enabled for this tournament.");
+    }
+    const isCash = input.method === "CASH_AT_VENUE";
+    let transactionReference = null;
+    let uploadedReceipt = null;
+    if (!isCash) {
+      transactionReference = normalizeReference(input.transactionReference ?? "");
+      if (transactionReference.length < 4 || transactionReference.length > 128) {
+        throw new BadRequestError("Enter a valid transaction reference between 4 and 128 characters.");
+      }
+      const base64 = (input.receiptImageBase64 ?? "").replace(/^data:image\/(?:jpeg|jpg|png);base64,/i, "");
+      if (!base64 || base64.length > 7e6 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 !== 0) {
+        throw new BadRequestError("Upload a valid JPEG or PNG receipt image under 5 MB.");
+      }
+      const receiptBuffer = Buffer.from(base64, "base64");
+      uploadedReceipt = await StorageService.uploadPrivatePaymentReceipt(
+        input.receiptMimeType ?? "",
+        receiptBuffer
+      );
+    }
+    try {
+      const organizationFilter = event.organizationId ? eq(tournamentPaymentSubmissions.organizationId, event.organizationId) : isNull(tournamentPaymentSubmissions.organizationId);
+      const registrationPayments = await db.select().from(tournamentPaymentSubmissions).where(and(
+        eq(tournamentPaymentSubmissions.registrationId, registration.id),
+        inArray(tournamentPaymentSubmissions.status, ["PENDING_VERIFICATION", "VERIFIED", "CASH_DUE_AT_VENUE"])
+      ));
+      if (registrationPayments.length > 0) {
+        throw new ConflictError("A payment submission is already pending or verified for this registration.");
+      }
+      if (transactionReference) {
+        const duplicate = await db.select({ id: tournamentPaymentSubmissions.id }).from(tournamentPaymentSubmissions).where(and(
+          organizationFilter,
+          eq(tournamentPaymentSubmissions.method, input.method),
+          eq(tournamentPaymentSubmissions.transactionReference, transactionReference),
+          inArray(tournamentPaymentSubmissions.status, [...ACTIVE_PAYMENT_STATUSES])
+        )).limit(1);
+        if (duplicate.length > 0) {
+          throw new ConflictError("This transaction reference has already been submitted for this organization.");
+        }
+      }
+      const [submission] = await db.insert(tournamentPaymentSubmissions).values({
+        registrationId: registration.id,
+        tournamentId: event.id,
+        athleteId: athlete.id,
+        organizationId: event.organizationId,
+        method: input.method,
+        amountPkr,
+        transactionReference,
+        receiptBucket: uploadedReceipt?.bucketName ?? null,
+        receiptImageKey: uploadedReceipt?.fileKey ?? null,
+        status: isCash ? "CASH_DUE_AT_VENUE" : "PENDING_VERIFICATION"
+      }).returning();
+      return submission;
+    } catch (error2) {
+      if (uploadedReceipt) {
+        try {
+          await StorageService.deletePrivateObject(uploadedReceipt.bucketName, uploadedReceipt.fileKey);
+        } catch (cleanupError) {
+          logger.error({ cleanupError, receiptKey: uploadedReceipt.fileKey }, "Failed to clean up an unlinked payment receipt");
+        }
+      }
+      if (isUniqueReferenceError(error2)) {
+        throw new ConflictError("This transaction reference has already been submitted for this organization.");
+      }
+      throw error2;
+    }
+  }
+  static async getMyPayment(eventId, athleteUserId) {
+    const event = await loadEvent(eventId);
+    const [athlete] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, athleteUserId)).limit(1);
+    if (!athlete) throw new NotFoundError("Athlete profile not found.");
+    const [registration] = await db.select().from(eventRegistrations).where(and(eq(eventRegistrations.eventId, event.id), eq(eventRegistrations.athleteId, athlete.id))).orderBy(desc(eventRegistrations.createdAt)).limit(1);
+    if (!registration) throw new NotFoundError("Tournament registration not found.");
+    const [payment] = await db.select().from(tournamentPaymentSubmissions).where(eq(tournamentPaymentSubmissions.registrationId, registration.id)).orderBy(desc(tournamentPaymentSubmissions.createdAt)).limit(1);
+    return payment ?? {
+      eventId: event.id,
+      registrationId: registration.id,
+      amountPkr: getAmountPkr(event),
+      status: "UNPAID",
+      method: null,
+      transactionReference: null
+    };
+  }
+  static async listEventPayments(eventId, actorId) {
+    const event = await loadEvent(eventId);
+    await TournamentService.authorizeEventModification(event, actorId, "review tournament payments for");
+    const paymentsForEvent = await db.select().from(tournamentPaymentSubmissions).where(eq(tournamentPaymentSubmissions.tournamentId, event.id)).orderBy(desc(tournamentPaymentSubmissions.createdAt));
+    if (paymentsForEvent.length === 0) return [];
+    const registrationIds = [...new Set(paymentsForEvent.map((payment) => payment.registrationId))];
+    const registrations = await db.select().from(eventRegistrations).where(inArray(eventRegistrations.id, registrationIds));
+    const athleteIds = [...new Set(paymentsForEvent.map((payment) => payment.athleteId))];
+    const athletes = await db.select().from(athleteProfiles).where(inArray(athleteProfiles.id, athleteIds));
+    const usersById = await db.select({ id: users.id, fullName: users.fullName }).from(users).where(inArray(users.id, athletes.map((athlete) => athlete.userId)));
+    const registrationById = new Map(registrations.map((registration) => [registration.id, registration]));
+    const athleteById = new Map(athletes.map((athlete) => [athlete.id, athlete]));
+    const userById = new Map(usersById.map((user) => [user.id, user]));
+    return Promise.all(paymentsForEvent.map(async (payment) => {
+      const registration = registrationById.get(payment.registrationId);
+      const athlete = athleteById.get(payment.athleteId);
+      const user = athlete ? userById.get(athlete.userId) : void 0;
+      const preview = payment.receiptBucket && payment.receiptImageKey ? await StorageService.generateShortLivedIdentityImageUrl(payment.receiptBucket, payment.receiptImageKey, 120) : null;
+      return {
+        ...payment,
+        athleteName: registration?.athleteFullName || athlete?.displayName || user?.fullName || "Athlete",
+        division: registration?.division ?? null,
+        weightClass: registration?.weightClass ?? null,
+        arm: registration?.arm ?? null,
+        receiptPreviewUrl: preview?.signedUrl ?? null,
+        receiptPreviewExpiresAt: preview?.expiresAt ?? null
+      };
+    }));
+  }
+  static async reviewPayment(input) {
+    const event = await loadEvent(input.eventId);
+    await TournamentService.authorizeEventModification(event, input.actorId, "review tournament payments for");
+    const reason = input.reason?.trim() ?? "";
+    if (input.decision === "REJECT" && !reason) {
+      throw new BadRequestError("A reason is required when rejecting a payment.");
+    }
+    return db.transaction(async (tx) => {
+      const [payment] = await tx.select().from(tournamentPaymentSubmissions).where(and(
+        eq(tournamentPaymentSubmissions.id, input.paymentId),
+        eq(tournamentPaymentSubmissions.tournamentId, event.id)
+      )).limit(1);
+      if (!payment) throw new NotFoundError("Payment submission not found.");
+      if (!REVIEWABLE_PAYMENT_STATUSES.includes(payment.status)) {
+        throw new ConflictError("This payment has already been reviewed.");
+      }
+      const [actor] = await tx.select({ id: users.id }).from(users).where(eq(users.id, input.actorId)).limit(1);
+      const nextStatus = input.decision === "APPROVE" ? "VERIFIED" : "REJECTED";
+      const reviewedAt = /* @__PURE__ */ new Date();
+      const [reviewed] = await tx.update(tournamentPaymentSubmissions).set({
+        status: nextStatus,
+        reviewedByUserId: actor?.id ?? null,
+        reviewNotes: reason || null,
+        reviewedAt,
+        updatedAt: reviewedAt
+      }).where(and(
+        eq(tournamentPaymentSubmissions.id, payment.id),
+        inArray(tournamentPaymentSubmissions.status, [...REVIEWABLE_PAYMENT_STATUSES])
+      )).returning();
+      if (!reviewed) throw new ConflictError("This payment has already been reviewed.");
+      const [registration] = await tx.select().from(eventRegistrations).where(eq(eventRegistrations.id, payment.registrationId)).limit(1);
+      if (!registration) throw new NotFoundError("Tournament registration not found.");
+      if (input.decision === "APPROVE") {
+        const [updatedRegistration] = await tx.update(eventRegistrations).set({
+          status: "PENDING",
+          paymentConfirmedByOrganizer: true,
+          paymentConfirmedAt: reviewedAt,
+          updatedAt: reviewedAt
+        }).where(and(
+          eq(eventRegistrations.id, registration.id),
+          eq(eventRegistrations.status, "PENDING_PAYMENT")
+        )).returning();
+        if (!updatedRegistration) {
+          throw new ConflictError("The registration is no longer awaiting payment.");
+        }
+      }
+      await auditLedgerService.logEvent({
+        actorId: actor?.id ?? null,
+        entityType: "tournament_payment_submissions",
+        entityId: payment.id,
+        action: input.decision === "APPROVE" ? "PAYMENT_VERIFIED" : "PAYMENT_REJECTED",
+        payload: {
+          eventId: event.id,
+          registrationId: payment.registrationId,
+          athleteId: payment.athleteId,
+          organizationId: payment.organizationId,
+          reviewedByOrganizationId: actor ? null : input.actorId,
+          method: payment.method,
+          amountPkr: payment.amountPkr,
+          transactionReference: payment.transactionReference,
+          reason: reason || null,
+          reviewedAt: reviewedAt.toISOString()
+        }
+      }, { database: tx, throwOnError: true });
+      const [athlete] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, payment.athleteId)).limit(1);
+      if (athlete?.userId) {
+        await tx.insert(notifications).values({
+          userId: athlete.userId,
+          category: "TOURNAMENT",
+          priority: "HIGH",
+          status: "UNREAD",
+          title: input.decision === "APPROVE" ? "Tournament payment verified" : "Tournament payment needs attention",
+          content: input.decision === "APPROVE" ? `Your PKR ${payment.amountPkr} tournament payment has been verified.` : `Your tournament payment was rejected: ${reason}`,
+          metadata: { eventId: event.id, registrationId: payment.registrationId, paymentId: payment.id }
+        });
+      }
+      return reviewed;
+    });
+  }
+};
+
+// apps/api/src/controllers/tournament.ts
 var createEventSchema = external_exports.object({
   name: external_exports.string().min(3, "Event name must be at least 3 characters"),
   startDate: external_exports.string().transform((val) => new Date(val)),
@@ -186999,6 +187382,27 @@ var registerAthleteSchema = external_exports.object({
   notes: external_exports.string().optional(),
   allowUpdate: external_exports.boolean().optional()
 });
+var paymentConfigSchema = external_exports.object({
+  raastId: external_exports.string().max(128).optional(),
+  easypaisaNumber: external_exports.string().max(32).optional(),
+  jazzcashNumber: external_exports.string().max(32).optional(),
+  bankName: external_exports.string().max(128).optional(),
+  bankIban: external_exports.string().max(64).optional(),
+  accountTitle: external_exports.string().max(128).optional(),
+  instructions: external_exports.string().max(1e3).optional(),
+  cashAtVenueEnabled: external_exports.boolean().optional()
+}).strict();
+var submitTournamentPaymentSchema = external_exports.object({
+  registrationId: external_exports.string().uuid(),
+  method: external_exports.enum(["RAAST", "EASYPAISA", "JAZZCASH", "BANK_IBFT", "CASH_AT_VENUE"]),
+  transactionReference: external_exports.string().max(128).optional(),
+  receiptMimeType: external_exports.enum(["image/jpeg", "image/jpg", "image/png"]).optional(),
+  receiptImageBase64: external_exports.string().max(7e6).optional()
+}).strict();
+var reviewTournamentPaymentSchema = external_exports.object({
+  decision: external_exports.enum(["APPROVE", "REJECT"]),
+  reason: external_exports.string().max(1e3).optional()
+}).strict();
 var updateMyEventRegistrationSchema = external_exports.object({
   athleteId: external_exports.string().uuid().optional(),
   division: external_exports.string().min(2, "Division is required"),
@@ -187509,6 +187913,66 @@ var TournamentController = class {
       next(error2);
     }
   }
+  static async getPaymentOptions(req, res, next) {
+    try {
+      res.json(await TournamentPaymentService.getPaymentOptions(req.params.id));
+    } catch (error2) {
+      next(error2);
+    }
+  }
+  static async updatePaymentConfig(req, res, next) {
+    try {
+      const validated = paymentConfigSchema.parse(req.body);
+      res.json(await TournamentPaymentService.updatePaymentConfig(req.params.id, req.user.id, validated));
+    } catch (error2) {
+      next(error2);
+    }
+  }
+  static async submitPayment(req, res, next) {
+    try {
+      const validated = submitTournamentPaymentSchema.parse(req.body);
+      const submission = await TournamentPaymentService.submitPayment({
+        eventId: req.params.id,
+        registrationId: validated.registrationId,
+        athleteUserId: req.user.id,
+        method: validated.method,
+        transactionReference: validated.transactionReference,
+        receiptMimeType: validated.receiptMimeType,
+        receiptImageBase64: validated.receiptImageBase64
+      });
+      res.status(201).json(submission);
+    } catch (error2) {
+      next(error2);
+    }
+  }
+  static async getMyPayment(req, res, next) {
+    try {
+      res.json(await TournamentPaymentService.getMyPayment(req.params.id, req.user.id));
+    } catch (error2) {
+      next(error2);
+    }
+  }
+  static async listEventPayments(req, res, next) {
+    try {
+      res.json(await TournamentPaymentService.listEventPayments(req.params.id, req.user.id));
+    } catch (error2) {
+      next(error2);
+    }
+  }
+  static async reviewPayment(req, res, next) {
+    try {
+      const validated = reviewTournamentPaymentSchema.parse(req.body);
+      res.json(await TournamentPaymentService.reviewPayment({
+        eventId: req.params.id,
+        paymentId: req.params.paymentId,
+        actorId: req.user.id,
+        decision: validated.decision,
+        reason: validated.reason
+      }));
+    } catch (error2) {
+      next(error2);
+    }
+  }
   static async getEventRegistrations(req, res, next) {
     try {
       const { id } = req.params;
@@ -187730,6 +188194,37 @@ tournamentRouter.post(
   authenticate,
   requireRole(UserRole.TOURNAMENT_OPERATOR, UserRole.PROVINCIAL_DIRECTOR, UserRole.NATIONAL_DIRECTOR, UserRole.SYSTEM_ADMIN),
   TournamentController.completeEvent
+);
+tournamentRouter.get(
+  "/events/:id/payments/options",
+  authenticate,
+  TournamentController.getPaymentOptions
+);
+tournamentRouter.put(
+  "/events/:id/payments/config",
+  authenticate,
+  TournamentController.updatePaymentConfig
+);
+tournamentRouter.post(
+  "/events/:id/payments/submit",
+  authenticate,
+  rateLimiter(60 * 1e3, 5),
+  TournamentController.submitPayment
+);
+tournamentRouter.get(
+  "/events/:id/payments/me",
+  authenticate,
+  TournamentController.getMyPayment
+);
+tournamentRouter.get(
+  "/events/:id/payments",
+  authenticate,
+  TournamentController.listEventPayments
+);
+tournamentRouter.post(
+  "/events/:id/payments/:paymentId/review",
+  authenticate,
+  TournamentController.reviewPayment
 );
 tournamentRouter.post(
   "/registrations",

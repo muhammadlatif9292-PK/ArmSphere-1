@@ -93,6 +93,43 @@ tournamentRouter.post(
 );
 
 // --- Athlete Registration ---
+tournamentRouter.get(
+  "/events/:id/payments/options",
+  authenticate,
+  TournamentController.getPaymentOptions
+);
+
+tournamentRouter.put(
+  "/events/:id/payments/config",
+  authenticate,
+  TournamentController.updatePaymentConfig
+);
+
+tournamentRouter.post(
+  "/events/:id/payments/submit",
+  authenticate,
+  rateLimiter(60 * 1000, 5),
+  TournamentController.submitPayment
+);
+
+tournamentRouter.get(
+  "/events/:id/payments/me",
+  authenticate,
+  TournamentController.getMyPayment
+);
+
+tournamentRouter.get(
+  "/events/:id/payments",
+  authenticate,
+  TournamentController.listEventPayments
+);
+
+tournamentRouter.post(
+  "/events/:id/payments/:paymentId/review",
+  authenticate,
+  TournamentController.reviewPayment
+);
+
 tournamentRouter.post(
   "/registrations",
   authenticate,

@@ -4,6 +4,7 @@ import { FederationCertificateService } from "../services/federationCertificate.
 import { z } from "zod";
 import { BadRequestError, ForbiddenError, NotFoundError } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
+import { TournamentPaymentService, type TournamentPaymentMethod } from "../services/tournamentPayment.js";
 
 const createEventSchema = z.object({
   name: z.string().min(3, "Event name must be at least 3 characters"),
@@ -99,6 +100,30 @@ const registerAthleteSchema = z.object({
   notes: z.string().optional(),
   allowUpdate: z.boolean().optional(),
 });
+
+const paymentConfigSchema = z.object({
+  raastId: z.string().max(128).optional(),
+  easypaisaNumber: z.string().max(32).optional(),
+  jazzcashNumber: z.string().max(32).optional(),
+  bankName: z.string().max(128).optional(),
+  bankIban: z.string().max(64).optional(),
+  accountTitle: z.string().max(128).optional(),
+  instructions: z.string().max(1000).optional(),
+  cashAtVenueEnabled: z.boolean().optional(),
+}).strict();
+
+const submitTournamentPaymentSchema = z.object({
+  registrationId: z.string().uuid(),
+  method: z.enum(["RAAST", "EASYPAISA", "JAZZCASH", "BANK_IBFT", "CASH_AT_VENUE"]),
+  transactionReference: z.string().max(128).optional(),
+  receiptMimeType: z.enum(["image/jpeg", "image/jpg", "image/png"]).optional(),
+  receiptImageBase64: z.string().max(7_000_000).optional(),
+}).strict();
+
+const reviewTournamentPaymentSchema = z.object({
+  decision: z.enum(["APPROVE", "REJECT"]),
+  reason: z.string().max(1000).optional(),
+}).strict();
 
 const updateMyEventRegistrationSchema = z.object({
   athleteId: z.string().uuid().optional(),
@@ -661,6 +686,72 @@ export class TournamentController {
 
       const updatedReg = await TournamentService.confirmManualPayment(id, actorId, actorRole);
       res.json(updatedReg);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getPaymentOptions(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await TournamentPaymentService.getPaymentOptions(req.params.id));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async updatePaymentConfig(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = paymentConfigSchema.parse(req.body);
+      res.json(await TournamentPaymentService.updatePaymentConfig(req.params.id, req.user!.id, validated));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async submitPayment(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = submitTournamentPaymentSchema.parse(req.body);
+      const submission = await TournamentPaymentService.submitPayment({
+        eventId: req.params.id,
+        registrationId: validated.registrationId,
+        athleteUserId: req.user!.id,
+        method: validated.method as TournamentPaymentMethod,
+        transactionReference: validated.transactionReference,
+        receiptMimeType: validated.receiptMimeType,
+        receiptImageBase64: validated.receiptImageBase64,
+      });
+      res.status(201).json(submission);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getMyPayment(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await TournamentPaymentService.getMyPayment(req.params.id, req.user!.id));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async listEventPayments(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.json(await TournamentPaymentService.listEventPayments(req.params.id, req.user!.id));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async reviewPayment(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = reviewTournamentPaymentSchema.parse(req.body);
+      res.json(await TournamentPaymentService.reviewPayment({
+        eventId: req.params.id,
+        paymentId: req.params.paymentId,
+        actorId: req.user!.id,
+        decision: validated.decision,
+        reason: validated.reason,
+      }));
     } catch (error) {
       next(error);
     }

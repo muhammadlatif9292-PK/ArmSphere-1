@@ -31,6 +31,7 @@ import {
   rankingSnapshots,
   events,
   eventRegistrations,
+  tournamentPaymentSubmissions,
   officialWeighins,
   brackets,
   bracketSeeds,
@@ -125,6 +126,7 @@ export const testDbStore = {
   rankingSnapshots: [] as any[],
   events: [] as any[],
   eventRegistrations: [] as any[],
+  tournamentPaymentSubmissions: [] as any[],
   officialWeighins: [] as any[],
   brackets: [] as any[],
   bracketSeeds: [] as any[],
@@ -227,6 +229,7 @@ beforeEach(() => {
   testDbStore.rankingSnapshots = [];
   testDbStore.events = [];
   testDbStore.eventRegistrations = [];
+  testDbStore.tournamentPaymentSubmissions = [];
   testDbStore.officialWeighins = [];
   testDbStore.payments = [];
   testDbStore.processedStripeEvents = [];
@@ -587,6 +590,8 @@ const mockDrizzle = {
         results = testDbStore.events;
       } else if (table === eventRegistrations) {
         results = testDbStore.eventRegistrations;
+      } else if (table === tournamentPaymentSubmissions) {
+        results = testDbStore.tournamentPaymentSubmissions;
       } else if (table === payments) {
         results = testDbStore.payments;
       } else if (table === processedStripeEvents) {
@@ -980,6 +985,8 @@ const mockDrizzle = {
           testDbStore.events.push(record);
         } else if (table === eventRegistrations) {
           testDbStore.eventRegistrations.push(record);
+        } else if (table === tournamentPaymentSubmissions) {
+          testDbStore.tournamentPaymentSubmissions.push(record);
         } else if (table === payments) {
           testDbStore.payments.push(record);
         } else if (table === processedStripeEvents) {
@@ -1265,6 +1272,15 @@ const mockDrizzle = {
               return updated;
             }
             return er;
+          });
+        } else if (table === tournamentPaymentSubmissions) {
+          testDbStore.tournamentPaymentSubmissions = testDbStore.tournamentPaymentSubmissions.map((payment) => {
+            if (checkMatch(payment, expression)) {
+              const updated = { ...payment, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return payment;
           });
         } else if (table === payments) {
           testDbStore.payments = testDbStore.payments.map((p) => {
@@ -1743,6 +1759,8 @@ const mockDrizzle = {
         testDbStore.events = filterFn(testDbStore.events);
       } else if (table === eventRegistrations) {
         testDbStore.eventRegistrations = filterFn(testDbStore.eventRegistrations);
+      } else if (table === tournamentPaymentSubmissions) {
+        testDbStore.tournamentPaymentSubmissions = filterFn(testDbStore.tournamentPaymentSubmissions);
       } else if (table === payments) {
         testDbStore.payments = filterFn(testDbStore.payments);
       } else if (table === processedStripeEvents) {
@@ -1878,6 +1896,7 @@ const mockDrizzle = {
       userDeviceTokens: [...testDbStore.userDeviceTokens],
       events: [...testDbStore.events],
       eventRegistrations: [...testDbStore.eventRegistrations],
+      tournamentPaymentSubmissions: [...testDbStore.tournamentPaymentSubmissions],
       payments: [...testDbStore.payments],
       processedStripeEvents: [...testDbStore.processedStripeEvents],
       tickets: [...testDbStore.tickets],
@@ -1934,6 +1953,7 @@ const mockDrizzle = {
       testDbStore.userDeviceTokens = snapshot.userDeviceTokens;
       testDbStore.events = snapshot.events;
       testDbStore.eventRegistrations = snapshot.eventRegistrations;
+      testDbStore.tournamentPaymentSubmissions = snapshot.tournamentPaymentSubmissions;
       testDbStore.payments = snapshot.payments;
       testDbStore.processedStripeEvents = snapshot.processedStripeEvents;
       testDbStore.tickets = snapshot.tickets;

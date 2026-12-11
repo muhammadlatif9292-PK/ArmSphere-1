@@ -20,6 +20,7 @@ import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
 import '../services/tournament_offline_store.dart';
+import '../widgets/tournament_payment_sheet.dart';
 import 'tournament_screens.dart';
 
 class EventRegistrationScreen extends ConsumerStatefulWidget {
@@ -204,17 +205,52 @@ class _EventRegistrationScreenState
 
   String _formatEntryFeeLabel(Map<String, dynamic>? event) {
     if (event == null) return 'Free Entry';
-    final feePkr =
-        (event['entryFeePkr'] as num?)?.toInt() ??
-        ((event['step1Config'] is Map)
-            ? ((event['step1Config'] as Map)['entryFeePkr'] as num?)?.toInt()
-            : null);
+    final feePkr = _entryFeePkr(event);
     if (feePkr != null) {
       return feePkr <= 0 ? 'Free Entry (0 PKR)' : 'PKR $feePkr';
     }
     final feeCents = (event['registrationFeeCents'] as num?)?.toInt() ?? 0;
     if (feeCents <= 0) return 'Free Entry';
     return formatEventFee(feeCents);
+  }
+
+  int? _entryFeePkr(Map<String, dynamic>? event) {
+    if (event == null) return null;
+    return (event['entryFeePkr'] as num?)?.toInt() ??
+        ((event['step1Config'] is Map)
+            ? ((event['step1Config'] as Map)['entryFeePkr'] as num?)?.toInt()
+            : null);
+  }
+
+  bool _isServerRegistrationId(String? registrationId) {
+    return registrationId != null &&
+        RegExp(
+          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+        ).hasMatch(registrationId);
+  }
+
+  Future<void> _openPaymentSheet({
+    required String registrationId,
+    required String? athleteName,
+  }) async {
+    final submitted = await showTournamentPaymentSheet(
+      context: context,
+      ref: ref,
+      eventId: widget.tournamentId,
+      registrationId: registrationId,
+    );
+    if (!mounted || submitted != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      CrystalSnackBar(
+        content: Text(
+          athleteName == null
+              ? 'Payment submitted for organizer verification.'
+              : 'Payment submitted for $athleteName.',
+        ),
+        backgroundColor: AppTheme.emerald,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   String _formatMatchFormatLabel(Map<String, dynamic>? event) {
@@ -253,7 +289,10 @@ class _EventRegistrationScreenState
         2;
   }
 
-  Future<void> _submit({required bool isUpdating}) async {
+  Future<void> _submit({
+    required bool isUpdating,
+    Map<String, dynamic>? event,
+  }) async {
     if (_formKey.currentState != null && !_formKey.currentState!.validate()) {
       return;
     }
@@ -323,8 +362,9 @@ class _EventRegistrationScreenState
         (authProfile?['prKg'] as num?)?.toDouble();
 
     bool backendSucceeded = false;
+    Map<String, dynamic>? registrationResponse;
     try {
-      await ref.read(tournamentProvider.notifier).registerAthlete(
+      registrationResponse = await ref.read(tournamentProvider.notifier).registerAthlete(
             eventId: widget.tournamentId,
             athleteId: athleteId,
             division: _selectedDivision,
@@ -388,6 +428,22 @@ class _EventRegistrationScreenState
           elo: armAwareElo,
           prKg: realPrKg,
         );
+
+    if (mounted &&
+        backendSucceeded &&
+        !isUpdating &&
+        (_entryFeePkr(event) ?? 0) > 0) {
+      final responseRegistrationId =
+          (registrationResponse?['id'] ?? registrationResponse?['registrationId'])
+              ?.toString();
+      if (responseRegistrationId != null &&
+          _isServerRegistrationId(responseRegistrationId)) {
+        await _openPaymentSheet(
+          registrationId: responseRegistrationId,
+          athleteName: athleteName,
+        );
+      }
+    }
 
     if (mounted) setState(() => _isLoading = false);
 
@@ -1183,6 +1239,34 @@ class _EventRegistrationScreenState
                             isUpdating: isUpdating,
                             isLoading: isEventLoading,
                           ),
+                          if (isUpdating &&
+                              (_entryFeePkr(resolvedEvent) ?? 0) > 0 &&
+                              (existingRegistration?['status'] ?? '')
+                                      .toString()
+                                      .toUpperCase() ==
+                                  'PENDING_PAYMENT') ...[
+                            const SizedBox(height: AppTheme.space12),
+                            OutlinedButton.icon(
+                              onPressed: _isLoading
+                                  ? null
+                                  : () {
+                                      final registrationId =
+                                          (existingRegistration?['id'] ??
+                                                  existingRegistration?[
+                                                      'registrationId'])
+                                              ?.toString();
+                                      if (registrationId != null &&
+                                          _isServerRegistrationId(registrationId)) {
+                                        _openPaymentSheet(
+                                          registrationId: registrationId,
+                                          athleteName: null,
+                                        );
+                                      }
+                                    },
+                              icon: const Icon(Icons.payments_outlined),
+                              label: const Text('Submit tournament payment'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1204,7 +1288,7 @@ class _EventRegistrationScreenState
                   onPrimaryAction:
                       (_isLoading || isEventLoading || realDivisions.isEmpty)
                       ? null
-                      : () => _submit(isUpdating: isUpdating),
+                      : () => _submit(isUpdating: isUpdating, event: resolvedEvent),
                 ),
               ],
             ),

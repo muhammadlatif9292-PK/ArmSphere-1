@@ -34,6 +34,15 @@ import { IdentityVerificationService } from "./identityVerification.js";
 
 const eventStep1ConfigMap = new Map<string, Record<string, any>>();
 
+function getConfiguredEntryFeePkr(event: Record<string, any>): number {
+  const step1Config = event.step1Config;
+  const rawFee = step1Config && typeof step1Config === "object"
+    ? step1Config.entryFeePkr ?? event.entryFeePkr
+    : event.entryFeePkr;
+  const fee = typeof rawFee === "number" ? rawFee : Number(rawFee);
+  return Number.isSafeInteger(fee) && fee >= 0 ? fee : 0;
+}
+
 export interface CanonicalEventDivision {
   id: string;
   divisionId: string;
@@ -1243,7 +1252,12 @@ export class TournamentService {
         status: data.status || "DRAFT",
         organizerId: finalOrganizerId,
         organizationId: finalOrganizationId,
-        paymentMethod: data.paymentMethod || "STRIPE",
+        paymentMethod: getConfiguredEntryFeePkr({
+          entryFeePkr: data.entryFeePkr,
+          step1Config: mergedStep1,
+        }) > 0
+          ? "MANUAL_QR"
+          : data.paymentMethod || "STRIPE",
         paymentQrImageUrl: data.paymentQrImageUrl || null,
         step1Config: mergedStep1 ?? null,
         scheduleMilestones: normalizedMilestones ?? null,
@@ -1502,11 +1516,17 @@ export class TournamentService {
       ...(data as any),
       ...(normalizedMilestones ? { scheduleMilestones: normalizedMilestones } : {}),
     });
+    const usesPkrEntryFee = getConfiguredEntryFeePkr({
+      ...event,
+      ...data,
+      step1Config: mergedStep1,
+    }) > 0;
 
     const [updatedEvent] = await db
       .update(events)
       .set({
         ...dbColumns,
+        ...(usesPkrEntryFee ? { paymentMethod: "MANUAL_QR" } : {}),
         ...(mergedStep1 !== undefined ? { step1Config: mergedStep1 } : {}),
         ...(normalizedMilestones !== undefined ? { scheduleMilestones: normalizedMilestones } : {}),
         updatedAt: new Date()
@@ -1892,7 +1912,11 @@ export class TournamentService {
           )
         );
 
-      const isPaidEvent = event.registrationFeeCents !== null && event.registrationFeeCents !== undefined && event.registrationFeeCents > 0;
+      const isPkrEvent = getConfiguredEntryFeePkr(event as Record<string, any>) > 0;
+      const isPaidEvent = isPkrEvent ||
+        (event.registrationFeeCents !== null &&
+          event.registrationFeeCents !== undefined &&
+          event.registrationFeeCents > 0);
       const isAtCapacity = currentActiveRegs.length >= event.capacity;
       const status = isAtCapacity
         ? "WAITLISTED"
@@ -1922,7 +1946,7 @@ export class TournamentService {
 
       let clientSecret: string | null = null;
 
-      if (status === "PENDING_PAYMENT" && event.paymentMethod !== "MANUAL_QR") {
+      if (status === "PENDING_PAYMENT" && event.paymentMethod !== "MANUAL_QR" && !isPkrEvent) {
         const stripe = getStripe();
         const paymentIntent = await stripe.paymentIntents.create({
           amount: event.registrationFeeCents!,
@@ -4372,6 +4396,12 @@ export class TournamentService {
       if (!isOrganizer && !isAdmin) {
         throw new ForbiddenError("Only the event's organizer or an admin can confirm manual payments.");
       }
+    }
+
+    if (getConfiguredEntryFeePkr(event as Record<string, any>) > 0) {
+      throw new BadRequestError(
+        "PKR payments must be verified through a payment submission.",
+      );
     }
 
     if (!event.registrationFeeCents || event.registrationFeeCents <= 0) {

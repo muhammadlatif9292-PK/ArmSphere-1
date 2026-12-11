@@ -1235,6 +1235,118 @@ class TournamentRepository extends BaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> getTournamentPaymentOptions({
+    required String eventId,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.get(
+      '/tournaments/events/$eventId/payments/options',
+      cancelToken: cancelToken,
+    );
+    return _unwrapMap(response.data);
+  }
+
+  Future<Map<String, dynamic>?> getMyTournamentPayment({
+    required String eventId,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.get(
+      '/tournaments/events/$eventId/payments/me',
+      cancelToken: cancelToken,
+    );
+    final payload = response.data is Map && response.data.containsKey('data')
+        ? response.data['data']
+        : response.data;
+    return payload is Map ? Map<String, dynamic>.from(payload) : null;
+  }
+
+  Future<Map<String, dynamic>> submitTournamentPayment({
+    required String eventId,
+    required String registrationId,
+    required String method,
+    String? transactionReference,
+    String? receiptMimeType,
+    String? receiptImageBase64,
+    CancelToken? cancelToken,
+  }) async {
+    final result = await executeRequest(
+      cacheKey: 'submit_tournament_payment_${eventId}_$registrationId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/tournaments/events/$eventId/payments/submit',
+        data: {
+          'registrationId': registrationId,
+          'method': method,
+          if (transactionReference != null) 'transactionReference': transactionReference,
+          if (receiptMimeType != null) 'receiptMimeType': receiptMimeType,
+          if (receiptImageBase64 != null) 'receiptImageBase64': receiptImageBase64,
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+    await hiveStorage.evictCache('my_tournament_payment_$eventId');
+    return result;
+  }
+
+  Future<List<Map<String, dynamic>>> getTournamentPayments({
+    required String eventId,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.get(
+      '/tournaments/events/$eventId/payments',
+      cancelToken: cancelToken,
+    );
+    return _unwrapList(response.data);
+  }
+
+  Future<Map<String, dynamic>> updateTournamentPaymentConfig({
+    required String eventId,
+    required Map<String, dynamic> config,
+    CancelToken? cancelToken,
+  }) async {
+    final result = await executeRequest(
+      cacheKey: 'update_tournament_payment_config_$eventId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.put(
+        '/tournaments/events/$eventId/payments/config',
+        data: config,
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+    await hiveStorage.evictCache('tournament_payment_options_$eventId');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> reviewTournamentPayment({
+    required String eventId,
+    required String paymentId,
+    required String decision,
+    String? reason,
+    CancelToken? cancelToken,
+  }) async {
+    final result = await executeRequest(
+      cacheKey: 'review_tournament_payment_${eventId}_$paymentId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/tournaments/events/$eventId/payments/$paymentId/review',
+        data: {
+          'decision': decision,
+          if (reason != null) 'reason': reason,
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+    await hiveStorage.evictCache('tournament_payments_$eventId');
+    await hiveStorage.evictCache('event_regs_$eventId');
+    return result;
+  }
+
   Future<List<Map<String, dynamic>>> getEventRegistrations({
     required String eventId,
     CancelToken? cancelToken,

@@ -382,6 +382,31 @@ export const eventRegistrations = pgTable("event_registrations", {
   profileQrCodeIdx: index("idx_event_registrations_profile_qr_code").on(table.profileQrCode),
 }));
 
+export const tournamentPaymentSubmissions = pgTable("tournament_payment_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  registrationId: uuid("registration_id").references(() => eventRegistrations.id).notNull(),
+  tournamentId: uuid("tournament_id").references(() => events.id).notNull(),
+  athleteId: uuid("athlete_id").references(() => athleteProfiles.id).notNull(),
+  organizationId: uuid("organization_id").references(() => organizations.id),
+  method: varchar("method", { length: 32 }).notNull(),
+  amountPkr: integer("amount_pkr").notNull(),
+  transactionReference: varchar("transaction_reference", { length: 128 }),
+  receiptBucket: varchar("receipt_bucket", { length: 255 }),
+  receiptImageKey: text("receipt_image_key"),
+  status: varchar("status", { length: 32 }).notNull().default("PENDING_VERIFICATION"),
+  reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+  reviewNotes: text("review_notes"),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  registrationIdx: index("idx_tournament_payment_submissions_registration").on(table.registrationId),
+  tournamentStatusIdx: index("idx_tournament_payment_submissions_tournament_status").on(table.tournamentId, table.status),
+  referenceUniqueIdx: uniqueIndex("uq_tournament_payment_reference_active")
+    .on(table.organizationId, table.method, table.transactionReference)
+    .where(sql`${table.transactionReference} IS NOT NULL AND ${table.status} IN ('PENDING_VERIFICATION', 'VERIFIED')`),
+}));
+
 export const processedStripeEvents = pgTable("processed_stripe_events", {
   id: varchar("id", { length: 255 }).primaryKey(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
