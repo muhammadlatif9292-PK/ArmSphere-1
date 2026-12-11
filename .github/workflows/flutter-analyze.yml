@@ -103,20 +103,8 @@ jobs:
       working-directory: apps/mobile
 
   build-android-release:
-    name: Android Release ${{ matrix.label }} Build Verification
+    name: Android Release APK Build Verification
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - package_type: apk
-            label: APK
-            artifact_name: armsphere-release-apk
-            artifact_path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
-          - package_type: appbundle
-            label: AppBundle
-            artifact_name: armsphere-release-aab
-            artifact_path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
 
     env:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -189,31 +177,26 @@ jobs:
       - name: Report available build disk space
         run: df -h "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
 
-      - name: Build release ${{ matrix.label }} (production build verification)
+      - name: Build release APK (production build verification)
         shell: bash
         run: |
           set +e
-          build_args=()
-          if [[ "${{ matrix.package_type }}" == "appbundle" ]]; then
-            build_args+=(--verbose)
-          fi
-          flutter build ${{ matrix.package_type }} --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev "${build_args[@]}" 2>&1 | tee "$RUNNER_TEMP/flutter-${{ matrix.package_type }}-build.log"
+          flutter build apk --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev 2>&1 | tee "$RUNNER_TEMP/flutter-apk-build.log"
           status=${PIPESTATUS[0]}
           df -h "$RUNNER_TEMP" "$GITHUB_WORKSPACE"
           {
-            echo '## Android release ${{ matrix.label }} build output'
+            echo '## Android release APK build output'
             echo '```text'
-            tail -n 120 "$RUNNER_TEMP/flutter-${{ matrix.package_type }}-build.log"
+            tail -n 120 "$RUNNER_TEMP/flutter-apk-build.log"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          grep -E '(^|\b)(ERROR|FAILURE|What went wrong|Where|Could not|Execution failed|A problem occurred|Caused by:|^> )' "$RUNNER_TEMP/flutter-${{ matrix.package_type }}-build.log" | head -n 80 | while IFS= read -r line; do
-            echo "::error title=Android release ${{ matrix.label }} build::$line"
+          grep -E '(^|\b)(ERROR|FAILURE|What went wrong|Where|Could not|Execution failed|A problem occurred|Caused by:|^> )' "$RUNNER_TEMP/flutter-apk-build.log" | head -n 80 | while IFS= read -r line; do
+            echo "::error title=Android release APK build::$line"
           done
           exit $status
         working-directory: apps/mobile
 
       - name: Verify Release Artifact Signing State
-        if: matrix.package_type == 'apk'
         run: |
           echo "Inspecting release APK signing certificate..."
           keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk_cert.txt"
@@ -238,16 +221,7 @@ jobs:
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
-        if: matrix.package_type == 'apk'
         with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_path }}
-          retention-days: 14
-
-      - name: Upload release AppBundle artifact
-        uses: actions/upload-artifact@v4
-        if: matrix.package_type == 'appbundle'
-        with:
-          name: ${{ matrix.artifact_name }}
-          path: ${{ matrix.artifact_path }}
+          name: armsphere-release-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 14

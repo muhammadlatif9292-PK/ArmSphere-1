@@ -1,10 +1,15 @@
 # ARMSPHERE — MASTER PROJECT HANDOFF & DAILY WORKFLOW GUIDE
 **Target Audience**: Any AI assistant (Antigravity, Claude, GPT, Argon) or Developer taking over this repository.
-**Last Updated**: 2026-11-15  
-**Active Working Branch**: `feat/aistudio-flutter-sync-v16-20261111`  
-**Latest CI Commit**: `cf9c67f` (All 4/4 Workflows 100% GREEN & Release APK/AAB Verified)  
-**Pull Request**: PR #17 open against `main`  
-**Active Workspaces**: `e:\ArmSphere` (Windows OS / PowerShell)
+**Last Updated**: 2026-12-11
+**Current operating agreement**: Branches, commits, and CI runs change; inspect the active workspace and GitHub Actions rather than relying on stale identifiers below.
+
+### Founder workflow boundary
+
+- All ArmSphere product, feature, architecture, and UI/UX work is done by the founder in Google AI Studio and pushed to GitHub.
+- This workspace is for stabilizing those pushed changes: diagnosing CI, analysis, tests, compilation, and release APK failures, then making only the minimal fixes required.
+- Build and publish the signed release APK only. Do not create an AAB or run `appbundle`/`bundleRelease`; it is not needed and previously wasted CI resources due to runner memory pressure.
+- Do not deploy APIs, apply production migrations, or change live data as part of routine build stabilization.
+- Preserve existing worktree changes. Do not discard unrelated local edits without the founder's explicit direction.
 
 ---
 
@@ -44,99 +49,75 @@ This is the standard daily operating procedure whenever the founder tests the ap
 ┌────────────────────────────────────────────────────────────────────────┐
 │                        DAILY WORKFLOW PIPELINE                         │
 │                                                                        │
-│  [Founder Tests & Identifies Needs]                                    │
+│  [Founder develops all product/UI changes in Google AI Studio]        │
 │         │                                                              │
 │         ▼                                                              │
-│  [Architect Master Prompt for Google AI Studio (Argon)]                │
+│  [Founder pushes changes to GitHub]                                    │
 │         │                                                              │
 │         ▼                                                              │
-│  [Founder runs in Argon & receives Code / Zip (e.g., 13, 14, 15...)]   │
+│  [Inspect exact CI failures and make minimal stabilization fixes]       │
 │         │                                                              │
 │         ▼                                                              │
-│  [Differential Analysis & Safe Extraction (compare zip vs local repo)]  │
+│  [Run focused checks and build signed release APK only]                │
 │         │                                                              │
 │         ▼                                                              │
-│  [Local Code Verification: flutter analyze & npm run build]            │
-│         │                                                              │
-│         ▼                                                              │
-│  [Git Commit & Push to active feature branch]                          │
-│         │                                                              │
-│         ▼                                                              │
-│  [Monitor GitHub Actions CI (4 Workflows) & Auto-Repair Failures]       │
-│         │                                                              │
-│         ▼                                                              │
-│  [Download Production Release Artifacts: APK & AAB]                    │
+│  [Download and test the APK]                                           │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Detailed Execution Steps:
 
-### Step 1: Receiving & Inspecting the Argon Zip
-* The founder works with Argon in Google AI Studio and downloads a zip file (e.g., `13.zip`, `14.zip`, `15.zip`).
-* **NEVER blind-unzip directly over the repository.** Blind unzipping will overwrite working fixes, revert recent improvements, or inject broken imports.
-* Extract the zip into a staging directory (e.g., `scratch/argon_stage/`).
-* Run a differential comparison script (using Python `difflib` or PowerShell) to categorize files:
-  1. *Brand new files*: inspect and copy if clean.
-  2. *Modified screens*: perform line-by-line inspection to verify that only intentional changes are adopted, preserving existing bug fixes and design tokens.
-  3. *Unwanted diffs*: discard regressions, formatting churn, or accidental rollbacks.
+### Step 1: Push feature work from Google AI Studio
+* The founder makes all feature, product, and UI/UX changes in Google AI Studio and pushes them to GitHub.
+* Start local work only after the pushed changes or failing Actions run are identified.
+* Do not recreate, expand, or redesign the feature locally; this workspace handles build and CI stabilization only.
 
-### Step 2: Code Hygiene & Hallucination Checks
-Before committing any changes:
-1. **Search for Forbidden Imports**: Check all Dart files for non-existent packages like `lucide_icons`. Use Flutter Material Icons (`Icons.*`).
-2. **Check Android Files**: Ensure `build.gradle` and `gradle-wrapper.properties` were NOT touched or downgraded.
-3. **Verify File Completeness**: Ensure no file is truncated (ends mid-statement) or zero-byte.
-4. **Check Role Check Invariants**: Ensure UI visibility checks use `auth.activeRole` and NOT `auth.hasRole()` / `auth.hasAnyRole()`.
+### Step 2: Failure-Scoped Inspection
+* Inspect the exact failing workflow step and the files implicated by its logs.
+* Check for issues such as missing imports, truncated files, or unintended Android toolchain changes only when relevant to the failure.
+* Preserve the feature behavior and UI delivered from Google AI Studio; do not broaden the task into a general product audit.
 
-### Step 3: Local Verification
-Run the following checks from PowerShell:
+### Step 3: Focused Local Verification
+Run the smallest checks that cover the observed failure. Do not run redundant builds or tests just to reconfirm unrelated paths.
 ```powershell
-# 1. Analyze Mobile Client
+# Analyze Mobile Client when relevant
 cd e:\ArmSphere\apps\mobile
 flutter analyze
 
-# 2. Build Backend
+# Build Backend only when relevant to the reported CI failure
 cd e:\ArmSphere\apps\api
 npm run build
 ```
 Both must pass with zero compilation errors.
 
 ### Step 4: Commit & Push
-Use clean conventional commit formatting:
+If committing/pushing is part of the requested stabilization, stage only the files changed for that fix. Use the active branch; never rely on a hardcoded branch name or include unrelated worktree edits.
 ```powershell
-cd e:\ArmSphere
-git add <specific files>
-git commit -m "feat(scope): concise description of functional improvement"
-git push origin feat/aistudio-flutter-sync-v16-20261111
+git add <only files changed for this stabilization fix>
+git commit -m "fix(scope): concise description of build or CI fix"
+git push origin HEAD
 ```
 
-### Step 5: GitHub Actions CI Monitoring & Automated Repair
-ArmSphere enforces 4 continuous integration workflows on every push:
-1. **ArmSphere Mobile Flutter Analysis** (`.github/workflows/mobile-flutter-analysis.yml`):
-   - Runs Flutter analyzer and 386+ mobile widget/unit tests.
-   - Builds production release APK and AAB.
-2. **ArmSphere Backend Production Testing CI** (`.github/workflows/backend-production.yml`):
-   - Runs 762+ backend tests with PostgreSQL.
-3. **ArmSphere Enterprise CI/CD Pipeline** (`.github/workflows/enterprise-cicd.yml`)
-4. **ArmSphere Isolated Staging & Real PostgreSQL CI** (`.github/workflows/staging-isolated.yml`)
-
-**Monitoring**:
-Monitor the workflow run using `gh run list --branch feat/aistudio-flutter-sync-v16-20261111 --limit 4`.
+### Step 5: GitHub Actions CI Monitoring & Minimal Repair
+* Inspect the actual workflow files under `.github/workflows` and the specific Actions run for the current pushed commit; workflow names and counts can change.
+* The Android release workflow builds and uploads the APK only. Do not add an AAB build.
+* Avoid rerunning completed jobs or launching duplicate builds when the existing run already provides the needed evidence.
 
 **Repair Protocol**:
 If a workflow fails:
-1. Fetch the exact failed step logs via `gh run view <run_id> --log-failed`.
+1. Fetch the exact failed step logs for the current run.
 2. Locate the failing test name and file line.
 3. Apply the minimal necessary patch (do not refactor unrelated code).
-4. Re-commit and re-push. Repeat until all 4 workflows show **SUCCESS (GREEN)**.
+4. Re-run only the necessary checks and confirm the APK artifact. Do not claim all CI is green unless every relevant workflow has been verified.
 
-### Step 6: Artifact Download
-Once CI passes, download the production artifacts:
-* `build_output/app-release.apk` (approx. 81-82 MB)
-* `build_output/app-release.aab` (approx. 82-83 MB)
+### Step 6: APK Artifact Download
+Once the APK build and upload pass, download `armsphere-release-apk` from the successful Actions run and test that APK on the target Android device.
 
 ---
 
 ## 🎯 4. CURRENT ACTIVE INITIATIVE: TOURNAMENT & ORGANIZATION OVERHAUL
+
+The initiative details below are historical product context, not a request or authorization to implement features in this workspace. The founder owns all feature and UI work in Google AI Studio.
 
 The project is currently executing a major architectural overhaul:
 **The Tournament, Organization, and Athlete Lifecycle System**.
