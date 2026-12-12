@@ -1389,11 +1389,11 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
         expect(lb1_1.athleteAId).toBe("ath-4");
         expect(lb1_1.athleteBId).toBe("ath-3");
 
-        // Play Losers Round 1: ath-3 beats ath-4
+        // Play Losers Round 1: ath-3 (slot B) beats ath-4 (slot A)
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "lb", 1, 1)!.id, winnerId: "ath-3", scoreLine: "3-2" });
+          .send({ matchId: findMatch(bracketId, "lb", 1, 1)!.id, winnerId: "ath-3", scoreLine: "2-3", scorePerspective: "CORNER_ORDERED" });
         expect(res.status).toBe(200);
 
         // Play Winners Final: ath-1 beats ath-2 (ath-1 goes to GF-1, ath-2 drops to LB R2)
@@ -1409,12 +1409,13 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
         expect(lb2_1.athleteAId).toBe("ath-3");
         expect(lb2_1.athleteBId).toBe("ath-2");
 
-        // Play Losers Final: ath-2 beats ath-3
+        // Play Losers Final: ath-2 (slot B) beats ath-3 (slot A) — exercises explicit WINNER_PERSPECTIVE conversion
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "lb", 2, 1)!.id, winnerId: "ath-2", scoreLine: "3-1" });
+          .send({ matchId: findMatch(bracketId, "lb", 2, 1)!.id, winnerId: "ath-2", scoreLine: "3-1", scorePerspective: "WINNER_PERSPECTIVE" });
         expect(res.status).toBe(200);
+        expect(res.body.scoreLine).toBe("1-3");
 
         // Verify Grand Final (gf-1-1) has ath-1 (Winners Winner) vs ath-2 (Losers Winner)
         const gf1_1 = findMatch(bracketId, "gf", 1, 1);
@@ -1422,11 +1423,11 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
         expect(gf1_1.athleteAId).toBe("ath-1");
         expect(gf1_1.athleteBId).toBe("ath-2");
 
-        // Play Grand Final: Loser's Winner ath-2 wins! This triggers a rematch (bracket reset)
+        // Play Grand Final: Loser's Winner ath-2 (slot B) wins! This triggers a rematch (bracket reset)
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "gf", 1, 1)!.id, winnerId: "ath-2", scoreLine: "3-2" });
+          .send({ matchId: findMatch(bracketId, "gf", 1, 1)!.id, winnerId: "ath-2", scoreLine: "2-3", scorePerspective: "CORNER_ORDERED" });
         expect(res.status).toBe(200);
 
         // Verify Grand Final Round 2 is now READY with both athletes
@@ -1569,18 +1570,18 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
         expect(res.status).toBe(200);
 
         // Play LB Round 2:
-        // lb-2-1: ath-2 beats ath-8 (ath-8 eliminated, ath-2 goes to lb-3-1 A)
+        // lb-2-1: ath-2 beats ath-8 (explicit WINNER_PERSPECTIVE conversion)
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "lb", 2, 1)!.id, winnerId: "ath-2", scoreLine: "3-1" });
+          .send({ matchId: findMatch(bracketId, "lb", 2, 1)!.id, winnerId: "ath-2", scoreLine: "3-1", scorePerspective: "WINNER_PERSPECTIVE" });
         expect(res.status).toBe(200);
 
-        // lb-2-2: ath-4 beats ath-6 (ath-6 eliminated, ath-4 goes to lb-3-1 B)
+        // lb-2-2: ath-4 beats ath-6 (explicit WINNER_PERSPECTIVE conversion)
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "lb", 2, 2)!.id, winnerId: "ath-4", scoreLine: "3-2" });
+          .send({ matchId: findMatch(bracketId, "lb", 2, 2)!.id, winnerId: "ath-4", scoreLine: "3-2", scorePerspective: "WINNER_PERSPECTIVE" });
         expect(res.status).toBe(200);
 
         // Verify LB Round 3 is READY and populated
@@ -1618,11 +1619,11 @@ describe("Sprint 5: Tournament & Event Management System Test Suite", () => {
         expect(gf1_1?.athleteBId).toBe("ath-2");
 
         // Play Grand Final Round 1:
-        // gf-1-1: ath-2 beats ath-1 (rematch required, both now have exactly 1 loss)
+        // gf-1-1: ath-2 (slot B) beats ath-1 (slot A) (rematch required, both now have exactly 1 loss)
         res = await request(app)
           .post("/tournaments/matches/result")
           .set("Authorization", authHeader(UserRole.PROVINCIAL_DIRECTOR))
-          .send({ matchId: findMatch(bracketId, "gf", 1, 1)!.id, winnerId: "ath-2", scoreLine: "3-2" });
+          .send({ matchId: findMatch(bracketId, "gf", 1, 1)!.id, winnerId: "ath-2", scoreLine: "2-3", scorePerspective: "CORNER_ORDERED" });
         expect(res.status).toBe(200);
 
         // Verify Grand Final Round 2 is READY and populated with rematch

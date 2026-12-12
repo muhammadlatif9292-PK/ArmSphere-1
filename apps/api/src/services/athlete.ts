@@ -14,6 +14,7 @@ import {
   auditLogs,
   blockedUsers,
   tournamentMatches,
+  brackets,
   matches,
   championshipTitles,
   refereeCertifications,
@@ -29,6 +30,10 @@ import {
   ConflictError, 
   logger 
 } from "@armsphere/core";
+import {
+  buildDeduplicatedHeadToHead,
+  computeDeduplicatedCareerRecord,
+} from "../utils/careerRecord.js";
 import {
   UserRole,
   IdentityVerificationStatus,
@@ -547,53 +552,42 @@ export class AthleteService {
       status: c.status,
     }));
 
-    let wins = 0;
-    let losses = 0;
-    let rightArmWins = 0;
-    let rightArmLosses = 0;
-    let leftArmWins = 0;
-    let leftArmLosses = 0;
-    const seenMatchIds = new Set<string>();
+    const tourneyBracketIds = Array.from(
+      new Set((completedTourneyMatches as any[]).map((tm) => tm?.bracketId).filter(Boolean))
+    ) as string[];
+    const tourneyBracketRows =
+      tourneyBracketIds.length > 0
+        ? await Promise.resolve(
+            db
+              .select({ id: brackets.id, arm: brackets.arm })
+              .from(brackets)
+              .where(inArray(brackets.id, tourneyBracketIds))
+          ).catch(() => [] as any[])
+        : [];
+    const bracketArmById = new Map<string, string>(
+      tourneyBracketRows
+        .filter((b: any) => b?.id && b?.arm)
+        .map((b: any) => [b.id, String(b.arm).toUpperCase()])
+    );
 
-    for (const m of verifiedMatches as any[]) {
-      seenMatchIds.add(m.id);
-      const arm = ((m as any).arm || "RIGHT").toString().toUpperCase();
-      const isWinner = m.winnerId ? candidateIds.includes(m.winnerId) : false;
-      if (isWinner) {
-        wins++;
-        if (arm === "LEFT") leftArmWins++;
-        else rightArmWins++;
-      } else if (m.winnerId) {
-        losses++;
-        if (arm === "LEFT") leftArmLosses++;
-        else rightArmLosses++;
-      }
-    }
-
-    for (const tm of completedTourneyMatches as any[]) {
-      if (seenMatchIds.has(tm.id)) continue;
-      seenMatchIds.add(tm.id);
-      const arm = ((tm as any).arm || "RIGHT").toString().toUpperCase();
-      const isWinner = tm.winnerId ? candidateIds.includes(tm.winnerId) : false;
-      if (isWinner) {
-        wins++;
-        if (arm === "LEFT") leftArmWins++;
-        else rightArmWins++;
-      } else if (tm.winnerId) {
-        losses++;
-        if (arm === "LEFT") leftArmLosses++;
-        else rightArmLosses++;
-      }
-    }
+    const {
+      wins,
+      losses,
+      rightArmWins,
+      rightArmLosses,
+      leftArmWins,
+      leftArmLosses,
+      winRateRight,
+      winRateLeft,
+      winRate,
+    } = computeDeduplicatedCareerRecord({
+      candidateIds,
+      verifiedMatches: verifiedMatches as any[],
+      completedTourneyMatches: completedTourneyMatches as any[],
+      bracketArmById,
+    });
 
     const titlesCount = (activeTitles as any[]).length;
-
-    const totalRight = rightArmWins + rightArmLosses;
-    const totalLeft = leftArmWins + leftArmLosses;
-    const totalAll = wins + losses;
-    const winRateRight = totalRight > 0 ? Math.round((rightArmWins / totalRight) * 1000) / 10 : 0;
-    const winRateLeft = totalLeft > 0 ? Math.round((leftArmWins / totalLeft) * 1000) / 10 : 0;
-    const winRate = totalAll > 0 ? Math.round((wins / totalAll) * 1000) / 10 : 0;
 
     const isOwner = viewerUserId === ownerUserId;
     const isPrivileged = !!(viewerRole && ["SYSTEM_ADMIN", "NATIONAL_DIRECTOR", "PROVINCIAL_DIRECTOR"].includes(viewerRole.toUpperCase()));
@@ -1713,53 +1707,39 @@ export class AthleteService {
       ).catch(() => [] as any[]),
     ]);
 
-    const seenIds = new Set<string>();
-    const combinedH2H: any[] = [];
-    for (const m of tourneyH2H) {
-      if (m?.id) seenIds.add(m.id);
-      combinedH2H.push({
-        id: m.id,
-        winnerId: m.winnerId,
-        arm: (m.arm || "RIGHT").toUpperCase(),
-        scoreLine: m.scoreLine || `${m.athleteAScore ?? 0}-${m.athleteBScore ?? 0}`,
-        round: m.round ?? 1,
-        bracketType: m.bracketType || "TOURNAMENT",
-        date: m.updatedAt || m.createdAt,
-      });
-    }
-    for (const m of sanctionedH2H) {
-      if (m?.id && seenIds.has(m.id)) continue;
-      if (m?.id) seenIds.add(m.id);
-      combinedH2H.push({
-        id: m.id,
-        winnerId: m.winnerId,
-        arm: ((m as any).arm || "RIGHT").toString().toUpperCase(),
-        scoreLine: `${(m as any).challengerScore ?? 0}-${(m as any).opponentScore ?? 0}`,
-        round: 1,
-        bracketType: "SANCTIONED_BOUT",
-        date: m.updatedAt || m.createdAt,
-      });
-    }
+    const h2hBracketIds = Array.from(
+      new Set((tourneyH2H as any[]).map((tm) => tm?.bracketId).filter(Boolean))
+    ) as string[];
+    const h2hBracketRows =
+      h2hBracketIds.length > 0
+        ? await Promise.resolve(
+            db
+              .select({ id: brackets.id, arm: brackets.arm })
+              .from(brackets)
+              .where(inArray(brackets.id, h2hBracketIds))
+          ).catch(() => [] as any[])
+        : [];
+    const h2hBracketArmById = new Map<string, string>(
+      h2hBracketRows
+        .filter((b: any) => b?.id && b?.arm)
+        .map((b: any) => [b.id, String(b.arm).toUpperCase()])
+    );
 
-    let athlete1Wins = 0;
-    let athlete2Wins = 0;
-    let rightArmAthlete1Wins = 0;
-    let rightArmAthlete2Wins = 0;
-    let leftArmAthlete1Wins = 0;
-    let leftArmAthlete2Wins = 0;
-
-    for (const m of combinedH2H) {
-      const arm = (m.arm || "RIGHT").toUpperCase();
-      if (m.winnerId && a1Ids.includes(m.winnerId)) {
-        athlete1Wins++;
-        if (arm === "LEFT") leftArmAthlete1Wins++;
-        else rightArmAthlete1Wins++;
-      } else if (m.winnerId && a2Ids.includes(m.winnerId)) {
-        athlete2Wins++;
-        if (arm === "LEFT") leftArmAthlete2Wins++;
-        else rightArmAthlete2Wins++;
-      }
-    }
+    const {
+      combinedMatches: combinedH2H,
+      athlete1Wins,
+      athlete2Wins,
+      rightArmAthlete1Wins,
+      rightArmAthlete2Wins,
+      leftArmAthlete1Wins,
+      leftArmAthlete2Wins,
+    } = buildDeduplicatedHeadToHead({
+      athlete1Ids: a1Ids,
+      athlete2Ids: a2Ids,
+      sanctionedMatches: sanctionedH2H,
+      tournamentMatches: tourneyH2H,
+      bracketArmById: h2hBracketArmById,
+    });
 
     // Reuse already-computed per-arm and overall win/loss rates from getProfileByUserId
     const extractArmWinRates = (profile: any) => {

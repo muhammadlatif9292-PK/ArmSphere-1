@@ -11,6 +11,7 @@ import '../../../core/providers/post_creation_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_view.dart';
+import '../../../core/widgets/arena_backdrop_scrim.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -353,10 +354,16 @@ class _AthleteTrainingLogScreenState
         msg.contains('not authorized');
   }
 
-  Future<void> _showQuickLogPrSheet(BuildContext context) async {
-    final initialMove = _selectedDiscipline != 'ALL'
-        ? _selectedDiscipline
-        : _canonicalMoves.first.id;
+  Future<void> _showQuickLogPrSheet(
+    BuildContext context, {
+    String? preselectedMoveId,
+    bool autofocusWeight = false,
+  }) async {
+    final initialMove = (preselectedMoveId != null && preselectedMoveId.isNotEmpty)
+        ? preselectedMoveId
+        : (_selectedDiscipline != 'ALL'
+            ? _selectedDiscipline
+            : _canonicalMoves.first.id);
     String selectedMoveId = initialMove;
     final weightCtrl = TextEditingController();
     final repsCtrl = TextEditingController();
@@ -529,6 +536,7 @@ class _AthleteTrainingLogScreenState
                             Expanded(
                               child: TextFormField(
                                 controller: weightCtrl,
+                                autofocus: autofocusWeight,
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                   decimal: true,
@@ -666,10 +674,44 @@ class _AthleteTrainingLogScreenState
                                         ScaffoldMessenger.of(context)
                                             .showSnackBar(
                                           CrystalSnackBar(
-                                            content: Text(
-                                              '$moveLabel PR (${_formatWeightValue(weightVal)} kg) updated in your top carousel!',
+                                            content: Row(
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFF0A0C10),
+                                                    borderRadius: BorderRadius.circular(5),
+                                                    border: Border.all(
+                                                      color: AppTheme.goldPrimary,
+                                                    ),
+                                                  ),
+                                                  child: const Text(
+                                                    'NEW PR',
+                                                    style: TextStyle(
+                                                      fontFamily: AppTheme.fontDisplay,
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w900,
+                                                      letterSpacing: 0.7,
+                                                      color: AppTheme.goldPrimary,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Text(
+                                                    '$moveLabel • ${_formatWeightValue(weightVal)} kg logged',
+                                                    style: const TextStyle(
+                                                      color: AppTheme.textPure,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                            backgroundColor: AppTheme.success,
+                                            backgroundColor: const Color(0xFF1B1F28),
                                             behavior: SnackBarBehavior.floating,
                                           ),
                                         );
@@ -740,68 +782,139 @@ class _AthleteTrainingLogScreenState
     bool isSelf,
   ) {
     if (submittedCards.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: ElevatedActionCard(
-          watermark: ForgedWatermarkType.pulleyAndStrap,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          onTap: isSelf ? () => _showQuickLogPrSheet(context) : null,
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: const Color(0x73D4AF37),
-                    width: 1.0,
-                  ),
-                ),
-                child: const Icon(
+      if (!isSelf) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: ElevatedActionCard(
+            watermark: ForgedWatermarkType.pulleyAndStrap,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: const Row(
+              children: [
+                Icon(
                   Icons.emoji_events_outlined,
                   color: AppTheme.goldPrimary,
                   size: 20,
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'LATEST MOVE PR CAROUSEL',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: AppTheme.goldPrimary,
-                      ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'No move PRs have been submitted by this athlete yet.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      isSelf
-                          ? 'Submit your first lift (Pronation, Riser, Back pressure, Side pressure, Cupping, Containment, Hammer curl, Curve biceps curl, or Lat Drag) to populate your top PR carousel.'
-                          : 'No move PRs have been submitted by this athlete yet.',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        height: 1.35,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isSelf) ...[
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.add_circle_outline_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 22,
+                  ),
                 ),
               ],
-            ],
+            ),
           ),
+        );
+      }
+
+      // WO-09: 9 tappable Armwrestling Lift Ghost Cards preselecting the lift & focusing weight
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.emoji_events_outlined,
+                  size: 15,
+                  color: AppTheme.goldPrimary,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  '9 ARMWRESTLING LIFTS • TAP ANY LIFT TO LOG PR',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    color: AppTheme.goldPrimary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: List.generate(_canonicalMoves.length, (index) {
+                  final move = _canonicalMoves[index];
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      right: index == _canonicalMoves.length - 1 ? 0 : 10,
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        _showQuickLogPrSheet(
+                          context,
+                          preselectedMoveId: move.id,
+                          autofocusWeight: true,
+                        );
+                      },
+                      child: Container(
+                        width: 146,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xCC14171D),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: move.accentColor.withValues(alpha: 0.35),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Icon(move.icon, size: 16, color: move.accentColor),
+                                const Icon(
+                                  Icons.add_circle_outline_rounded,
+                                  size: 16,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              move.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.textPure,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            const Text(
+                              '— kg • Tap to log',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.goldPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -1177,6 +1290,7 @@ class _AthleteTrainingLogScreenState
               domain: ArmSphereStageDomain.training,
             ),
           ),
+          const Positioned.fill(child: ArenaBackdropScrim()),
           RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(trainingLogPRsProvider(athleteId));

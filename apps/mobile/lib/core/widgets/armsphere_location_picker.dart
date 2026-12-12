@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../config/map_config.dart';
 import '../theme/app_theme.dart';
+import '../utils/display_formatters.dart';
 import 'crystal_toast.dart';
 
 /// Immutable location payload returned by [ArmSphereLocationPicker.show].
@@ -107,9 +108,13 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       _hasCoordinates
-                          ? (resolvedAddress != null && resolvedAddress!.trim().isNotEmpty
+                          ? (resolvedAddress != null &&
+                                  resolvedAddress!.trim().isNotEmpty &&
+                                  !ArmSphereFormatters.looksLikeRawCoordinates(
+                                    resolvedAddress,
+                                  )
                               ? resolvedAddress!
-                              : '${latitude!.toStringAsFixed(5)}, ${longitude!.toStringAsFixed(5)}')
+                              : 'Map pin set • Tap to refine location')
                           : subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -170,16 +175,30 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppTheme.voidBackground.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    border: Border.all(color: AppTheme.border),
-                  ),
-                  child: Text(
-                    '${latitude!.toStringAsFixed(4)}, ${longitude!.toStringAsFixed(4)}',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontMono,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.emerald,
+                    border: Border.all(
+                      color: AppTheme.emerald.withValues(alpha: 0.45),
                     ),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 13,
+                        color: AppTheme.emerald,
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'PIN SET',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: AppTheme.emerald,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -356,10 +375,17 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
               _resolvedCity = result.city;
               _resolvedProvince = result.province;
               _resolvedCountry = result.country;
-              _resolvedAddress = result.formattedAddress;
+              _resolvedAddress = ArmSphereFormatters.looksLikeRawCoordinates(
+                result.formattedAddress,
+              )
+                  ? ArmSphereFormatters.formatCleanAddress([
+                      result.city,
+                      result.province,
+                      result.country,
+                    ])
+                  : result.formattedAddress;
             } else if (_resolvedAddress.isEmpty) {
-              _resolvedAddress =
-                  '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+              _resolvedAddress = '';
             }
           });
         } catch (_) {
@@ -502,9 +528,15 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
 
   void _confirmSelection() {
     HapticFeedback.mediumImpact();
-    final fallbackAddress = _resolvedAddress.trim().isNotEmpty
-        ? _resolvedAddress.trim()
-        : '${_selectedPoint.latitude.toStringAsFixed(5)}, ${_selectedPoint.longitude.toStringAsFixed(5)}';
+    final cleanAddress = ArmSphereFormatters.looksLikeRawCoordinates(
+      _resolvedAddress,
+    )
+        ? ArmSphereFormatters.formatCleanAddress([
+            _resolvedCity,
+            _resolvedProvince,
+            _resolvedCountry,
+          ])
+        : _resolvedAddress.trim();
 
     Navigator.of(context).pop(
       ArmSpherePickedLocation(
@@ -513,7 +545,7 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
         city: _resolvedCity.trim(),
         province: _resolvedProvince.trim(),
         country: _resolvedCountry.trim(),
-        formattedAddress: fallbackAddress,
+        formattedAddress: cleanAddress,
       ),
     );
   }
@@ -803,14 +835,26 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
                         ),
                       ),
                       const Spacer(),
-                      Text(
-                        '${_selectedPoint.latitude.toStringAsFixed(5)}, ${_selectedPoint.longitude.toStringAsFixed(5)}',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.textSecondary,
-                        ),
+                      const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.gps_fixed_rounded,
+                            size: 12,
+                            color: AppTheme.emerald,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'PIN LOCKED',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: AppTheme.emerald,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -830,9 +874,12 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
                                 ),
                               )
                             : Text(
-                                _resolvedAddress.isNotEmpty
+                                _resolvedAddress.isNotEmpty &&
+                                        !ArmSphereFormatters.looksLikeRawCoordinates(
+                                          _resolvedAddress,
+                                        )
                                     ? _resolvedAddress
-                                    : '${_selectedPoint.latitude.toStringAsFixed(5)}, ${_selectedPoint.longitude.toStringAsFixed(5)}',
+                                    : 'Map pin placed • Confirm to save location',
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(

@@ -31,6 +31,12 @@ import { StorageService } from "./storage.js";
 import { env } from "../config/env.js";
 import { UserRoleService } from "./userRole.js";
 import { IdentityVerificationService } from "./identityVerification.js";
+import {
+  evaluateMatchResultSemantics,
+  formatMatchScoreForNotification,
+  normalizeSubmittedScoreLine,
+  type ScorePerspective,
+} from "../utils/matchResultSemantics.js";
 
 const eventStep1ConfigMap = new Map<string, Record<string, any>>();
 
@@ -3573,12 +3579,14 @@ export class TournamentService {
   static async submitMatchResult(
     matchId: string,
     winnerId: string,
-    scoreLine: string,
+    scoreLine: string | null | undefined,
     actorId?: string,
     options?: {
       submissionMode?: string;
       overrideReason?: string | null;
       idempotencyKey?: string;
+      scorePerspective?: ScorePerspective | string;
+      winMethod?: string;
     }
   ) {
     if (actorId) {
@@ -3586,9 +3594,20 @@ export class TournamentService {
     }
     const submissionMode = (options?.submissionMode || "NORMAL").trim().toUpperCase();
     const overrideReason = (options?.overrideReason || "").trim();
-    logger.info({ matchId, winnerId, scoreLine, submissionMode }, "Submitting official match result");
+    logger.info(
+      {
+        matchId,
+        winnerId,
+        scoreLine,
+        submissionMode,
+        scorePerspective: options?.scorePerspective,
+        winMethod: options?.winMethod,
+      },
+      "Submitting official match result"
+    );
 
     let auditOverridePayload: Record<string, any> | null = null;
+    let storedCanonicalScoreLine: string | null = null;
 
     const { completedMatch, bracketId } = await db.transaction(async (tx) => {
       const [match] = await (tx as any)
@@ -3653,13 +3672,53 @@ export class TournamentService {
         ? await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.athleteBId)).limit(1)
         : [null];
 
+      if (match.status === "PENDING" || !match.athleteAId || !match.athleteBId) {
+        throw new BadRequestError("Match is not ready for result submission; both competitors must be determined.");
+      }
+
+      if (winnerId !== match.athleteAId && winnerId !== match.athleteBId) {
+        throw new BadRequestError("Winner must be one of the match participants.");
+      }
+
+      let canonicalScoreLine: string | null = null;
+      if (match.status !== "COMPLETED" || submissionMode === "OVERRIDE") {
+        const normalizedScore = normalizeSubmittedScoreLine({
+          scoreLine,
+          winnerId,
+          athleteAId: match.athleteAId,
+          athleteBId: match.athleteBId,
+          scorePerspective: options?.scorePerspective,
+          winMethod: options?.winMethod,
+          allowNonNumeric: true,
+        });
+        canonicalScoreLine = normalizedScore.canonicalScoreLine;
+        storedCanonicalScoreLine = canonicalScoreLine;
+      }
+
       if (match.status === "COMPLETED") {
-        if (
-          submissionMode !== "OVERRIDE" &&
-          match.winnerId === winnerId &&
-          (!scoreLine || match.scoreLine === scoreLine)
-        ) {
-          return { completedMatch: match, bracketId: null as string | null };
+        if (submissionMode !== "OVERRIDE") {
+          let idempotentScoreMatch = false;
+          if (match.winnerId === winnerId) {
+            try {
+              const normalizedRetry = normalizeSubmittedScoreLine({
+                scoreLine,
+                winnerId,
+                athleteAId: match.athleteAId,
+                athleteBId: match.athleteBId,
+                scorePerspective: options?.scorePerspective,
+                winMethod: options?.winMethod,
+                allowNonNumeric: true,
+              });
+              idempotentScoreMatch =
+                !normalizedRetry.canonicalScoreLine ||
+                match.scoreLine === normalizedRetry.canonicalScoreLine;
+            } catch {
+              idempotentScoreMatch = !scoreLine || match.scoreLine === scoreLine;
+            }
+          }
+          if (match.winnerId === winnerId && idempotentScoreMatch) {
+            return { completedMatch: match, bracketId: null as string | null };
+          }
         }
 
         const completedAtMs = new Date(match.updatedAt || match.createdAt || Date.now()).getTime();
@@ -3690,8 +3749,8 @@ export class TournamentService {
               athleteAName: profA?.displayName || "Athlete A",
               athleteBName: profB?.displayName || "Athlete B",
               arm: armUpper,
-              score: match.scoreLine || "3-0",
-              scoreLine: match.scoreLine || "3-0",
+              score: match.scoreLine ?? null,
+              scoreLine: match.scoreLine ?? null,
               winnerId: match.winnerId,
               winnerName: previousWinnerName,
               submittedAt: new Date(match.updatedAt || match.createdAt || Date.now()).toISOString(),
@@ -3740,10 +3799,10 @@ export class TournamentService {
           athleteAName: profA?.displayName || "Athlete A",
           athleteBId: match.athleteBId,
           athleteBName: profB?.displayName || "Athlete B",
-          previousScore: match.scoreLine || "3-0",
+          previousScore: match.scoreLine ?? null,
           previousWinnerId: match.winnerId,
           previousWinnerName,
-          newScore: scoreLine,
+          newScore: canonicalScoreLine,
           newWinnerId: winnerId,
           newWinnerName,
           eloReversalDelta: { athleteA: 0, athleteB: 0 },
@@ -3758,14 +3817,6 @@ export class TournamentService {
         });
       }
 
-      if (match.status === "PENDING" || !match.athleteAId || !match.athleteBId) {
-        throw new BadRequestError("Match is not ready for result submission; both competitors must be determined.");
-      }
-
-      if (winnerId !== match.athleteAId && winnerId !== match.athleteBId) {
-        throw new BadRequestError("Winner must be one of the match participants.");
-      }
-
       const tableId = (match as any).tableId;
 
       // Save winner result
@@ -3773,7 +3824,7 @@ export class TournamentService {
         .update(tournamentMatches)
         .set({
           winnerId,
-          scoreLine,
+          scoreLine: canonicalScoreLine,
           status: "COMPLETED",
           updatedAt: new Date()
         })
@@ -3848,6 +3899,16 @@ export class TournamentService {
         : [null];
       const winnerProfile = winnerId === aId ? profA : profB;
       const loserProfile = winnerId === aId ? profB : profA;
+      const notifSemantics = evaluateMatchResultSemantics({
+        scoreLine: storedCanonicalScoreLine ?? (completedMatch as any)?.scoreLine ?? null,
+        winnerId,
+        challengerId: aId,
+        opponentId: bId,
+        status: "COMPLETED",
+        winMethod: options?.winMethod ?? null,
+        source: "TOURNAMENT_MATCHES",
+      });
+      const notifScoreLabel = formatMatchScoreForNotification(notifSemantics);
       if (winnerProfile?.userId) {
         await db.insert(notifications).values({
           userId: winnerProfile.userId,
@@ -3855,7 +3916,7 @@ export class TournamentService {
           priority: "HIGH",
           status: "UNREAD",
           title: "Tournament Bout Victory Recorded",
-          content: `Official result confirmed (${scoreLine}) vs ${loserProfile?.displayName || "opponent"}. You advance in the bracket.`,
+          content: `Official result confirmed (${notifScoreLabel}) vs ${loserProfile?.displayName || "opponent"}. You advance in the bracket.`,
         });
       }
       if (loserProfile?.userId) {
@@ -3865,7 +3926,7 @@ export class TournamentService {
           priority: "HIGH",
           status: "UNREAD",
           title: "Tournament Bout Result Recorded",
-          content: `Official result confirmed (${scoreLine}) vs ${winnerProfile?.displayName || "opponent"}. Check the live bracket for your next placement.`,
+          content: `Official result confirmed (${notifScoreLabel}) vs ${winnerProfile?.displayName || "opponent"}. Check the live bracket for your next placement.`,
         });
       }
     } catch (_) {}
@@ -4148,6 +4209,14 @@ export class TournamentService {
       matches: matchesList.map((m) => {
         const athleteA = m.athleteAId ? athleteMap.get(m.athleteAId) : null;
         const athleteB = m.athleteBId ? athleteMap.get(m.athleteBId) : null;
+        const semantics = evaluateMatchResultSemantics({
+          scoreLine: m.scoreLine ?? null,
+          winnerId: m.winnerId,
+          challengerId: m.athleteAId,
+          opponentId: m.athleteBId,
+          status: m.status,
+          source: "TOURNAMENT_MATCHES",
+        });
         return {
           id: m.id,
           round: m.round,
@@ -4160,7 +4229,17 @@ export class TournamentService {
           athleteAElo: athleteA ? (bracket.arm === "LEFT" ? athleteA.leftArmElo : athleteA.rightArmElo) : null,
           athleteBElo: athleteB ? (bracket.arm === "LEFT" ? athleteB.leftArmElo : athleteB.rightArmElo) : null,
           winnerId: m.winnerId,
-          scoreLine: m.scoreLine,
+          scoreLine: semantics.rawScoreLine,
+          scoreA: semantics.parsedScoreA,
+          scoreB: semantics.parsedScoreB,
+          parsedScoreA: semantics.parsedScoreA,
+          parsedScoreB: semantics.parsedScoreB,
+          resultMethod: semantics.resultMethod,
+          scoreOrientationStatus: semantics.scoreOrientationStatus,
+          scoreWinnerMismatch: semantics.scoreWinnerMismatch,
+          scoreUnit: semantics.scoreUnit,
+          pinDominanceAvailable: semantics.pinDominanceAvailable,
+          lifecycleCategory: semantics.lifecycleCategory,
           status: m.status,
           tableId: m.tableId,
           refereeId: m.refereeId,
@@ -4306,6 +4385,15 @@ export class TournamentService {
       const eloA = this.resolveArmAwareElo(statsA?.profile, canonicalArm);
       const eloB = this.resolveArmAwareElo(statsB?.profile, canonicalArm);
 
+      const semantics = evaluateMatchResultSemantics({
+        scoreLine: m.scoreLine ?? null,
+        winnerId: m.winnerId,
+        challengerId: m.athleteAId,
+        opponentId: m.athleteBId,
+        status: m.status,
+        source: "TOURNAMENT_MATCHES",
+      });
+
       return {
         id: m.id,
         bracketId: m.bracketId,
@@ -4332,7 +4420,17 @@ export class TournamentService {
         athleteAPrKg: statsA?.prKg ?? null,
         athleteBPrKg: statsB?.prKg ?? null,
         winnerId: m.winnerId,
-        scoreLine: m.scoreLine,
+        scoreLine: semantics.rawScoreLine,
+        scoreA: semantics.parsedScoreA,
+        scoreB: semantics.parsedScoreB,
+        parsedScoreA: semantics.parsedScoreA,
+        parsedScoreB: semantics.parsedScoreB,
+        resultMethod: semantics.resultMethod,
+        scoreOrientationStatus: semantics.scoreOrientationStatus,
+        scoreWinnerMismatch: semantics.scoreWinnerMismatch,
+        scoreUnit: semantics.scoreUnit,
+        pinDominanceAvailable: semantics.pinDominanceAvailable,
+        lifecycleCategory: semantics.lifecycleCategory,
         status: m.status,
         tableId: m.tableId,
         refereeId: m.refereeId,

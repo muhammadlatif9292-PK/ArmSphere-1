@@ -794,6 +794,9 @@ class MatchRepository extends BaseRepository {
             'idem_match_${normalizedPayload['challengerId']}_${normalizedPayload['opponentId']}_${normalizedPayload['arm'] ?? 'RIGHT'}_${normalizedPayload['submissionMode'] ?? 'NORMAL'}_${DateTime.now().millisecondsSinceEpoch}')
         .trim();
     normalizedPayload['idempotencyKey'] = idempotencyKey;
+    if (normalizedPayload['scorePerspective'] == null) {
+      normalizedPayload['scorePerspective'] = 'CORNER_ORDERED';
+    }
 
     // If offline, enqueue transaction to offline sync manager
     try {
@@ -1626,6 +1629,8 @@ class TournamentRepository extends BaseRepository {
     required String matchId,
     required String winnerId,
     required String scoreLine,
+    String scorePerspective = 'CORNER_ORDERED',
+    String? winMethod,
     String submissionMode = 'NORMAL',
     String? overrideReason,
     String? targetMatchId,
@@ -1640,6 +1645,9 @@ class TournamentRepository extends BaseRepository {
       'matchId': matchId,
       'winnerId': winnerId,
       'scoreLine': scoreLine,
+      'scorePerspective': scorePerspective,
+      if (winMethod != null && winMethod.trim().isNotEmpty)
+        'winMethod': winMethod.trim().toUpperCase(),
       'submissionMode': normalizedMode,
       'idempotencyKey': resolvedIdempotencyKey,
       if (overrideReason != null && overrideReason.trim().isNotEmpty)
@@ -2197,21 +2205,38 @@ class RankingsRepository extends BaseRepository {
 
   Future<List<Map<String, dynamic>>> getLeaderboards({
     String arm = 'RIGHT',
+    String? division,
+    String? weightClass,
+    String? country,
     String? province,
     String? search,
+    String? cursor,
     int limit = 50,
     CancelToken? cancelToken,
   }) async {
+    final normalizedWc =
+        (weightClass != null && weightClass.trim().isNotEmpty && weightClass.trim().toUpperCase() != 'ALL')
+            ? weightClass.trim()
+            : null;
+    final normalizedDivision =
+        (division != null && division.trim().isNotEmpty && division.trim().toUpperCase() != 'ALL')
+            ? division.trim().toUpperCase()
+            : null;
     return executeRequest(
-      cacheKey: 'leaderboards_v3_${arm}_${province ?? 'all'}_${search ?? ''}_$limit',
+      cacheKey:
+          'leaderboards_v4_${arm}_${normalizedDivision ?? 'all'}_${normalizedWc ?? 'all'}_${country ?? 'all'}_${province ?? 'all'}_${search ?? ''}_${cursor ?? ''}_$limit',
       cancelToken: cancelToken,
       request: (token) => dioClient.dio.get(
         '/rankings/leaderboard',
         queryParameters: {
           'arm': arm,
           'limit': limit,
+          if (normalizedDivision != null) 'division': normalizedDivision,
+          if (normalizedWc != null) 'weightClass': normalizedWc,
+          if (country != null && country.isNotEmpty) 'country': country,
           if (province != null && province.isNotEmpty) 'province': province,
           if (search != null && search.isNotEmpty) 'search': search,
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
         },
         cancelToken: token,
       ),

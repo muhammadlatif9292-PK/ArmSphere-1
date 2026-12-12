@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
@@ -447,8 +448,13 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                       subtitle: 'Defaults to current map center — tap to adjust exact pin',
                       latitude: _latitude,
                       longitude: _longitude,
-                      resolvedAddress: _resolvedAddress ??
-                          '${_latitude.toStringAsFixed(5)}, ${_longitude.toStringAsFixed(5)}',
+                      resolvedAddress: (_resolvedAddress != null &&
+                              _resolvedAddress!.trim().isNotEmpty &&
+                              !ArmSphereFormatters.looksLikeRawCoordinates(
+                                _resolvedAddress,
+                              ))
+                          ? _resolvedAddress
+                          : 'Pinned on Radar • Tap to adjust location',
                       onPickLocation: _pickLocation,
                     ),
                     const SizedBox(height: 18),

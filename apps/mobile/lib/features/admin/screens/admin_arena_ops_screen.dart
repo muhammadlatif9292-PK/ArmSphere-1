@@ -60,11 +60,17 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
   // ===========================================================================
   int parseScore(dynamic match, int playerIndex) {
     if (match == null) return 0;
-    if (playerIndex == 0 && match['scoreA'] != null) {
-      return int.tryParse(match['scoreA'].toString()) ?? 0;
+    if (playerIndex == 0) {
+      final canonicalA = match['parsedScoreA'] ?? match['scoreA'];
+      if (canonicalA != null) {
+        return int.tryParse(canonicalA.toString()) ?? 0;
+      }
     }
-    if (playerIndex == 1 && match['scoreB'] != null) {
-      return int.tryParse(match['scoreB'].toString()) ?? 0;
+    if (playerIndex == 1) {
+      final canonicalB = match['parsedScoreB'] ?? match['scoreB'];
+      if (canonicalB != null) {
+        return int.tryParse(canonicalB.toString()) ?? 0;
+      }
     }
 
     final scoreLine = match['scoreLine']?.toString() ?? '';
@@ -279,8 +285,8 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           Text(
                             (match['status'] ?? '').toString().toUpperCase() ==
                                     'OVERRIDDEN'
-                                ? 'Original Score: ${match['scoreLine'] ?? '3-0'}  →  Replaced by: ${match['replacedByScore'] ?? 'Override'}'
-                                : 'Overrode Prior Score: ${match['previousScore'] ?? 'Prior'}  →  New Score: ${match['scoreLine'] ?? '3-0'}',
+                                ? 'Original Score: ${match['scoreLine'] ?? 'Not Recorded'}  →  Replaced by: ${match['replacedByScore'] ?? 'Override'}'
+                                : 'Overrode Prior Score: ${match['previousScore'] ?? 'Prior'}  →  New Score: ${match['scoreLine'] ?? 'Not Recorded'}',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,

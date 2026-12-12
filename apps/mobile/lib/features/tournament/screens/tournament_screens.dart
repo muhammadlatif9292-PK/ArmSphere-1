@@ -343,22 +343,12 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
     // Official-event eligibility check: intercept unverified athletes cleanly,
     // preserve their return target, and route them to Tier 1 / Tier 2 verification.
-    VerificationStatusSummary verificationStatus;
-    try {
-      verificationStatus = await ref.read(verificationStatusProvider.future);
-    } catch (_) {
-      verificationStatus = VerificationStatusSummary.unverified();
-    }
-    if (!mounted) return;
-    if (!verificationStatus.officialEventEligible) {
-      await showOfficialEventVerificationGateDialog(
-        context: context,
-        ref: ref,
-        status: verificationStatus,
-        returnRoute: '/tournament/${widget.tournamentId}/register',
-      );
-      return;
-    }
+    final allowed = await ensureOfficialEventVerified(
+      context: context,
+      ref: ref,
+      returnRoute: '/tournament/${widget.tournamentId}/register',
+    );
+    if (!allowed || !mounted) return;
 
     final result = await context.push<Map<String, dynamic>>(
       '/tournament/${widget.tournamentId}/register',
@@ -920,8 +910,16 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         const SizedBox(height: 16),
 
                         // 1. Overview Metrics Strip (Schedule, Entry Fee, Capacity, Sanctioning)
-                        ElevatedActionCard(
+                        Container(
                           padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xE614171D),
+                            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+                            border: Border.all(
+                              color: const Color(0x28FFFFFF),
+                              width: 1.0,
+                            ),
+                          ),
                           child: Column(
                             children: [
                               Row(
@@ -1146,7 +1144,10 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  (event['venue'] ?? event['venueName'] ?? 'Sanctioned Competition Facility').toString(),
+                                  ArmSphereFormatters.formatPublicLocation(
+                                    venueName: (event['venue'] ?? event['venueName'])?.toString(),
+                                    fallback: 'Sanctioned Competition Facility',
+                                  ),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 13,
@@ -1158,10 +1159,15 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   location,
                                   style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                                 ),
-                                if (event['venueAddress'] != null) ...[
+                                if (event['venueAddress'] != null &&
+                                    ArmSphereFormatters.formatCleanAddress([
+                                      event['venueAddress'].toString(),
+                                    ]).isNotEmpty) ...[
                                   const SizedBox(height: 4),
                                   Text(
-                                    event['venueAddress'].toString(),
+                                    ArmSphereFormatters.formatCleanAddress([
+                                      event['venueAddress'].toString(),
+                                    ]),
                                     style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
                                   ),
                                 ],

@@ -25,6 +25,10 @@ import { UserRole } from "@armsphere/types";
 import { scheduleJob, SCHEDULED_JOB_TYPES, processedJobsTracker } from "./scheduledJobs.js";
 import { MatchService } from "./match.js";
 import { UserRoleService } from "./userRole.js";
+import {
+  normalizeSubmittedScoreLine,
+  type ScorePerspective,
+} from "../utils/matchResultSemantics.js";
 import crypto from "crypto";
 
 export class AdministrationService {
@@ -669,8 +673,16 @@ export class AdministrationService {
     };
   }
 
-  static async scoreCorrection(matchId: string, winnerId: string, scoreLine: string, reviewerId: string) {
-    logger.info({ matchId, winnerId, scoreLine }, "Correcting match score and outcome");
+  static async scoreCorrection(
+    matchId: string,
+    winnerId: string,
+    scoreLine: string,
+    reviewerId: string,
+    scorePerspective?: ScorePerspective | string
+  ) {
+    logger.info({ matchId, winnerId, scoreLine, scorePerspective }, "Correcting match score and outcome");
+
+    let canonicalScoreLine = scoreLine;
 
     const [matchRecord] = await db.select().from(matches).where(eq(matches.id, matchId));
     if (matchRecord) {
@@ -691,6 +703,16 @@ export class AdministrationService {
         throw new BadRequestError("Corrected winner must be one of the match participants");
       }
 
+      const normalized = normalizeSubmittedScoreLine({
+        scoreLine,
+        winnerId,
+        athleteAId: matchRecord.challengerId,
+        athleteBId: matchRecord.opponentId,
+        scorePerspective,
+        allowNonNumeric: false,
+      });
+      canonicalScoreLine = normalized.canonicalScoreLine!;
+
       const wasVerified = matchRecord.status === "VERIFIED";
 
       if (wasVerified) {
@@ -699,7 +721,7 @@ export class AdministrationService {
 
       await db
         .update(matches)
-        .set({ winnerId, scoreLine, status: "PENDING_VERIFICATION", updatedAt: new Date() })
+        .set({ winnerId, scoreLine: canonicalScoreLine, status: "PENDING_VERIFICATION", updatedAt: new Date() })
         .where(eq(matches.id, matchId));
 
       await MatchService.verifyMatch(matchId, reviewerId);
@@ -711,6 +733,17 @@ export class AdministrationService {
       if (winnerId !== tMatch.athleteAId && winnerId !== tMatch.athleteBId) {
         throw new BadRequestError("Corrected winner must be one of the match participants");
       }
+      if (tMatch.athleteAId && tMatch.athleteBId) {
+        const normalized = normalizeSubmittedScoreLine({
+          scoreLine,
+          winnerId,
+          athleteAId: tMatch.athleteAId,
+          athleteBId: tMatch.athleteBId,
+          scorePerspective,
+          allowNonNumeric: true,
+        });
+        canonicalScoreLine = normalized.canonicalScoreLine ?? scoreLine;
+      }
       // Tournament matches are not currently evidenced anywhere in this
       // repository as feeding the same ELO ledger/rating system standard
       // matches do — left as a direct field update, not expanded into
@@ -718,7 +751,7 @@ export class AdministrationService {
       // actually participate in it.
       await db
         .update(tournamentMatches)
-        .set({ winnerId, scoreLine, status: "COMPLETED", updatedAt: new Date() })
+        .set({ winnerId, scoreLine: canonicalScoreLine, status: "COMPLETED", updatedAt: new Date() })
         .where(eq(tournamentMatches.id, matchId));
     }
 
@@ -726,7 +759,7 @@ export class AdministrationService {
     await db.insert(auditLogs).values({
       userId: reviewerId,
       action: "MATCH_SCORE_CORRECTED",
-      details: { matchId, winnerId, scoreLine },
+      details: { matchId, winnerId, scoreLine: canonicalScoreLine },
     });
 
     return { success: true };

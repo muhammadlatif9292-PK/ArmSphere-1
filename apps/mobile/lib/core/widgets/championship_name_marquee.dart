@@ -1,22 +1,20 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../features/athlete/models/physical_biometrics.dart';
 import '../theme/app_theme.dart';
 import 'crystal_slash_painter.dart';
 
-/// Smart Broadcast Nameplate & Auto-Gliding Ticker for Athlete Names.
+/// Broadcast Nameplate for Athlete & Event Titles (WO-07 Anti-Marquee).
 ///
-/// - When [text] fits within the available horizontal constraints, renders a
-///   crisp static [Text] widget with zero unnecessary animation overhead.
-/// - When [text] overflows the available width (e.g., long athlete names such as
-///   "Muhammad Hamad Latif"), smoothly glides horizontally back and forth with
-///   pause-at-start and pause-at-end choreography and soft optical edge fades,
-///   eliminating ugly "..." truncation.
-class ChampionshipNameMarquee extends StatefulWidget {
+/// Renders crisp, static responsive typography without horizontal auto-scrolling
+/// ticker loops, timers, or per-row GPU shader masks. Preserves the legacy
+/// constructor parameters (`velocityPxPerSecond`, `startPause`, `endPause`) for
+/// drop-in compatibility across existing call sites.
+class ChampionshipNameMarquee extends StatelessWidget {
   final String text;
   final TextStyle style;
   final TextAlign textAlign;
+  final int maxLines;
   final double velocityPxPerSecond;
   final Duration startPause;
   final Duration endPause;
@@ -27,200 +25,23 @@ class ChampionshipNameMarquee extends StatefulWidget {
     String? name,
     required this.style,
     this.textAlign = TextAlign.start,
+    this.maxLines = 1,
     this.velocityPxPerSecond = 26.0,
     this.startPause = const Duration(milliseconds: 1800),
     this.endPause = const Duration(milliseconds: 1400),
   })  : text = text ?? name ?? '',
-        assert(text != null || name != null, 'Either text or name must be provided');
-
-  @override
-  State<ChampionshipNameMarquee> createState() =>
-      _ChampionshipNameMarqueeState();
-}
-
-class _ChampionshipNameMarqueeState extends State<ChampionshipNameMarquee> {
-  final ScrollController _scrollController = ScrollController();
-  Timer? _loopTimer;
-  bool _isDisposed = false;
-  double _lastMaxOverflow = 0.0;
-
-  @override
-  void didUpdateWidget(covariant ChampionshipNameMarquee oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text) {
-      _loopTimer?.cancel();
-      if (_scrollController.hasClients) {
-        _scrollController.jumpTo(0.0);
-      }
-      _lastMaxOverflow = 0.0;
-    }
-  }
-
-  void _ensureGlideLoop(double overflowDistance) {
-    if (_isDisposed || overflowDistance <= 2.0) {
-      _loopTimer?.cancel();
-      _loopTimer = null;
-      return;
-    }
-    if ((_lastMaxOverflow - overflowDistance).abs() < 1.5 &&
-        _loopTimer != null) {
-      return;
-    }
-    _lastMaxOverflow = overflowDistance;
-    _loopTimer?.cancel();
-    _scheduleNextCycle(overflowDistance);
-  }
-
-  void _scheduleNextCycle(double overflowDistance) {
-    if (_isDisposed) return;
-    _loopTimer = Timer(widget.startPause, () async {
-      if (_isDisposed || !mounted || !_scrollController.hasClients) return;
-      final double maxExtent = _scrollController.position.maxScrollExtent;
-      if (maxExtent <= 2.0) return;
-
-      final int forwardMs =
-          ((maxExtent / widget.velocityPxPerSecond) * 1000).round().clamp(
-                900,
-                9000,
-              );
-      try {
-        await _scrollController.animateTo(
-          maxExtent,
-          duration: Duration(milliseconds: forwardMs),
-          curve: Curves.easeInOutSine,
-        );
-      } catch (_) {
-        return;
-      }
-
-      if (_isDisposed || !mounted) return;
-      await Future<void>.delayed(widget.endPause);
-      if (_isDisposed || !mounted || !_scrollController.hasClients) return;
-
-      try {
-        await _scrollController.animateTo(
-          0.0,
-          duration: Duration(milliseconds: (forwardMs * 0.85).round()),
-          curve: Curves.easeInOutSine,
-        );
-      } catch (_) {
-        return;
-      }
-
-      if (!_isDisposed && mounted) {
-        _scheduleNextCycle(maxExtent);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _isDisposed = true;
-    _loopTimer?.cancel();
-    _scrollController.dispose();
-    super.dispose();
-  }
+        assert(text != null || name != null,
+            'Either text or name must be provided');
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (!constraints.hasBoundedWidth || constraints.maxWidth <= 0) {
-          return Text(
-            widget.text,
-            style: widget.style,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: widget.textAlign,
-          );
-        }
-
-        final textScaler = MediaQuery.textScalerOf(context);
-        final textDirection = Directionality.of(context);
-        final painter = TextPainter(
-          text: TextSpan(text: widget.text, style: widget.style),
-          maxLines: 1,
-          textDirection: textDirection,
-          textScaler: textScaler,
-        )..layout();
-
-        final double textWidth = painter.width;
-        final double textHeight = painter.height;
-        painter.dispose();
-
-        final double availableWidth = constraints.maxWidth;
-        final double overflow = textWidth - availableWidth;
-
-        // Fits cleanly: render crisp static Text with zero scroll overhead.
-        if (overflow <= 2.0) {
-          _loopTimer?.cancel();
-          _loopTimer = null;
-          if (widget.textAlign == TextAlign.start) {
-            return Text(
-              widget.text,
-              style: widget.style,
-              maxLines: 1,
-              softWrap: false,
-              textAlign: widget.textAlign,
-            );
-          }
-          return SizedBox(
-            width: availableWidth,
-            child: Text(
-              widget.text,
-              style: widget.style,
-              maxLines: 1,
-              softWrap: false,
-              textAlign: widget.textAlign,
-            ),
-          );
-        }
-
-        // Overflows: schedule smooth auto-glide ticker and apply subtle right/left optical fade.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _ensureGlideLoop(overflow + 10.0);
-          }
-        });
-
-        return SizedBox(
-          width: availableWidth,
-          height: textHeight + 2.0,
-          child: ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (Rect bounds) {
-              return const LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                stops: <double>[0.0, 0.03, 0.92, 1.0],
-                colors: <Color>[
-                  Color(0xD9FFFFFF),
-                  Color(0xFFFFFFFF),
-                  Color(0xFFFFFFFF),
-                  Color(0x00FFFFFF),
-                ],
-              ).createShader(bounds);
-            },
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12.0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    widget.text,
-                    style: widget.style,
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return Text(
+      text,
+      style: style,
+      maxLines: maxLines,
+      softWrap: maxLines > 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
     );
   }
 }
@@ -636,7 +457,10 @@ class _BiometricsHorizontalCarouselState
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
               final spec = metrics[index];
-              return _BiometricCarouselCard(spec: spec);
+              return _BiometricCarouselCard(
+                spec: spec,
+                onTap: widget.onEditTap,
+              );
             },
           ),
         ),
@@ -708,8 +532,12 @@ class _BiometricsHorizontalCarouselState
 
 class _BiometricCarouselCard extends StatelessWidget {
   final BiometricMetricSpec spec;
+  final VoidCallback? onTap;
 
-  const _BiometricCarouselCard({required this.spec});
+  const _BiometricCarouselCard({
+    required this.spec,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -718,14 +546,17 @@ class _BiometricCarouselCard extends StatelessWidget {
     final double cardWidth = spec.isWide
         ? (isCompactScreen ? 156.0 : 172.0)
         : (isCompactScreen ? 136.0 : 148.0);
+    final bool isUnset = spec.value.trim().toLowerCase() == 'not set';
 
-    return Container(
+    final cardContent = Container(
       width: cardWidth,
       decoration: BoxDecoration(
-        color: const Color(0x4704060B),
+        color: const Color(0xCC14171D),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: spec.accentColor.withValues(alpha: 0.42),
+          color: isUnset
+              ? AppTheme.goldPrimary.withValues(alpha: 0.32)
+              : spec.accentColor.withValues(alpha: 0.42),
           width: 1.0,
         ),
       ),
@@ -772,43 +603,70 @@ class _BiometricCarouselCard extends StatelessWidget {
                 textBaseline: TextBaseline.alphabetic,
                 children: [
                   Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            spec.value,
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.w800,
-                              fontSize: spec.isWide ? 15.5 : 21.0,
-                              letterSpacing: spec.isWide ? 0.3 : -0.3,
-                              color: AppTheme.textPure,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
+                    child: isUnset && onTap != null
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: const [
+                              Icon(
+                                Icons.add_circle_outline_rounded,
+                                size: 15,
+                                color: AppTheme.goldPrimary,
+                              ),
+                              SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  'Tap to set',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                    color: AppTheme.goldLight,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  spec.value,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: spec.isWide ? 15.5 : 21.0,
+                                    letterSpacing: spec.isWide ? 0.3 : -0.3,
+                                    color: isUnset
+                                        ? AppTheme.textMuted
+                                        : AppTheme.textPure,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ],
+                                    shadows: AppTheme.crystalTextShadows,
+                                  ),
+                                ),
+                                if (spec.unit != null) ...[
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    spec.unit!,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.0,
+                                      color: spec.accentColor,
+                                    ),
+                                  ),
+                                ],
                               ],
-                              shadows: AppTheme.crystalTextShadows,
                             ),
                           ),
-                          if (spec.unit != null) ...[
-                            const SizedBox(width: 3),
-                            Text(
-                              spec.unit!,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12.0,
-                                color: spec.accentColor,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -826,6 +684,20 @@ class _BiometricCarouselCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+
+    if (onTap == null) return cardContent;
+    return Semantics(
+      button: true,
+      label: isUnset ? 'Add ${spec.label}' : 'Edit ${spec.label}',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: cardContent,
         ),
       ),
     );

@@ -789,6 +789,103 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                   ),
                 ),
 
+                // WO-10 Quick Signal-Type Filter Strip (All, Events, Venues, Beacons)
+                if (!_personalScopeOnly) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 32,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _RadarQuickFilterChip(
+                          label: 'All',
+                          icon: Icons.radar_rounded,
+                          isSelected: radarState.filter.showEvents &&
+                              radarState.filter.showVenues &&
+                              radarState.filter.showBeacons &&
+                              radarState.filter.showAthletes,
+                          accentColor: AppTheme.goldPrimary,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(radarProvider.notifier).updateFilter(
+                                  radarState.filter.copyWith(
+                                    showEvents: true,
+                                    showVenues: true,
+                                    showAthletes: true,
+                                    showBeacons: true,
+                                    showInformalEvents: true,
+                                  ),
+                                );
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _RadarQuickFilterChip(
+                          label: 'Events',
+                          icon: Icons.emoji_events_outlined,
+                          isSelected: radarState.filter.showEvents &&
+                              !radarState.filter.showVenues &&
+                              !radarState.filter.showBeacons,
+                          accentColor: AppTheme.crimson,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(radarProvider.notifier).updateFilter(
+                                  radarState.filter.copyWith(
+                                    showEvents: true,
+                                    showVenues: false,
+                                    showAthletes: false,
+                                    showBeacons: false,
+                                    showInformalEvents: true,
+                                  ),
+                                );
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _RadarQuickFilterChip(
+                          label: 'Venues',
+                          icon: Icons.storefront_outlined,
+                          isSelected: !radarState.filter.showEvents &&
+                              radarState.filter.showVenues &&
+                              !radarState.filter.showBeacons,
+                          accentColor: AppTheme.emerald,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(radarProvider.notifier).updateFilter(
+                                  radarState.filter.copyWith(
+                                    showEvents: false,
+                                    showVenues: true,
+                                    showAthletes: false,
+                                    showBeacons: false,
+                                    showInformalEvents: false,
+                                  ),
+                                );
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        _RadarQuickFilterChip(
+                          label: 'Beacons',
+                          icon: Icons.podcasts_rounded,
+                          isSelected: !radarState.filter.showEvents &&
+                              !radarState.filter.showVenues &&
+                              radarState.filter.showBeacons,
+                          accentColor: AppTheme.cyan,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref.read(radarProvider.notifier).updateFilter(
+                                  radarState.filter.copyWith(
+                                    showEvents: false,
+                                    showVenues: false,
+                                    showAthletes: false,
+                                    showBeacons: true,
+                                    showInformalEvents: false,
+                                  ),
+                                );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
                 // Personal Scope Banner: Ghost Mode notice + quick toggle & Personal/Public scope switch
                 if (_personalScopeOnly) ...[
                   const SizedBox(height: 8),
@@ -1221,3 +1318,71 @@ class _FloatingMapButton extends StatelessWidget {
     );
   }
 }
+
+class _RadarQuickFilterChip extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isSelected;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _RadarQuickFilterChip({
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Color.alphaBlend(
+                    accentColor.withValues(alpha: 0.18),
+                    const Color(0xE614171D),
+                  )
+                : const Color(0xE614171D),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected
+                  ? accentColor.withValues(alpha: 0.85)
+                  : AppTheme.border,
+              width: isSelected ? 1.2 : 1.0,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13,
+                color: isSelected ? accentColor : AppTheme.textSecondary,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.25,
+                  color: isSelected ? AppTheme.textPure : AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

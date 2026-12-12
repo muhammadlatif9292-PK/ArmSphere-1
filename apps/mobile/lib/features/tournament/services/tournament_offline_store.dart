@@ -2408,6 +2408,7 @@ class TournamentOfflineStore {
           ? 'FORFEIT_INJURY_WALKOVER'
           : 'NORMAL_PIN_DECISION',
       'scoreLine': effectiveScoreLine,
+      'scorePerspective': 'CORNER_ORDERED',
       'eloTransferDelta': eloDelta,
       'submissionMode': normalizedMode,
       if (overrideReason != null && overrideReason.trim().isNotEmpty)

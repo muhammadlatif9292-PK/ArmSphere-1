@@ -7,6 +7,7 @@ import '../../../core/security/admin_permissions.dart';
 import '../../../core/storage/hive_storage.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/notifications/push_notification_manager.dart';
+import '../../../core/widgets/official_qr_pass_sheet.dart';
 
 enum AuthStatus {
   unknown,
@@ -354,7 +355,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       'my_tickets_list',
       'disputes_list',
       'organizations_featured',
+      OfflineQrPassCache.cacheKey,
     ];
+    OfflineQrPassCache.clearMemoryCache();
     for (final key in exactKeys) {
       try {
         await hiveStorage.evictCache(key);

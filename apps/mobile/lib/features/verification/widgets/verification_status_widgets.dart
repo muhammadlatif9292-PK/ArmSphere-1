@@ -604,3 +604,283 @@ Future<void> showOfficialEventVerificationGateDialog({
     ),
   );
 }
+
+/// Canonical single verification gate guard for ALL official tournament
+/// registration and division-update entry points (Organization Dossier,
+/// Event Detail, Event Registration, Floating Bars, and Status Cards).
+///
+/// Fails closed if verification status cannot be fetched so unverified users
+/// can never bypass Tier 1 (WhatsApp) + Tier 2 (CNIC Admin Review).
+Future<bool> ensureOfficialEventVerified({
+  required BuildContext context,
+  required WidgetRef ref,
+  required String returnRoute,
+  String? customMessage,
+}) async {
+  VerificationStatusSummary verificationStatus;
+  try {
+    verificationStatus = await ref.read(verificationStatusProvider.future);
+  } catch (_) {
+    verificationStatus = VerificationStatusSummary.unverified();
+  }
+  if (!context.mounted) return false;
+  if (!verificationStatus.officialEventEligible) {
+    await showOfficialEventVerificationGateDialog(
+      context: context,
+      ref: ref,
+      status: verificationStatus,
+      returnRoute: returnRoute,
+      customMessage: customMessage,
+    );
+    return false;
+  }
+  return true;
+}
+
+/// Visual representation of an athlete's truthful verification tier across
+/// Arena Hero Card, Passport Header, and Athlete Dossier.
+class AthleteVerificationBadgeInfo {
+  final String label;
+  final String semanticLabel;
+  final Color color;
+  final IconData icon;
+  final bool isTier2Sanctioned;
+  final bool requiresAction;
+
+  const AthleteVerificationBadgeInfo({
+    required this.label,
+    required this.semanticLabel,
+    required this.color,
+    required this.icon,
+    required this.isTier2Sanctioned,
+    required this.requiresAction,
+  });
+}
+
+/// Resolves truthful verification badge state from either a fetched
+/// [VerificationStatusSummary] (preferred for self) or a backend athlete
+/// profile map (`officialEventEligible`, `phoneVerificationStatus`,
+/// `identityVerificationStatus`, `verifiedAthleteBadge`, `verificationStatus`).
+///
+/// Rule (WO-02): NEVER return green Tier 2 Verified unless Tier 2 Sanctioned
+/// eligibility is explicitly confirmed.
+AthleteVerificationBadgeInfo resolveAthleteVerificationBadge({
+  VerificationStatusSummary? status,
+  Map<String, dynamic>? profileMap,
+  bool isSelf = true,
+  bool isOfficial = false,
+}) {
+  if (isOfficial) {
+    return const AthleteVerificationBadgeInfo(
+      label: 'CERTIFIED OFFICIAL',
+      semanticLabel: 'Certified Federation Official',
+      color: AppTheme.goldPrimary,
+      icon: Icons.verified_user_rounded,
+      isTier2Sanctioned: true,
+      requiresAction: false,
+    );
+  }
+
+  PhoneVerificationStatus phoneStatus;
+  IdentityVerificationStatus identityStatus;
+  bool eligible;
+
+  if (status != null) {
+    phoneStatus = status.phoneVerificationStatus;
+    identityStatus = status.identityVerificationStatus;
+    eligible = status.officialEventEligible;
+  } else if (profileMap != null) {
+    phoneStatus = PhoneVerificationStatus.fromApi(
+      profileMap['phoneVerificationStatus'],
+    );
+    identityStatus = IdentityVerificationStatus.fromApi(
+      profileMap['identityVerificationStatus'] ??
+          profileMap['verificationStatus'],
+    );
+    eligible = profileMap['officialEventEligible'] == true ||
+        (phoneStatus == PhoneVerificationStatus.verified &&
+            identityStatus == IdentityVerificationStatus.verified);
+  } else {
+    phoneStatus = PhoneVerificationStatus.unverified;
+    identityStatus = IdentityVerificationStatus.unverified;
+    eligible = false;
+  }
+
+  if (eligible) {
+    return const AthleteVerificationBadgeInfo(
+      label: 'TIER 2 SANCTIONED',
+      semanticLabel: 'Tier 2 Sanctioned Verified Athlete',
+      color: AppTheme.emerald,
+      icon: Icons.verified_user_rounded,
+      isTier2Sanctioned: true,
+      requiresAction: false,
+    );
+  }
+
+  switch (identityStatus) {
+    case IdentityVerificationStatus.pendingReview:
+      return const AthleteVerificationBadgeInfo(
+        label: 'PENDING REVIEW',
+        semanticLabel: 'Identity verification pending admin review',
+        color: AppTheme.warning,
+        icon: Icons.hourglass_top_rounded,
+        isTier2Sanctioned: false,
+        requiresAction: false,
+      );
+    case IdentityVerificationStatus.needsResubmission:
+      return AthleteVerificationBadgeInfo(
+        label: isSelf ? 'RESUBMIT ID' : 'UNVERIFIED',
+        semanticLabel: isSelf
+            ? 'Identity resubmission required'
+            : 'Unverified athlete',
+        color: isSelf ? AppTheme.crimson : AppTheme.textMuted,
+        icon: isSelf ? Icons.refresh_rounded : Icons.shield_outlined,
+        isTier2Sanctioned: false,
+        requiresAction: isSelf,
+      );
+    case IdentityVerificationStatus.rejected:
+      return AthleteVerificationBadgeInfo(
+        label: isSelf ? 'ID NOT APPROVED' : 'UNVERIFIED',
+        semanticLabel: isSelf
+            ? 'Identity verification not approved'
+            : 'Unverified athlete',
+        color: isSelf ? AppTheme.crimson : AppTheme.textMuted,
+        icon: isSelf ? Icons.gpp_bad_outlined : Icons.shield_outlined,
+        isTier2Sanctioned: false,
+        requiresAction: isSelf,
+      );
+    case IdentityVerificationStatus.verified:
+      // Edge case: identity approved but phone released/unverified.
+      return AthleteVerificationBadgeInfo(
+        label: isSelf ? 'VERIFY WHATSAPP' : 'TIER 2 PENDING',
+        semanticLabel: isSelf
+            ? 'Verify Pakistani WhatsApp number to complete Tier 2 eligibility'
+            : 'Phone verification pending',
+        color: AppTheme.warning,
+        icon: Icons.phone_android_rounded,
+        isTier2Sanctioned: false,
+        requiresAction: isSelf,
+      );
+    case IdentityVerificationStatus.unverified:
+      if (phoneStatus == PhoneVerificationStatus.verified) {
+        return AthleteVerificationBadgeInfo(
+          label: isSelf ? 'TIER 1 • VERIFY ID' : 'TIER 1 WHATSAPP',
+          semanticLabel: isSelf
+              ? 'Tier 1 WhatsApp verified. Tap to complete Tier 2 CNIC verification'
+              : 'Tier 1 WhatsApp verified athlete',
+          color: AppTheme.warning,
+          icon: Icons.verified_outlined,
+          isTier2Sanctioned: false,
+          requiresAction: isSelf,
+        );
+      }
+      return AthleteVerificationBadgeInfo(
+        label: isSelf ? 'VERIFY IDENTITY' : 'UNVERIFIED',
+        semanticLabel: isSelf
+            ? 'Identity unverified. Tap to start verification'
+            : 'Unverified athlete',
+        color: isSelf ? AppTheme.warning : AppTheme.textMuted,
+        icon: Icons.shield_outlined,
+        isTier2Sanctioned: false,
+        requiresAction: isSelf,
+      );
+  }
+}
+
+/// Truthful, reusable beveled verification pill used on Arena Hero Card,
+/// Passport, and Athlete Dossier.
+class AthleteVerificationBadge extends StatelessWidget {
+  final AthleteVerificationBadgeInfo info;
+  final VoidCallback? onTap;
+  final bool compact;
+
+  const AthleteVerificationBadge({
+    super.key,
+    required this.info,
+    this.onTap,
+    this.compact = false,
+  });
+
+  factory AthleteVerificationBadge.fromStatus({
+    Key? key,
+    VerificationStatusSummary? status,
+    Map<String, dynamic>? profileMap,
+    bool isSelf = true,
+    bool isOfficial = false,
+    VoidCallback? onTap,
+    bool compact = false,
+  }) {
+    return AthleteVerificationBadge(
+      key: key,
+      info: resolveAthleteVerificationBadge(
+        status: status,
+        profileMap: profileMap,
+        isSelf: isSelf,
+        isOfficial: isOfficial,
+      ),
+      onTap: onTap,
+      compact: compact,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final badge = Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 4 : 5,
+      ),
+      decoration: ShapeDecoration(
+        color: info.color.withValues(alpha: 0.10),
+        shape: BeveledRectangleBorder(
+          side: BorderSide(
+            color: info.color.withValues(alpha: 0.55),
+            width: 1.0,
+          ),
+          borderRadius: BorderRadius.circular(4.0),
+        ),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(info.icon, size: compact ? 11 : 12, color: info.color),
+            const SizedBox(width: 4),
+            Text(
+              info.label,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: compact ? 8.5 : 9.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+                color: info.color,
+              ),
+            ),
+            if (onTap != null && info.requiresAction) ...[
+              const SizedBox(width: 3),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: compact ? 8 : 9,
+                color: info.color,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    return Semantics(
+      label: info.semanticLabel,
+      button: onTap != null,
+      child: onTap != null
+          ? InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(6),
+              child: badge,
+            )
+          : badge,
+    );
+  }
+}
+

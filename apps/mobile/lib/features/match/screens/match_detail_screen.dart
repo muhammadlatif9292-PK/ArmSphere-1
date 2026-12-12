@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/void_stage_scaffold.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../../community/screens/video_player_modal.dart';
@@ -63,17 +64,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return '$month ${local.day}, ${local.year} • $hour12:$minute $period';
   }
 
-  Map<String, int> _parseScores(Map<String, dynamic> data) {
-    final scoreAVal = data['scoreA'];
-    final scoreBVal = data['scoreB'];
-    if (scoreAVal is num && scoreBVal is num) {
-      return {'a': scoreAVal.toInt(), 'b': scoreBVal.toInt()};
-    }
-    final rawScore = (data['scoreLine'] ?? data['score'] ?? '0-0').toString();
-    final parts = rawScore.split(RegExp(r'[\s\-:]+'));
-    final a = parts.isNotEmpty ? (int.tryParse(parts[0]) ?? 0) : 0;
-    final b = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-    return {'a': a, 'b': b};
+  MatchScoreSemantics _evaluateSemantics(Map<String, dynamic> data) {
+    return MatchResultSemanticsHelper.evaluate(data);
   }
 
   Future<void> _handleVerifyMatch(Map<String, dynamic> matchData) async {
@@ -125,19 +117,15 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(ctx).viewInsets.bottom,
           ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                decoration: BoxDecoration(
-                  color: const Color(0xB8070A11),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                  border: Border.all(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-                  ),
-                ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1B1F28),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(
+                color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+              ),
+            ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,8 +230,6 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   ),
                 ),
               ],
-            ),
-          ),
             ),
           ),
         );
@@ -538,7 +524,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   const SizedBox(height: 2),
                   Text(
                     isEventMatch
-                        ? eventName!
+                        ? ((eventName != null && eventName.isNotEmpty)
+                            ? eventName
+                            : 'Official Tournament Event')
                         : 'Official Ranked Match • $province Jurisdiction',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -625,15 +613,19 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         ?.toString()
         .trim();
 
-    final scores = _parseScores(data);
-    final scoreA = scores['a'] ?? 0;
-    final scoreB = scores['b'] ?? 0;
+    final semantics = _evaluateSemantics(data);
+    final scoreA = semantics.parsedScoreA;
+    final scoreB = semantics.parsedScoreB;
 
     final winnerId = data['winnerId']?.toString();
     final isAWinner = (winnerId != null && winnerId.isNotEmpty && winnerId == athleteAId) ||
-        ((winnerId == null || winnerId.isEmpty) && scoreA > scoreB);
+        ((winnerId == null || winnerId.isEmpty) &&
+            semantics.hasConsistentNumericScore &&
+            scoreA! > scoreB!);
     final isBWinner = (winnerId != null && winnerId.isNotEmpty && winnerId == athleteBId) ||
-        ((winnerId == null || winnerId.isEmpty) && scoreB > scoreA);
+        ((winnerId == null || winnerId.isEmpty) &&
+            semantics.hasConsistentNumericScore &&
+            scoreB! > scoreA!);
 
     final status = (data['status'] ?? 'VERIFIED').toString().toUpperCase();
     final arm = (data['arm'] ?? 'RIGHT').toString().toUpperCase();
@@ -805,47 +797,74 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         ),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                          color: semantics.hasScoreConflict
+                              ? AppTheme.amber.withValues(alpha: 0.6)
+                              : AppTheme.goldPrimary.withValues(alpha: 0.45),
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$scoreA',
-                            style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                              color: isAWinner ? AppTheme.goldPrimary : Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              ':',
-                              style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                                color: AppTheme.textMuted,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
+                      child: semantics.hasConsistentNumericScore
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$scoreA',
+                                  style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
+                                    color: isAWinner ? AppTheme.goldPrimary : Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  child: Text(
+                                    ':',
+                                    style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
+                                      color: AppTheme.textMuted,
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$scoreB',
+                                  style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
+                                    color: isBWinner ? AppTheme.goldPrimary : Colors.white,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              MatchResultSemanticsHelper.formatMethodLabel(
+                                semantics,
+                                compact: true,
+                              ),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                color: semantics.hasScoreConflict
+                                    ? AppTheme.amber
+                                    : AppTheme.goldPrimary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
                               ),
                             ),
-                          ),
-                          Text(
-                            '$scoreB',
-                            style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                              color: isBWinner ? AppTheme.goldPrimary : Colors.white,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'SCORELINE',
+                      semantics.hasConsistentNumericScore
+                          ? 'BOUT SCORE'
+                          : (semantics.hasScoreConflict
+                              ? 'SCORE UNDER REVIEW'
+                              : MatchResultSemanticsHelper.formatMethodLabel(semantics)
+                                  .toUpperCase()),
+                      textAlign: TextAlign.center,
                       style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        color: AppTheme.textMuted,
+                        color: semantics.hasScoreConflict
+                            ? AppTheme.amber
+                            : AppTheme.textMuted,
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.1,
@@ -1095,25 +1114,47 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     ),
                   ),
                 if (eloDelta != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: (eloDelta >= 0
-                              ? AppTheme.emerald
-                              : AppTheme.crimson)
-                          .withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(5),
+                  TweenAnimationBuilder<double>(
+                    key: ValueKey('elo_delta_${widget.matchId}_$eloDelta'),
+                    tween: Tween<double>(
+                      begin: MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0,
+                      end: 1.0,
                     ),
-                    child: Text(
-                      '${eloDelta >= 0 ? '+' : ''}$eloDelta',
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                        color: eloDelta >= 0
-                            ? AppTheme.emerald
-                            : AppTheme.crimson,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, t, _) {
+                      final shownDelta = (eloDelta * t).round();
+                      return Opacity(
+                        opacity: t.clamp(0.0, 1.0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (eloDelta >= 0
+                                    ? AppTheme.emerald
+                                    : AppTheme.crimson)
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            '${shownDelta >= 0 ? '+' : ''}$shownDelta',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              color: eloDelta >= 0
+                                  ? AppTheme.emerald
+                                  : AppTheme.crimson,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
@@ -1124,9 +1165,43 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Widget _buildBoutMomentumBar(Map<String, dynamic> data) {
-    final scores = _parseScores(data);
-    final scoreA = scores['a'] ?? 0;
-    final scoreB = scores['b'] ?? 0;
+    final semantics = _evaluateSemantics(data);
+
+    // Hide misleading score breakdowns when the record has a historical score/winner
+    // conflict, missing scoreline, or non-numeric result method (e.g. walkover/forfeit).
+    if (!semantics.hasConsistentNumericScore) {
+      if (semantics.hasScoreConflict) {
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppTheme.obsidianGlassCard,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.amber.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: AppTheme.amber, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Official winner confirmed. Recorded scoreline is flagged for administrative review.',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    color: AppTheme.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+
+    final scoreA = semantics.parsedScoreA!;
+    final scoreB = semantics.parsedScoreB!;
     final total = (scoreA + scoreB) > 0 ? (scoreA + scoreB) : 1;
     final ratioA = (scoreA + scoreB) > 0 ? scoreA / total : 0.5;
 
@@ -1143,32 +1218,47 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Center(
+            child: Text(
+              'BOUT SCORE BREAKDOWN',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                color: AppTheme.textMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.0,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '$rawNameA ($scoreA Pins)',
-                style: TextStyle(fontFamily: AppTheme.fontBody, 
-                  color: AppTheme.crimson,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
+              Expanded(
+                child: Text(
+                  '$rawNameA ($scoreA pts)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    color: AppTheme.crimson,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              Text(
-                'PIN DOMINANCE',
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                  color: AppTheme.textMuted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              Text(
-                '$rawNameB ($scoreB Pins)',
-                style: TextStyle(fontFamily: AppTheme.fontBody, 
-                  color: AppTheme.cyan,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '$rawNameB ($scoreB pts)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    color: AppTheme.cyan,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],

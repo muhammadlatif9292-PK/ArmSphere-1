@@ -50,6 +50,7 @@ const assignRegionSchema = z.object({
 const scoreCorrectionSchema = z.object({
   winnerId: z.string().uuid("Invalid winner ID format"),
   scoreLine: z.string().min(3, "Invalid score line (e.g. 3-0)"),
+  scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
 });
 
 const voidMatchSchema = z.object({
@@ -223,7 +224,13 @@ export class AdministrationController {
     try {
       const validated = scoreCorrectionSchema.parse(req.body);
       const reviewerId = req.user.id;
-      const result = await AdministrationService.scoreCorrection(req.params.id, validated.winnerId, validated.scoreLine, reviewerId);
+      const result = await AdministrationService.scoreCorrection(
+        req.params.id,
+        validated.winnerId,
+        validated.scoreLine,
+        reviewerId,
+        validated.scorePerspective
+      );
       res.status(200).json({ success: true, data: result });
     } catch (err) {
       next(err);

@@ -1,6 +1,6 @@
 // lib/features/home/screens/discover_screen.dart
 import 'dart:async';
-import 'dart:ui' show FontFeature, ImageFilter;
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,13 +9,16 @@ import '../../../core/api/repositories.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/discover_provider.dart';
+import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/providers/venue_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
@@ -160,261 +163,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     await ref.read(discoverFeedProvider.notifier).refresh();
   }
 
-  void _showDirectoryQuickDrawer(BuildContext context) {
-    HapticFeedback.lightImpact();
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xB8070A11),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                border: Border.all(
-                  color: const Color(0x50D4AF37),
-                  width: 1.0,
-                ),
-              ),
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: const Color(0x80D4AF37),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0x5904060B),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0x80D4AF37),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.tune_rounded,
-                              color: AppTheme.goldPrimary,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Text(
-                              'Directory Navigator',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      const Divider(color: Color(0x33FFFFFF), height: 1),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'DISCOVER VIEW FOCUS',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textMuted,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ...DiscoverCategory.values.map((category) {
-                        final isSelected = _selectedCategory == category;
-                        final accent = category.accentColor;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              _selectCategory(category);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? accent.withValues(alpha: 0.14)
-                                    : const Color(0x4D04060B),
-                                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? accent
-                                      : const Color(0x33FFFFFF),
-                                  width: isSelected ? 1.4 : 1.0,
-                                ),
-                            boxShadow: [
-                              if (isSelected)
-                                BoxShadow(
-                                  color: accent.withValues(alpha: 0.18),
-                                  blurRadius: 10,
-                                  spreadRadius: 1,
-                                ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              // Distinctive colored vertical accent indicator line
-                              Container(
-                                width: 3.5,
-                                height: 22,
-                                margin: const EdgeInsets.only(right: 12),
-                                decoration: BoxDecoration(
-                                  color: accent,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              Icon(
-                                category.icon,
-                                size: 19,
-                                color: isSelected ? accent : AppTheme.textSecondary,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      category.label,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: isSelected
-                                            ? AppTheme.textPrimary
-                                            : AppTheme.textSecondary,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      category.description,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontBody,
-                                        fontSize: 10,
-                                        color: AppTheme.textMuted.withValues(alpha: 0.85),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  color: accent,
-                                  size: 19,
-                                )
-                              else
-                                const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: AppTheme.textMuted,
-                                  size: 18,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'DIRECT FEDERATION PORTALS',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textMuted,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildDrawerQuickAction(
-                          sheetContext,
-                          icon: Icons.leaderboard_outlined,
-                          label: 'Standings',
-                          route: '/rankings',
-                          accentColor: const Color(0xFFD4AF37),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildDrawerQuickAction(
-                          sheetContext,
-                          icon: Icons.emoji_events_outlined,
-                          label: 'Tournaments',
-                          route: '/tournaments',
-                          accentColor: const Color(0xFFEF4444),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildDrawerQuickAction(
-                          sheetContext,
-                          icon: Icons.storefront_outlined,
-                          label: 'Venues',
-                          route: '/venues',
-                          accentColor: const Color(0xFF10B981),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildDrawerQuickAction(
-                          sheetContext,
-                          icon: Icons.handshake_outlined,
-                          label: 'Meetups',
-                          route: '/informal-events',
-                          accentColor: const Color(0xFF38BDF8),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _navigateFromDiscover(BuildContext context, String route) {
     if (route == '/tournaments' ||
         route == '/community/feed' ||
@@ -425,60 +173,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       return;
     }
     context.push(route);
-  }
-
-  Widget _buildDrawerQuickAction(
-    BuildContext sheetContext, {
-    required IconData icon,
-    required String label,
-    required String route,
-    required Color accentColor,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-      onTap: () {
-        Navigator.of(sheetContext).pop();
-        _navigateFromDiscover(context, route);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-        decoration: BoxDecoration(
-          color: const Color(0x4D04060B),
-          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-          border: Border.all(
-            color: accentColor.withValues(alpha: 0.45),
-            width: 1.0,
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 18,
-              height: 2.5,
-              margin: const EdgeInsets.only(bottom: 6),
-              decoration: BoxDecoration(
-                color: accentColor,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Icon(icon, size: 18, color: accentColor),
-            const SizedBox(height: 5),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -656,19 +350,21 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          // 2. Circular Filter Icon Button (42x42)
-          _buildTopCircleActionButton(
-            icon: Icons.tune_rounded,
-            tooltip: 'Directory Navigator',
-            onTap: () => _showDirectoryQuickDrawer(context),
-          ),
-          const SizedBox(width: 8),
-          // 3. Circular Notification Bell Icon Button (42x42, with crimson notification dot)
-          _buildTopCircleActionButton(
-            icon: Icons.notifications_outlined,
-            tooltip: 'Notifications',
-            showCrimsonDot: true,
-            onTap: () => context.push('/notifications'),
+          // 2. Circular Notification Bell Icon Button (truthful unread indicator)
+          Builder(
+            builder: (context) {
+              final notifications =
+                  ref.watch(notificationProvider).valueOrNull ?? const [];
+              final hasUnread = notifications.any(
+                (n) => n['isRead'] != true && n['read'] != true,
+              );
+              return _buildTopCircleActionButton(
+                icon: Icons.notifications_outlined,
+                tooltip: 'Notifications',
+                showCrimsonDot: hasUnread,
+                onTap: () => context.push('/notifications'),
+              );
+            },
           ),
         ],
       ),
@@ -1115,26 +811,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               const SizedBox(height: AppTheme.space16),
             ],
 
-            // 3. Top Rankings Leaderboard (active populated data prioritized above empty modules)
+            // 3. Top Rankings Leaderboard (active populated data)
             _buildTopAthletesSection(context, topAthletes, showAll: false),
             const SizedBox(height: AppTheme.space16),
 
-            // 4. Sanctioned Tournaments Directory
-            _buildUpcomingTournamentsSection(
-              context,
-              tournaments,
-              showAll: false,
-            ),
-            const SizedBox(height: AppTheme.space16),
-
-            // 5. Grassroots Training Venues Directory
-            _buildVenuesSection(context, venues, showAll: false),
-            const SizedBox(height: AppTheme.space16),
-
-            // 6. Federation Bulletins
+            // 4. Federation Bulletins
             _buildAnnouncementsSection(context, announcements, showAll: false),
 
-            // 7. Recent Completed Matches (shown when match history exists)
+            // 5. Recent Completed Matches (shown when match history exists)
             if (recentMatches.isNotEmpty) ...[
               const SizedBox(height: AppTheme.space16),
               _buildRecentMatchesSection(context, recentMatches),
@@ -1355,12 +1039,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         bgAlignment: const Alignment(0.30, -0.15),
       ),
       _HubItem(
-        title: 'Community Feed',
-        subtitle: 'Technique clips & chats',
-        tag: 'SOCIAL',
-        icon: Icons.forum_outlined,
-        color: AppTheme.info,
-        route: '/community/feed',
+        title: 'Federations',
+        subtitle: 'Sanctioning bodies & leagues',
+        tag: 'OFFICIAL',
+        icon: Icons.shield_outlined,
+        color: AppTheme.goldPrimary,
+        route: '/organizations',
         bgAsset: ArmSphereAssets.resolveSemanticAsset(
           ArmSphereAssets.semanticDiscoverHubCommunityFeedTile,
         ),
@@ -1384,58 +1068,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 10),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Federation Hub',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimary,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ),
-              InkWell(
-                onTap: () => _showDirectoryQuickDrawer(context),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'All Portals',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 11,
-                          color: AppTheme.goldPrimary,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        size: 10,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+        const Padding(
+          padding: EdgeInsets.only(left: 2, right: 2, bottom: 10),
+          child: Text(
+            'Federation Directory',
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimary,
+              letterSpacing: 0.2,
+            ),
           ),
         ),
         Row(
@@ -1681,10 +1324,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       title: 'Bulletins',
       icon: Icons.campaign_outlined,
       accentColor: AppTheme.secondaryAccent,
-      actionLabel: showAll ? 'Notifications' : 'View All',
+      actionLabel: showAll ? 'All Bulletins' : 'View All',
       onActionTap: () {
         if (showAll) {
-          context.push('/notifications');
+          context.push('/announcements');
         } else {
           _selectCategory(DiscoverCategory.announcements);
         }
@@ -1695,7 +1338,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               accentColor: AppTheme.secondaryAccent,
               title: 'No bulletins yet',
               actionLabel: 'Bulletins',
-              onAction: () => context.push('/notifications'),
+              onAction: () => context.push('/announcements'),
             )
           : Column(
               children: displayed.map((a) {
@@ -1833,8 +1476,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final id = tournament['id'];
     final name = tournament['name'] ?? 'Tournament';
     final status = tournament['status'] ?? 'UPCOMING';
-    final location =
-        tournament['location'] ?? tournament['city'] ?? 'Pakistan';
+    final location = ArmSphereFormatters.formatPublicLocation(
+      venueName: (tournament['venue'] ?? tournament['location'])?.toString(),
+      city: tournament['city']?.toString(),
+      province: tournament['province']?.toString(),
+      fallback: 'Pakistan',
+    );
     final startDate = tournament['startDate'] != null
         ? tournament['startDate'].toString().split('T').first
         : null;
@@ -1844,7 +1491,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       slashVariant: const CrystalSlashVariant.sequentialRow(1),
       onTap: () {
         if (id != null) {
-          context.push('/tournaments/$id');
+          context.push('/tournament/$id');
         } else {
           _navigateFromDiscover(context, '/tournaments');
         }
@@ -1881,12 +1528,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  startDate != null ? '$location • $startDate' : '$location',
+                  startDate != null ? '$location • $startDate' : location,
                   style: const TextStyle(
                     fontFamily: AppTheme.fontBody,
                     color: AppTheme.textSecondary,
@@ -1899,11 +1546,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          StatusChip(
-            label: status.toString(),
-            type: (status == 'LIVE' || status == 'ACTIVE')
-                ? StatusType.live
-                : StatusType.info,
+          EventStatusBadge(
+            status: status.toString(),
+            compact: true,
           ),
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 18),
@@ -2218,7 +1863,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     .trim();
                 final athleteA = rawA.isNotEmpty ? rawA : 'Challenger';
                 final athleteB = rawB.isNotEmpty ? rawB : 'Opponent';
-                final scoreLine = (match['scoreLine'] ?? '3-0').toString();
+                final scoreLabel =
+                    MatchResultSemanticsHelper.formatFeedScoreLabel(match);
                 final arm = (match['arm'] ?? 'RIGHT').toString().toUpperCase();
                 final teamA = (match['athleteATeamName'] ??
                         match['challengerTeamName'])
@@ -2251,7 +1897,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     }
                   },
                   semanticLabel:
-                      'Completed match: $athleteA versus $athleteB, scoreline $scoreLine',
+                      'Completed match: $athleteA versus $athleteB, $scoreLabel',
                   padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2294,7 +1940,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            'Scoreline  $scoreLine',
+                            scoreLabel,
                             style: const TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               color: AppTheme.success,

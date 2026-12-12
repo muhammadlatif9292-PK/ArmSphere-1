@@ -98,7 +98,7 @@ class _OrganizationPortalEntryScreenState
                   maxHeight: MediaQuery.of(sheetContext).size.height * 0.68,
                 ),
                 decoration: const BoxDecoration(
-                  color: Color(0xB8070A11),
+                  color: Color(0xFF1B1F28),
                   borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
                   border: Border(
                     top: BorderSide(color: Color(0x73D4AF37), width: 1.2),
@@ -217,7 +217,9 @@ class _OrganizationPortalEntryScreenState
                             vertical: 13,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0x4704060B),
+                            color: isSelected
+                                ? const Color(0xFF242934)
+                                : const Color(0xFF14171D),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isSelected
@@ -382,6 +384,24 @@ class _OrganizationPortalEntryScreenState
           const Positioned.fill(
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
           ),
+          const Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x940A0C10),
+                      Color(0xD60A0C10),
+                      Color(0xF50A0C10),
+                    ],
+                    stops: [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
           SafeArea(
             child: Column(
               children: [
@@ -479,24 +499,29 @@ class _OrganizationPortalEntryScreenState
                           children: [
                             // ── 1. Approved Federation Selector Card ────────
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Container(
                                   width: 3.5,
-                                  height: 14,
+                                  height: 15,
                                   decoration: BoxDecoration(
                                     color: AppTheme.goldPrimary,
                                     borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  '1. APPROVED SANCTIONING FEDERATION',
-                                  style: TextStyle(
-                                    fontFamily: 'Space Grotesk',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: AppTheme.textPrimary,
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    '1. APPROVED SANCTIONING FEDERATION',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'Space Grotesk',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                      color: AppTheme.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -509,7 +534,7 @@ class _OrganizationPortalEntryScreenState
                               child: Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
-                                  color: const Color(0x5904060B),
+                                  color: const Color(0xE614171D),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: const Color(0x73D4AF37),
@@ -617,24 +642,29 @@ class _OrganizationPortalEntryScreenState
 
                             // ── 2. Cryptographic Access Code Field ──────────
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Container(
                                   width: 3.5,
-                                  height: 14,
+                                  height: 15,
                                   decoration: BoxDecoration(
                                     color: AppTheme.goldPrimary,
                                     borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  '2. CRYPTOGRAPHIC ACCESS CODE',
-                                  style: TextStyle(
-                                    fontFamily: 'Space Grotesk',
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: AppTheme.textPrimary,
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    '2. CRYPTOGRAPHIC ACCESS CODE',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'Space Grotesk',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                      color: AppTheme.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -647,7 +677,7 @@ class _OrganizationPortalEntryScreenState
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0x5904060B),
+                                color: const Color(0xE614171D),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: _isCodeFocused

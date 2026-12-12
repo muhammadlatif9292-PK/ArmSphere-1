@@ -260,9 +260,12 @@ class RadarCarouselCard extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              pin.subtitle.isNotEmpty
-                  ? pin.subtitle
-                  : (pin.address ?? pin.venue ?? pin.city ?? 'ArmSphere Location'),
+              ArmSphereFormatters.formatPublicLocation(
+                venueName: pin.subtitle.isNotEmpty ? pin.subtitle : pin.venue,
+                address: pin.address,
+                city: pin.city,
+                fallback: 'Pinned on ArmSphere Radar',
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
-class MyTournamentStatusCard extends StatefulWidget {
+import '../../verification/widgets/verification_status_widgets.dart';
+
+class MyTournamentStatusCard extends ConsumerStatefulWidget {
   final Map<String, dynamic> tournament;
 
   const MyTournamentStatusCard({
@@ -13,10 +16,10 @@ class MyTournamentStatusCard extends StatefulWidget {
   });
 
   @override
-  State<MyTournamentStatusCard> createState() => _MyTournamentStatusCardState();
+  ConsumerState<MyTournamentStatusCard> createState() => _MyTournamentStatusCardState();
 }
 
-class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with SingleTickerProviderStateMixin {
+class _MyTournamentStatusCardState extends ConsumerState<MyTournamentStatusCard> with SingleTickerProviderStateMixin {
   late AnimationController _pulseController;
   late int _statusIndex;
 
@@ -84,7 +87,16 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
           'ctaIcon': Icons.how_to_reg_rounded,
           'textColor': Colors.black,
           'gradient': const [Color(0xFFFF5252), Color(0xFFFF1744)],
-          'onCtaTap': (BuildContext ctx) => ctx.push('/events/${widget.tournament['id']}/register', extra: widget.tournament),
+          'onCtaTap': (BuildContext ctx) async {
+            final evtId = widget.tournament['id']?.toString() ?? '';
+            final allowed = await ensureOfficialEventVerified(
+              context: ctx,
+              ref: ref,
+              returnRoute: '/tournament/$evtId/register',
+            );
+            if (!allowed || !ctx.mounted) return;
+            ctx.push('/tournament/$evtId/register', extra: widget.tournament);
+          },
         };
       case 1:
         return {
@@ -97,7 +109,16 @@ class _MyTournamentStatusCardState extends State<MyTournamentStatusCard> with Si
           'ctaIcon': Icons.arrow_forward_rounded,
           'textColor': Colors.black,
           'gradient': const [Color(0xFF00E5FF), Color(0xFF00B0FF)],
-          'onCtaTap': (BuildContext ctx) => ctx.push('/events/${widget.tournament['id']}/register', extra: widget.tournament),
+          'onCtaTap': (BuildContext ctx) async {
+            final evtId = widget.tournament['id']?.toString() ?? '';
+            final allowed = await ensureOfficialEventVerified(
+              context: ctx,
+              ref: ref,
+              returnRoute: '/tournament/$evtId/register',
+            );
+            if (!allowed || !ctx.mounted) return;
+            ctx.push('/tournament/$evtId/register', extra: widget.tournament);
+          },
         };
       case 2:
         return {

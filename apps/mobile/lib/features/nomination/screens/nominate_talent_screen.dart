@@ -85,7 +85,7 @@ class _NominateTalentScreenState extends ConsumerState<NominateTalentScreen> {
       ),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        leading: const CrystalBackButton(fallbackRoute: '/nominations/mine'),
+        leading: const CrystalBackButton(fallbackRoute: '/nominations/my'),
         title: const Text('Nominate Talent'),
         actions: const [CrystalHomeButton()],
       ),

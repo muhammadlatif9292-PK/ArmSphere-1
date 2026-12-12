@@ -636,6 +636,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/athlete/public/:athleteId',
+        redirect: (context, state) {
+          final athleteId = state.pathParameters['athleteId'] ?? '';
+          return '/athlete/$athleteId';
+        },
+      ),
+      GoRoute(
         path: '/athletes/:athleteId',
         redirect: (context, state) {
           final athleteId = state.pathParameters['athleteId'] ?? '';
@@ -1012,6 +1019,18 @@ final routerProvider = Provider<GoRouter>((ref) {
             key: state.pageKey,
             child: TournamentAwardsCeremonyScreen(tournamentId: tournamentId),
           );
+        },
+      ),
+      GoRoute(
+        path: '/tournaments/:tournamentId',
+        redirect: (context, state) {
+          final tournamentId = state.pathParameters['tournamentId'] ?? '';
+          if (tournamentId == 'bracket' ||
+              tournamentId == 'weigh-in' ||
+              tournamentId == 'awards') {
+            return null;
+          }
+          return '/tournament/$tournamentId';
         },
       ),
       GoRoute(

@@ -9,6 +9,7 @@ import '../../../core/widgets/sticky_form_scaffold.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/providers/venue_provider.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
 class SubmitVenueScreen extends ConsumerStatefulWidget {
@@ -55,7 +56,8 @@ class _SubmitVenueScreenState extends ConsumerState<SubmitVenueScreen> {
         latitude: _latitude,
         longitude: _longitude,
       );
-      
+      ref.invalidate(venueListProvider);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(

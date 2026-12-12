@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/utils/match_result_semantics.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 
 /// Compact Match Card inside Tournament Bracket Trees
@@ -24,12 +25,17 @@ class CompactBracketMatchCard extends StatelessWidget {
     final tableNo = (match['tableNumber'] ?? match['table'] ?? '1').toString();
     final p1 = (match['athleteAName'] ?? match['athleteA'] ?? 'TBD').toString();
     final p2 = (match['athleteBName'] ?? match['athleteB'] ?? 'TBD').toString();
-    final score1 = match['scoreLine']?.toString().split('-').first ?? '0';
-    final score2 = match['scoreLine']?.toString().split('-').last ?? '0';
+    final semantics = MatchResultSemanticsHelper.evaluate(match);
+    final hasConsistentNumeric = semantics.hasConsistentNumericScore;
+    final compactMethodTag = hasConsistentNumeric
+        ? null
+        : MatchResultSemanticsHelper.formatMethodLabel(semantics, compact: true);
+    final score1 = hasConsistentNumeric ? '${semantics.parsedScoreA}' : '';
+    final score2 = hasConsistentNumeric ? '${semantics.parsedScoreB}' : '';
 
     final statusStr = (match['status']?.toString().toUpperCase()) ?? 'SCHEDULED';
     final isLive = statusStr == 'LIVE' || statusStr == 'IN_PROGRESS' || statusStr == 'CALL_TO_TABLE';
-    final isCompleted = statusStr == 'COMPLETED';
+    final isCompleted = statusStr == 'COMPLETED' || statusStr == 'VERIFIED';
 
     final winnerId = match['winnerId']?.toString();
     final athleteAId = match['athleteAId']?.toString();
@@ -224,7 +230,7 @@ class CompactBracketMatchCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isCompleted || match['scoreLine'] != null)
+                if (hasConsistentNumeric)
                   Text(
                     score1,
                     style: TextStyle(
@@ -233,6 +239,16 @@ class CompactBracketMatchCard extends StatelessWidget {
                       fontWeight: isAWinner ? FontWeight.w800 : FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                       color: isAWinner ? AppTheme.goldPrimary : AppTheme.textMuted,
+                    ),
+                  )
+                else if (isCompleted && isAWinner && compactMethodTag != null)
+                  Text(
+                    compactMethodTag,
+                    style: const TextStyle(
+                      fontFamily: 'Space Grotesk',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.goldPrimary,
                     ),
                   ),
               ],
@@ -257,7 +273,7 @@ class CompactBracketMatchCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (isCompleted || match['scoreLine'] != null)
+                if (hasConsistentNumeric)
                   Text(
                     score2,
                     style: TextStyle(
@@ -266,6 +282,16 @@ class CompactBracketMatchCard extends StatelessWidget {
                       fontWeight: isBWinner ? FontWeight.w800 : FontWeight.w600,
                       fontFeatures: const [FontFeature.tabularFigures()],
                       color: isBWinner ? AppTheme.goldPrimary : AppTheme.textMuted,
+                    ),
+                  )
+                else if (isCompleted && isBWinner && compactMethodTag != null)
+                  Text(
+                    compactMethodTag,
+                    style: const TextStyle(
+                      fontFamily: 'Space Grotesk',
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.goldPrimary,
                     ),
                   ),
               ],

@@ -250,9 +250,7 @@ class ArmSphereGeocodingService {
           if (province.isNotEmpty && province != city) province,
           if (country.isNotEmpty) country,
         ];
-        final formatted = parts.isNotEmpty
-            ? parts.join(', ')
-            : '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
+        final formatted = parts.isNotEmpty ? parts.join(', ') : '';
         return ArmSphereGeocodeResult(
           latitude: latitude,
           longitude: longitude,
@@ -304,9 +302,7 @@ class ArmSphereGeocodingService {
       city: city,
       province: province,
       country: country,
-      formattedAddress: formatted.isNotEmpty
-          ? formatted
-          : '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}',
+      formattedAddress: formatted,
     );
   }
 
@@ -337,9 +333,7 @@ class ArmSphereGeocodingService {
       if (province.isNotEmpty && province != city) province,
       if (country.isNotEmpty) country,
     ];
-    final formatted = parts.isNotEmpty
-        ? parts.join(', ')
-        : '${lat.toStringAsFixed(5)}, ${lon.toStringAsFixed(5)}';
+    final formatted = parts.isNotEmpty ? parts.join(', ') : '';
 
     return ArmSphereGeocodeResult(
       latitude: lat,

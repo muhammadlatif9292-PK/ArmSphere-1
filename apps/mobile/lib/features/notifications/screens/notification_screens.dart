@@ -8,10 +8,10 @@ import '../../../core/providers/state_providers.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
+import '../../../core/widgets/arena_backdrop_scrim.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
-import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -55,12 +55,12 @@ class _NotificationsListScreenState
         ? Map<String, dynamic>.from(n['metadata'] as Map)
         : const <String, dynamic>{};
 
-    final challengeId = metadata['challengeId']?.toString().trim() ?? '';
+    final challengeId = (metadata['challengeId'] ?? n['challengeId'])?.toString().trim() ?? '';
     final targetRole = metadata['role']?.toString().trim().toUpperCase() ?? '';
-    final teamId = metadata['teamId']?.toString().trim() ?? '';
+    final teamId = (metadata['teamId'] ?? n['teamId'])?.toString().trim() ?? '';
     final eventId =
-        (metadata['eventId'] ?? metadata['tournamentId'])?.toString().trim() ?? '';
-    final matchId = metadata['matchId']?.toString().trim() ?? '';
+        (metadata['eventId'] ?? metadata['tournamentId'] ?? n['eventId'])?.toString().trim() ?? '';
+    final matchId = (metadata['matchId'] ?? n['matchId'])?.toString().trim() ?? '';
 
     final authState = ref.read(authProvider);
     final activeRole = (authState.activeRole ?? authState.userProfile?['role'] ?? '')
@@ -95,13 +95,23 @@ class _NotificationsListScreenState
       return;
     }
 
-    if (eventId.isNotEmpty) {
-      router.push('/tournament/$eventId');
+    if (category == 'VERIFICATION' ||
+        category == 'IDENTITY_VERIFICATION' ||
+        category == 'PHONE_VERIFICATION') {
+      router.push('/verification');
       return;
     }
 
+    // Prioritize Official Bout Dossier when a notification references a specific match
+    // (tournament match-result notifications frequently carry both matchId and eventId).
     if (matchId.isNotEmpty) {
       router.push('/matches/$matchId');
+      return;
+    }
+
+    if (eventId.isNotEmpty) {
+      router.push('/tournament/$eventId');
+      return;
     }
   }
 
@@ -136,48 +146,74 @@ class _NotificationsListScreenState
     }
   }
 
-  Color _priorityColor(String? priority) {
-    switch ((priority ?? '').toUpperCase()) {
-      case 'HIGH':
-      case 'URGENT':
-        return AppTheme.primaryAccent;
-      case 'MEDIUM':
-        return AppTheme.secondaryAccent;
-      default:
-        return AppTheme.info;
-    }
-  }
-
-  StatusType _priorityStatusType(String? priority) {
-    switch ((priority ?? '').toUpperCase()) {
-      case 'HIGH':
-      case 'URGENT':
-        return StatusType.error;
-      case 'MEDIUM':
-        return StatusType.warning;
-      default:
-        return StatusType.info;
-    }
-  }
-
-  IconData _categoryIcon(String? category) {
-    switch ((category ?? '').toUpperCase()) {
-      case 'TEAM_CHALLENGE':
-      case 'CLUB_WAR':
-        return Icons.shield_rounded;
-      case 'REFEREE_ASSIGNMENT':
-        return Icons.sports_score_rounded;
+  ({Color color, String label, IconData icon}) _semanticStyleForNotification(
+    Map<String, dynamic> n,
+  ) {
+    final category = (n['category'] ?? '').toString().trim().toUpperCase();
+    final priority = (n['priority'] ?? '').toString().trim().toUpperCase();
+    switch (category) {
       case 'MATCH':
       case 'RESULT':
-        return Icons.sports_kabaddi;
-      case 'TOURNAMENT':
-      case 'EVENT':
-        return Icons.emoji_events_outlined;
+      case 'MATCH_RESULT':
       case 'ELO':
       case 'RANKING':
-        return Icons.trending_up;
+        return (
+          color: AppTheme.goldPrimary,
+          label: category == 'ELO' || category == 'RANKING' ? 'ELO UPDATE' : 'MATCH RESULT',
+          icon: category == 'ELO' || category == 'RANKING'
+              ? Icons.trending_up_rounded
+              : Icons.sports_kabaddi_rounded,
+        );
+      case 'TOURNAMENT':
+      case 'EVENT':
+      case 'REGISTRATION':
+        return (
+          color: AppTheme.cyan,
+          label: 'TOURNAMENT',
+          icon: Icons.emoji_events_outlined,
+        );
+      case 'VERIFICATION':
+      case 'WEIGH_IN':
+      case 'APPROVED':
+        return (
+          color: AppTheme.emerald,
+          label: 'VERIFICATION',
+          icon: Icons.verified_outlined,
+        );
+      case 'TEAM_CHALLENGE':
+      case 'CLUB_WAR':
+        return (
+          color: AppTheme.goldPrimary,
+          label: 'TEAM CHALLENGE',
+          icon: Icons.shield_rounded,
+        );
+      case 'REFEREE_ASSIGNMENT':
+        return (
+          color: AppTheme.cyan,
+          label: 'OFFICIATING',
+          icon: Icons.sports_score_rounded,
+        );
+      case 'DISPUTE':
+      case 'ALERT':
+      case 'URGENT':
+        return (
+          color: AppTheme.crimson,
+          label: category == 'DISPUTE' ? 'DISPUTE' : 'URGENT ALERT',
+          icon: Icons.gpp_maybe_outlined,
+        );
       default:
-        return Icons.notifications_none;
+        if (priority == 'URGENT') {
+          return (
+            color: AppTheme.crimson,
+            label: 'ACTION REQUIRED',
+            icon: Icons.priority_high_rounded,
+          );
+        }
+        return (
+          color: AppTheme.textSecondary,
+          label: 'FEDERATION',
+          icon: Icons.notifications_none_rounded,
+        );
     }
   }
 
@@ -231,6 +267,7 @@ class _NotificationsListScreenState
           const Positioned.fill(
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.community),
           ),
+          const Positioned.fill(child: ArenaBackdropScrim()),
           notificationsAsync.when(
         loading: () => const CrystalScreenLoadingView(
           itemCount: 5,
@@ -269,104 +306,129 @@ class _NotificationsListScreenState
               separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
               itemBuilder: (context, index) {
                 final n = items[index];
-                final unread = n['status']?.toString().toUpperCase() == 'UNREAD';
-                final priority = _priorityColor(n['priority']?.toString());
-                final priorityLabel = (n['priority']?.toString() ?? 'NORMAL').toUpperCase();
+                final unread = n['status']?.toString().toUpperCase() == 'UNREAD' ||
+                    (n['isRead'] == false);
+                final sem = _semanticStyleForNotification(n);
                 final rawDate = n['createdAt']?.toString() ?? '';
                 final dateFormatted = rawDate.contains('T')
                     ? rawDate.split('T').first
                     : rawDate;
 
                 return Opacity(
-                  opacity: unread ? 1.0 : 0.65,
+                  opacity: unread ? 1.0 : 0.72,
                   child: RepaintBoundary(
                     child: ElevatedActionCard(
-                      padding: const EdgeInsets.all(AppTheme.space14),
+                      padding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
                       borderColor: unread
-                          ? AppTheme.goldPrimary.withValues(alpha: 0.5)
+                          ? sem.color.withValues(alpha: 0.45)
                           : AppTheme.border,
                       onTap: () => _openNotification(n),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Category Icon Avatar
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: priority.withValues(alpha: 0.65), width: 1.0),
-                            ),
-                            child: Icon(
-                              _categoryIcon(n['category']?.toString()),
-                              color: priority,
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: AppTheme.space12),
-                          // Content Column
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        n['title']?.toString() ?? 'Alert',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: unread ? FontWeight.bold : FontWeight.w600,
-                                          fontSize: 14,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                    ),
-                                    if (unread)
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        margin: const EdgeInsets.only(left: 6),
-                                        decoration: const BoxDecoration(
-                                          color: AppTheme.goldPrimary,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                  ],
+                      child: IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Semantic 2.5px Left Accent Bar (WO-09: replaces blanket crimson HIGH pills)
+                            Container(
+                              width: 3,
+                              margin: const EdgeInsets.only(right: 12),
+                              decoration: BoxDecoration(
+                                color: sem.color,
+                                borderRadius: const BorderRadius.horizontal(
+                                  right: Radius.circular(3),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  n['content']?.toString() ?? '',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.4,
-                                    color: unread ? AppTheme.textPrimary : AppTheme.textSecondary,
+                              ),
+                            ),
+                            // Category Icon Avatar
+                            Align(
+                              alignment: Alignment.topCenter,
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: sem.color.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: sem.color.withValues(alpha: 0.50),
+                                    width: 1.0,
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    StatusChip(
-                                      label: priorityLabel,
-                                      type: _priorityStatusType(n['priority']?.toString()),
-                                    ),
-                                    if (dateFormatted.isNotEmpty)
-                                      Text(
-                                        dateFormatted,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.textMuted,
-                                          fontFeatures: [FontFeature.tabularFigures()],
+                                child: Icon(
+                                  sem.icon,
+                                  color: sem.color,
+                                  size: 19,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppTheme.space12),
+                            // Content Column
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          n['title']?.toString() ?? 'Alert',
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontWeight: unread ? FontWeight.bold : FontWeight.w600,
+                                            fontSize: 14,
+                                            color: AppTheme.textPrimary,
+                                          ),
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ],
+                                      if (unread)
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          margin: const EdgeInsets.only(left: 6),
+                                          decoration: BoxDecoration(
+                                            color: sem.color,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    n['content']?.toString() ?? '',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      height: 1.4,
+                                      color: unread ? AppTheme.textPrimary : AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        sem.label,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.7,
+                                          color: sem.color,
+                                        ),
+                                      ),
+                                      if (dateFormatted.isNotEmpty)
+                                        Text(
+                                          dateFormatted,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textMuted,
+                                            fontFeatures: [FontFeature.tabularFigures()],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

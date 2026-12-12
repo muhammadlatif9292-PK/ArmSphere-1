@@ -1104,11 +1104,9 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                         color: AppTheme.goldPrimary,
                       ),
                       const SizedBox(width: 5),
-                      Text(
-                        _isPortrait
-                            ? 'TAP TO PLAY PORTRAIT SHORT'
-                            : 'TAP TO PLAY WIDESCREEN STREAM',
-                        style: const TextStyle(
+                      const Text(
+                        'TAP TO PLAY',
+                        style: TextStyle(
                           fontFamily: 'Space Grotesk',
                           fontSize: 9,
                           fontWeight: FontWeight.w800,
@@ -1121,7 +1119,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0x9904060B),
+                      color: const Color(0xCC14171D),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
                         color: _isPortrait
@@ -1131,7 +1129,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                       ),
                     ),
                     child: Text(
-                      _isPortrait ? 'VERTICAL 9:16' : '1080P HD',
+                      _isPortrait ? '9:16 SHORT' : 'HD',
                       style: TextStyle(
                         fontFamily: 'Space Grotesk',
                         fontSize: 8.5,

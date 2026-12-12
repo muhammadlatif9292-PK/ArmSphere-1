@@ -362,7 +362,7 @@ class VenueDetailScreen extends ConsumerWidget {
                                   ),
                                   SizedBox(width: 8),
                                   Text(
-                                    'LOCATION & COORDINATES',
+                                    'VENUE LOCATION',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 11,
@@ -374,14 +374,37 @@ class VenueDetailScreen extends ConsumerWidget {
                                 ],
                               ),
                               if (hasCoordinates)
-                                Text(
-                                  '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontMono,
-                                    fontSize: 10.5,
-                                    color: AppTheme.textSecondary,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.emerald.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: AppTheme.emerald.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.pin_drop_outlined,
+                                        size: 11,
+                                        color: AppTheme.emerald,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'MAP PIN READY',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                          color: AppTheme.emerald,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),

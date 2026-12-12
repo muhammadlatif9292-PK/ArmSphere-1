@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
+import '../../../core/widgets/arena_backdrop_scrim.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/theme/app_theme.dart';
@@ -99,6 +100,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const Positioned.fill(
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
           ),
+          const Positioned.fill(child: ArenaBackdropScrim()),
           SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               24.0,
@@ -133,7 +135,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(22.0),
                     decoration: BoxDecoration(
-                      color: const Color(0x4704060B),
+                      color: const Color(0xE614171D),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: const Color(0x38FFFFFF),

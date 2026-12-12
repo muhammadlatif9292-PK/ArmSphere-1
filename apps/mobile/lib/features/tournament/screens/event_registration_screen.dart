@@ -261,22 +261,15 @@ class _EventRegistrationScreenState
 
     // Pre-submit verification check: do not queue or falsely confirm
     // applications for athletes who have not completed Tier 1 + Tier 2.
-    VerificationStatusSummary verificationStatus;
-    try {
-      verificationStatus = await ref.read(verificationStatusProvider.future);
-    } catch (_) {
-      verificationStatus = VerificationStatusSummary.unverified();
-    }
-    if (!mounted) return;
-    if (!verificationStatus.officialEventEligible) {
-      await showOfficialEventVerificationGateDialog(
-        context: context,
-        ref: ref,
-        status: verificationStatus,
-        returnRoute: '/tournament/${widget.tournamentId}/register',
-      );
-      return;
-    }
+    final allowed = await ensureOfficialEventVerified(
+      context: context,
+      ref: ref,
+      returnRoute: '/tournament/${widget.tournamentId}/register',
+    );
+    if (!allowed || !mounted) return;
+    final verificationStatus =
+        ref.read(verificationStatusProvider).valueOrNull ??
+            VerificationStatusSummary.unverified();
 
     final athleteId = _currentAthleteId();
     final athleteName = _currentAthleteName();
@@ -487,33 +480,19 @@ class _EventRegistrationScreenState
         ? 0
         : (capacity - registeredCount);
 
-    final distinctWeightClasses = <String>{
-      for (final d in realDivisions)
-        if ((d['weightClass'] ?? '').toString().trim().isNotEmpty)
-          (d['weightClass'] ?? '').toString().trim(),
-    }.toList();
-
-    final availableArmsForWeight = <String>{
-      for (final d in realDivisions)
-        if ((d['weightClass'] ?? '').toString().trim() == _selectedWeightClass)
-          _normalizeArmCode((d['armCode'] ?? d['arm'] ?? 'RIGHT').toString()),
-    }.toList();
-
     final selectedDivisionLabel = _selectedWeightClass.isNotEmpty
         ? '$_selectedWeightClass • ${ArmSphereFormatters.formatArmLabel(_armChoice)}'
         : 'Select a Created Division';
 
-    final venueSummary = [
-      resolvedEvent?['venue'] ??
-          resolvedEvent?['venueName'] ??
-          resolvedEvent?['location'],
-      resolvedEvent?['city'],
-      resolvedEvent?['province'],
-    ]
-        .where((e) => e != null && e.toString().trim().isNotEmpty)
-        .map((e) => e.toString().trim())
-        .toSet()
-        .join(', ');
+    final venueSummary = ArmSphereFormatters.formatPublicLocation(
+      venueName: (resolvedEvent?['venue'] ??
+              resolvedEvent?['venueName'] ??
+              resolvedEvent?['location'])
+          ?.toString(),
+      city: resolvedEvent?['city']?.toString(),
+      province: resolvedEvent?['province']?.toString(),
+      fallback: '',
+    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -859,315 +838,73 @@ class _EventRegistrationScreenState
                           ),
                           const SizedBox(height: AppTheme.space16),
 
-                          // Opaque G6 Division / Weight / Arm / Guest Selectors
-                          if (realDivisions.isNotEmpty) ...[
+                          // WO-08: Visual division tile selection above is the single source
+                          // of truth (no redundant Division/Weight/Arm dropdown triplication).
+                          if (realDivisions.isNotEmpty && maxGuests > 0) ...[
                             ElevatedActionCard(
                               padding: const EdgeInsets.all(AppTheme.space16),
                               borderColor: AppTheme.overlayG6Border,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Official Division Selector',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  DropdownButtonFormField<String>(
-                                    key: ValueKey(
-                                      'division_selector_$_selectedDivisionId',
-                                    ),
-                                    initialValue:
-                                        realDivisions.any(
-                                          (d) =>
-                                              (d['divisionId'] ?? '')
-                                                  .toString() ==
-                                              _selectedDivisionId,
-                                        )
-                                        ? _selectedDivisionId
-                                        : (realDivisions.first['divisionId'] ??
-                                                  '')
-                                              .toString(),
-                                    dropdownColor: AppTheme.overlayG6Surface,
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontBody,
-                                      color: AppTheme.textPure,
-                                      fontSize: 14,
-                                    ),
-                                    decoration: InputDecoration(
-                                      filled: true,
-                                      fillColor: AppTheme.overlayG6Surface,
-                                      prefixIcon: const Icon(
-                                        Icons.emoji_events_outlined,
-                                        size: 20,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: const BorderSide(
-                                          color: AppTheme.overlayG6Border,
-                                        ),
-                                      ),
-                                    ),
-                                    items: [
-                                      for (final div in realDivisions)
-                                        DropdownMenuItem<String>(
-                                          value: (div['divisionId'] ?? '')
-                                              .toString(),
-                                          child: Text(
-                                            (div['label'] ?? '').toString(),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Spectator Guests Allowance',
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                            color: AppTheme.textPrimary,
                                           ),
                                         ),
+                                        Text(
+                                          'Up to $maxGuests accompanied guests verified via your Profile QR',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: AppTheme.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: _guestCount > 0
+                                            ? () => setState(
+                                                  () => _guestCount--,
+                                                )
+                                            : null,
+                                        icon: const Icon(
+                                          Icons.remove_circle_outline,
+                                        ),
+                                      ),
+                                      Text(
+                                        '$_guestCount',
+                                        style: const TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 15,
+                                          color: AppTheme.goldPrimary,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: _guestCount < maxGuests
+                                            ? () => setState(
+                                                  () => _guestCount++,
+                                                )
+                                            : null,
+                                        icon: const Icon(
+                                          Icons.add_circle_outline,
+                                        ),
+                                      ),
                                     ],
-                                    onChanged: (val) {
-                                      if (val == null) return;
-                                      final matched = realDivisions.firstWhere(
-                                        (d) =>
-                                            (d['divisionId'] ?? '')
-                                                .toString() ==
-                                            val,
-                                        orElse: () => realDivisions.first,
-                                      );
-                                      _selectDivisionItem(matched);
-                                    },
                                   ),
-                                  const SizedBox(height: 16),
-
-                                  const Text(
-                                    'Weight Category',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  DropdownButtonFormField<String>(
-                                    key: ValueKey(
-                                      'weight_selector_$_selectedWeightClass',
-                                    ),
-                                    initialValue:
-                                        distinctWeightClasses.contains(
-                                          _selectedWeightClass,
-                                        )
-                                        ? _selectedWeightClass
-                                        : distinctWeightClasses.first,
-                                    dropdownColor: AppTheme.overlayG6Surface,
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontBody,
-                                      color: AppTheme.textPure,
-                                      fontSize: 14,
-                                    ),
-                                    decoration: InputDecoration(
-                                      filled: true,
-                                      fillColor: AppTheme.overlayG6Surface,
-                                      prefixIcon: const Icon(
-                                        Icons.scale_outlined,
-                                        size: 20,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: const BorderSide(
-                                          color: AppTheme.overlayG6Border,
-                                        ),
-                                      ),
-                                    ),
-                                    items: [
-                                      for (final w in distinctWeightClasses)
-                                        DropdownMenuItem<String>(
-                                          value: w,
-                                          child: Text(w),
-                                        ),
-                                    ],
-                                    onChanged: (val) {
-                                      if (val == null) return;
-                                      final matched = realDivisions.firstWhere(
-                                        (d) =>
-                                            (d['weightClass'] ?? '')
-                                                    .toString() ==
-                                                val &&
-                                            _normalizeArmCode(
-                                                  (d['armCode'] ??
-                                                          d['arm'] ??
-                                                          'RIGHT')
-                                                      .toString(),
-                                                ) ==
-                                                _armChoice,
-                                        orElse: () => realDivisions.firstWhere(
-                                          (d) =>
-                                              (d['weightClass'] ?? '')
-                                                  .toString() ==
-                                              val,
-                                          orElse: () => realDivisions.first,
-                                        ),
-                                      );
-                                      _selectDivisionItem(matched);
-                                    },
-                                  ),
-                                  const SizedBox(height: 16),
-
-                                  const Text(
-                                    'Competition Arm',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  DropdownButtonFormField<String>(
-                                    key: ValueKey(
-                                      'arm_selector_${_selectedWeightClass}_$_armChoice',
-                                    ),
-                                    initialValue:
-                                        availableArmsForWeight.contains(
-                                          _armChoice,
-                                        )
-                                        ? _armChoice
-                                        : (availableArmsForWeight.isNotEmpty
-                                              ? availableArmsForWeight.first
-                                              : 'RIGHT'),
-                                    dropdownColor: AppTheme.overlayG6Surface,
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontBody,
-                                      color: AppTheme.textPure,
-                                      fontSize: 14,
-                                    ),
-                                    decoration: InputDecoration(
-                                      filled: true,
-                                      fillColor: AppTheme.overlayG6Surface,
-                                      prefixIcon: const Icon(
-                                        Icons.pan_tool_outlined,
-                                        size: 20,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: const BorderSide(
-                                          color: AppTheme.overlayG6Border,
-                                        ),
-                                      ),
-                                    ),
-                                    items: [
-                                      for (final armCode
-                                          in availableArmsForWeight)
-                                        DropdownMenuItem<String>(
-                                          value: armCode,
-                                          child: Text(
-                                            '${ArmSphereFormatters.formatArmLabel(armCode)} Bracket',
-                                          ),
-                                        ),
-                                    ],
-                                    onChanged: (val) {
-                                      if (val == null) return;
-                                      final matched = realDivisions.firstWhere(
-                                        (d) =>
-                                            (d['weightClass'] ?? '')
-                                                    .toString() ==
-                                                _selectedWeightClass &&
-                                            _normalizeArmCode(
-                                                  (d['armCode'] ??
-                                                          d['arm'] ??
-                                                          'RIGHT')
-                                                      .toString(),
-                                                ) ==
-                                                val,
-                                        orElse: () => realDivisions.first,
-                                      );
-                                      _selectDivisionItem(matched);
-                                    },
-                                  ),
-
-                                  if (maxGuests > 0) ...[
-                                    const SizedBox(height: 16),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 10,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.overlayG6Surface,
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: AppTheme.overlayG6Border,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                const Text(
-                                                  'Spectator Guests Allowance',
-                                                  style: TextStyle(
-                                                    fontFamily:
-                                                        AppTheme.fontDisplay,
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 13,
-                                                    color: AppTheme.textPrimary,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  'Up to $maxGuests accompanied guests verified via your Profile QR',
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                    color:
-                                                        AppTheme.textSecondary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Row(
-                                            children: [
-                                              IconButton(
-                                                onPressed: _guestCount > 0
-                                                    ? () => setState(
-                                                        () => _guestCount--,
-                                                      )
-                                                    : null,
-                                                icon: const Icon(
-                                                  Icons.remove_circle_outline,
-                                                ),
-                                              ),
-                                              Text(
-                                                '$_guestCount',
-                                                style: const TextStyle(
-                                                  fontFamily:
-                                                      AppTheme.fontDisplay,
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 15,
-                                                  color: AppTheme.goldPrimary,
-                                                ),
-                                              ),
-                                              IconButton(
-                                                onPressed:
-                                                    _guestCount < maxGuests
-                                                    ? () => setState(
-                                                        () => _guestCount++,
-                                                      )
-                                                    : null,
-                                                icon: const Icon(
-                                                  Icons.add_circle_outline,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
                                 ],
                               ),
                             ),

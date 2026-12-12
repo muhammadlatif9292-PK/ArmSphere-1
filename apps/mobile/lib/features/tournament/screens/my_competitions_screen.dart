@@ -9,6 +9,7 @@ import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
 
 /// Athlete "My Competitions" Hub (`/athlete/competitions`).
@@ -59,7 +60,7 @@ class MyCompetitionsScreen extends ConsumerWidget {
               children: [
                 ElevatedActionCard(
                   borderColor: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                  onTap: () => context.push('/settings'),
+                  onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
                   child: const Row(
                     children: [
                       Icon(
@@ -155,7 +156,7 @@ class MyCompetitionsScreen extends ConsumerWidget {
                                 backgroundColor: AppTheme.goldPrimary,
                                 foregroundColor: Colors.black,
                               ),
-                              onPressed: () => context.push('/tournaments'),
+                              onPressed: () => context.go('/tournaments'),
                               icon: const Icon(Icons.explore_outlined, size: 16),
                               label: const Text(
                                 'EXPLORE UPCOMING TOURNAMENTS',
@@ -332,8 +333,12 @@ class MyCompetitionsScreen extends ConsumerWidget {
                                           foregroundColor: Colors.black,
                                         ),
                                         onPressed: () {
-                                          HapticFeedback.mediumImpact();
-                                          context.push('/settings');
+                                          OfficialQrPassSheet.show(
+                                            context: context,
+                                            ref: ref,
+                                            preferredEventId: eventId,
+                                            preferredRegistrationId: regId,
+                                          );
                                         },
                                         icon: const Icon(
                                           Icons.qr_code_2_rounded,

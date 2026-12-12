@@ -303,6 +303,13 @@ export async function runDueScheduledJobs() {
         const { userId, title, content, metadata } = payload;
         processedJobsTracker.pushRetries.push(payload);
         jobOutput = await PushService.sendToUser(userId, title, content, metadata);
+        const notifId = payload.notificationId ?? metadata?.notificationId;
+        if (notifId) {
+          try {
+            const { NotificationService } = await import("./notification.js");
+            await NotificationService.updateDeliveryReceipt(notifId, "push", "DELIVERED");
+          } catch {}
+        }
       } else {
         throw new Error(`Unknown job type: ${job.jobType}`);
       }
@@ -354,6 +361,14 @@ export async function runDueScheduledJobs() {
         if (attemptCount <= 5) {
           const nextRetry = new Date(now.getTime() + 5 * 60 * 1000);
           await scheduleJob(job.jobType, nextRetry, { ...payload, attemptCount });
+        } else {
+          const notifId = payload.notificationId ?? payload.metadata?.notificationId;
+          if (notifId) {
+            try {
+              const { NotificationService } = await import("./notification.js");
+              await NotificationService.updateDeliveryReceipt(notifId, "push", "FAILED");
+            } catch {}
+          }
         }
       } else {
         const recurrenceMs = RECURRENCE_INTERVALS[job.jobType];

@@ -1,11 +1,18 @@
-import { eq, and, or, desc, asc, lt, gte, sql } from "drizzle-orm";
+import { eq, and, desc, asc, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { athleteProfiles, rankingSnapshots } from "@armsphere/db-schema";
-import { BadRequestError, NotFoundError, logger } from "@armsphere/core";
+import { BadRequestError, logger } from "@armsphere/core";
+import {
+  filterAndPaginateLeaderboard,
+  matchesDivisionFilter,
+  matchesWeightClassFilter,
+  parseLeaderboardCursor,
+  type LeaderboardDivisionFilter,
+} from "../utils/leaderboardUtils.js";
 
 export interface LeaderboardFilter {
   arm: "LEFT" | "RIGHT";
-  division?: "JUNIOR" | "SENIOR" | "FEMALE";
+  division?: LeaderboardDivisionFilter;
   weightClass?: string;
   country?: string;
   province?: string;
@@ -33,6 +40,7 @@ export interface LeaderboardResult {
     weightClass: string;
   }>;
   nextCursor?: string;
+  totalCount?: number;
 }
 
 const leaderboardCache = new Map<string, { value: string; expiresAt: number }>();
@@ -43,12 +51,13 @@ export class RankingsService {
   }
 
   /**
-   * Retrieves high-performance cached leaderboard listings
+   * Retrieves high-performance cached leaderboard listings with accurate
+   * division/weight-class/country filtering and cursor-safe true ranks.
    */
   static async getLeaderboard(filter: LeaderboardFilter): Promise<LeaderboardResult> {
     const {
       arm,
-      division = "SENIOR",
+      division,
       weightClass,
       country,
       province,
@@ -58,7 +67,13 @@ export class RankingsService {
       cursor,
     } = filter;
 
-    const cacheKey = `leaderboard:${arm}:${division}:${weightClass || "ALL"}:${country || "ALL"}:${province || "ALL"}:${clubId || "ALL"}:${search || "ALL"}:${limit}:${cursor || "NONE"}`;
+    const normalizedDivision = division ? division.toUpperCase() as LeaderboardDivisionFilter : undefined;
+    const parsedCursor = cursor ? parseLeaderboardCursor(cursor) : null;
+    if (cursor && !parsedCursor) {
+      throw new BadRequestError("Invalid pagination cursor format. Expected '<elo>_<athleteId>'.");
+    }
+
+    const cacheKey = `leaderboard:${arm}:${normalizedDivision || "ALL"}:${weightClass || "ALL"}:${country || "ALL"}:${province || "ALL"}:${clubId || "ALL"}:${search || "ALL"}:${limit}:${cursor || "NONE"}`;
 
     const cached = leaderboardCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
@@ -66,14 +81,10 @@ export class RankingsService {
       return JSON.parse(cached.value);
     }
 
-    // Build DB conditions
+    // Build DB-level conditions (narrowed in SQL first, then filtered canonically before cursor slicing)
     const conditions = [];
-
-    // Filter by arm ratings
-    // Note: Since ELO is stored on the athleteProfile (leftArmElo and rightArmElo)
     const eloField = arm === "LEFT" ? athleteProfiles.leftArmElo : athleteProfiles.rightArmElo;
 
-    // Standard conditions
     conditions.push(eq(athleteProfiles.isDeleted, false));
 
     if (province) {
@@ -82,30 +93,10 @@ export class RankingsService {
     if (clubId) {
       conditions.push(eq(athleteProfiles.clubId, clubId));
     }
-
-    // Search query on display name
     if (search) {
       conditions.push(sql`LOWER(${athleteProfiles.displayName}) LIKE ${`%${search.toLowerCase()}%`}`);
     }
 
-    // Cursor conditions for pagination: eloRating_athleteId (descending ELO, ascending ID)
-    if (cursor) {
-      const [cursorEloStr, cursorAthleteId] = cursor.split("_");
-      const cursorElo = parseInt(cursorEloStr, 10);
-      if (!isNaN(cursorElo) && cursorAthleteId) {
-        conditions.push(
-          or(
-            lt(eloField, cursorElo),
-            and(
-              eq(eloField, cursorElo),
-              sql`${athleteProfiles.id} > ${cursorAthleteId}`
-            )
-          )
-        );
-      }
-    }
-
-    // Execute query with limit + 1 to check for next page
     const records = await db
       .select({
         id: athleteProfiles.id,
@@ -116,86 +107,49 @@ export class RankingsService {
         province: athleteProfiles.province,
         weightClass: athleteProfiles.weightClass,
         weight: athleteProfiles.weight,
+        gender: athleteProfiles.gender,
+        dateOfBirth: athleteProfiles.dateOfBirth,
+        isSearchable: athleteProfiles.isSearchable,
+        isDeleted: athleteProfiles.isDeleted,
         profilePhoto: athleteProfiles.profilePhoto,
       })
       .from(athleteProfiles)
       .where(and(...conditions))
-      .orderBy(desc(eloField), asc(athleteProfiles.id))
-      .limit(limit + 1);
+      .orderBy(desc(eloField), asc(athleteProfiles.id));
 
-    const bucketFromKg = (kg: number): string => {
-      if (kg <= 65) return "65kg";
-      if (kg <= 75) return "75kg";
-      if (kg <= 85) return "85kg";
-      if (kg <= 95) return "95kg";
-      if (kg <= 105) return "105kg";
-      return "105kg+";
-    };
-
-    const normalizeWeightToken = (wc: string): string =>
-      wc.trim().toLowerCase().replace(/\s+/g, "").replace(/^-/, "");
-
-    const resolveWeightClass = (rec: any, filterWeightClass?: string): string => {
-      const rawWc = typeof rec.weightClass === "string" ? rec.weightClass.trim() : "";
-      if (rawWc && rawWc.toUpperCase() !== "OPEN") {
-        return rawWc;
-      }
-      if (typeof rec.weight === "number" && rec.weight > 0) {
-        return bucketFromKg(rec.weight);
-      }
-      return filterWeightClass || rawWc || "OPEN";
-    };
-
-    const matchesWeightClassFilter = (rec: any, targetFilter: string): boolean => {
-      const resolved = resolveWeightClass(rec);
-      const normResolved = normalizeWeightToken(resolved);
-      const normTarget = normalizeWeightToken(targetFilter);
-      if (normResolved === normTarget) return true;
-      const numMatch = normResolved.match(/(\d+(\.\d+)?)/);
-      if (numMatch) {
-        const bucket = normalizeWeightToken(bucketFromKg(parseFloat(numMatch[1])));
-        if (bucket === normTarget) return true;
-      }
-      return false;
-    };
-
-    const filteredRecords =
-      weightClass && weightClass.toUpperCase() !== "ALL" && weightClass.toUpperCase() !== "OPEN"
-        ? records.filter((rec) => matchesWeightClassFilter(rec, weightClass))
-        : records;
-
-    // Calculate ranking offset (or simple relative rank starting from 1 for the view slice)
-    // Map database records to result format
-    const hasNext = filteredRecords.length > limit;
-    const itemsToReturn = filteredRecords.slice(0, limit);
-
-    const items = itemsToReturn.map((rec, index) => {
-      const eloRating = arm === "LEFT" ? rec.leftArmElo : rec.rightArmElo;
-      const resolvedWc = resolveWeightClass(rec, weightClass);
-      return {
-        rank: index + 1, // Relative rank inside this filtered view
-        athleteId: rec.id,
-        displayName: rec.displayName,
-        eloRating,
-        leftArmElo: rec.leftArmElo,
-        rightArmElo: rec.rightArmElo,
-        ...(rec.profilePhoto ? { profilePhoto: rec.profilePhoto, avatarUrl: rec.profilePhoto } : {}),
-        ...(typeof rec.weight === "number" ? { weight: rec.weight } : {}),
-        clubId: rec.clubId,
-        province: rec.province,
-        country: "Canada",
-        division,
-        weightClass: resolvedWc,
-      };
+    const paginated = filterAndPaginateLeaderboard(records as any[], {
+      arm,
+      division: normalizedDivision,
+      weightClass,
+      country,
+      province,
+      clubId,
+      search,
+      limit,
+      cursor: parsedCursor,
     });
 
-    let nextCursor: string | undefined;
-    if (hasNext && items.length > 0) {
-      const lastItem = items[items.length - 1];
-      nextCursor = `${lastItem.eloRating}_${lastItem.athleteId}`;
-    }
+    const items = paginated.items.map((rec) => ({
+      rank: rec.rank,
+      athleteId: rec.id,
+      displayName: rec.displayName,
+      eloRating: rec.eloRating,
+      leftArmElo: rec.leftArmElo,
+      rightArmElo: rec.rightArmElo,
+      ...(rec.profilePhoto ? { profilePhoto: rec.profilePhoto, avatarUrl: rec.profilePhoto } : {}),
+      ...(typeof rec.weight === "number" ? { weight: rec.weight } : {}),
+      clubId: rec.clubId ?? null,
+      province: rec.province ?? null,
+      country: rec.resolvedCountry,
+      division: rec.resolvedDivision,
+      weightClass: rec.resolvedWeightClass,
+    }));
 
-    const result: LeaderboardResult = { items, nextCursor };
+    const result: LeaderboardResult = {
+      items,
+      nextCursor: paginated.nextCursor,
+      totalCount: paginated.totalCount,
+    };
 
     // Store in cache for 5 minutes
     leaderboardCache.set(cacheKey, {
@@ -220,16 +174,28 @@ export class RankingsService {
     const snapshotDate = new Date();
     const eloField = arm === "LEFT" ? athleteProfiles.leftArmElo : athleteProfiles.rightArmElo;
 
-    // Fetch all active profiles
-    const profiles = await db
+    // Fetch all active profiles and filter by requested division & weightClass
+    const allProfiles = await db
       .select({
         id: athleteProfiles.id,
         leftArmElo: athleteProfiles.leftArmElo,
         rightArmElo: athleteProfiles.rightArmElo,
+        gender: athleteProfiles.gender,
+        dateOfBirth: athleteProfiles.dateOfBirth,
+        weightClass: athleteProfiles.weightClass,
+        weight: athleteProfiles.weight,
+        isSearchable: athleteProfiles.isSearchable,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.isDeleted, false))
       .orderBy(desc(eloField), asc(athleteProfiles.id));
+
+    const profiles = allProfiles.filter(
+      (p: any) =>
+        p.isSearchable !== false &&
+        matchesDivisionFilter(p, division, snapshotDate) &&
+        matchesWeightClassFilter(p, weightClass)
+    );
 
     // Fetch previous snapshots to calculate movement
     const [previousSnapshot] = await db

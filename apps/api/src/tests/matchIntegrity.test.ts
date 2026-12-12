@@ -224,7 +224,7 @@ describe("Block 2: Match Integrity Engine, 6-Day Per-Arm Cooldowns, Duplicate Lo
         opponentId: athleteBId,
         arm: "LEFT",
         winnerId: athleteBId,
-        scoreLine: "3-2",
+        scoreLine: "2-3",
       });
     expect(leftMatch.status).toBe(202);
 

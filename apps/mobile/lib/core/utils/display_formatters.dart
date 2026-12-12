@@ -13,8 +13,28 @@ class ArmSphereFormatters {
     '--',
   };
 
+  /// Detects raw decimal GPS coordinate strings (e.g. `31.5204, 74.3587` or
+  /// `31.52040, 74.35870`) so athlete-facing surfaces never leak raw lat/lng.
+  static final RegExp _rawCoordinatesPattern = RegExp(
+    r'^\s*-?\d{1,3}\.\d{2,}\s*,\s*-?\d{1,3}\.\d{2,}\s*$',
+  );
+
+  /// Detects a single bare coordinate fragment (e.g. `31.52040` after comma split).
+  static final RegExp _singleCoordinateNumberPattern = RegExp(
+    r'^-?\d{1,3}\.\d{3,}$',
+  );
+
+  /// Returns `true` when [raw] is a raw latitude/longitude pair or bare GPS number.
+  static bool looksLikeRawCoordinates(String? raw) {
+    if (raw == null) return false;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    return _rawCoordinatesPattern.hasMatch(trimmed) ||
+        _singleCoordinateNumberPattern.hasMatch(trimmed);
+  }
+
   /// Deduplicates address/city/province fragments and strips placeholder tokens
-  /// such as `UNKNOWN`, `null`, or `N/A`.
+  /// (`UNKNOWN`, `null`, `N/A`) as well as raw GPS coordinate strings.
   ///
   /// Example:
   /// `formatCleanAddress(['Charsadda KPK', 'Charsadda KPK', 'UNKNOWN'])`
@@ -25,10 +45,15 @@ class ArmSphereFormatters {
 
     for (final raw in rawParts) {
       if (raw == null) continue;
+      final wholeTrimmed = raw.trim();
+      if (wholeTrimmed.isEmpty || looksLikeRawCoordinates(wholeTrimmed)) {
+        continue;
+      }
       // Split comma-separated segments so embedded duplicates are also removed.
-      for (final segment in raw.split(',')) {
+      for (final segment in wholeTrimmed.split(',')) {
         final trimmed = segment.trim().replaceAll(RegExp(r'\s+'), ' ');
         if (trimmed.isEmpty) continue;
+        if (looksLikeRawCoordinates(trimmed)) continue;
         final lower = trimmed.toLowerCase();
         if (_invalidLocationTokens.contains(lower)) continue;
 
@@ -37,7 +62,7 @@ class ArmSphereFormatters {
         final expanded = _splitTrailingProvinceSuffix(trimmed);
         for (final piece in expanded) {
           final p = piece.trim();
-          if (p.isEmpty) continue;
+          if (p.isEmpty || looksLikeRawCoordinates(p)) continue;
           final pLower = p.toLowerCase();
           if (_invalidLocationTokens.contains(pLower)) continue;
           if (seenNormalized.add(pLower)) {
@@ -48,6 +73,48 @@ class ArmSphereFormatters {
     }
 
     return cleaned.join(', ');
+  }
+
+  /// Formats a human-readable public venue/event/radar location, stripping any
+  /// raw GPS coordinates and falling back gracefully to [fallback].
+  static String formatPublicLocation({
+    String? venueName,
+    String? address,
+    String? city,
+    String? province,
+    String fallback = 'Location TBA',
+  }) {
+    final clean = formatCleanAddress([
+      venueName,
+      address,
+      city,
+      province,
+    ]);
+    return clean.isEmpty ? fallback : clean;
+  }
+
+  /// Resolves truthful ELO favorability copy so a 0-point delta displays
+  /// `EVEN MATCHUP` / `DEAD HEAT` instead of `+0 PTS FAVOR`.
+  static ({bool isEven, String headline, String badgeLabel}) formatEloFavorability({
+    required int eloDiff,
+    required String favoredName,
+  }) {
+    final safeDiff = eloDiff.abs();
+    if (safeDiff == 0) {
+      return (
+        isEven: true,
+        headline: 'EVEN MATCHUP',
+        badgeLabel: 'DEAD HEAT',
+      );
+    }
+    final firstName = favoredName.trim().isEmpty
+        ? 'FAVORED'
+        : favoredName.trim().split(RegExp(r'\s+')).first;
+    return (
+      isEven: false,
+      headline: firstName,
+      badgeLabel: '+$safeDiff PTS FAVOR',
+    );
   }
 
   static List<String> _splitTrailingProvinceSuffix(String segment) {
@@ -152,6 +219,7 @@ class ArmSphereFormatters {
         return 'Draft';
       case 'SCHEDULED':
       case 'PUBLISHED':
+      case 'UPCOMING':
         return 'Scheduled';
       case 'WEIGH_IN':
       case 'WEIGH_IN_OPEN':

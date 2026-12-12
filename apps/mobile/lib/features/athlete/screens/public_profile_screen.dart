@@ -7,6 +7,7 @@ import '../../../core/constants/asset_paths.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
@@ -23,6 +24,7 @@ import '../../../core/api/repositories.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../models/physical_biometrics.dart';
+import '../../verification/widgets/verification_status_widgets.dart';
 import 'athlete_screens.dart' show ArmSwitchEloCard;
 
 class PublicAthleteProfileScreen extends ConsumerWidget {
@@ -237,6 +239,17 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                           color: AppTheme.textPrimary,
                         ),
                         textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppTheme.space6),
+                      AthleteVerificationBadge.fromStatus(
+                        profileMap: p,
+                        isSelf: isSelf,
+                        onTap: isSelf
+                            ? () {
+                                HapticFeedback.selectionClick();
+                                context.push('/verification');
+                              }
+                            : null,
                       ),
                       if (weightClass != null && weightClass.isNotEmpty) ...[
                         const SizedBox(height: AppTheme.space6),
@@ -919,11 +932,11 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                   ? (m['opponentName'] ?? m['athleteBName'] ?? 'Opponent').toString()
                                   : (m['challengerName'] ?? m['athleteAName'] ?? 'Challenger').toString();
                               final armLabel = (m['arm'] ?? 'RIGHT').toString().toUpperCase();
-                              final rawScoreLine = (m['scoreLine'] ?? '').toString().trim();
-                              final parts = rawScoreLine.split(RegExp(r'[\s\-:]+'));
-                              final s0 = m['scoreA']?.toString() ?? (parts.isNotEmpty && parts[0].isNotEmpty ? parts[0] : '0');
-                              final s1 = m['scoreB']?.toString() ?? (parts.length > 1 && parts[1].isNotEmpty ? parts[1] : '0');
-                              final formattedScore = isChallenger ? '$s0 — $s1' : '$s1 — $s0';
+                              final formattedScore = MatchResultSemanticsHelper
+                                  .formatAthletePerspectiveScore(
+                                m,
+                                isChallenger: isChallenger,
+                              );
                               final rawDelta = m['eloDelta'];
                               final int? eloDeltaVal = rawDelta is num
                                   ? rawDelta.toInt()

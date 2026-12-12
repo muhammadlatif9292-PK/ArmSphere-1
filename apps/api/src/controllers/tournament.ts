@@ -178,7 +178,11 @@ const rebalanceQueueSchema = z.object({
 const submitResultSchema = z.object({
   matchId: z.string(),
   winnerId: z.string(),
-  scoreLine: z.string().min(3),
+  scoreLine: z.string().nullable().optional(),
+  scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
+  winMethod: z
+    .enum(["SCORE_LINE", "FORFEIT_INJURY", "WALKOVER", "REFEREE_DECISION"])
+    .optional(),
   submissionMode: z.enum(["NORMAL", "OVERRIDE", "NEXT_ROUND"]).optional(),
   overrideReason: z.string().optional(),
   targetMatchId: z.string().optional(),
@@ -543,12 +547,14 @@ export class TournamentController {
       const updated = await TournamentService.submitMatchResult(
         validated.matchId,
         validated.winnerId,
-        validated.scoreLine,
+        validated.scoreLine ?? null,
         req.user!.id,
         {
           submissionMode: validated.submissionMode,
           overrideReason: validated.overrideReason,
           idempotencyKey,
+          scorePerspective: validated.scorePerspective,
+          winMethod: validated.winMethod,
         }
       );
       res.json(updated);

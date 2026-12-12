@@ -23,6 +23,7 @@ describe("Environment Configuration Validation", () => {
       JWT_ACCESS_SECRET: "super_secret_armsphere_access_jwt_key_with_length_greater_than_32",
       JWT_REFRESH_SECRET: "super_secret_armsphere_refresh_jwt_key_with_length_greater_than_32",
       STRIPE_WEBHOOK_SECRET: "whsec_test_webhook_signing_secret_1234567890",
+      IDENTITY_HMAC_SECRET: "test_identity_hmac_secret_armsphere_production_key_32bytes",
     };
 
     const result = envSchema.safeParse(input);
@@ -39,6 +40,7 @@ describe("Environment Configuration Validation", () => {
       JWT_ACCESS_SECRET: "super_secret_armsphere_access_jwt_key_with_length_greater_than_32",
       JWT_REFRESH_SECRET: "super_secret_armsphere_refresh_jwt_key_with_length_greater_than_32",
       STRIPE_WEBHOOK_SECRET: "whsec_test_webhook_signing_secret_1234567890",
+      IDENTITY_HMAC_SECRET: "test_identity_hmac_secret_armsphere_production_key_32bytes",
     };
 
     const result = envSchema.safeParse(input);

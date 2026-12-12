@@ -10,6 +10,7 @@ const submitMatchSchema = z.object({
   arm: z.enum(["LEFT", "RIGHT", "left", "right"]),
   winnerId: z.string().uuid("Winner ID must be a valid UUID"),
   scoreLine: z.string().min(3, "Score line must be at least 3 characters"),
+  scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
   evidenceUrl: z.string().url("Evidence URL must be a valid URL").optional(),
   province: z.string().min(1).optional(),
   idempotencyKey: z.string().min(1).optional(),

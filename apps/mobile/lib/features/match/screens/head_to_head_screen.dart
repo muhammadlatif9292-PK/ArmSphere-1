@@ -14,7 +14,51 @@ import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/utils/display_formatters.dart';
 import '../../athlete/models/physical_biometrics.dart';
+
+/// Pure descriptor for a single Tale of the Tape bilateral biometric metric (WO-08).
+class TapeMetricRow {
+  final String label;
+  final double? redVal;
+  final double? blueVal;
+  final String unit;
+  final double maxExpected;
+  final bool isInteger;
+  final bool isPhysical;
+
+  const TapeMetricRow({
+    required this.label,
+    required this.redVal,
+    required this.blueVal,
+    required this.unit,
+    required this.maxExpected,
+    this.isInteger = false,
+    this.isPhysical = true,
+  });
+
+  bool get hasAnyRecordedValue {
+    final redSet = redVal != null && (!isPhysical || redVal! > 0.0);
+    final blueSet = blueVal != null && (!isPhysical || blueVal! > 0.0);
+    return redSet || blueSet;
+  }
+}
+
+/// Partitions Tape metrics into populated rows (shown immediately) and
+/// unrecorded rows (both athletes null/0 -> collapsed behind disclosure).
+({List<TapeMetricRow> populated, List<TapeMetricRow> unrecorded})
+    partitionTapeMetrics(List<TapeMetricRow> rows) {
+  final populated = <TapeMetricRow>[];
+  final unrecorded = <TapeMetricRow>[];
+  for (final row in rows) {
+    if (row.hasAnyRecordedValue) {
+      populated.add(row);
+    } else {
+      unrecorded.add(row);
+    }
+  }
+  return (populated: populated, unrecorded: unrecorded);
+}
 
 /// Canary 5: Head-to-Head Comparison Screen (`/matches/head-to-head`)
 ///
@@ -62,6 +106,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
   late Animation<double> _flipRotationAnim;
 
   bool _isRightArm = true;
+  bool _showUnrecordedMetrics = false;
+  bool _didStartWalkout = false;
   String? _selectedAthleteId1;
   String? _selectedAthleteId2;
 
@@ -127,15 +173,24 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       CurvedAnimation(parent: _armFlipController, curve: Curves.easeInOutCubic),
     );
 
-    // Run walkout entrance sequence with tactile checkpoints
-    _walkoutController.forward();
+    // Walkout entrance is triggered in didChangeDependencies so reduced-motion
+    // accessibility preferences (`MediaQuery.disableAnimationsOf`) are honored.
+  }
 
-    // Haptic checkpoint at 200ms (laser slice)
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didStartWalkout) return;
+    _didStartWalkout = true;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      _walkoutController.value = 1.0;
+      return;
+    }
+    _walkoutController.forward();
     Future.delayed(const Duration(milliseconds: 200), () {
       if (mounted) HapticFeedback.mediumImpact();
     });
-
-    // Haptic checkpoint at 350ms (VS lock)
     Future.delayed(const Duration(milliseconds: 350), () {
       if (mounted) HapticFeedback.heavyImpact();
     });
@@ -161,15 +216,19 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
 
   void _toggleArm() {
     HapticFeedback.selectionClick();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _isRightArm = !_isRightArm);
+      return;
+    }
     if (_armFlipController.isAnimating) return;
 
     if (_isRightArm) {
       _armFlipController.forward().then((_) {
-        setState(() => _isRightArm = false);
+        if (mounted) setState(() => _isRightArm = false);
       });
     } else {
       _armFlipController.reverse().then((_) {
-        setState(() => _isRightArm = true);
+        if (mounted) setState(() => _isRightArm = true);
       });
     }
   }
@@ -1113,56 +1172,85 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     bool redFavored,
     int eloDiff,
   ) {
-    final favoredColor = redFavored ? const Color(0xFFEF4444) : const Color(0xFF38BDF8);
-    final favoredName = redFavored ? red['name'] : blue['name'];
+    final rawFavoredName =
+        (redFavored ? red['name'] : blue['name'])?.toString() ?? 'ATHLETE';
+    final favorability = ArmSphereFormatters.formatEloFavorability(
+      eloDiff: eloDiff,
+      favoredName: rawFavoredName,
+    );
+    final favoredColor = favorability.isEven
+        ? AppTheme.goldLight
+        : (redFavored ? const Color(0xFFEF4444) : const Color(0xFF38BDF8));
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: const Color(0xE614171D),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+        border: Border.all(
+          color: favorability.isEven
+              ? const Color(0x66D4AF37)
+              : const Color(0x38FFFFFF),
+          width: 1.0,
+        ),
         boxShadow: const [],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.bolt_rounded, size: 16, color: AppTheme.goldPrimary),
-              const SizedBox(width: 6),
-              const Text(
-                'FEDERATION FAVORABILITY:',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 9.5,
-                  color: AppTheme.textMuted,
-                  letterSpacing: 0.5,
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  favorability.isEven
+                      ? Icons.balance_rounded
+                      : Icons.bolt_rounded,
+                  size: 16,
+                  color: AppTheme.goldPrimary,
                 ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                favoredName.split(' ')[0],
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w900,
-                  fontSize: 11,
-                  color: favoredColor,
+                const SizedBox(width: 6),
+                Text(
+                  favorability.isEven
+                      ? 'FEDERATION LINE:'
+                      : 'FEDERATION FAVORABILITY:',
+                  style: const TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 9.5,
+                    color: AppTheme.textMuted,
+                    letterSpacing: 0.5,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    favorability.headline,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Space Grotesk',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                      color: favoredColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: favorability.isEven
+                  ? const Color(0x1FD4AF37)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(4),
               border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
             ),
             child: Text(
-              '+$eloDiff PTS FAVOR',
+              favorability.badgeLabel,
               style: const TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontWeight: FontWeight.w900,
@@ -1323,106 +1411,95 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           const Divider(color: Color(0x22FFFFFF), height: 1, thickness: 1),
           const SizedBox(height: 12),
 
-          // 1. Forearm Circumference
-          _buildBilateralBar(
-            label: 'FOREARM CIRCUMFERENCE',
-            redVal: convertCm(red['forearmCm']),
-            blueVal: convertCm(blue['forearmCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(50.0),
-          ),
-          const SizedBox(height: 12),
+          // WO-08 Smart Sorting: Always surface populated competitive & physical
+          // measurements first, collapsing mutually unrecorded metrics behind an
+          // expandable disclosure with a Complete Your Tape CTA.
+          ...() {
+            final redArmWins = (_isRightArm
+                ? (red['rightArmWins'] as int? ?? 0)
+                : (red['leftArmWins'] as int? ?? 0));
+            final blueArmWins = (_isRightArm
+                ? (blue['rightArmWins'] as int? ?? 0)
+                : (blue['leftArmWins'] as int? ?? 0));
+            final redCareerWins =
+                redArmWins > 0 ? redArmWins : ((red['wins'] as int?) ?? 0);
+            final blueCareerWins =
+                blueArmWins > 0 ? blueArmWins : ((blue['wins'] as int?) ?? 0);
+            final maxWins = math.max(
+              5.0,
+              math.max(redCareerWins, blueCareerWins).toDouble() * 1.25,
+            );
 
-          // 2. Bicep Circumference
-          _buildBilateralBar(
-            label: 'BICEP CIRCUMFERENCE',
-            redVal: convertCm(red['bicepCm']),
-            blueVal: convertCm(blue['bicepCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(55.0),
-          ),
-          const SizedBox(height: 12),
+            final physicalMetrics = <TapeMetricRow>[
+              TapeMetricRow(
+                label: 'FOREARM CIRCUMFERENCE',
+                redVal: convertCm(red['forearmCm']),
+                blueVal: convertCm(blue['forearmCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(50.0),
+              ),
+              TapeMetricRow(
+                label: 'BICEP CIRCUMFERENCE',
+                redVal: convertCm(red['bicepCm']),
+                blueVal: convertCm(blue['bicepCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(55.0),
+              ),
+              TapeMetricRow(
+                label: 'HAND LENGTH',
+                redVal: convertCm(red['handLengthCm']),
+                blueVal: convertCm(blue['handLengthCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(26.0),
+              ),
+              TapeMetricRow(
+                label: 'HAND WIDTH',
+                redVal: convertCm(red['handWidthCm']),
+                blueVal: convertCm(blue['handWidthCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(16.0),
+              ),
+              TapeMetricRow(
+                label: 'PALM LENGTH',
+                redVal: convertCm(red['palmLengthCm']),
+                blueVal: convertCm(blue['palmLengthCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(16.0),
+              ),
+              TapeMetricRow(
+                label: 'ARM SPAN',
+                redVal: convertCm(red['armSpanCm']),
+                blueVal: convertCm(blue['armSpanCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(225.0),
+              ),
+              TapeMetricRow(
+                label: 'STANDING REACH',
+                redVal: convertCm(red['reachCm']),
+                blueVal: convertCm(blue['reachCm']),
+                unit: lenUnit,
+                maxExpected: convertMaxCm(220.0),
+              ),
+              TapeMetricRow(
+                label: 'BODY WEIGHT',
+                redVal: convertKg(red['weightKg']),
+                blueVal: convertKg(blue['weightKg']),
+                unit: wtUnit,
+                maxExpected: convertMaxKg(130.0),
+              ),
+            ];
 
-          // 3. Hand Length (distinct from Hand Width!)
-          _buildBilateralBar(
-            label: 'HAND LENGTH',
-            redVal: convertCm(red['handLengthCm']),
-            blueVal: convertCm(blue['handLengthCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(26.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 4. Hand Width (distinct from Hand Length!)
-          _buildBilateralBar(
-            label: 'HAND WIDTH',
-            redVal: convertCm(red['handWidthCm']),
-            blueVal: convertCm(blue['handWidthCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(16.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 5. Palm Length
-          _buildBilateralBar(
-            label: 'PALM LENGTH',
-            redVal: convertCm(red['palmLengthCm']),
-            blueVal: convertCm(blue['palmLengthCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(16.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 6. Arm Span
-          _buildBilateralBar(
-            label: 'ARM SPAN',
-            redVal: convertCm(red['armSpanCm']),
-            blueVal: convertCm(blue['armSpanCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(225.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 7. Standing Reach
-          _buildBilateralBar(
-            label: 'STANDING REACH',
-            redVal: convertCm(red['reachCm']),
-            blueVal: convertCm(blue['reachCm']),
-            unit: lenUnit,
-            maxExpected: convertMaxCm(220.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 8. Body Weight
-          _buildBilateralBar(
-            label: 'BODY WEIGHT',
-            redVal: convertKg(red['weightKg']),
-            blueVal: convertKg(blue['weightKg']),
-            unit: wtUnit,
-            maxExpected: convertMaxKg(130.0),
-          ),
-          const SizedBox(height: 12),
-
-          // 9. Verified Career Wins
-          Builder(
-            builder: (context) {
-              final redArmWins = (_isRightArm
-                      ? (red['rightArmWins'] as int? ?? 0)
-                      : (red['leftArmWins'] as int? ?? 0));
-              final blueArmWins = (_isRightArm
-                      ? (blue['rightArmWins'] as int? ?? 0)
-                      : (blue['leftArmWins'] as int? ?? 0));
-              final redCareerWins = redArmWins > 0
-                  ? redArmWins
-                  : ((red['wins'] as int?) ?? 0);
-              final blueCareerWins = blueArmWins > 0
-                  ? blueArmWins
-                  : ((blue['wins'] as int?) ?? 0);
-              final maxWins = math.max(
-                5.0,
-                math.max(redCareerWins, blueCareerWins).toDouble() * 1.25,
-              );
-              return _buildBilateralBar(
+            final competitiveMetrics = <TapeMetricRow>[
+              TapeMetricRow(
+                label: 'ELO SCORE',
+                redVal: redElo.toDouble(),
+                blueVal: blueElo.toDouble(),
+                unit: 'pts',
+                maxExpected: 2200.0,
+                isInteger: true,
+                isPhysical: false,
+              ),
+              TapeMetricRow(
                 label: 'VERIFIED WINS',
                 redVal: redCareerWins.toDouble(),
                 blueVal: blueCareerWins.toDouble(),
@@ -1430,32 +1507,140 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 maxExpected: maxWins,
                 isInteger: true,
                 isPhysical: false,
-              );
-            },
-          ),
-          const SizedBox(height: 12),
+              ),
+              TapeMetricRow(
+                label: 'WIN RATE',
+                redVal: redWinRate,
+                blueVal: blueWinRate,
+                unit: '%',
+                maxExpected: 100.0,
+                isPhysical: false,
+              ),
+            ];
 
-          // 10. Career Win Rate
-          _buildBilateralBar(
-            label: 'WIN RATE',
-            redVal: redWinRate,
-            blueVal: blueWinRate,
-            unit: '%',
-            maxExpected: 100.0,
-            isPhysical: false,
-          ),
-          const SizedBox(height: 12),
+            final partitioned = partitionTapeMetrics(physicalMetrics);
+            final primaryRows = <TapeMetricRow>[
+              ...partitioned.populated,
+              ...competitiveMetrics,
+            ];
 
-          // 11. Official ELO Rating
-          _buildBilateralBar(
-            label: 'ELO SCORE',
-            redVal: redElo.toDouble(),
-            blueVal: blueElo.toDouble(),
-            unit: 'pts',
-            maxExpected: 2200.0,
-            isInteger: true,
-            isPhysical: false,
-          ),
+            Widget renderMetricRow(TapeMetricRow m) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _buildBilateralBar(
+                    label: m.label,
+                    redVal: m.redVal,
+                    blueVal: m.blueVal,
+                    unit: m.unit,
+                    maxExpected: m.maxExpected,
+                    isInteger: m.isInteger,
+                    isPhysical: m.isPhysical,
+                  ),
+                );
+
+            return <Widget>[
+              for (final m in primaryRows) renderMetricRow(m),
+              if (partitioned.unrecorded.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xCC14171D),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x28FFFFFF)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _showUnrecordedMetrics =
+                              !_showUnrecordedMetrics);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.straighten_rounded,
+                                size: 15,
+                                color: AppTheme.textMuted,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${partitioned.unrecorded.length} Unrecorded Measurements',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                _showUnrecordedMetrics ? 'HIDE' : 'EXPAND',
+                                style: const TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                _showUnrecordedMetrics
+                                    ? Icons.expand_less_rounded
+                                    : Icons.expand_more_rounded,
+                                size: 18,
+                                color: AppTheme.goldPrimary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showUnrecordedMetrics) ...[
+                        const SizedBox(height: 12),
+                        const Divider(color: Color(0x22FFFFFF), height: 1),
+                        const SizedBox(height: 12),
+                        for (final m in partitioned.unrecorded)
+                          renderMetricRow(m),
+                      ],
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppTheme.goldPrimary,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            context.go('/athlete/profile');
+                          },
+                          icon: const Icon(Icons.edit_outlined, size: 14),
+                          label: const Text(
+                            'Complete Your Tape',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ];
+          }(),
         ],
       ),
     );

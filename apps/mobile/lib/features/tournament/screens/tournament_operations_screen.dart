@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
@@ -985,12 +986,17 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
       ),
     );
     if (confirmed != true || !mounted) return;
+    final canonicalScoreLine = MatchResultSemanticsHelper.toCornerOrderedScoreLine(
+      winnerPerspectiveScore: scoreLine,
+      isWinnerAthleteA: winnerId == athleteAId,
+    );
     await _run(
       widget.tournamentId,
       () => ref.read(tournamentRepositoryProvider).submitTournamentResult(
             matchId: match['id'].toString(),
             winnerId: winnerId,
-            scoreLine: scoreLine,
+            scoreLine: canonicalScoreLine,
+            scorePerspective: 'CORNER_ORDERED',
           ),
       successMessage: 'Result recorded — bracket progression updated.',
     );
@@ -2786,7 +2792,8 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
       () => ref.read(tournamentRepositoryProvider).submitTournamentResult(
             matchId: match['id'].toString(),
             winnerId: advancingId,
-            scoreLine: '3-0 (W/O)',
+            scoreLine: 'Walkover',
+            winMethod: 'WALKOVER',
           ),
       successMessage: 'Walkover recorded — advancing competitor promoted in bracket.',
     );

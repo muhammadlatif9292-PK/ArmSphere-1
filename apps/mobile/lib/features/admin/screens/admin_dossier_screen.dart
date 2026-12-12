@@ -168,9 +168,9 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
             .toString();
     final arm = (payload['arm'] ?? 'RIGHT').toString().toUpperCase();
     final prevScore =
-        (payload['previousScore'] ?? payload['oldScore'] ?? '3-0').toString();
+        (payload['previousScore'] ?? payload['oldScore'] ?? 'Not Recorded').toString();
     final newScore =
-        (payload['newScore'] ?? payload['scoreLine'] ?? '3-0').toString();
+        (payload['newScore'] ?? payload['scoreLine'] ?? 'Not Recorded').toString();
     final prevWinner =
         (payload['previousWinnerName'] ?? payload['previousWinnerId'] ?? 'Prior')
             .toString();

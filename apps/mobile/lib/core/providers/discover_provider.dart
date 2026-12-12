@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/auth/providers/auth_provider.dart';
 import 'state_providers.dart';
 
 class DiscoverFeed {
@@ -61,6 +62,7 @@ class DiscoverFeedNotifier extends AutoDisposeAsyncNotifier<DiscoverFeed> {
   @override
   Future<DiscoverFeed> build() async {
     ref.keepAlive();
+    ref.watch(authSessionScopeProvider);
     return _fetchFeed();
   }
 

@@ -653,6 +653,7 @@ class AdminRepository extends BaseRepository {
         data: {
           'winnerId': winnerId,
           'scoreLine': '$scoreA-$scoreB',
+          'scorePerspective': 'CORNER_ORDERED',
         },
         cancelToken: token,
       ),

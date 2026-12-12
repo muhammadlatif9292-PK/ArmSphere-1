@@ -366,7 +366,7 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
         opponentId: athleteBId,
         arm: "LEFT",
         winnerId: athleteBId,
-        scoreLine: "3-1",
+        scoreLine: "1-3",
       };
 
       const first = await request(app)
@@ -1372,7 +1372,7 @@ describe("Match Submission, Competitive Scoring & ELO Engine", () => {
           opponentId: athleteBId,
           arm: "RIGHT",
           winnerId: athleteBId,
-          scoreLine: "3-1",
+          scoreLine: "1-3",
         });
       const m2Id = sub2.body.matchId;
       await request(app).post(`/matches/${m2Id}/verify`).set("Authorization", `Bearer ${refereeToken}`);

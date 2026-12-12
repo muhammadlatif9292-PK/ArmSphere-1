@@ -20,14 +20,19 @@ import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
+import '../../../core/providers/messaging_provider.dart';
+import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/visual_preferences_provider.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../models/physical_biometrics.dart';
+import '../widgets/next_competition_card.dart';
+import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
 
@@ -113,6 +118,9 @@ class _AthleteDashboardScreenState
         profileAsync.value?['id']?.toString() ?? profile['id']?.toString();
     final matchesAsync = ref.watch(liveMatchesProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
+    final myRegistrationsAsync = ref.watch(myRegistrationsProvider);
+    final myTeamsAsync = ref.watch(myTeamsProvider);
+    final conversationsAsync = ref.watch(conversationsProvider);
     final rankingsAsync = ref.watch(rankingsProvider);
     final trainingLogsAsync = myProfileId == null
         ? const AsyncValue<List<Map<String, dynamic>>>.data([])
@@ -120,6 +128,16 @@ class _AthleteDashboardScreenState
     final prsAsync = myProfileId == null
         ? const AsyncValue<List<Map<String, dynamic>>>.data([])
         : ref.watch(trainingLogPRsProvider(myProfileId));
+
+    final myTeams = myTeamsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final primaryTeamName = myTeams.isNotEmpty
+        ? (myTeams.first['name']?.toString().trim() ?? '')
+        : '';
+    final conversations =
+        conversationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final bool hasUnreadMessages = conversations.any(
+      (c) => ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0,
+    );
 
     // Resolved athlete telemetry metrics (truthful, no fabrication)
     final rawRank = p['rank']?.toString().trim();
@@ -141,9 +159,11 @@ class _AthleteDashboardScreenState
 
     final rawClub =
         p['club']?.toString().trim() ?? p['clubName']?.toString().trim();
-    final clubName = (rawClub != null && rawClub.isNotEmpty)
-        ? rawClub
-        : 'No club registered';
+    final clubName = primaryTeamName.isNotEmpty
+        ? primaryTeamName
+        : ((rawClub != null && rawClub.isNotEmpty)
+            ? rawClub
+            : 'No club registered');
 
     final rawCountry = p['country']?.toString().trim();
     final country =
@@ -194,7 +214,12 @@ class _AthleteDashboardScreenState
                 // ========================================================
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: _buildBrandHeader(context, profile, displayName),
+                  child: _buildBrandHeader(
+                    context,
+                    profile,
+                    displayName,
+                    hasUnreadMessages: hasUnreadMessages,
+                  ),
                 ),
                 Expanded(
                   child: CrystalVaporDissolve(
@@ -207,6 +232,9 @@ class _AthleteDashboardScreenState
                         ref.invalidate(athleteProfileProvider);
                         ref.invalidate(liveMatchesProvider);
                         ref.invalidate(tournamentProvider);
+                        ref.invalidate(myRegistrationsProvider);
+                        ref.invalidate(myTeamsProvider);
+                        ref.invalidate(conversationsProvider);
                         ref.invalidate(rankingsProvider);
                         if (myProfileId != null) {
                           ref.invalidate(trainingLogProvider(myProfileId));
@@ -221,12 +249,6 @@ class _AthleteDashboardScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // ========================================================
-                            // SANCTIONED ARENA RADAR (ENVIRONMENTAL ANCHOR)
-                            // ========================================================
-                            _buildSanctionedArenaRadar(context),
-              const SizedBox(height: AppTheme.space16),
-
               // ========================================================
               // 1. IMMERSIVE ATHLETE CINEMATIC STAGE BANNER
               // ========================================================
@@ -257,6 +279,22 @@ class _AthleteDashboardScreenState
                             profile['avatarUrl'])
                         ?.toString(),
                 cardBannerImage: visualPrefs.effectiveCardBannerImage,
+                verificationStatus:
+                    ref.watch(verificationStatusProvider).valueOrNull,
+                profileMap: p.isNotEmpty ? p : profile,
+                onVerificationTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push('/verification');
+                },
+                hasTeamAffiliation: primaryTeamName.isNotEmpty,
+                onTeamTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push('/teams');
+                },
+                onQrTap: () => OfficialQrPassSheet.show(
+                  context: context,
+                  ref: ref,
+                ),
               ),
               const SizedBox(height: AppTheme.space16),
 
@@ -286,43 +324,27 @@ class _AthleteDashboardScreenState
               const SizedBox(height: AppTheme.space16),
 
               // ========================================================
-              // 3. BROADCAST FIGHT CARD (UPCOMING SUPERMATCH)
+              // 3. LIVE NEXT COMPETITION HUB (WIRED TO REGISTRATIONS & EVENTS)
               // ========================================================
-              _buildUpcomingSupermatchCard(
-                context: context,
-                matchesAsync: matchesAsync,
-                athleteName: displayName,
-                athleteElo: currentElo,
+              ArenaNextCompetitionCard(
+                summary: resolveNextCompetitionSummary(
+                  registrations: myRegistrationsAsync.valueOrNull ??
+                      const <Map<String, dynamic>>[],
+                  tournaments: tournamentsAsync.valueOrNull ??
+                      const <Map<String, dynamic>>[],
+                ),
               ),
               const SizedBox(height: AppTheme.space16),
 
               // ========================================================
-              // 4. UNIFIED INTELLIGENCE DECK (RECENT BOUTS & INTEL)
+              // 4. UNIFIED INTELLIGENCE DECK (RECENT BOUTS & RANKINGS)
               // ========================================================
               _buildIntelligenceDeck(
                 context: context,
                 matchesAsync: matchesAsync,
-                tournamentsAsync: tournamentsAsync,
                 rankingsAsync: rankingsAsync,
                 myProfileId: myProfileId,
               ),
-              const SizedBox(height: AppTheme.space24),
-
-              // ========================================================
-              // 5. QUICK COMMAND ACTIONS (TACTILE TITANIUM GRID)
-              // ========================================================
-              const Text(
-                'QUICK COMMANDS',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  letterSpacing: 0.8,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10.5,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-              const SizedBox(height: 10),
-              _buildQuickCommandsGrid(context, isOfficial, myProfileId),
               const SizedBox(height: AppTheme.space24),
 
               // ========================================================
@@ -412,7 +434,11 @@ class _AthleteDashboardScreenState
   // Top Brand Header
   // ---------------------------------------------------------------------------
   Widget _buildBrandHeader(
-      BuildContext context, Map<String, dynamic> profile, String displayName) {
+    BuildContext context,
+    Map<String, dynamic> profile,
+    String displayName, {
+    bool hasUnreadMessages = false,
+  }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -479,6 +505,16 @@ class _AthleteDashboardScreenState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildGlassIconChip(
+                    icon: Icons.mail_outline_rounded,
+                    hasBadge: hasUnreadMessages,
+                    tooltip: 'Inbox',
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      context.push('/messages');
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  _buildGlassIconChip(
                     icon: Icons.notifications_none_rounded,
                     hasBadge: true,
                     tooltip: 'Notifications',
@@ -487,7 +523,7 @@ class _AthleteDashboardScreenState
                       context.push('/notifications');
                     },
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   _buildGlassIconChip(
                     icon: Icons.search_rounded,
                     hasBadge: false,
@@ -734,6 +770,12 @@ class _AthleteDashboardScreenState
     AthleteHeroImageConfig? heroConfig,
     String? avatarUrl,
     String? cardBannerImage,
+    VerificationStatusSummary? verificationStatus,
+    Map<String, dynamic>? profileMap,
+    VoidCallback? onVerificationTap,
+    bool hasTeamAffiliation = false,
+    VoidCallback? onTeamTap,
+    VoidCallback? onQrTap,
   }) {
     final rankDigits = rank.replaceAll(RegExp(r'[^0-9]'), '');
     final rankInt = int.tryParse(rankDigits);
@@ -976,40 +1018,13 @@ class _AthleteDashboardScreenState
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: ShapeDecoration(
-                        color: Colors.transparent,
-                        shape: BeveledRectangleBorder(
-                          side: const BorderSide(
-                            color: Color(0x6610B981),
-                            width: 1.0,
-                          ),
-                          borderRadius: BorderRadius.circular(4.0),
-                        ),
-                      ),
-                      child: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.check_circle_outline_rounded,
-                                size: 11, color: AppTheme.emerald),
-                            SizedBox(width: 4),
-                            Text(
-                              'VERIFIED',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: AppTheme.emerald,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    AthleteVerificationBadge.fromStatus(
+                      key: const ValueKey('arena_hero_verification_badge'),
+                      status: verificationStatus,
+                      profileMap: profileMap,
+                      isSelf: true,
+                      compact: true,
+                      onTap: onVerificationTap,
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1046,6 +1061,50 @@ class _AthleteDashboardScreenState
                         ),
                       ),
                     ),
+                    if (onQrTap != null)
+                      Semantics(
+                        button: true,
+                        label: 'Open Official QR Pass',
+                        child: GestureDetector(
+                          onTap: onQrTap,
+                          child: Container(
+                            key: const ValueKey('arena_hero_qr_button'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: AppTheme.goldPrimary.withValues(alpha: 0.65),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.qr_code_2_rounded,
+                                  size: 13,
+                                  color: AppTheme.goldPrimary,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'QR',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.6,
+                                    color: AppTheme.goldPrimary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 );
 
@@ -1107,35 +1166,43 @@ class _AthleteDashboardScreenState
                               ),
                             ),
                           ),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              WidgetSpan(
-                                alignment: PlaceholderAlignment.middle,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(right: 4.0),
-                                  child: Icon(
-                                    Icons.shield_outlined,
-                                    size: 11.5,
-                                    color:
-                                        AppTheme.crimson.withValues(alpha: 0.9),
+                        GestureDetector(
+                          onTap: onTeamTap,
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(right: 4.0),
+                                    child: Icon(
+                                      hasTeamAffiliation
+                                          ? Icons.groups_rounded
+                                          : Icons.shield_outlined,
+                                      size: 12,
+                                      color: hasTeamAffiliation
+                                          ? AppTheme.cyan
+                                          : AppTheme.crimson.withValues(alpha: 0.9),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              TextSpan(
-                                text: clubName,
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontBody,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.2,
-                                  color: AppTheme.textSecondary,
+                                TextSpan(
+                                  text: clubName,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontBody,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.2,
+                                    color: hasTeamAffiliation
+                                        ? AppTheme.cyan
+                                        : AppTheme.textSecondary,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
@@ -1576,16 +1643,40 @@ class _AthleteDashboardScreenState
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        Text(
-                          currentElo != null ? '$currentElo' : '--',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 29,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.6,
-                            color: AppTheme.textPure,
-                            height: 1.0,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                        AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset(0, _isRightArm ? -0.18 : 0.18),
+                                end: Offset.zero,
+                              ).animate(
+                                CurvedAnimation(
+                                  parent: animation,
+                                  curve: Curves.easeOutCubic,
+                                ),
+                              ),
+                              child: child,
+                            ),
+                          ),
+                          child: Text(
+                            currentElo != null ? '$currentElo' : '--',
+                            key: ValueKey<String>(
+                              'elo_${_isRightArm ? 'R' : 'L'}_${currentElo ?? 'none'}',
+                            ),
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 29,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.6,
+                              color: AppTheme.textPure,
+                              height: 1.0,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                         if (eloDelta != null) ...[
@@ -1901,7 +1992,7 @@ class _AthleteDashboardScreenState
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                'Log Big 5 PRs',
+                '9 Armwrestling Lifts',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
@@ -1912,7 +2003,7 @@ class _AthleteDashboardScreenState
               ),
               SizedBox(height: 2),
               Text(
-                'Log & track Big 5 PRs',
+                'Log & track your 9 puller PRs',
                 style: TextStyle(
                   fontSize: 9,
                   color: AppTheme.textMuted,
@@ -2516,7 +2607,6 @@ class _AthleteDashboardScreenState
   Widget _buildIntelligenceDeck({
     required BuildContext context,
     required AsyncValue<List<Map<String, dynamic>>> matchesAsync,
-    required AsyncValue<List<Map<String, dynamic>>> tournamentsAsync,
     required AsyncValue<List<Map<String, dynamic>>> rankingsAsync,
     required String? myProfileId,
   }) {
@@ -2556,10 +2646,10 @@ class _AthleteDashboardScreenState
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Deck Navigation Tabs (adaptive: single row when it fits, wraps otherwise)
+                  // Deck Navigation Tabs (WO-04: 2 truthful tabs — Recent Bouts & Global Top 3)
                   IntelligenceDeckTabBar(
-                    labels: const ['Recent Bouts', 'Tournaments', 'Global Top 3'],
-                    selectedIndex: _intelDeckTab,
+                    labels: const ['Recent Bouts', 'Global Top 3'],
+                    selectedIndex: _intelDeckTab.clamp(0, 1),
                     onSelected: (index) {
                       HapticFeedback.selectionClick();
                       setState(() => _intelDeckTab = index);
@@ -2626,62 +2716,7 @@ class _AthleteDashboardScreenState
                     );
                   },
                 ),
-              ] else if (_intelDeckTab == 1) ...[
-                tournamentsAsync.when(
-                  loading: () => const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: CircularProgressIndicator(
-                          color: AppTheme.goldPrimary, strokeWidth: 2),
-                    ),
-                  ),
-                  error: (err, _) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Could not load tournaments: $err',
-                        style: const TextStyle(
-                            color: AppTheme.textMuted, fontSize: 11)),
-                  ),
-                  data: (tournaments) {
-                    final list = tournaments
-                        .where((t) =>
-                            t['status']?.toString().toUpperCase() !=
-                            'CANCELLED')
-                        .take(3)
-                        .toList();
-                    if (list.isEmpty) {
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 18, horizontal: 14),
-                        decoration:
-                            AppTheme.recessedObsidianWellDecoration(radius: 14),
-                        child: Column(
-                          children: const [
-                            Icon(Icons.emoji_events_outlined,
-                                color: AppTheme.textMuted, size: 24),
-                            SizedBox(height: 6),
-                            Text('No tournaments scheduled',
-                                style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 12)),
-                          ],
-                        ),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (int i = 0; i < list.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                          _buildTournamentRowItem(context, list[i]),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ] else if (_intelDeckTab == 2) ...[
+              ] else ...[
                 rankingsAsync.when(
                   loading: () => const Center(
                     child: Padding(
@@ -2766,125 +2801,6 @@ class _AthleteDashboardScreenState
           ),
         ],
       ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTournamentRowItem(BuildContext context, Map<String, dynamic> t) {
-    final name = t['name']?.toString() ?? 'Sanctioned Tournament';
-    final rawDate = t['startDate'] ?? t['date'];
-    final parsed = DateTime.tryParse(rawDate?.toString() ?? '');
-    final date = _fmtDate(rawDate);
-    final location = [t['city'], t['venue']]
-        .where((v) => v != null && v.toString().isNotEmpty)
-        .join(' • ');
-    // With a real date the plate carries it; without one nothing is invented
-    // and the subtitle falls back to the location alone.
-    final subtitle = parsed != null
-        ? location
-        : [date, if (location.isNotEmpty) location]
-            .where((s) => s.isNotEmpty)
-            .join(' • ');
-
-    void open() {
-      HapticFeedback.selectionClick();
-      MainShellScope.goToMainTabByPath(context, '/tournaments');
-    }
-
-    final datePlate = parsed == null
-        ? null
-        : Container(
-            constraints: const BoxConstraints(minWidth: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            decoration: ShapeDecoration(
-              color: Colors.transparent,
-              shape: BeveledRectangleBorder(
-                side: const BorderSide(
-                    color: Color(0x38FFFFFF), width: 1.0),
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  (_months[parsed.month] ?? '').toUpperCase(),
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
-                    color: AppTheme.textMuted,
-                  ),
-                ),
-                Text(
-                  '${parsed.day}',
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    height: 1.1,
-                    color: AppTheme.textPrimary,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          );
-
-    return Semantics(
-      button: true,
-      label: [
-        name,
-        if (date.isNotEmpty) date,
-        if (location.isNotEmpty) location
-      ].join(', '),
-      onTap: open,
-      excludeSemantics: true,
-      child: InkWell(
-        onTap: open,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              if (datePlate != null) ...[
-                datePlate,
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                            fontSize: 9, color: AppTheme.textMuted),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right,
-                  size: 16, color: AppTheme.textMuted),
-            ],
-          ),
         ),
       ),
     );
@@ -3779,6 +3695,11 @@ class AthleteProfileScreen extends ConsumerWidget {
       visualPrefs = const VisualPreferencesState();
     }
 
+    final myTeams = ref.watch(myTeamsProvider).valueOrNull ?? const <Map<String, dynamic>>[];
+    final primaryTeamName = myTeams.isNotEmpty
+        ? (myTeams.first['name']?.toString().trim() ?? '')
+        : '';
+
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
       extendBodyBehindAppBar: true,
@@ -3787,9 +3708,10 @@ class AthleteProfileScreen extends ConsumerWidget {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        automaticallyImplyLeading: false,
         leading: CrystalBackButton.maybeForInnerScreen(context),
         title: const Text(
-          'Athlete Profile',
+          'Passport',
           style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontWeight: FontWeight.w700,
@@ -3798,6 +3720,12 @@ class AthleteProfileScreen extends ConsumerWidget {
           ),
         ),
         actions: [
+          CrystalHeaderActionPill(
+            label: 'QR Pass',
+            icon: Icons.qr_code_2_rounded,
+            accentColor: AppTheme.goldPrimary,
+            onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+          ),
           if (myProfileId != null && myProfileId.isNotEmpty)
             CrystalIconPillButton(
               icon: Icons.edit_outlined,
@@ -3977,6 +3905,47 @@ class AthleteProfileScreen extends ConsumerWidget {
                         ),
                       ),
                       _buildRadarPrivacyBadge(context, mergedProfile),
+                      if (primaryTeamName.isNotEmpty)
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            context.push('/teams');
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppTheme.cyan.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: AppTheme.cyan.withValues(alpha: 0.5),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.groups_rounded,
+                                  size: 12,
+                                  color: AppTheme.cyan,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  primaryTeamName,
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.cyan,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -3993,6 +3962,67 @@ class AthleteProfileScreen extends ConsumerWidget {
                       fontWeight: FontWeight.w600,
                       color: AppTheme.goldPrimary,
                     ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Official Weigh-In QR Pass Hero Strip (accessible offline in 1 tap)
+            ElevatedActionCard(
+              key: const ValueKey('passport_official_qr_pass_strip'),
+              borderColor: AppTheme.goldPrimary.withValues(alpha: 0.55),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: AppTheme.goldPrimary.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.qr_code_2_rounded,
+                      color: AppTheme.goldPrimary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Official Weigh-In Pass',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPure,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Tap to present offline QR at venue gate & table',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.goldPrimary,
+                    size: 20,
                   ),
                 ],
               ),
@@ -4058,8 +4088,33 @@ class AthleteProfileScreen extends ConsumerWidget {
             const SizedBox(height: 10),
             profileAsync.when(
               loading: () => const SkeletonPlaceholder(height: 112),
-              error: (_, __) => _buildBiometricsCard(mergedProfile),
-              data: (p) => _buildBiometricsCard(p),
+              error: (_, __) => _buildBiometricsCard(
+                context,
+                ref,
+                mergedProfile,
+                onEditTap: myProfileId != null && myProfileId.isNotEmpty
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        _showEditProfileSheet(
+                          context,
+                          ref,
+                          mergedProfile,
+                          myProfileId,
+                        );
+                      }
+                    : null,
+              ),
+              data: (p) => _buildBiometricsCard(
+                context,
+                ref,
+                p,
+                onEditTap: myProfileId != null && myProfileId.isNotEmpty
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        _showEditProfileSheet(context, ref, p, myProfileId);
+                      }
+                    : null,
+              ),
             ),
             const SizedBox(height: 22),
 
@@ -4172,6 +4227,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                   children: [
                     _WorkspaceTile(
                       rowIndex: 0,
+                      icon: Icons.event_note_rounded,
+                      iconColor: AppTheme.emerald,
+                      title: 'My Competitions',
+                      subtitle: null,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        context.push('/athlete/competitions');
+                      },
+                    ),
+                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    _WorkspaceTile(
+                      rowIndex: 1,
                       icon: Icons.radar_rounded,
                       iconColor: AppTheme.crimson,
                       title: 'My Radar & Beacons',
@@ -4229,22 +4296,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                       onTap: () {
                         HapticFeedback.selectionClick();
                         context.push('/championship/titles');
-                      },
-                    ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                    _WorkspaceTile(
-                      rowIndex: 5,
-                      icon: Icons.logout,
-                      iconColor: AppTheme.error,
-                      title: 'Log Out',
-                      subtitle: null,
-                      isDestructive: true,
-                      onTap: () async {
-                        HapticFeedback.heavyImpact();
-                        await ref.read(authProvider.notifier).logout();
-                        if (context.mounted) {
-                          context.go('/login');
-                        }
                       },
                     ),
                   ],
@@ -4322,7 +4373,12 @@ class AthleteProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildBiometricsCard(Map<String, dynamic> profile) {
+  Widget _buildBiometricsCard(
+    BuildContext context,
+    WidgetRef ref,
+    Map<String, dynamic> profile, {
+    VoidCallback? onEditTap,
+  }) {
     final unitSystem = ref.watch(measurementUnitProvider);
     final pendingSyncAsync = ref.watch(pendingBiometricsSyncProvider);
     final pendingItems = pendingSyncAsync.valueOrNull ?? const <Map<String, dynamic>>[];
@@ -4341,7 +4397,7 @@ class AthleteProfileScreen extends ConsumerWidget {
       children: [
         Row(
           children: [
-            _buildUnitToggleChip(unitSystem),
+            _buildUnitToggleChip(ref, unitSystem),
             const Spacer(),
             if (athleteId.isNotEmpty)
               TextButton.icon(
@@ -4509,6 +4565,7 @@ class AthleteProfileScreen extends ConsumerWidget {
         BiometricsHorizontalCarousel(
           profile: profile,
           unitSystem: unitSystem,
+          onEditTap: onEditTap,
         ),
         if (latestWeighIn != null) ...[
           const SizedBox(height: 10),
@@ -4565,7 +4622,10 @@ class AthleteProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildUnitToggleChip(MeasurementUnitSystem currentUnit) {
+  Widget _buildUnitToggleChip(
+    WidgetRef ref,
+    MeasurementUnitSystem currentUnit,
+  ) {
     return Container(
       decoration: BoxDecoration(
         color: const Color(0x38080D18),

@@ -12,6 +12,7 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
   @override
   Future<Map<String, dynamic>> build() async {
     ref.keepAlive();
+    ref.watch(authSessionScopeProvider);
     final authState = ref.watch(authProvider);
     final user = authState.userProfile;
     final athleteId = user?['id']?.toString() ?? 'self';
@@ -368,6 +369,7 @@ final athleteSearchProvider = FutureProvider.autoDispose<List<Map<String, dynami
 
 final clubsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   ref.keepAlive();
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(athleteRepositoryProvider);
   return repo.getClubs();
 });
@@ -375,6 +377,7 @@ final clubsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((re
 final publicAthleteProfileProvider =
     FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, athleteId) async {
   ref.keepAlive();
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(athleteRepositoryProvider);
   return repo.getProfile(athleteId);
 });
@@ -382,6 +385,7 @@ final publicAthleteProfileProvider =
 final trainingLogProvider =
     FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, athleteId) async {
   ref.keepAlive();
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(athleteRepositoryProvider);
   return repo.getTrainingLog(athleteId);
 });
@@ -389,6 +393,7 @@ final trainingLogProvider =
 final trainingLogPRsProvider =
     FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, athleteId) async {
   ref.keepAlive();
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(athleteRepositoryProvider);
   return repo.getTrainingLogPRs(athleteId);
 });
@@ -396,6 +401,7 @@ final trainingLogPRsProvider =
 final athleteMatchesProvider =
     FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, athleteId) async {
   ref.keepAlive();
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(matchRepositoryProvider);
   return repo.getMatchHistory(athleteId);
 });

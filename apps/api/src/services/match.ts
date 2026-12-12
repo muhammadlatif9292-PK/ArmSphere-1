@@ -1,4 +1,4 @@
-import { eq, and, or, desc, asc } from "drizzle-orm";
+import { eq, and, or, desc, asc, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../config/db.js";
 import { 
@@ -32,6 +32,13 @@ import { RankingsService } from "./rankings.js";
 import { auditLedgerService } from "./auditLedger.js";
 import { TournamentService } from "./tournament.js";
 import { TeamChallengeService } from "./teamChallenge.js";
+import {
+  evaluateMatchResultSemantics,
+  formatMatchScoreForNotification,
+  normalizeSubmittedScoreLine,
+  type ScorePerspective,
+} from "../utils/matchResultSemantics.js";
+import { resolveMatchedTournamentBout } from "../utils/tournamentBoutJoin.js";
 
 export function computePairFingerprint(
   athleteAId: string,
@@ -63,6 +70,7 @@ export interface CreateMatchInput {
   arm: "LEFT" | "RIGHT" | "left" | "right";
   winnerId: string;
   scoreLine: string;
+  scorePerspective?: ScorePerspective | string;
   evidenceUrl?: string;
   province?: string;
   idempotencyKey?: string;
@@ -120,15 +128,18 @@ export class MatchService {
       throw new BadRequestError("Winner must be either the Challenger or the Opponent.");
     }
 
-    // 4. Validate scoreLine format (e.g. "3-0", "3-2") and reject ties
-    const scoreRegex = /^\d+-\d+$/;
-    if (!scoreRegex.test(input.scoreLine)) {
-      throw new BadRequestError("Score line must be formatted as 'X-Y' (e.g. '3-1').");
-    }
-    const [scoreA, scoreB] = input.scoreLine.split("-").map((n) => Number.parseInt(n, 10));
-    if (scoreA === scoreB) {
-      throw new BadRequestError("Official match scoreline cannot be a tie (e.g. '3-3').");
-    }
+    // 4. Validate scoreLine format & canonical corner-ordered direction (numeric-only for standalone/rated matches)
+    const normalizedScore = normalizeSubmittedScoreLine({
+      scoreLine: input.scoreLine,
+      winnerId: input.winnerId,
+      athleteAId: input.challengerId,
+      athleteBId: input.opponentId,
+      scorePerspective: input.scorePerspective,
+      allowNonNumeric: false,
+    });
+    const scoreA = normalizedScore.scoreA!;
+    const scoreB = normalizedScore.scoreB!;
+    input = { ...input, scoreLine: normalizedScore.canonicalScoreLine! };
 
     // Normalize context & submissionMode
     const effectiveIdempotencyKey =
@@ -1440,67 +1451,271 @@ export class MatchService {
   static async enrichMatchRecords(rows: any[], targetAthleteId?: string) {
     if (!rows || rows.length === 0) return [];
 
-    let allProfiles: any[] = [];
-    let allClubs: any[] = [];
-    let allTeams: any[] = [];
-    let allTeamMembers: any[] = [];
-    let allUsers: any[] = [];
-    let allLedgers: any[] = [];
-    let allTournamentMatches: any[] = [];
-    let allBrackets: any[] = [];
-    let allEvents: any[] = [];
-    let allTables: any[] = [];
+    // CI-02: Collect exact referenced IDs so we never perform unbounded full-table scans
+    const athleteIdSet = new Set<string>();
+    const userIdSet = new Set<string>();
+    const matchIdSet = new Set<string>();
+    const overrideMatchIdSet = new Set<string>();
+    const directTmIdSet = new Set<string>();
+    const directBracketIdSet = new Set<string>();
+    const directEventIdSet = new Set<string>();
+    const tourneyFallbackAthleteIdSet = new Set<string>();
 
-    let allMatches: any[] = [];
-    try {
-      allMatches = await db.select().from(matches);
-    } catch {}
-    try {
-      allProfiles = await db.select().from(athleteProfiles);
-    } catch {}
-    try {
-      allClubs = await db.select().from(athleteClubs);
-    } catch {}
-    try {
-      allTeams = await db.select().from(teams);
-      allTeamMembers = await db.select().from(teamMembers);
-    } catch {}
-    try {
-      allUsers = await db.select().from(users);
-    } catch {}
-    try {
-      allLedgers = await db.select().from(eloLedger);
-    } catch {}
-    try {
-      allTournamentMatches = await db.select().from(tournamentMatches);
-      allBrackets = await db.select().from(brackets);
-      allEvents = await db.select().from(events);
-      allTables = await db.select().from(matchTables);
-    } catch {}
+    if (targetAthleteId) athleteIdSet.add(targetAthleteId);
+
+    for (const r of rows) {
+      if (r.id) {
+        matchIdSet.add(r.id);
+        directTmIdSet.add(r.id);
+      }
+      if (r.challengerId) athleteIdSet.add(r.challengerId);
+      if (r.opponentId) athleteIdSet.add(r.opponentId);
+      if (r.refereeId) userIdSet.add(r.refereeId);
+      if (r.overriddenByUserId) userIdSet.add(r.overriddenByUserId);
+      if (r.overridesMatchId) overrideMatchIdSet.add(r.overridesMatchId);
+      if (r.supersededByMatchId) overrideMatchIdSet.add(r.supersededByMatchId);
+      if (r.tournamentBoutId) directTmIdSet.add(String(r.tournamentBoutId));
+      if (r.bracketId) directBracketIdSet.add(String(r.bracketId));
+      if (r.tournamentId) directEventIdSet.add(String(r.tournamentId));
+
+      const contextUpper = String(r.matchContext ?? "").trim().toUpperCase();
+      if (
+        !r.tournamentBoutId &&
+        (contextUpper === "TOURNAMENT" || Boolean(r.tournamentId) || r._recordSource === "TOURNAMENT_MATCHES")
+      ) {
+        if (r.challengerId) tourneyFallbackAthleteIdSet.add(r.challengerId);
+        if (r.opponentId) tourneyFallbackAthleteIdSet.add(r.opponentId);
+      }
+    }
+
+    const athleteIds = Array.from(athleteIdSet);
+    const matchIds = Array.from(matchIdSet);
+    const overrideMatchIds = Array.from(overrideMatchIdSet);
+    const directTmIds = Array.from(directTmIdSet);
+    const tourneyFallbackAthleteIds = Array.from(tourneyFallbackAthleteIdSet);
+
+    // Phase 1: Scoped parallel lookups
+    const [
+      scopedProfiles,
+      scopedTeamMembers,
+      scopedLedgers,
+      scopedOverrideMatches,
+      directTournamentMatches,
+      fallbackTournamentMatches,
+    ] = await Promise.all([
+      athleteIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(athleteProfiles)
+              .where(
+                or(
+                  inArray(athleteProfiles.id, athleteIds),
+                  inArray(athleteProfiles.userId, athleteIds)
+                )
+              )
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      athleteIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(teamMembers)
+              .where(inArray(teamMembers.athleteId, athleteIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      matchIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(eloLedger)
+              .where(inArray(eloLedger.matchId, matchIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      overrideMatchIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(matches)
+              .where(inArray(matches.id, overrideMatchIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      directTmIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(tournamentMatches)
+              .where(inArray(tournamentMatches.id, directTmIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      tourneyFallbackAthleteIds.length > 0
+        ? Promise.resolve(
+            db
+              .select()
+              .from(tournamentMatches)
+              .where(
+                or(
+                  inArray(tournamentMatches.athleteAId, tourneyFallbackAthleteIds),
+                  inArray(tournamentMatches.athleteBId, tourneyFallbackAthleteIds)
+                )
+              )
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+    ]);
+
+    // Merge unique tournament matches
+    const tmById = new Map<string, any>();
+    for (const tm of [...directTournamentMatches, ...fallbackTournamentMatches]) {
+      if (tm?.id) tmById.set(tm.id, tm);
+    }
+    const candidateTournamentMatches = Array.from(tmById.values());
+
+    // Collect Phase 2 IDs
+    const clubIdSet = new Set<string>();
+    for (const p of scopedProfiles) {
+      if (p?.clubId) clubIdSet.add(p.clubId);
+      if (p?.id) athleteIdSet.add(p.id);
+    }
+    const teamIdSet = new Set<string>();
+    for (const tm of scopedTeamMembers) {
+      if (tm?.teamId) teamIdSet.add(tm.teamId);
+    }
+    const bracketIdSet = new Set<string>(directBracketIdSet);
+    const tableIdSet = new Set<string>();
+    for (const tm of candidateTournamentMatches) {
+      if (tm?.bracketId) bracketIdSet.add(tm.bracketId);
+      if (tm?.tableId) tableIdSet.add(tm.tableId);
+    }
+    for (const om of scopedOverrideMatches) {
+      if (om?.overriddenByUserId) userIdSet.add(om.overriddenByUserId);
+    }
+
+    const clubIds = Array.from(clubIdSet);
+    const teamIds = Array.from(teamIdSet);
+    const bracketIds = Array.from(bracketIdSet);
+    const tableIds = Array.from(tableIdSet);
+    const userIds = Array.from(userIdSet);
+
+    // Phase 2: Scoped parallel lookups for clubs, teams, brackets, tables, users
+    const [scopedClubs, scopedTeams, scopedBrackets, scopedTables, scopedUsers] =
+      await Promise.all([
+        clubIds.length > 0
+          ? Promise.resolve(
+              db
+                .select()
+                .from(athleteClubs)
+                .where(inArray(athleteClubs.id, clubIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+        teamIds.length > 0
+          ? Promise.resolve(
+              db.select().from(teams).where(inArray(teams.id, teamIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+        bracketIds.length > 0
+          ? Promise.resolve(
+              db.select().from(brackets).where(inArray(brackets.id, bracketIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+        tableIds.length > 0
+          ? Promise.resolve(
+              db
+                .select()
+                .from(matchTables)
+                .where(inArray(matchTables.id, tableIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+        userIds.length > 0
+          ? Promise.resolve(
+              db.select().from(users).where(inArray(users.id, userIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+      ]);
+
+    // Phase 3: Scoped events lookup from direct tournamentId + resolved brackets
+    const eventIdSet = new Set<string>(directEventIdSet);
+    for (const b of scopedBrackets) {
+      if (b?.eventId) eventIdSet.add(b.eventId);
+    }
+    const eventIds = Array.from(eventIdSet);
+    const scopedEvents =
+      eventIds.length > 0
+        ? await Promise.resolve(
+            db.select().from(events).where(inArray(events.id, eventIds))
+          ).catch(() => [] as any[])
+        : [];
+
+    // O(1) lookup maps
+    const profileById = new Map<string, any>();
+    const profileByUserId = new Map<string, any>();
+    for (const p of scopedProfiles) {
+      if (p?.id) profileById.set(p.id, p);
+      if (p?.userId) profileByUserId.set(p.userId, p);
+    }
+    const clubById = new Map<string, any>();
+    for (const c of scopedClubs) {
+      if (c?.id && !c.isDeleted) clubById.set(c.id, c);
+    }
+    const teamById = new Map<string, any>();
+    for (const t of scopedTeams) {
+      if (t?.id && !t.isDeleted) teamById.set(t.id, t);
+    }
+    const teamIdByAthleteId = new Map<string, string>();
+    for (const tm of scopedTeamMembers) {
+      if (tm?.athleteId && tm?.teamId && !teamIdByAthleteId.has(tm.athleteId)) {
+        teamIdByAthleteId.set(tm.athleteId, tm.teamId);
+      }
+    }
+    const userById = new Map<string, any>();
+    for (const u of scopedUsers) {
+      if (u?.id) userById.set(u.id, u);
+    }
+    const ledgerByKey = new Map<string, any>();
+    for (const l of scopedLedgers) {
+      if (l?.matchId && l?.athleteId) {
+        ledgerByKey.set(`${l.matchId}:${l.athleteId}`, l);
+      }
+    }
+    const bracketById = new Map<string, any>();
+    for (const b of scopedBrackets) {
+      if (b?.id) bracketById.set(b.id, b);
+    }
+    const eventById = new Map<string, any>();
+    for (const e of scopedEvents) {
+      if (e?.id) eventById.set(e.id, e);
+    }
+    const tableById = new Map<string, any>();
+    for (const t of scopedTables) {
+      if (t?.id) tableById.set(t.id, t);
+    }
+    const overrideMatchById = new Map<string, any>();
+    for (const om of scopedOverrideMatches) {
+      if (om?.id) overrideMatchById.set(om.id, om);
+    }
 
     const resolveAffiliation = (profile: any, fallbackAthleteId?: string): string | null => {
       const pid = profile?.id ?? fallbackAthleteId;
       if (pid) {
-        const tm = allTeamMembers.find((m: any) => m.athleteId === pid);
-        if (tm) {
-          const team = allTeams.find((t: any) => t.id === tm.teamId && !t.isDeleted);
+        const teamId = teamIdByAthleteId.get(pid);
+        if (teamId) {
+          const team = teamById.get(teamId);
           if (team?.name) return String(team.name);
         }
       }
       if (profile?.clubId) {
-        const club = allClubs.find((c: any) => c.id === profile.clubId && !c.isDeleted);
+        const club = clubById.get(profile.clubId);
         if (club?.name) return String(club.name);
       }
       return null;
     };
 
     return rows.map((r: any) => {
-      const challenger = allProfiles.find(
-        (p: any) => p.id === r.challengerId || p.userId === r.challengerId
-      );
-      const opponent = allProfiles.find(
-        (p: any) => p.id === r.opponentId || p.userId === r.opponentId
-      );
+      const challenger =
+        (r.challengerId ? profileById.get(r.challengerId) ?? profileByUserId.get(r.challengerId) : null) ??
+        null;
+      const opponent =
+        (r.opponentId ? profileById.get(r.opponentId) ?? profileByUserId.get(r.opponentId) : null) ??
+        null;
 
       const challengerName =
         (r.challengerName && String(r.challengerName).trim().length > 0
@@ -1518,21 +1733,24 @@ export class MatchService {
       const challengerTeamName = resolveAffiliation(challenger, r.challengerId);
       const opponentTeamName = resolveAffiliation(opponent, r.opponentId);
 
-      const refereeUser = r.refereeId
-        ? allUsers.find((u: any) => u.id === r.refereeId)
-        : null;
+      const refereeUser = r.refereeId ? userById.get(r.refereeId) ?? null : null;
       const refereeName =
         refereeUser?.fullName ||
         refereeUser?.username ||
         "Certified Official";
       const refereeRole = refereeUser?.role || "REFEREE";
 
-      const rawScore = String(r.scoreLine ?? "0-0");
-      const parts = rawScore.split(/[\s\-:]+/);
-      const parsedA = parseInt(parts[0] ?? "0", 10);
-      const parsedB = parseInt(parts[1] ?? "0", 10);
-      const scoreA = Number.isNaN(parsedA) ? 0 : parsedA;
-      const scoreB = Number.isNaN(parsedB) ? 0 : parsedB;
+      const semantics = evaluateMatchResultSemantics({
+        scoreLine: r.scoreLine,
+        winnerId: r.winnerId,
+        challengerId: r.challengerId,
+        opponentId: r.opponentId,
+        status: r.status,
+        winMethod: (r as any).winMethod ?? null,
+        source: (r as any)._recordSource ?? "MATCHES",
+      });
+      const scoreA = semantics.parsedScoreA;
+      const scoreB = semantics.parsedScoreB;
 
       const winnerName =
         r.winnerId === r.challengerId
@@ -1541,33 +1759,26 @@ export class MatchService {
           ? opponentName
           : null;
 
-      const challengerLedger = allLedgers.find(
-        (l: any) => l.matchId === r.id && l.athleteId === r.challengerId
-      );
-      const opponentLedger = allLedgers.find(
-        (l: any) => l.matchId === r.id && l.athleteId === r.opponentId
-      );
-      const targetLedger = targetAthleteId
-        ? allLedgers.find(
-            (l: any) => l.matchId === r.id && l.athleteId === targetAthleteId
-          )
-        : null;
+      const challengerLedger =
+        r.id && r.challengerId ? ledgerByKey.get(`${r.id}:${r.challengerId}`) ?? null : null;
+      const opponentLedger =
+        r.id && r.opponentId ? ledgerByKey.get(`${r.id}:${r.opponentId}`) ?? null : null;
+      const targetLedger =
+        r.id && targetAthleteId ? ledgerByKey.get(`${r.id}:${targetAthleteId}`) ?? null : null;
 
-      const matchedTournamentBout = allTournamentMatches.find(
-        (tm: any) =>
-          tm.id === r.id ||
-          (r.tournamentBoutId && tm.id === r.tournamentBoutId) ||
-          (tm.athlete1Id === r.challengerId && tm.athlete2Id === r.opponentId) ||
-          (tm.athlete1Id === r.opponentId && tm.athlete2Id === r.challengerId)
+      // CI-01B: Exact non-ambiguous tournament bout join (never matches standalone bouts or non-existent athlete1Id/athlete2Id)
+      const matchedTournamentBout = resolveMatchedTournamentBout(
+        r,
+        tmById,
+        candidateTournamentMatches,
+        bracketById
       );
-      const bracket = matchedTournamentBout?.bracketId
-        ? allBrackets.find((b: any) => b.id === matchedTournamentBout.bracketId)
-        : null;
-      const event = (r.tournamentId || bracket?.eventId)
-        ? allEvents.find((e: any) => e.id === (r.tournamentId || bracket?.eventId))
-        : null;
+      const resolvedBracketId = matchedTournamentBout?.bracketId ?? r.bracketId ?? null;
+      const bracket = resolvedBracketId ? bracketById.get(resolvedBracketId) ?? null : null;
+      const resolvedEventId = r.tournamentId || bracket?.eventId || null;
+      const event = resolvedEventId ? eventById.get(resolvedEventId) ?? null : null;
       const table = matchedTournamentBout?.tableId
-        ? allTables.find((t: any) => t.id === matchedTournamentBout.tableId)
+        ? tableById.get(matchedTournamentBout.tableId) ?? null
         : null;
 
       const effectiveProvince =
@@ -1595,7 +1806,7 @@ export class MatchService {
         opponent?.weightClass ??
         "Open";
 
-      const armUpper = String(r.arm ?? "RIGHT").toUpperCase();
+      const armUpper = String(r.arm ?? bracket?.arm ?? "RIGHT").toUpperCase();
       const challengerCurrentElo =
         armUpper === "LEFT"
           ? challenger?.leftArmElo ?? 1000
@@ -1606,17 +1817,21 @@ export class MatchService {
           : opponent?.rightArmElo ?? 1000;
 
       const overriddenMatch = r.overridesMatchId
-        ? allMatches.find((m: any) => m.id === r.overridesMatchId)
+        ? overrideMatchById.get(r.overridesMatchId) ?? null
         : null;
       const supersedingMatch = r.supersededByMatchId
-        ? allMatches.find((m: any) => m.id === r.supersededByMatchId)
+        ? overrideMatchById.get(r.supersededByMatchId) ?? null
         : null;
-      const overriddenByUser = r.overriddenByUserId
-        ? allUsers.find((u: any) => u.id === r.overriddenByUserId)
+      const effectiveOverriddenByUserId =
+        r.overriddenByUserId ?? overriddenMatch?.overriddenByUserId ?? null;
+      const overriddenByUser = effectiveOverriddenByUserId
+        ? userById.get(effectiveOverriddenByUserId) ?? null
         : null;
 
+      const { _recordSource, ...cleanRow } = r;
+
       return {
-        ...r,
+        ...cleanRow,
         challengerName,
         opponentName,
         athleteAId: r.challengerId,
@@ -1657,8 +1872,17 @@ export class MatchService {
           r.athleteBEloAfter ?? opponentLedger?.newElo ?? null,
         refereeName,
         refereeRole,
+        scoreLine: semantics.rawScoreLine,
         scoreA,
         scoreB,
+        parsedScoreA: semantics.parsedScoreA,
+        parsedScoreB: semantics.parsedScoreB,
+        resultMethod: semantics.resultMethod,
+        scoreOrientationStatus: semantics.scoreOrientationStatus,
+        scoreWinnerMismatch: semantics.scoreWinnerMismatch,
+        scoreUnit: semantics.scoreUnit,
+        pinDominanceAvailable: semantics.pinDominanceAvailable,
+        lifecycleCategory: semantics.lifecycleCategory,
         winnerName,
         weightClass,
         division: weightClass,
@@ -1680,8 +1904,7 @@ export class MatchService {
           null,
         overriddenAt:
           r.overriddenAt ?? overriddenMatch?.overriddenAt ?? null,
-        overriddenByUserId:
-          r.overriddenByUserId ?? overriddenMatch?.overriddenByUserId ?? null,
+        overriddenByUserId: effectiveOverriddenByUserId,
         overriddenByRefereeName:
           overriddenByUser?.fullName ??
           overriddenByUser?.username ??
@@ -1729,6 +1952,8 @@ export class MatchService {
           .limit(1);
         if (tm && tm.athleteAId && tm.athleteBId) {
           let arm = "RIGHT";
+          let eventId: string | null = null;
+          let divisionKey: string | null = null;
           if (tm.bracketId) {
             const [b] = await db
               .select()
@@ -1736,6 +1961,8 @@ export class MatchService {
               .where(eq(brackets.id, tm.bracketId))
               .limit(1);
             if (b?.arm) arm = String(b.arm).toUpperCase();
+            if (b?.eventId) eventId = b.eventId;
+            if (b?.division) divisionKey = b.division;
           }
           match = {
             id: tm.id,
@@ -1744,13 +1971,20 @@ export class MatchService {
             arm,
             refereeId: tm.refereeId,
             winnerId: tm.winnerId,
-            scoreLine: tm.scoreLine || (tm.winnerId ? "3-0" : "0-0"),
+            scoreLine: tm.scoreLine ?? null,
             status:
               tm.status === "COMPLETED" || tm.status === "VERIFIED"
                 ? "VERIFIED"
                 : tm.status,
             evidenceUrl: null,
             province: tm.province ?? null,
+            matchContext: "TOURNAMENT",
+            tournamentId: eventId,
+            divisionKey,
+            roundNumber: tm.round ?? null,
+            tournamentBoutId: tm.id,
+            bracketId: tm.bracketId ?? null,
+            _recordSource: "TOURNAMENT_MATCHES",
             createdAt: tm.createdAt,
             verifiedAt: tm.updatedAt || tm.createdAt,
           } as any;
@@ -2017,11 +2251,21 @@ export class MatchService {
           const newRatingWinner = isWinnerChallenger ? newRatingC : newRatingO;
           const newRatingLoser = isWinnerChallenger ? newRatingO : newRatingC;
 
+          const notificationSemantics = evaluateMatchResultSemantics({
+            scoreLine: match.scoreLine,
+            winnerId: match.winnerId,
+            challengerId: match.challengerId,
+            opponentId: match.opponentId,
+            status: "VERIFIED",
+            source: "MATCHES",
+          });
+          const notificationScoreLabel = formatMatchScoreForNotification(notificationSemantics);
+
           const winnerTitle = "Victory Confirmed: Match Verified";
-          const winnerContent = `Official result: You defeated ${loserProfile.displayName} (${match.scoreLine}). Rating update: +${Math.abs(deltaWinner)} ELO (New Rating: ${newRatingWinner}).`;
+          const winnerContent = `Official result: You defeated ${loserProfile.displayName} (${notificationScoreLabel}). Rating update: +${Math.abs(deltaWinner)} ELO (New Rating: ${newRatingWinner}).`;
 
           const loserTitle = "Match Concluded: Result Verified";
-          const loserContent = `Official result against ${winnerProfile.displayName} (${match.scoreLine}). Rating update: ${deltaLoser} ELO (New Rating: ${newRatingLoser}).`;
+          const loserContent = `Official result against ${winnerProfile.displayName} (${notificationScoreLabel}). Rating update: ${deltaLoser} ELO (New Rating: ${newRatingLoser}).`;
 
           if (winnerProfile?.userId) {
             await tx.insert(notifications).values({
@@ -2434,6 +2678,24 @@ export class MatchService {
         status: matches.status,
         evidenceUrl: matches.evidenceUrl,
         province: matches.province,
+        matchContext: matches.matchContext,
+        tournamentId: matches.tournamentId,
+        divisionKey: matches.divisionKey,
+        roundNumber: matches.roundNumber,
+        tournamentBoutId: matches.tournamentBoutId,
+        teamChallengeBoutId: matches.teamChallengeBoutId,
+        pairFingerprint: matches.pairFingerprint,
+        athleteAEloBefore: matches.athleteAEloBefore,
+        athleteAEloAfter: matches.athleteAEloAfter,
+        athleteAEloDelta: matches.athleteAEloDelta,
+        athleteBEloBefore: matches.athleteBEloBefore,
+        athleteBEloAfter: matches.athleteBEloAfter,
+        athleteBEloDelta: matches.athleteBEloDelta,
+        overridesMatchId: matches.overridesMatchId,
+        supersededByMatchId: matches.supersededByMatchId,
+        overrideReason: matches.overrideReason,
+        overriddenAt: matches.overriddenAt,
+        overriddenByUserId: matches.overriddenByUserId,
         createdAt: matches.createdAt,
         verifiedAt: matches.verifiedAt,
       })
@@ -2448,10 +2710,19 @@ export class MatchService {
     const combinedRows: any[] = [...rows];
     if (combinedRows.length < limit) {
       try {
-        const seenIds = new Set(combinedRows.map((r) => r.id));
-        const allTourney = await db.select().from(tournamentMatches);
-        const allBrackets = await db.select().from(brackets);
-        const completedTourney = allTourney
+        const seenIds = new Set<string>();
+        for (const r of combinedRows) {
+          if (r.id) seenIds.add(r.id);
+          if (r.tournamentBoutId) seenIds.add(String(r.tournamentBoutId));
+        }
+        const scopedTourney = await db
+          .select()
+          .from(tournamentMatches)
+          .where(inArray(tournamentMatches.status, ["COMPLETED", "VERIFIED"]))
+          .orderBy(desc(tournamentMatches.updatedAt))
+          .limit(limit + seenIds.size);
+
+        const completedTourney = scopedTourney
           .filter(
             (tm: any) =>
               (tm.status === "COMPLETED" || tm.status === "VERIFIED") &&
@@ -2464,9 +2735,19 @@ export class MatchService {
               new Date(b.updatedAt || b.createdAt || 0).getTime() -
               new Date(a.updatedAt || a.createdAt || 0).getTime()
           );
+
+        const neededBracketIds = Array.from(
+          new Set(completedTourney.map((tm: any) => tm.bracketId).filter(Boolean))
+        ) as string[];
+        const bracketRows =
+          neededBracketIds.length > 0
+            ? await db.select().from(brackets).where(inArray(brackets.id, neededBracketIds))
+            : [];
+        const bracketById = new Map<string, any>(bracketRows.map((b: any) => [b.id, b]));
+
         for (const tm of completedTourney) {
           if (combinedRows.length >= limit) break;
-          const b = allBrackets.find((br: any) => br.id === tm.bracketId);
+          const b = tm.bracketId ? bracketById.get(tm.bracketId) : null;
           combinedRows.push({
             id: tm.id,
             challengerId: tm.athleteAId,
@@ -2476,10 +2757,17 @@ export class MatchService {
             arm: b?.arm ? String(b.arm).toUpperCase() : "RIGHT",
             refereeId: tm.refereeId ?? null,
             winnerId: tm.winnerId ?? null,
-            scoreLine: tm.scoreLine || "3-0",
+            scoreLine: tm.scoreLine ?? null,
             status: "VERIFIED",
             evidenceUrl: null,
             province: tm.province ?? null,
+            matchContext: "TOURNAMENT",
+            tournamentId: b?.eventId ?? null,
+            divisionKey: b?.division ?? null,
+            roundNumber: tm.round ?? null,
+            tournamentBoutId: tm.id,
+            bracketId: tm.bracketId ?? null,
+            _recordSource: "TOURNAMENT_MATCHES",
             createdAt: tm.createdAt,
             verifiedAt: tm.updatedAt || tm.createdAt,
           });
@@ -2524,6 +2812,24 @@ export class MatchService {
         status: matches.status,
         evidenceUrl: matches.evidenceUrl,
         province: matches.province,
+        matchContext: matches.matchContext,
+        tournamentId: matches.tournamentId,
+        divisionKey: matches.divisionKey,
+        roundNumber: matches.roundNumber,
+        tournamentBoutId: matches.tournamentBoutId,
+        teamChallengeBoutId: matches.teamChallengeBoutId,
+        pairFingerprint: matches.pairFingerprint,
+        athleteAEloBefore: matches.athleteAEloBefore,
+        athleteAEloAfter: matches.athleteAEloAfter,
+        athleteAEloDelta: matches.athleteAEloDelta,
+        athleteBEloBefore: matches.athleteBEloBefore,
+        athleteBEloAfter: matches.athleteBEloAfter,
+        athleteBEloDelta: matches.athleteBEloDelta,
+        overridesMatchId: matches.overridesMatchId,
+        supersededByMatchId: matches.supersededByMatchId,
+        overrideReason: matches.overrideReason,
+        overriddenAt: matches.overriddenAt,
+        overriddenByUserId: matches.overriddenByUserId,
         createdAt: matches.createdAt,
         verifiedAt: matches.verifiedAt,
       })
@@ -2546,10 +2852,26 @@ export class MatchService {
     const combinedRows: any[] = [...rows];
     if (combinedRows.length < limit) {
       try {
-        const seenIds = new Set(combinedRows.map((r) => r.id));
-        const allTourney = await db.select().from(tournamentMatches);
-        const allBrackets = await db.select().from(brackets);
-        const completedTourney = allTourney
+        const seenIds = new Set<string>();
+        for (const r of combinedRows) {
+          if (r.id) seenIds.add(r.id);
+          if (r.tournamentBoutId) seenIds.add(String(r.tournamentBoutId));
+        }
+        const scopedTourney = await db
+          .select()
+          .from(tournamentMatches)
+          .where(
+            and(
+              inArray(tournamentMatches.status, ["COMPLETED", "VERIFIED"]),
+              or(
+                eq(tournamentMatches.athleteAId, targetProfileId),
+                eq(tournamentMatches.athleteBId, targetProfileId)
+              )
+            )
+          )
+          .orderBy(desc(tournamentMatches.updatedAt));
+
+        const completedTourney = scopedTourney
           .filter(
             (tm: any) =>
               (tm.status === "COMPLETED" || tm.status === "VERIFIED") &&
@@ -2563,9 +2885,19 @@ export class MatchService {
               new Date(b.updatedAt || b.createdAt || 0).getTime() -
               new Date(a.updatedAt || a.createdAt || 0).getTime()
           );
+
+        const neededBracketIds = Array.from(
+          new Set(completedTourney.map((tm: any) => tm.bracketId).filter(Boolean))
+        ) as string[];
+        const bracketRows =
+          neededBracketIds.length > 0
+            ? await db.select().from(brackets).where(inArray(brackets.id, neededBracketIds))
+            : [];
+        const bracketById = new Map<string, any>(bracketRows.map((b: any) => [b.id, b]));
+
         for (const tm of completedTourney) {
           if (combinedRows.length >= limit) break;
-          const b = allBrackets.find((br: any) => br.id === tm.bracketId);
+          const b = tm.bracketId ? bracketById.get(tm.bracketId) : null;
           combinedRows.push({
             id: tm.id,
             challengerId: tm.athleteAId,
@@ -2575,10 +2907,17 @@ export class MatchService {
             arm: b?.arm ? String(b.arm).toUpperCase() : "RIGHT",
             refereeId: tm.refereeId ?? null,
             winnerId: tm.winnerId ?? null,
-            scoreLine: tm.scoreLine || "3-0",
+            scoreLine: tm.scoreLine ?? null,
             status: "VERIFIED",
             evidenceUrl: null,
             province: tm.province ?? null,
+            matchContext: "TOURNAMENT",
+            tournamentId: b?.eventId ?? null,
+            divisionKey: b?.division ?? null,
+            roundNumber: tm.round ?? null,
+            tournamentBoutId: tm.id,
+            bracketId: tm.bracketId ?? null,
+            _recordSource: "TOURNAMENT_MATCHES",
             createdAt: tm.createdAt,
             verifiedAt: tm.updatedAt || tm.createdAt,
           });

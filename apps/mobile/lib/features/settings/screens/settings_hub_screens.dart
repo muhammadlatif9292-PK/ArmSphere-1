@@ -15,6 +15,7 @@ import '../../../core/widgets/profile_qr_matrix_view.dart';
 import '../widgets/biometric_settings_tile.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/official_qr_pass_sheet.dart';
 
 /// Account & Settings hub (spec §36). Every section maps to a real surface.
 class SettingsHubScreen extends ConsumerWidget {
@@ -80,8 +81,7 @@ class SettingsHubScreen extends ConsumerWidget {
                   _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
                   GestureDetector(
                     onTap: () {
-                      HapticFeedback.selectionClick();
-                      _showEnlargedQrDialog(context, settingsQrPayload, userName, userId);
+                      OfficialQrPassSheet.show(context: context, ref: ref);
                     },
                     onLongPress: () {
                       HapticFeedback.heavyImpact();

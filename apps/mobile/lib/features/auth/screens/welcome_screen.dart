@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -44,6 +43,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     ),
   ];
 
+  bool _didStartIngress = false;
+
   @override
   void initState() {
     super.initState();
@@ -61,8 +62,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
       parent: _ingressController,
       curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
     );
+  }
 
-    _ingressController.forward();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didStartIngress) return;
+    _didStartIngress = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ingressController.value = 1.0;
+    } else {
+      _ingressController.forward();
+    }
   }
 
   @override
@@ -84,12 +95,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
             child: ColoredBox(color: AppTheme.voidBackground),
           ),
 
-          // 2. Sole Visual Artwork: M1-HERO-WELCOME-GRIP fading smoothly into #070A11 obsidian
+          // 2. Sole Visual Artwork: M1-HERO-WELCOME-GRIP fading smoothly into #0A0C10 obsidian
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 350,
+            height: 290,
             child: IgnorePointer(
               child: Stack(
                 fit: StackFit.expand,
@@ -99,11 +110,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                     fit: BoxFit.cover,
                     alignment: Alignment(0.0, -0.20),
                     width: double.infinity,
-                    height: 350,
+                    height: 290,
                     fallbackAsset: ArmSphereAssets.welcomeGripHero,
                     excludeFromSemantics: true,
                   ),
-                  // Smooth bottom edge fade into 100% solid pitch-black obsidian (#070A11)
+                  // Smooth bottom edge fade into solid obsidian
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -115,7 +126,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                           Color(0xCC070A11),
                           Color(0xFF070A11),
                         ],
-                        stops: [0.0, 0.54, 0.82, 1.0],
+                        stops: [0.0, 0.50, 0.80, 1.0],
                       ),
                     ),
                   ),
@@ -129,10 +140,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
               builder: (context, constraints) {
                 return SingleChildScrollView(
                   physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 120),
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: (constraints.maxHeight - 48).clamp(0.0, double.infinity),
+                      minHeight: (constraints.maxHeight - 44).clamp(0.0, double.infinity),
                     ),
                     child: Center(
                       child: ConstrainedBox(
@@ -141,8 +152,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // ── Open Upper Hero Showcase Spacer (zero circular seal overlay over locked hands) ──
-                            const SizedBox(height: 220),
+                            // Compact Hero Showcase Spacer so Role Selection + Organization Portal fit cleanly above bottom safe area
+                            const SizedBox(height: 158),
                             FadeTransition(
                               opacity: _heroFadeAnimation,
                               child: const Text(
@@ -151,14 +162,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                 style: TextStyle(
                                   fontFamily: 'Space Grotesk',
                                   fontWeight: FontWeight.w900,
-                                  fontSize: 34,
+                                  fontSize: 32,
                                   letterSpacing: 1.5,
                                   color: AppTheme.goldPrimary,
                                 ),
                               ),
                             ),
 
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 18),
 
                             // ── Content Slide Ingress (300–550ms) ──────────────────
                             AnimatedBuilder(
@@ -223,7 +234,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                     );
                                   }),
 
-                                  const SizedBox(height: 28),
+                                  const SizedBox(height: 18),
 
                                   // ── Primary Action: Fixed 52dp "ENTER ARENA" ───────
                                   _TactileEnterArenaButton(
@@ -233,7 +244,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                     },
                                   ),
 
-                                  const SizedBox(height: 12),
+                                  const SizedBox(height: 10),
 
                                   // ── Secondary Action: Existing Account ────────────
                                   OutlinedButton(
@@ -245,7 +256,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                       backgroundColor: Colors.transparent,
                                       foregroundColor: AppTheme.textPrimary,
                                       side: const BorderSide(color: Color(0x38FFFFFF), width: 1.2),
-                                      minimumSize: const Size(double.infinity, 50),
+                                      minimumSize: const Size(double.infinity, 48),
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                                       ),
@@ -259,7 +270,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                     child: const Text('I ALREADY HAVE AN ACCOUNT'),
                                   ),
 
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
                                   TactilePressWrapper(
                                     onTap: () {
                                       HapticFeedback.mediumImpact();

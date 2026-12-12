@@ -1,0 +1,933 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/tournament/services/tournament_offline_store.dart';
+import '../../features/verification/providers/verification_provider.dart';
+import '../../features/verification/widgets/verification_status_widgets.dart';
+import '../providers/athlete_provider.dart';
+import '../providers/dependency_providers.dart';
+import '../providers/tournament_provider.dart';
+import '../storage/hive_storage.dart';
+import '../theme/app_theme.dart';
+import 'crystal_toast.dart';
+import 'profile_qr_matrix_view.dart';
+
+/// Minimal-PII offline QR credential cached for venue weigh-in and table check-in
+/// when cellular reception drops inside indoor arenas.
+class OfflineQrPassPayload {
+  final String userId;
+  final String displayName;
+  final String qrPayload;
+  final String verificationLabel;
+  final bool officialEventEligible;
+  final String? activeEventName;
+  final String? activeDivisionLabel;
+  final int guestCount;
+  final DateTime cachedAt;
+  final DateTime expiresAt;
+  final bool revoked;
+
+  const OfflineQrPassPayload({
+    required this.userId,
+    required this.displayName,
+    required this.qrPayload,
+    required this.verificationLabel,
+    required this.officialEventEligible,
+    this.activeEventName,
+    this.activeDivisionLabel,
+    this.guestCount = 0,
+    required this.cachedAt,
+    required this.expiresAt,
+    this.revoked = false,
+  });
+
+  bool isExpired({DateTime? now}) {
+    final reference = now ?? DateTime.now().toUtc();
+    return reference.isAfter(expiresAt.toUtc());
+  }
+
+  /// Marks cached credentials older than 24 hours so athletes know to refresh online
+  /// before weigh-in while still allowing emergency offline presentation.
+  bool isStale({DateTime? now}) {
+    final reference = now ?? DateTime.now().toUtc();
+    return reference.difference(cachedAt.toUtc()) > const Duration(hours: 24);
+  }
+
+  bool isUsableOffline({DateTime? now}) => !revoked && !isExpired(now: now);
+
+  OfflineQrPassPayload copyWith({
+    bool? revoked,
+    DateTime? expiresAt,
+    DateTime? cachedAt,
+  }) {
+    return OfflineQrPassPayload(
+      userId: userId,
+      displayName: displayName,
+      qrPayload: qrPayload,
+      verificationLabel: verificationLabel,
+      officialEventEligible: officialEventEligible,
+      activeEventName: activeEventName,
+      activeDivisionLabel: activeDivisionLabel,
+      guestCount: guestCount,
+      cachedAt: cachedAt ?? this.cachedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      revoked: revoked ?? this.revoked,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'userId': userId,
+        'displayName': displayName,
+        'qrPayload': qrPayload,
+        'verificationLabel': verificationLabel,
+        'officialEventEligible': officialEventEligible,
+        'activeEventName': activeEventName,
+        'activeDivisionLabel': activeDivisionLabel,
+        'guestCount': guestCount,
+        'cachedAt': cachedAt.toUtc().toIso8601String(),
+        'expiresAt': expiresAt.toUtc().toIso8601String(),
+        'revoked': revoked,
+      };
+
+  static OfflineQrPassPayload? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final userId = map['userId']?.toString().trim() ?? '';
+    final qrPayload = map['qrPayload']?.toString().trim() ?? '';
+    if (userId.isEmpty || qrPayload.isEmpty) return null;
+    final cachedAt =
+        DateTime.tryParse(map['cachedAt']?.toString() ?? '')?.toUtc() ??
+            DateTime.now().toUtc();
+    final expiresAt =
+        DateTime.tryParse(map['expiresAt']?.toString() ?? '')?.toUtc() ??
+            cachedAt.add(const Duration(days: 14));
+    return OfflineQrPassPayload(
+      userId: userId,
+      displayName: (map['displayName']?.toString().trim().isNotEmpty == true)
+          ? map['displayName'].toString().trim()
+          : 'Athlete',
+      qrPayload: qrPayload,
+      verificationLabel:
+          map['verificationLabel']?.toString() ?? 'UNVERIFIED ATHLETE',
+      officialEventEligible: map['officialEventEligible'] == true,
+      activeEventName: map['activeEventName']?.toString(),
+      activeDivisionLabel: map['activeDivisionLabel']?.toString(),
+      guestCount: (map['guestCount'] as num?)?.toInt() ?? 0,
+      cachedAt: cachedAt,
+      expiresAt: expiresAt,
+      revoked: map['revoked'] == true,
+    );
+  }
+}
+
+/// Manages local Hive + in-memory storage for the athlete's offline QR pass
+/// with strict account scoping, expiry validation, and logout/switch revocation.
+class OfflineQrPassCache {
+  OfflineQrPassCache._();
+
+  static const String cacheKey = 'offline_qr_pass_v1';
+  static const Duration defaultTtl = Duration(days: 14);
+
+  static OfflineQrPassPayload? _memoryCache;
+
+  static Future<void> save(
+    HiveStorage? hive,
+    OfflineQrPassPayload payload,
+  ) async {
+    _memoryCache = payload;
+    if (hive == null) return;
+    try {
+      await hive.cacheData(cacheKey, payload.toJson());
+    } catch (_) {}
+  }
+
+  static OfflineQrPassPayload? load(
+    HiveStorage? hive, {
+    String? expectedUserId,
+  }) {
+    OfflineQrPassPayload? candidate = _memoryCache;
+    if (candidate == null && hive != null) {
+      try {
+        candidate = OfflineQrPassPayload.fromJson(hive.getCachedData(cacheKey));
+        if (candidate != null) {
+          _memoryCache = candidate;
+        }
+      } catch (_) {}
+    }
+    if (candidate == null) return null;
+    if (candidate.revoked) return null;
+    if (expectedUserId != null &&
+        expectedUserId.trim().isNotEmpty &&
+        candidate.userId != expectedUserId.trim()) {
+      return null;
+    }
+    return candidate;
+  }
+
+  static Future<void> revokeAndClear(HiveStorage? hive) async {
+    _memoryCache = null;
+    if (hive == null) return;
+    try {
+      await hive.evictCache(cacheKey);
+    } catch (_) {}
+  }
+
+  static void clearMemoryCache() {
+    _memoryCache = null;
+  }
+}
+
+/// Pure, unit-testable resolver for the Official Athlete QR Pass credential.
+///
+/// Guarantees:
+/// 1. Canonical scanner compatibility: `ARMSPHERE-ATHLETE-QR:<userId>` (or
+///    server-persisted `profileQrCode`) always uses the account `users.id`,
+///    never clobbered by `athletes.id`.
+/// 2. Revoked/withdrawn/cancelled/completed registrations are never displayed
+///    as active competition credentials.
+/// 3. Offline / error states preserve the cached `cachedAt` and `expiresAt`
+///    timestamps so 24h staleness and 14-day expiry evaluate truthfully.
+({OfflineQrPassPayload payload, bool shouldPersistCache})
+    resolveOfficialQrPassCredential({
+  required Map<String, dynamic>? authUserProfile,
+  required Map<String, dynamic>? athleteProfile,
+  required AthleteVerificationBadgeInfo badge,
+  required List<Map<String, dynamic>> registrations,
+  required List<Map<String, dynamic>> tournaments,
+  required bool hasLiveServerData,
+  OfflineQrPassPayload? existingCached,
+  String? preferredEventId,
+  String? preferredRegistrationId,
+  DateTime? now,
+}) {
+  final referenceNow = (now ?? DateTime.now()).toUtc();
+
+  // Strictly prioritize users.id over athletes.id so scanner lookups match backend `ARMSPHERE-ATHLETE-QR:<user.id>`.
+  final accountUserId = (authUserProfile?['id'] ??
+          authUserProfile?['userId'] ??
+          athleteProfile?['userId'] ??
+          authUserProfile?['sub'] ??
+          athleteProfile?['id'] ??
+          '')
+      .toString()
+      .trim();
+
+  // If live data is unavailable (offline / network error) and we have an
+  // account-scoped cached credential, return it untouched so `cachedAt` and
+  // `expiresAt` reflect real cache age and expiry.
+  if (!hasLiveServerData && existingCached != null) {
+    if (accountUserId.isEmpty || existingCached.userId == accountUserId) {
+      return (payload: existingCached, shouldPersistCache: false);
+    }
+  }
+
+  final displayName = (athleteProfile?['displayName'] ??
+          authUserProfile?['displayName'] ??
+          authUserProfile?['fullName'] ??
+          athleteProfile?['fullName'] ??
+          authUserProfile?['name'] ??
+          authUserProfile?['username'] ??
+          '')
+      .toString()
+      .trim();
+
+  final persistedQr = (authUserProfile?['profileQrCode'] ??
+          athleteProfile?['profileQrCode'])
+      ?.toString()
+      .trim();
+
+  final qrPayload = (persistedQr != null && persistedQr.isNotEmpty)
+      ? persistedQr
+      : TournamentOfflineStore.buildSettingsAthleteIdentityQr(
+          athleteId: accountUserId,
+        );
+
+  final Map<String, Map<String, dynamic>> eventsById = {
+    for (final t in tournaments)
+      if ((t['id']?.toString().trim() ?? '').isNotEmpty)
+        t['id'].toString().trim(): t,
+  };
+
+  // Strictly filter out withdrawn, cancelled, rejected, revoked, disqualified, or completed event entries.
+  const inactiveRegStatuses = <String>{
+    'CANCELLED',
+    'CANCELED',
+    'WITHDRAWN',
+    'REJECTED',
+    'REVOKED',
+    'DISQUALIFIED',
+  };
+  const finishedEventStatuses = <String>{
+    'COMPLETED',
+    'FINISHED',
+    'CANCELLED',
+    'CANCELED',
+  };
+
+  final activeRegs = registrations.where((r) {
+    final st = (r['status'] ?? '').toString().trim().toUpperCase();
+    if (inactiveRegStatuses.contains(st)) return false;
+    final evtId = r['eventId']?.toString().trim() ?? '';
+    final evt = eventsById[evtId];
+    final evtSt = (evt?['status'] ?? '').toString().trim().toUpperCase();
+    if (finishedEventStatuses.contains(evtSt)) return false;
+    return true;
+  }).toList();
+
+  String? activeEventName;
+  String? activeDivisionLabel;
+  int guestCount = 0;
+
+  if (activeRegs.isNotEmpty) {
+    Map<String, dynamic> selectedReg = activeRegs.first;
+    final prefRegId = preferredRegistrationId?.trim() ?? '';
+    final prefEvtId = preferredEventId?.trim() ?? '';
+    if (prefRegId.isNotEmpty) {
+      final byReg = activeRegs.where(
+        (r) => (r['id'] ?? r['registrationId'])?.toString().trim() == prefRegId,
+      );
+      if (byReg.isNotEmpty) {
+        selectedReg = byReg.first;
+      }
+    } else if (prefEvtId.isNotEmpty) {
+      final byEvt = activeRegs.where(
+        (r) => r['eventId']?.toString().trim() == prefEvtId,
+      );
+      if (byEvt.isNotEmpty) {
+        selectedReg = byEvt.first;
+      }
+    }
+
+    final eventId = selectedReg['eventId']?.toString().trim() ?? '';
+    final matchedEvent = eventsById[eventId];
+    activeEventName =
+        (selectedReg['eventName'] ?? matchedEvent?['name'])?.toString().trim();
+    if (activeEventName != null && activeEventName.isEmpty) {
+      activeEventName = null;
+    }
+
+    final parts = <String>[
+      if ((selectedReg['division']?.toString() ?? '').trim().isNotEmpty)
+        selectedReg['division'].toString().trim(),
+      if ((selectedReg['weightClass'] ??
+              selectedReg['weightCategory'] ??
+              selectedReg['registeredWeightLabel']) !=
+          null)
+        (selectedReg['weightClass'] ??
+                selectedReg['weightCategory'] ??
+                selectedReg['registeredWeightLabel'])
+            .toString()
+            .trim(),
+      if ((selectedReg['arm']?.toString() ?? '').trim().isNotEmpty)
+        selectedReg['arm'].toString().trim(),
+    ].where((p) => p.isNotEmpty).toList();
+    if (parts.isNotEmpty) {
+      activeDivisionLabel = parts.join(' • ');
+    }
+    guestCount = (selectedReg['guestCount'] as num?)?.toInt() ??
+        (selectedReg['guests'] is List
+            ? (selectedReg['guests'] as List).length
+            : 0);
+  }
+
+  final livePayload = OfflineQrPassPayload(
+    userId: accountUserId.isEmpty ? 'ath-local' : accountUserId,
+    displayName: displayName.isNotEmpty ? displayName : 'ArmSphere Athlete',
+    qrPayload: qrPayload,
+    verificationLabel: badge.label,
+    officialEventEligible: badge.isTier2Sanctioned,
+    activeEventName: activeEventName,
+    activeDivisionLabel: activeDivisionLabel,
+    guestCount: guestCount,
+    cachedAt: referenceNow,
+    expiresAt: referenceNow.add(OfflineQrPassCache.defaultTtl),
+  );
+
+  final shouldPersist = hasLiveServerData && accountUserId.isNotEmpty;
+  return (payload: livePayload, shouldPersistCache: shouldPersist);
+}
+
+/// Official Titanium QR Pass bottom sheet used across Passport, Arena, Settings,
+/// and My Competitions. Produces the exact scanner-compatible `ARMSPHERE-ATHLETE-QR:<userId>`
+/// (or server-persisted `profileQrCode`) payload and works seamlessly offline.
+class OfficialQrPassSheet extends ConsumerStatefulWidget {
+  final String? preferredEventId;
+  final String? preferredRegistrationId;
+
+  const OfficialQrPassSheet({
+    super.key,
+    this.preferredEventId,
+    this.preferredRegistrationId,
+  });
+
+  static Future<void> show({
+    required BuildContext context,
+    WidgetRef? ref,
+    String? preferredEventId,
+    String? preferredRegistrationId,
+  }) {
+    HapticFeedback.mediumImpact();
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0xD904060B),
+      builder: (_) => OfficialQrPassSheet(
+        preferredEventId: preferredEventId,
+        preferredRegistrationId: preferredRegistrationId,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<OfficialQrPassSheet> createState() =>
+      _OfficialQrPassSheetState();
+}
+
+class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _sheenController;
+  bool _entered = false;
+  String? _lastPersistedSignature;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final disableAnimations = MediaQuery.disableAnimationsOf(context);
+      setState(() => _entered = true);
+      if (!disableAnimations) {
+        _sheenController = AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 2600),
+        )..repeat();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sheenController?.dispose();
+    super.dispose();
+  }
+
+  void _scheduleCachePersist(HiveStorage? hive, OfflineQrPassPayload payload) {
+    final sig =
+        '${payload.userId}|${payload.qrPayload}|${payload.verificationLabel}|${payload.officialEventEligible}|${payload.activeEventName}|${payload.activeDivisionLabel}|${payload.guestCount}';
+    if (_lastPersistedSignature == sig) return;
+    _lastPersistedSignature = sig;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      OfflineQrPassCache.save(hive, payload);
+    });
+  }
+
+  void _copyAthleteId(String userId) {
+    HapticFeedback.heavyImpact();
+    Clipboard.setData(ClipboardData(text: userId));
+    ScaffoldMessenger.of(context).showSnackBar(
+      CrystalSnackBar(
+        content: const Text('Athlete ID copied to clipboard'),
+        backgroundColor: AppTheme.emerald,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final auth = ref.watch(authProvider);
+    final profileAsync = ref.watch(athleteProfileProvider);
+    final verificationAsync = ref.watch(verificationStatusProvider);
+    final verificationStatus = verificationAsync.valueOrNull;
+    final regsAsync = ref.watch(myRegistrationsProvider);
+    final regs = regsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final tournaments = ref.watch(tournamentProvider).valueOrNull ??
+        const <Map<String, dynamic>>[];
+
+    HiveStorage? hive;
+    try {
+      hive = ref.read(hiveStorageProvider);
+    } catch (_) {
+      hive = null;
+    }
+
+    final accountUserId = (auth.userProfile?['id'] ??
+            auth.userProfile?['userId'] ??
+            profileAsync.valueOrNull?['userId'] ??
+            '')
+        .toString()
+        .trim();
+
+    final cachedCredential = OfflineQrPassCache.load(
+      hive,
+      expectedUserId: accountUserId.isNotEmpty ? accountUserId : null,
+    );
+
+    final mergedProfile = <String, dynamic>{
+      ...?auth.userProfile,
+      if (profileAsync.valueOrNull != null) ...profileAsync.valueOrNull!,
+    };
+
+    final badge = resolveAthleteVerificationBadge(
+      status: verificationStatus,
+      profileMap: mergedProfile,
+    );
+
+    final bool hasLiveServerData =
+        (profileAsync.hasValue && !profileAsync.hasError) ||
+            (verificationAsync.hasValue && !verificationAsync.hasError);
+
+    final resolved = resolveOfficialQrPassCredential(
+      authUserProfile: auth.userProfile,
+      athleteProfile: profileAsync.valueOrNull,
+      badge: badge,
+      registrations: regs,
+      tournaments: tournaments,
+      hasLiveServerData: hasLiveServerData,
+      existingCached: cachedCredential,
+      preferredEventId: widget.preferredEventId,
+      preferredRegistrationId: widget.preferredRegistrationId,
+    );
+
+    final credential = resolved.payload;
+    if (resolved.shouldPersistCache) {
+      _scheduleCachePersist(hive, credential);
+    }
+
+    final bool expired = credential.isExpired() || credential.revoked;
+    final bool stale = !expired && credential.isStale();
+    final Color statusColor = expired
+        ? AppTheme.crimson
+        : (stale ? AppTheme.warning : AppTheme.emerald);
+    final String statusText = expired
+        ? 'EXPIRED — RECONNECT'
+        : (stale ? 'CACHED • REFRESH ONLINE' : 'OFFLINE READY');
+
+    final Widget sheetBody = SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        decoration: BoxDecoration(
+          color: const Color(0xFF14171D),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+            width: 1.3,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.72),
+              blurRadius: 30,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Drag Handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0x4DFFFFFF),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Header row: Official Credential title + Offline badge + Close
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'OFFICIAL ATHLETE PASS',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.1,
+                            color: AppTheme.goldPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          credential.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPure,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: statusColor.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    child: Text(
+                      statusText,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: statusColor,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close QR Pass',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Verification Tier Row
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  AthleteVerificationBadge(
+                    info: badge,
+                    onTap: badge.isTier2Sanctioned
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                            context.push('/verification');
+                          },
+                  ),
+                  if (!badge.isTier2Sanctioned)
+                    InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(context).pop();
+                        context.push('/verification');
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Text(
+                          'Complete Verification →',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.goldPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+
+              // High-Contrast Pure White QR Plate (blocked with explicit refresh prompt if expired/revoked)
+              Center(
+                child: expired
+                    ? Container(
+                        width: 230,
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0A0C10),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: AppTheme.crimson.withValues(alpha: 0.65),
+                            width: 1.3,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.gpp_maybe_rounded,
+                              size: 38,
+                              color: AppTheme.crimson,
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'OFFLINE PASS EXPIRED',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                                color: AppTheme.textPure,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Reconnect to the internet to refresh your official weigh-in QR credential.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.textSecondary,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                ref.invalidate(athleteProfileProvider);
+                                ref.invalidate(verificationStatusProvider);
+                                ref.invalidate(myRegistrationsProvider);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppTheme.goldPrimary,
+                                foregroundColor: Colors.black,
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 16),
+                              label: const Text(
+                                'REFRESH PASS',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : Semantics(
+                        label:
+                            'Official ArmSphere QR code for ${credential.displayName}',
+                        child: _MetallicQrFrame(
+                          controller: _sheenController,
+                          disableAnimations: disableAnimations,
+                          child: ArmSphereQrMatrixView(
+                            payload: credential.qrPayload,
+                            size: 224,
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 14),
+
+              // Active Event / Weigh-In Summary Strip
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A0C10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0x28FFFFFF)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      credential.activeEventName != null
+                          ? Icons.emoji_events_rounded
+                          : Icons.qr_code_scanner_rounded,
+                      size: 18,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            credential.activeEventName != null
+                                ? credential.activeEventName!
+                                : 'Permanent Weigh-In & Table ID',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPure,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            credential.activeDivisionLabel != null
+                                ? '${credential.activeDivisionLabel}'
+                                    '${credential.guestCount > 0 ? ' • +${credential.guestCount} Guest${credential.guestCount == 1 ? '' : 's'}' : ''}'
+                                : 'Present at venue gate, official weigh-in, and assigned match table.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // Copy Athlete ID Row
+              InkWell(
+                onTap: () => _copyAthleteId(credential.userId),
+                onLongPress: () => _copyAthleteId(credential.userId),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1B1F28),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0x2EFFFFFF)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.fingerprint_rounded,
+                        size: 16,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ID: ${credential.userId}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontMono,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'COPY ID',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.copy_rounded,
+                        size: 14,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (disableAnimations) return sheetBody;
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      opacity: _entered ? 1.0 : 0.0,
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+        scale: _entered ? 1.0 : 0.96,
+        child: sheetBody,
+      ),
+    );
+  }
+}
+
+class _MetallicQrFrame extends StatelessWidget {
+  final AnimationController? controller;
+  final bool disableAnimations;
+  final Widget child;
+
+  const _MetallicQrFrame({
+    required this.controller,
+    required this.disableAnimations,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (disableAnimations || controller == null) {
+      return Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(21),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFD4AF37),
+              Color(0xFFFDE68A),
+              Color(0xFFB48811),
+            ],
+          ),
+        ),
+        child: child,
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: controller!,
+      builder: (_, __) {
+        final t = controller!.value;
+        return Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(21),
+            gradient: LinearGradient(
+              begin: Alignment(-1.4 + t * 2.8, -1.0),
+              end: Alignment(0.4 + t * 2.8, 1.0),
+              colors: const [
+                Color(0xFF9A7B2C),
+                Color(0xFFFDE68A),
+                Color(0xFFD4AF37),
+                Color(0xFF9A7B2C),
+              ],
+            ),
+          ),
+          child: child,
+        );
+      },
+    );
+  }
+}

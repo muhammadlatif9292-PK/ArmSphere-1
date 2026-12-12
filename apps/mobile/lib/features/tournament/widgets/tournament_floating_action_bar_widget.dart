@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
-class TournamentFloatingActionBarWidget extends StatelessWidget {
+import '../../verification/widgets/verification_status_widgets.dart';
+
+class TournamentFloatingActionBarWidget extends ConsumerWidget {
   final Map<String, dynamic> tournament;
 
   const TournamentFloatingActionBarWidget({
@@ -13,7 +16,7 @@ class TournamentFloatingActionBarWidget extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final status = (tournament['status'] ?? 'UPCOMING').toString().toUpperCase();
     final bool isRegistered = tournament['isRegistered'] == true || tournament['userRegistered'] == true;
 
@@ -72,7 +75,7 @@ class TournamentFloatingActionBarWidget extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: TactilePressWrapper(
-          onTap: () {
+          onTap: () async {
             HapticFeedback.heavyImpact();
             if (status == 'COMPLETED' || status == 'FINISHED') {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -91,7 +94,14 @@ class TournamentFloatingActionBarWidget extends StatelessWidget {
                 CrystalSnackBar(content: Text('✓ Opening Digital Weigh-In Pass & QR Code...'), backgroundColor: Color(0xFF00E676)),
               );
             } else {
-              context.push('/tournament/${tournament['id']}/register', extra: tournament);
+              final evtId = tournament['id']?.toString() ?? '';
+              final allowed = await ensureOfficialEventVerified(
+                context: context,
+                ref: ref,
+                returnRoute: '/tournament/$evtId/register',
+              );
+              if (!allowed || !context.mounted) return;
+              context.push('/tournament/$evtId/register', extra: tournament);
             }
           },
           child: Container(

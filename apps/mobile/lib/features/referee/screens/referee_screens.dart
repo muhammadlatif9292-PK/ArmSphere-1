@@ -8,6 +8,7 @@ import '../../../core/api/dio_client.dart';
 import '../../../core/api/offline_sync.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
@@ -94,7 +95,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
       .toString();
   final armRaw = (existing['arm'] ?? fallbackArm ?? 'RIGHT').toString().toUpperCase();
   final armLabel = armRaw.contains('LEFT') ? 'Left Arm' : 'Right Arm';
-  final scoreLine = (existing['scoreLine'] ?? existing['score'] ?? '3-0').toString();
+  final scoreLine = (existing['scoreLine'] ?? existing['score'] ?? 'Not Recorded').toString();
   final winnerName = (existing['winnerName'] ??
           (existing['winnerId'] != null &&
                   existing['winnerId'].toString() ==
@@ -1023,6 +1024,13 @@ class _RefereeDashboardScreenState
       syncManager = ref.read(offlineSyncManagerProvider);
     } catch (_) {}
 
+    final canonicalScoreLine = _isWalkoverForfeit
+        ? 'Forfeit / Injury'
+        : MatchResultSemanticsHelper.toCornerOrderedScoreLine(
+            winnerPerspectiveScore: _scoreLine,
+            isWinnerAthleteA: _selectedWinSide == 'A',
+          );
+
     final result =
         await TournamentOfflineStore.submitRefereeMatchResultOfflineSafe(
       hive: hive,
@@ -1035,7 +1043,7 @@ class _RefereeDashboardScreenState
       winMethod: _isWalkoverForfeit ? 'FORFEIT_INJURY' : 'NORMAL',
       forfeitReason:
           _isWalkoverForfeit ? 'Forfeit / Injury Walkover' : null,
-      scoreLine: _isWalkoverForfeit ? 'Forfeit / Injury' : _scoreLine,
+      scoreLine: canonicalScoreLine,
       refereeId: (assignment['refereeId'] ?? 'ref_local').toString(),
       refereeName: (assignment['refereeName'] ?? 'Referee').toString(),
       assignedTableNumber:
@@ -1529,7 +1537,7 @@ class _RefereeDashboardScreenState
                             ),
                             const Spacer(),
                             Text(
-                              'Prior: ${(validation.matchedBout!['scoreLine'] ?? validation.matchedBout!['score'] ?? '3-0')}',
+                              'Prior: ${(validation.matchedBout!['scoreLine'] ?? validation.matchedBout!['score'] ?? 'Not Recorded')}',
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
@@ -4117,6 +4125,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
               matchId: widget.match!['id'].toString(),
               winnerId: winnerId,
               scoreLine: _score,
+              scorePerspective: 'CORNER_ORDERED',
               submissionMode: normalizedMode,
               overrideReason: overrideReason,
               targetMatchId: targetMatchId,
@@ -4134,6 +4143,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
           'arm': _arm,
           'winnerId': winnerId,
           'scoreLine': _score,
+          'scorePerspective': 'CORNER_ORDERED',
           'matchContext': matchContext,
           'submissionMode': normalizedMode,
           'idempotencyKey': idempotencyKey,

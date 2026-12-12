@@ -16,6 +16,7 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../tournament/services/tournament_offline_store.dart';
+import '../../verification/widgets/verification_status_widgets.dart';
 
 /// Directory of Sanctioning Organizations & Leagues (`/organizations`).
 class OrganizationsDirectoryScreen extends ConsumerStatefulWidget {
@@ -837,7 +838,7 @@ class _OrganizationProfileScreenState
                     ),
                     onPressed: () {
                       HapticFeedback.mediumImpact();
-                      context.push('/tournament-operator');
+                      context.push('/tournament/operator');
                     },
                     icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
                     label: const Text(
@@ -883,9 +884,12 @@ class _OrganizationProfileScreenState
         final name = evt['name']?.toString() ?? 'Sanctioned Championship';
         final status = (evt['status'] ?? 'UPCOMING').toString().toUpperCase();
         final isLive = status == 'ONGOING' || status == 'LIVE';
-        final venue = [evt['venue'] ?? evt['venueName'], evt['city'], evt['province']]
-            .where((v) => v != null && v.toString().isNotEmpty)
-            .join(', ');
+        final venue = ArmSphereFormatters.formatPublicLocation(
+          venueName: (evt['venue'] ?? evt['venueName'])?.toString(),
+          city: evt['city']?.toString(),
+          province: evt['province']?.toString(),
+          fallback: 'Venue Announced Soon',
+        );
         final appliedList = (evt['appliedAthletes'] is List) ? (evt['appliedAthletes'] as List) : const [];
         final registered = appliedList.isNotEmpty
             ? appliedList.length
@@ -921,29 +925,29 @@ class _OrganizationProfileScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     StatusChip(
-                      label: isLive ? 'LIVE NOW' : 'SCHEDULED • RELEASED',
+                      label: isLive
+                          ? 'LIVE NOW'
+                          : ArmSphereFormatters.formatTournamentStatus(status)
+                              .toUpperCase(),
                       color: isLive ? AppTheme.crimson : AppTheme.goldPrimary,
                       icon: isLive
                           ? Icons.sensors_rounded
                           : Icons.calendar_today_rounded,
                     ),
-                    const SizedBox(width: 6),
                     StatusChip(
                       label: feeLabel,
                       color: AppTheme.emerald,
                     ),
-                    const Spacer(),
-                    Text(
-                      '$registered / $capacity Pullers',
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontMono,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.emerald,
-                      ),
+                    StatusChip(
+                      label: '$registered/$capacity PULLERS',
+                      color: AppTheme.textSecondary,
+                      icon: Icons.groups_outlined,
                     ),
                   ],
                 ),
@@ -960,6 +964,8 @@ class _OrganizationProfileScreenState
                 const SizedBox(height: 4),
                 Text(
                   venue,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSecondary,
@@ -970,6 +976,15 @@ class _OrganizationProfileScreenState
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
                         onPressed: () async {
                           HapticFeedback.selectionClick();
                           await context.push('/tournament/$evtId');
@@ -978,7 +993,16 @@ class _OrganizationProfileScreenState
                           }
                         },
                         icon: const Icon(Icons.visibility_outlined, size: 16),
-                        label: const Text('DETAILS & MATCHUPS'),
+                        label: const Text(
+                          'DETAILS',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1001,6 +1025,12 @@ class _OrganizationProfileScreenState
                         ),
                         onPressed: () async {
                           HapticFeedback.mediumImpact();
+                          final allowed = await ensureOfficialEventVerified(
+                            context: context,
+                            ref: ref,
+                            returnRoute: '/tournament/$evtId/register',
+                          );
+                          if (!allowed || !context.mounted) return;
                           await context.push(
                             '/tournament/$evtId/register',
                             extra: evt,
@@ -1021,8 +1051,8 @@ class _OrganizationProfileScreenState
                         ),
                         label: Text(
                           existingRegistration != null
-                              ? 'UPDATE DIVISION'
-                              : 'APPLY / REGISTER',
+                              ? 'MANAGE ENTRY'
+                              : 'APPLY NOW',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

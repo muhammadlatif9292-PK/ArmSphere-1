@@ -357,48 +357,73 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
         const SizedBox(height: AppTheme.space8),
         Row(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppTheme.space12, vertical: AppTheme.space6),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: province.isEmpty ? null : province,
-                  hint: const Text('All Provinces',
-                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                  isDense: true,
-                  dropdownColor: AppTheme.cardSurface,
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('All Provinces', style: TextStyle(fontSize: 12)),
+            InkWell(
+              onTap: () => _openProvincePickerSheet(context, province),
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTheme.space12,
+                  vertical: AppTheme.space8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF14171D),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  border: Border.all(
+                    color: province.isNotEmpty
+                        ? const Color(0x73D4AF37)
+                        : const Color(0x38FFFFFF),
+                    width: 1.0,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 14,
+                      color: province.isNotEmpty
+                          ? AppTheme.goldPrimary
+                          : AppTheme.textSecondary,
                     ),
-                    for (final p in _provinces)
-                      DropdownMenuItem(
-                          value: p,
-                          child: Text(p, style: const TextStyle(fontSize: 12))),
+                    const SizedBox(width: 6),
+                    Text(
+                      province.isEmpty ? 'All Provinces' : province,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: province.isNotEmpty
+                            ? AppTheme.goldPrimary
+                            : AppTheme.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: province.isNotEmpty
+                          ? AppTheme.goldPrimary
+                          : AppTheme.textSecondary,
+                    ),
                   ],
-                  onChanged: (value) {
-                    HapticFeedback.lightImpact();
-                    ref.read(rankingsProvinceProvider.notifier).state = value ?? '';
-                  },
                 ),
               ),
             ),
             if (province.isNotEmpty) ...[
               const SizedBox(width: AppTheme.space8),
               InputChip(
-                label: Text(province,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                label: Text(
+                  province,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 onDeleted: () {
                   HapticFeedback.lightImpact();
                   ref.read(rankingsProvinceProvider.notifier).state = '';
                 },
-                backgroundColor: Colors.transparent,
+                backgroundColor: const Color(0xFF14171D),
                 surfaceTintColor: Colors.transparent,
                 shadowColor: Colors.transparent,
                 elevation: 0,
@@ -413,6 +438,155 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _openProvincePickerSheet(
+    BuildContext context,
+    String activeProvince,
+  ) async {
+    HapticFeedback.selectionClick();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF1B1F28),
+      barrierColor: const Color(0xCC04060B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: Color(0x38FFFFFF), width: 1),
+      ),
+      builder: (sheetCtx) {
+        final options = <String>['', ..._provinces];
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0x4DFFFFFF),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 3.5,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: AppTheme.goldPrimary,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'FILTER BY PROVINCE',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(sheetCtx).pop(),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: options.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) {
+                      final option = options[index];
+                      final isSelected = option == activeProvince;
+                      final label =
+                          option.isEmpty ? 'All Provinces' : option;
+                      return Material(
+                        color: isSelected
+                            ? const Color(0xFF242934)
+                            : const Color(0xFF14171D),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            Navigator.of(sheetCtx).pop(option);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 13,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppTheme.goldPrimary
+                                    : const Color(0x26FFFFFF),
+                                width: isSelected ? 1.2 : 1.0,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 14,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: isSelected
+                                          ? AppTheme.goldPrimary
+                                          : AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  isSelected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 19,
+                                  color: isSelected
+                                      ? AppTheme.goldPrimary
+                                      : const Color(0x4DFFFFFF),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (selected != null) {
+      ref.read(rankingsProvinceProvider.notifier).state = selected;
+    }
   }
 
   @override
@@ -485,35 +659,76 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
           ),
           RefreshIndicator(
             onRefresh: () async => ref.invalidate(rankingsProvider),
-            child: rankingsAsync.when(
-              data: (rawRankings) {
-                final filtered = rawRankings
-                    .where((r) => _matchesWeightClass(r, selectedWeightClass))
-                    .map((r) {
-                  final copy = Map<String, dynamic>.from(r);
-                  copy['eloRating'] = _resolveArmElo(r, arm);
-                  final resolvedWc = _resolveCanonicalWeightClass(r);
-                  if (resolvedWc.isNotEmpty) {
-                    copy['weightClass'] = resolvedWc;
-                  }
-                  return copy;
-                }).toList()
-                  ..sort((a, b) => ((b['eloRating'] as int?) ?? 0)
-                      .compareTo((a['eloRating'] as int?) ?? 0));
-
-                final rankings = List<Map<String, dynamic>>.generate(
-                  filtered.length,
-                  (i) => {
-                    ...filtered[i],
-                    'rank': i + 1,
-                  },
+            child: () {
+              final rawRankings = rankingsAsync.valueOrNull;
+              if (rawRankings == null) {
+                if (rankingsAsync.hasError) {
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      AppTheme.space16,
+                      AppTheme.space16,
+                      AppTheme.space16,
+                      MainShellScope.bottomClearance(context, additionalPadding: 44),
+                    ),
+                    children: [
+                      Center(
+                        child: Column(
+                          children: [
+                            const Icon(Icons.error_outline,
+                                size: 44, color: AppTheme.error),
+                            const SizedBox(height: 12),
+                            Text('Error loading rankings: ${rankingsAsync.error}',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: AppTheme.error)),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                ref.invalidate(rankingsProvider);
+                              },
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                return const CrystalScreenLoadingView(
+                  itemCount: 5,
+                  cardHeight: 78,
                 );
+              }
 
-                final rank1 = rankings.isNotEmpty ? rankings[0] : null;
-                final rank2 = rankings.length > 1 ? rankings[1] : null;
-                final rank3 = rankings.length > 2 ? rankings[2] : null;
+              final filtered = rawRankings
+                  .where((r) => _matchesWeightClass(r, selectedWeightClass))
+                  .map((r) {
+                final copy = Map<String, dynamic>.from(r);
+                copy['eloRating'] = _resolveArmElo(r, arm);
+                final resolvedWc = _resolveCanonicalWeightClass(r);
+                if (resolvedWc.isNotEmpty) {
+                  copy['weightClass'] = resolvedWc;
+                }
+                return copy;
+              }).toList()
+                ..sort((a, b) => ((b['eloRating'] as int?) ?? 0)
+                    .compareTo((a['eloRating'] as int?) ?? 0));
 
-                return ListView(
+              final rankings = List<Map<String, dynamic>>.generate(
+                filtered.length,
+                (i) => {
+                  ...filtered[i],
+                  'rank': i + 1,
+                },
+              );
+
+              final rank1 = rankings.isNotEmpty ? rankings[0] : null;
+              final rank2 = rankings.length > 1 ? rankings[1] : null;
+              final rank3 = rankings.length > 2 ? rankings[2] : null;
+
+              return Stack(
+                children: [
+                  ListView(
                   key: const PageStorageKey<String>('rankings_list_view'),
                   padding: EdgeInsets.fromLTRB(
                     AppTheme.space16,
@@ -758,43 +973,21 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                         );
                       }),
                   ],
-                );
-              },
-              error: (err, stack) => ListView(
-                padding: EdgeInsets.fromLTRB(
-                  AppTheme.space16,
-                  AppTheme.space16,
-                  AppTheme.space16,
-                  MainShellScope.bottomClearance(context, additionalPadding: 44),
                 ),
-                children: [
-                  Center(
-                    child: Column(
-                      children: [
-                        const Icon(Icons.error_outline,
-                            size: 44, color: AppTheme.error),
-                        const SizedBox(height: 12),
-                        Text('Error loading rankings: $err',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: AppTheme.error)),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () {
-                            HapticFeedback.lightImpact();
-                            ref.invalidate(rankingsProvider);
-                          },
-                          child: const Text('Retry'),
-                        ),
-                      ],
+                  if (rankingsAsync.isLoading || rankingsAsync.isRefreshing)
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: LinearProgressIndicator(
+                        minHeight: 2,
+                        color: AppTheme.goldPrimary,
+                        backgroundColor: Colors.transparent,
+                      ),
                     ),
-                  ),
                 ],
-              ),
-              loading: () => const CrystalScreenLoadingView(
-                itemCount: 5,
-                cardHeight: 78,
-              ),
-            ),
+              );
+            }(),
           ),
         ],
       ),

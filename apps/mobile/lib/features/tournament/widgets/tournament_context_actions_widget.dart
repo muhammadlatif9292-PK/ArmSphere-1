@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
-class TournamentContextActionsWidget extends StatefulWidget {
+import '../../verification/widgets/verification_status_widgets.dart';
+
+class TournamentContextActionsWidget extends ConsumerStatefulWidget {
   final Map<String, dynamic> tournament;
 
   const TournamentContextActionsWidget({
@@ -13,10 +16,10 @@ class TournamentContextActionsWidget extends StatefulWidget {
   });
 
   @override
-  State<TournamentContextActionsWidget> createState() => _TournamentContextActionsWidgetState();
+  ConsumerState<TournamentContextActionsWidget> createState() => _TournamentContextActionsWidgetState();
 }
 
-class _TournamentContextActionsWidgetState extends State<TournamentContextActionsWidget> {
+class _TournamentContextActionsWidgetState extends ConsumerState<TournamentContextActionsWidget> {
   late int _activePhaseIndex;
 
   @override
@@ -250,9 +253,16 @@ class _TournamentContextActionsWidgetState extends State<TournamentContextAction
           icon: Icons.app_registration_rounded,
           gradientColors: const [AppTheme.goldPrimary, AppTheme.goldDark],
           textColor: Colors.black,
-          onTap: () {
+          onTap: () async {
             HapticFeedback.mediumImpact();
-            context.push('/tournament/${widget.tournament['id']}/register', extra: widget.tournament);
+            final evtId = widget.tournament['id']?.toString() ?? '';
+            final allowed = await ensureOfficialEventVerified(
+              context: context,
+              ref: ref,
+              returnRoute: '/tournament/$evtId/register',
+            );
+            if (!allowed || !context.mounted) return;
+            context.push('/tournament/$evtId/register', extra: widget.tournament);
           },
         ),
         const SizedBox(height: 10),

@@ -48,20 +48,16 @@ void _showCreativeShareSheet(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (sheetCtx) {
-      return ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-            decoration: BoxDecoration(
-              color: const Color(0xB8070A11),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.38),
-                width: 1.2,
-              ),
-            ),
+      return Container(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1B1F28),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(
+            color: AppTheme.goldPrimary.withValues(alpha: 0.38),
+            width: 1.2,
+          ),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -243,8 +239,6 @@ void _showCreativeShareSheet(
               ),
             ),
           ],
-        ),
-      ),
         ),
       );
     },
@@ -828,7 +822,7 @@ class _TacticalFeedCard extends ConsumerWidget {
                           : () {
                               HapticFeedback.selectionClick();
                               activeVideoPostId.value = null;
-                              context.push('/athlete/public/$athleteId');
+                              context.push('/athlete/$athleteId');
                             },
                       borderRadius: BorderRadius.circular(8),
                       child: Row(
@@ -1029,7 +1023,7 @@ class _TacticalFeedCard extends ConsumerWidget {
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                isPortraitClip ? 'PORTRAIT THEATER' : 'THEATER MODE',
+                                'THEATER MODE',
                                 style: const TextStyle(
                                   fontFamily: 'Space Grotesk',
                                   fontSize: 10,
@@ -1249,34 +1243,58 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(1.5),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppTheme.goldPrimary, width: 1.5),
-                            ),
-                            child: ArmSphereImage.avatar(
-                              imageUrl: athletePhoto.isNotEmpty ? athletePhoto : null,
-                              initial: athleteName,
-                              size: 32,
-                              fallbackAsset: ArmSphereAssets.defaultAvatar,
-                              cacheWidth: 96,
-                              cacheHeight: 96,
-                              semanticLabel: 'Profile photo for $athleteName',
-                            ),
-                          ),
-                          const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              athleteName,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
+                            child: InkWell(
+                              onTap: athleteId.isEmpty
+                                  ? null
+                                  : () {
+                                      HapticFeedback.selectionClick();
+                                      widget.activeVideoPostId.value = null;
+                                      context.push('/athlete/$athleteId');
+                                    },
+                              borderRadius: BorderRadius.circular(10),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(1.5),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: AppTheme.goldPrimary,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: ArmSphereImage.avatar(
+                                      imageUrl: athletePhoto.isNotEmpty
+                                          ? athletePhoto
+                                          : null,
+                                      initial: athleteName,
+                                      size: 32,
+                                      fallbackAsset: ArmSphereAssets.defaultAvatar,
+                                      cacheWidth: 96,
+                                      cacheHeight: 96,
+                                      semanticLabel: 'Profile photo for $athleteName',
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      athleteName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Space Grotesk',
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(

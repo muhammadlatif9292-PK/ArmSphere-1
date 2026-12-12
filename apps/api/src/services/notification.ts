@@ -9,9 +9,11 @@ import {
 import { BadRequestError, NotFoundError, logger } from "@armsphere/core";
 import { scheduleJob, SCHEDULED_JOB_TYPES, processedJobsTracker } from "./scheduledJobs.js";
 
+const MAX_LATENCY_SAMPLES = 1000;
+
 // Memory metric store for Observability requirements
 export const notificationMetrics = {
-  deliveryLatencies: [] as number[], // in ms
+  deliveryLatencies: [] as number[], // in ms (bounded rolling window)
   retriesCount: 0,
   failedDeliveries: 0,
   successfulDeliveries: 0,
@@ -55,38 +57,47 @@ export class NotificationService {
       })
       .returning();
 
-    // 3. Determine dispatch channels based on fallback hierarchy: Push -> Email -> SMS
+    // 3. Determine ordered external fallback hierarchy: Push -> Email -> SMS
     const isQuiet = this.isQuietHoursActive(prefs);
-    
-    // In-app is always enabled unless expired
-    const channelsToDispatch: string[] = ["in_app"];
-
-    // Push, Email, SMS check with Quiet Hours override (CRITICAL bypasses quiet hours)
     const bypassQuiet = params.priority === "CRITICAL";
+    const externalFallbackChain: Array<"push" | "email" | "sms"> = [];
 
-    if (prefs.pushEnabled && (!isQuiet || bypassQuiet)) {
-      channelsToDispatch.push("push");
-    } else if (prefs.emailEnabled && (!isQuiet || bypassQuiet)) {
-      channelsToDispatch.push("email");
-    } else if (prefs.smsEnabled && (!isQuiet || bypassQuiet)) {
-      channelsToDispatch.push("sms");
+    if (!isQuiet || bypassQuiet) {
+      if (prefs.pushEnabled) externalFallbackChain.push("push");
+      if (prefs.emailEnabled) externalFallbackChain.push("email");
+      if (prefs.smsEnabled) externalFallbackChain.push("sms");
     }
 
-    // Execute dispatches directly
-    for (const channel of channelsToDispatch) {
-      if (channel === "in_app") {
-        // Mark as immediately delivered for in-app
-        await this.updateDeliveryReceipt(notification.id, "in_app", "DELIVERED");
-      } else {
-        processedJobsTracker.notificationDispatched.push({
-          notificationId: notification.id,
-          channel,
-        });
-        await this.executeDispatch(notification.id, channel as "push" | "email" | "sms");
+    // In-app is always delivered first and persisted reliably
+    const receipts: Record<string, string> = { in_app: "DELIVERED" };
+    await this.updateDeliveryReceipt(notification.id, "in_app", "DELIVERED");
+
+    // Attempt external channels in fallback order without ever failing the caller after in-app persistence
+    for (const channel of externalFallbackChain) {
+      processedJobsTracker.notificationDispatched.push({
+        notificationId: notification.id,
+        channel,
+      });
+      try {
+        const outcome = await this.executeDispatch(notification.id, channel);
+        if (outcome.status === "delivered") {
+          receipts[channel] = "DELIVERED";
+          break;
+        }
+        receipts[channel] = "FAILED";
+      } catch (dispatchErr: any) {
+        receipts[channel] = "RETRY_SCHEDULED";
+        logger.warn(
+          { err: dispatchErr?.message || dispatchErr, notificationId: notification.id, channel },
+          "Primary notification channel failed; isolating error and attempting next fallback channel if enabled"
+        );
       }
     }
 
-    return notification;
+    return {
+      ...notification,
+      deliveryReceipts: receipts,
+    };
   }
 
   /**
@@ -99,8 +110,8 @@ export class NotificationService {
     limit?: number;
     offset?: number;
   }) {
-    const limit = filters.limit || 50;
-    const offset = filters.offset || 0;
+    const limit = Math.min(Math.max(Number(filters.limit) || 50, 1), 100);
+    const offset = Math.max(Number(filters.offset) || 0, 0);
 
     let conditions = [eq(notifications.userId, userId)];
 
@@ -203,8 +214,17 @@ export class NotificationService {
       .where(eq(notifications.id, notificationId));
 
     try {
+      const dispatchMetadata = {
+        ...((notification.metadata as Record<string, any>) || {}),
+        notificationId: notification.id,
+      };
       if (channel === "push") {
-        await this.simulatePushSend(notification.userId, notification.title, notification.content);
+        await this.simulatePushSend(
+          notification.userId,
+          notification.title,
+          notification.content,
+          dispatchMetadata
+        );
       } else if (channel === "email") {
         await this.simulateEmailSend(notification.userId, notification.title, notification.content);
       } else if (channel === "sms") {
@@ -213,9 +233,15 @@ export class NotificationService {
 
       await this.updateDeliveryReceipt(notificationId, channel, "DELIVERED");
       
-      // Observability latency tracing
+      // Bounded observability latency tracing (prevents unbounded memory growth)
       const latency = Date.now() - startTime;
       notificationMetrics.deliveryLatencies.push(latency);
+      if (notificationMetrics.deliveryLatencies.length > MAX_LATENCY_SAMPLES) {
+        notificationMetrics.deliveryLatencies.splice(
+          0,
+          notificationMetrics.deliveryLatencies.length - MAX_LATENCY_SAMPLES
+        );
+      }
       notificationMetrics.successfulDeliveries++;
 
       return { status: "delivered", channel, latency };
@@ -229,14 +255,19 @@ export class NotificationService {
         return { status: "failed_permanently", error: err.message };
       }
 
-      throw err; // propagates to trigger scheduled job retry
+      await this.updateDeliveryReceipt(notificationId, channel, "RETRY_SCHEDULED");
+      throw err; // propagates to trigger scheduled job retry or fallback handler
     }
   }
 
   /**
-   * Update JSONB delivery status receipts
+   * Update JSONB delivery status receipts immutably
    */
-  private static async updateDeliveryReceipt(notificationId: string, channel: string, status: "PENDING" | "DELIVERED" | "FAILED") {
+  public static async updateDeliveryReceipt(
+    notificationId: string,
+    channel: string,
+    status: "PENDING" | "DELIVERED" | "FAILED" | "RETRY_SCHEDULED"
+  ) {
     const [n] = await db
       .select()
       .from(notifications)
