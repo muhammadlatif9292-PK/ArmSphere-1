@@ -149,7 +149,7 @@ class _PhoneVerificationScreenState
       ref.invalidate(verificationStatusProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const CrystalSnackBar(
+        CrystalSnackBar(
           content: Text(
             'Pakistani WhatsApp number verified (Tier 1 complete).',
           ),
@@ -198,7 +198,7 @@ class _PhoneVerificationScreenState
         _otpCtrl.clear();
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const CrystalSnackBar(
+        CrystalSnackBar(
           content: Text(
             'Previous number released. You can now verify your new Pakistani WhatsApp number.',
           ),

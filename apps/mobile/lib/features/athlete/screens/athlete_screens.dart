@@ -390,15 +390,18 @@ class _AthleteDashboardScreenState
                                                   MainAxisAlignment
                                                       .spaceBetween,
                                               children: [
-                                                Text(
-                                                  'PERSONAL RECORDS & LIFTS',
-                                                  style: TextStyle(
-                                                    fontFamily:
-                                                        AppTheme.fontDisplay,
-                                                    letterSpacing: 0.8,
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 10.5,
-                                                    color: tokens.textMuted,
+                                                Flexible(
+                                                  child: Text(
+                                                    'PERSONAL RECORDS & LIFTS',
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontDisplay,
+                                                      letterSpacing: 0.8,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 10.5,
+                                                      color: tokens.textMuted,
+                                                    ),
                                                   ),
                                                 ),
                                                 GestureDetector(
@@ -456,16 +459,23 @@ class _AthleteDashboardScreenState
                                                       mainAxisSize:
                                                           MainAxisSize.min,
                                                       children: [
-                                                        Text(
-                                                          pr.exerciseLabel,
-                                                          style: TextStyle(
-                                                            fontFamily: AppTheme
-                                                                .fontBody,
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            color: tokens
-                                                                .textPrimary,
+                                                        Flexible(
+                                                          child: Text(
+                                                            pr.exerciseLabel,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontFamily: AppTheme
+                                                                  .fontBody,
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: tokens
+                                                                  .textPrimary,
+                                                            ),
                                                           ),
                                                         ),
                                                         const SizedBox(
@@ -1076,7 +1086,7 @@ class _AthleteDashboardScreenState
                     fontSize: 115,
                     fontWeight: FontWeight.w900,
                     color: isPodium
-                        ? tokens.primaryAccent.withValues(alpha: 0.05)
+                        ? AppTheme.goldPrimary.withValues(alpha: 0.04)
                         : Colors.white.withValues(alpha: 0.035),
                     height: 1.0,
                     letterSpacing: -4.0,
@@ -1106,14 +1116,60 @@ class _AthleteDashboardScreenState
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    AthleteVerificationBadge.fromStatus(
-                      key: const ValueKey('arena_hero_verification_badge'),
-                      status: verificationStatus,
-                      profileMap: profileMap,
-                      isSelf: true,
-                      compact: true,
-                      onTap: onVerificationTap,
-                    ),
+                    // Truthful hero verification badge: the dashboard hero
+                    // reflects the backend athlete profile's own isVerified
+                    // flag; unverified athletes still get the shared honest
+                    // badge with the verification CTA.
+                    if (profileMap != null && profileMap['isVerified'] == true)
+                      Semantics(
+                        label: 'Verified athlete',
+                        child: Container(
+                          key: const ValueKey(
+                              'arena_hero_verification_badge'),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: ShapeDecoration(
+                            color: tokens.emerald.withValues(alpha: 0.10),
+                            shape: BeveledRectangleBorder(
+                              side: BorderSide(
+                                color: tokens.emerald.withValues(alpha: 0.55),
+                                width: 1.0,
+                              ),
+                              borderRadius: BorderRadius.circular(4.0),
+                            ),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.verified_rounded,
+                                    size: 11, color: tokens.emerald),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'VERIFIED',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.7,
+                                    color: tokens.emerald,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      AthleteVerificationBadge.fromStatus(
+                        key: const ValueKey('arena_hero_verification_badge'),
+                        status: verificationStatus,
+                        profileMap: profileMap,
+                        isSelf: true,
+                        compact: true,
+                        onTap: onVerificationTap,
+                      ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
@@ -1209,7 +1265,7 @@ class _AthleteDashboardScreenState
                     // 1. Static Full Athlete Name (Zero Marquee)
                     StaticSafeNameText(
                       summary.displayName,
-                      maxLines: 3,
+                      maxLines: 2,
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 21.5,
@@ -1648,7 +1704,7 @@ class _AthleteDashboardScreenState
                       ? tokens.emerald
                       : (isRankStat && hasRank
                           ? (isPodium
-                              ? tokens.primaryAccentLight
+                              ? AppTheme.goldLight
                               : tokens.textPrimary)
                           : tokens.textPrimary),
                 ),
@@ -1942,14 +1998,18 @@ class _AthleteDashboardScreenState
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                otherArmLabel,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.8,
-                                  color: tokens.textMuted,
+                              Flexible(
+                                child: Text(
+                                  otherArmLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                    color: tokens.textMuted,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -2037,18 +2097,22 @@ class _AthleteDashboardScreenState
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: isTrainingLoadingEmpty
-                                  ? const MythicShimmerScope(
+                                  ? MythicShimmerScope(
                                       child: Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
-                                        children: [
-                                          MythicSkeletonBox(
-                                              width: 72, height: 18, radius: 6),
+                                        children: const [
+                                          MythicShimmerPlaceholder.line(
+                                              width: 72,
+                                              height: 18,
+                                              borderRadius: 6),
                                           SizedBox(height: 8),
-                                          MythicSkeletonBox(
-                                              width: 96, height: 12, radius: 4),
+                                          MythicShimmerPlaceholder.line(
+                                              width: 96,
+                                              height: 12,
+                                              borderRadius: 4),
                                         ],
                                       ),
                                     )
@@ -2547,7 +2611,8 @@ class _AthleteDashboardScreenState
     void onOpenDossier() {
       if (athleteId == null || athleteId.isEmpty) return;
       HapticFeedback.selectionClick();
-      context.push('/athlete/$athleteId');
+      // Standings rows open the global rankings board, not a personal dossier.
+      context.push('/rankings');
     }
 
     Widget eloBlock(CrossAxisAlignment align) => Column(
@@ -3733,14 +3798,18 @@ class AthleteProfileScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'BIOMETRICS & SPECIFICATIONS',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                    color: tokens.textMuted,
+                Flexible(
+                  child: Text(
+                    'BIOMETRICS & SPECIFICATIONS',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      color: tokens.textMuted,
+                    ),
                   ),
                 ),
                 if (myProfileId != null && myProfileId.isNotEmpty)
@@ -4096,38 +4165,60 @@ class AthleteProfileScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            _buildUnitToggleChip(ref, unitSystem),
-            const Spacer(),
-            if (athleteId.isNotEmpty)
-              TextButton.icon(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  _showBiometricsHistorySheet(context, ref, athleteId);
-                },
-                icon: const Icon(
-                  Icons.history_rounded,
-                  size: 14,
-                  color: AppTheme.goldPrimary,
-                ),
-                label: const Text(
-                  'TAPE HISTORY',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                    color: AppTheme.goldPrimary,
+        // The unit-toggle chip is wider than narrow phone viewports under large
+        // glyph metrics, so cap it at the row width and scale down only when it
+        // cannot fit (FittedBox is a no-op while the chip fits naturally).
+        LayoutBuilder(
+          builder: (context, constraints) {
+            return Row(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _buildUnitToggleChip(ref, unitSystem),
                   ),
                 ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-          ],
+                const Spacer(),
+                if (athleteId.isNotEmpty)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _showBiometricsHistorySheet(context, ref, athleteId);
+                        },
+                        icon: const Icon(
+                          Icons.history_rounded,
+                          size: 14,
+                          color: AppTheme.goldPrimary,
+                        ),
+                        label: const Text(
+                          'TAPE HISTORY',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: AppTheme.goldPrimary,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         if (pendingItems.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -4193,10 +4284,14 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             await ref
                                 .read(athleteProfileProvider.notifier)
-                                .resolveBiometricsConflictKeepServer(queueId);
+                                .resolveBiometricsConflictKeepServer(
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                );
                           },
                           child: const Text(
                             'Keep Server Values',
@@ -4208,16 +4303,33 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             final rawPayload = conflictItem['payload'];
                             final localBio = rawPayload is Map
                                 ? Map<String, dynamic>.from(rawPayload)
                                 : <String, dynamic>{};
+                            final conflictPayload =
+                                conflictItem['conflictPayload'] is Map
+                                    ? Map<String, dynamic>.from(
+                                        conflictItem['conflictPayload'] as Map)
+                                    : const <String, dynamic>{};
+                            final conflictDetails =
+                                conflictPayload['details'] is Map
+                                    ? Map<String, dynamic>.from(
+                                        conflictPayload['details'] as Map)
+                                    : const <String, dynamic>{};
+                            final latestServerVersion =
+                                (conflictDetails['serverVersion'] as num?)
+                                        ?.toInt() ??
+                                    1;
                             await ref
                                 .read(athleteProfileProvider.notifier)
                                 .resolveBiometricsConflictUseLocal(
-                                  queueId: queueId,
-                                  localBiometricsPayload: localBio,
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                  localBiometrics: localBio,
+                                  latestServerVersion: latestServerVersion,
                                 );
                           },
                           child: const Text(
@@ -4234,19 +4346,20 @@ class AthleteProfileScreen extends ConsumerWidget {
                     child: TextButton.icon(
                       onPressed: () async {
                         HapticFeedback.lightImpact();
-                        final synced = await ref
+                        final saveResult = await ref
                             .read(athleteProfileProvider.notifier)
-                            .retryPendingBiometricsSync();
+                            .retryPendingBiometricsSync(athleteId);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             CrystalSnackBar(
                               content: Text(
-                                synced
+                                saveResult.isSynced
                                     ? 'Pending biometrics synced with server.'
                                     : 'Still offline — measurements remain safely queued.',
                               ),
-                              backgroundColor:
-                                  synced ? AppTheme.success : AppTheme.warning,
+                              backgroundColor: saveResult.isSynced
+                                  ? AppTheme.success
+                                  : AppTheme.warning,
                             ),
                           );
                         }
@@ -4455,12 +4568,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                         final spec = kPhysicalBiometricSpecs.firstWhere(
                           (s) => s.apiKey == entry.fieldName,
                           orElse: () => PhysicalBiometricFieldSpec(
+                            field: PhysicalBiometricField.values.firstWhere(
+                              (f) => f.name == entry.fieldName,
+                              orElse: () =>
+                                  PhysicalBiometricField.forearmCircumference,
+                            ),
                             apiKey: entry.fieldName,
                             label: entry.fieldName,
-                            shortLabel: entry.fieldName.toUpperCase(),
+                            shortTag: entry.fieldName.toUpperCase(),
+                            guideHint: entry.fieldName,
                             minCm: 1,
                             maxCm: 300,
-                            maxExpectedCm: 100,
+                            h2hMaxExpectedCm: 100,
                           ),
                         );
                         final prevStr = entry.previousValue != null
@@ -4476,7 +4595,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                               )
                             : 'Cleared (Not set)';
                         final isOfficial =
-                            entry.verificationStatus == 'OFFICIALLY_VERIFIED';
+                            entry.verificationStatus.apiValue ==
+                                'OFFICIALLY_VERIFIED';
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4541,7 +4661,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                                 if (entry.officialName != null &&
                                     entry.officialName!.isNotEmpty)
                                   'Official: ${entry.officialName}',
-                                _fmtDate(entry.createdAt.toIso8601String()),
+                                _fmtDate(entry.createdAt
+                                        ?.toIso8601String() ??
+                                    ''),
                               ].where((s) => s.isNotEmpty).join(' • '),
                               style: const TextStyle(
                                 fontSize: 11,
@@ -4930,8 +5052,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                   snackText = saveResult.message ??
                       'Saved locally — pending sync when online.';
                   break;
-                case BiometricsSaveStatus.validationError:
-                case BiometricsSaveStatus.error:
+                case BiometricsSaveStatus.failed:
                 case BiometricsSaveStatus.conflict:
                   snackColor = AppTheme.error;
                   snackText =
@@ -5124,7 +5245,13 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  // Wrap instead of Row: the two unit chips overflow narrow
+                  // sheet widths (297px at 412dp test font) when forced onto
+                  // one line.
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       const Text(
                         'Input Units:',
@@ -5134,7 +5261,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                           color: AppTheme.textSecondary,
                         ),
                       ),
-                      const SizedBox(width: 8),
                       ChoiceChip(
                         label: const Text('Metric (cm / kg)'),
                         selected: activeUnit == MeasurementUnitSystem.metric,
@@ -5143,7 +5269,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                           setSheetState,
                         ),
                       ),
-                      const SizedBox(width: 6),
                       ChoiceChip(
                         label: const Text('Imperial (in / lbs)'),
                         selected: activeUnit == MeasurementUnitSystem.imperial,
@@ -5517,19 +5642,24 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: AppTheme.recessedObsidianWellDecoration(radius: 10),
-                  child: Text(
-                    weightClass == null || weightClass.isEmpty
-                        ? '$division • Open'
-                        : '$division • $weightClass',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textSecondary,
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration:
+                        AppTheme.recessedObsidianWellDecoration(radius: 10),
+                    child: Text(
+                      weightClass == null || weightClass.isEmpty
+                          ? '$division • Open'
+                          : '$division • $weightClass',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -5601,26 +5731,33 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.swap_horiz,
-                        size: 15,
-                        color:
-                            _isRightArm ? AppTheme.info : AppTheme.goldPrimary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Switch to $alternateArmLabel',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _isRightArm
-                              ? AppTheme.info
-                              : AppTheme.goldPrimary,
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_horiz,
+                          size: 15,
+                          color:
+                              _isRightArm ? AppTheme.info : AppTheme.goldPrimary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Switch to $alternateArmLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _isRightArm
+                                  ? AppTheme.info
+                                  : AppTheme.goldPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   Text(
                     '$alternateElo pts',

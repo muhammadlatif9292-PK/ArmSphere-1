@@ -172,6 +172,16 @@ void main() {
 
       expect(find.textContaining('TAPE VERIFIED'), findsOneWidget);
       expect(find.textContaining('EVENT WEIGH-IN: 83.8 kg'), findsOneWidget);
+
+      // The carousel is a lazy horizontal ListView; the forearm card (index 5,
+      // after the five core metric cards) is not built at the 800x600 default
+      // test viewport until scrolled into range.
+      await tester.scrollUntilVisible(
+        find.text('Forearm Circumference'),
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Forearm Circumference'), findsWidgets);
     });
   });

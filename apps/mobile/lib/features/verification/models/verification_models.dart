@@ -297,6 +297,18 @@ class VerificationStatusSummary {
       privacyPolicyVersion: json['privacyPolicyVersion']?.toString(),
     );
   }
+
+  /// Tier 1 (Pakistani WhatsApp phone) verification is complete.
+  bool get isTier1Verified =>
+      phoneVerificationStatus == PhoneVerificationStatus.verified;
+
+  /// Tier 2 (identity document) verification is complete.
+  bool get isTier2Verified =>
+      identityVerificationStatus == IdentityVerificationStatus.verified;
+
+  /// Tier 2 submission is awaiting admin review.
+  bool get isTier2Pending =>
+      identityVerificationStatus == IdentityVerificationStatus.pendingReview;
 }
 
 /// Summary row in the Admin Identity Review Queue.

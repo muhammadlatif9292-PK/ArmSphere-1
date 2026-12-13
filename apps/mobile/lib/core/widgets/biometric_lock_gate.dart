@@ -251,11 +251,11 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
             child: Center(
               child: SingleChildScrollView(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 400),
                   child: Container(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       color: const Color(0xFF0E121B),
                       borderRadius: BorderRadius.circular(18),
@@ -271,8 +271,8 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                         // Locked indicator badge
                         Center(
                           child: Container(
-                            width: 56,
-                            height: 56,
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
                               color: AppTheme.crimson.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
@@ -288,7 +288,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 12),
                         const Text(
                           'ARMSPHERE LOCKED',
                           textAlign: TextAlign.center,
@@ -326,7 +326,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 10),
                         Text(
                           subtitle,
                           textAlign: TextAlign.center,
@@ -340,7 +340,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                         // Diagnostic / lockout / failure message
                         if (lockState.statusMessage != null &&
                             lockState.statusMessage!.isNotEmpty) ...[
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
                           Container(
                             key: const ValueKey('biometric_lock_status_banner'),
                             padding: const EdgeInsets.all(12),
@@ -378,7 +378,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                           ),
                         ],
 
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 14),
 
                         // Primary Biometric Unlock Action
                         if (lockState.canAttemptBiometrics) ...[
@@ -460,7 +460,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                           )
                         else ...[
                           Container(
-                            padding: const EdgeInsets.all(14),
+                            padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: const Color(0xFF090C13),
                               borderRadius: BorderRadius.circular(12),
@@ -481,7 +481,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                                     color: AppTheme.textMuted,
                                   ),
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 8),
                                 TextField(
                                   key: const ValueKey(
                                       'biometric_recovery_password_input'),
@@ -517,7 +517,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: 10),
                                 SizedBox(
                                   height: 44,
                                   child: ElevatedButton(

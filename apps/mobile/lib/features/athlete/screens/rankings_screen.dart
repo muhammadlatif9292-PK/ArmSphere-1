@@ -286,11 +286,16 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
         Row(
           children: [
             Expanded(
-              child: SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
-                  ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
-                ],
+              // Segments size intrinsically, so at large text scales the
+              // control alone exceeds a 360dp pane; scale it down instead
+              // of overflowing.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
+                    ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
+                  ],
                 selected: {arm},
                 onSelectionChanged: (selection) {
                   HapticFeedback.lightImpact();
@@ -310,6 +315,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
+                ),
                 ),
               ),
             ),
@@ -1033,11 +1039,19 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                           ),
                                           if (isMe) ...[
                                             const SizedBox(width: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 5,
-                                                vertical: 1.5,
-                                              ),
+                                            // The "YOU" badge is intrinsically
+                                            // sized, so at large text scales it
+                                            // alone can exceed the name column;
+                                            // scale it down instead of
+                                            // overflowing.
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 1.5,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: tokens.primaryAccent
                                                     .withValues(alpha: 0.16),
@@ -1058,6 +1072,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                                   letterSpacing: 0.5,
                                                   color: tokens.primaryAccent,
                                                 ),
+                                              ),
+                                            ),
                                               ),
                                             ),
                                           ],

@@ -643,7 +643,7 @@ void main() {
           },
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
       await container.read(biometricEnabledProvider.notifier).refresh();
 
       expect(container.read(biometricEnabledProvider).value, isFalse);
@@ -666,6 +666,13 @@ void main() {
       );
       await container.read(biometricEnabledProvider.notifier).refresh();
       expect(container.read(biometricEnabledProvider).value, isTrue);
+
+      // The logout() state change schedules a riverpod provider-refresh
+      // vsync timer (duration 0); flush it so the test ends with no pending
+      // fake-async timers. pump() with a null duration only draws a frame
+      // and never elapses fake time, so an explicit duration is required.
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 10));
     });
 
     testWidgets(

@@ -9,6 +9,9 @@ import 'package:mobile/features/athlete/screens/rankings_screen.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/rankings_provider.dart';
+import 'package:mobile/core/providers/social_provider.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   _FakeAuthNotifier(super.state);
@@ -23,6 +26,12 @@ class _FakeAthleteProfileNotifier extends AthleteProfileNotifier {
 
   @override
   Future<Map<String, dynamic>> build() async => _profile;
+}
+
+class _FakeMyTeamsNotifier extends MyTeamsNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async =>
+      const <Map<String, dynamic>>[];
 }
 
 class _FakeRankingsNotifier extends RankingsNotifier {
@@ -59,6 +68,13 @@ void main() {
                   'weightKg': 105,
                   'weightClass': 'Heavyweight',
                 })),
+            // AthleteProfileScreen also watches live teams and verification
+            // providers; without these overrides their Dio timers outlive the
+            // disposed tree and trip the pending-timer invariant.
+            myTeamsProvider.overrideWith(() => _FakeMyTeamsNotifier()),
+            verificationStatusProvider.overrideWith(
+              (ref) async => VerificationStatusSummary.unverified(),
+            ),
           ],
           child: const MaterialApp(
             home: AthleteProfileScreen(),
@@ -84,7 +100,11 @@ void main() {
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      expect(find.textContaining('Verified Competitor'), findsOneWidget);
+      // Honest verification subtitle: with the verificationStatusProvider
+      // overridden to an explicit unverified summary, the profile renders the
+      // truthful 'Unverified Athlete • <weight class>' label, never
+      // 'Verified Competitor'.
+      expect(find.textContaining('Unverified Athlete'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

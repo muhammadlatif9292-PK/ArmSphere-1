@@ -30,6 +30,11 @@ enum BiometricsTrustStatus {
   String get displayLabel => this == BiometricsTrustStatus.officiallyVerified
       ? 'Officially Verified'
       : 'Self-Reported';
+
+  /// Wire value used by the API payload & history entries.
+  String get apiValue => this == BiometricsTrustStatus.officiallyVerified
+      ? 'OFFICIALLY_VERIFIED'
+      : 'SELF_REPORTED';
 }
 
 /// The six exact canonical physical-biometric fields supported by PostgreSQL & API.
@@ -135,6 +140,31 @@ PhysicalBiometricFieldSpec? biometricSpecByApiKey(String key) {
   return null;
 }
 
+/// Result of parsing & validating a physical-biometric text input.
+class BiometricInputValidation {
+  /// Canonical value in `cm`, or `null` when blank/cleared or invalid.
+  final double? canonicalCm;
+
+  /// Validation error message, or `null` when the input is valid.
+  final String? error;
+
+  const BiometricInputValidation._(this.canonicalCm, this.error);
+
+  const BiometricInputValidation.valid(double? canonicalCm)
+      : this._(canonicalCm, null);
+
+  const BiometricInputValidation.invalid(String error) : this._(null, error);
+
+  /// True when the input parsed without any validation error.
+  bool get isValid => error == null;
+
+  /// True when a valid input was blank, i.e. the stored value should be cleared.
+  bool get isCleared => error == null && canonicalCm == null;
+
+  /// Validation error message, or empty string when valid.
+  String get errorMessage => error ?? '';
+}
+
 class PhysicalUnitConverter {
   static const double cmPerInch = 2.54;
   static const double lbsPerKg = 2.2046226218;
@@ -184,6 +214,41 @@ class PhysicalUnitConverter {
     return includeUnit ? '$formatted ${unit.weightUnit}' : formatted;
   }
 
+  /// Convenience aliases matching the shorter call-site spellings.
+  static String formatLength(
+    double? cm,
+    MeasurementUnitSystem unit, {
+    String unavailableLabel = 'Not set',
+  }) =>
+      formatLengthValue(cm, unit, unavailable: unavailableLabel);
+
+  static String formatWeight(
+    double? kg,
+    MeasurementUnitSystem unit, {
+    String unavailableLabel = 'Not set',
+  }) =>
+      formatWeightValue(kg, unit, unavailable: unavailableLabel);
+
+  /// Display unit suffix labels (`cm`/`in`, `kg`/`lbs`).
+  static String lengthUnitLabel(MeasurementUnitSystem unit) => unit.lengthUnit;
+  static String weightUnitLabel(MeasurementUnitSystem unit) => unit.weightUnit;
+
+  /// Converts a raw user input value in the active display unit into the
+  /// canonical unit (cm for lengths, kg for weights) without range validation.
+  static double? inputToCanonicalCm(double input, MeasurementUnitSystem unit) {
+    if (!input.isFinite || input <= 0) return null;
+    return unit == MeasurementUnitSystem.metric
+        ? round2(input)
+        : inchesToCm(input);
+  }
+
+  static double? inputToCanonicalKg(double input, MeasurementUnitSystem unit) {
+    if (!input.isFinite || input <= 0) return null;
+    return unit == MeasurementUnitSystem.metric
+        ? round2(input)
+        : lbsToKg(input);
+  }
+
   /// Formats a canonical cm value for pre-populating an edit TextField in the active unit.
   /// Returns empty string for null so missing values stay genuinely empty.
   static String formatForInput(double? canonicalCm, MeasurementUnitSystem unit) {
@@ -206,26 +271,24 @@ class PhysicalUnitConverter {
   /// - Empty text -> valid `null` (preserves missing/cleared value without inventing zeros)
   /// - Non-numeric / <= 0 / out-of-range -> returns an error message
   /// - Valid -> returns canonical `cm` value rounded to 2 decimals
-  static ({double? canonicalCm, String? error}) parseAndValidateBiometricInput({
+  static BiometricInputValidation parseAndValidateBiometricInput({
     required String rawText,
     required PhysicalBiometricFieldSpec spec,
     required MeasurementUnitSystem unit,
   }) {
     final trimmed = rawText.trim();
     if (trimmed.isEmpty) {
-      return (canonicalCm: null, error: null);
+      return const BiometricInputValidation.valid(null);
     }
     final parsed = double.tryParse(trimmed);
     if (parsed == null || !parsed.isFinite) {
-      return (
-        canonicalCm: null,
-        error: '${spec.label} must be a valid number.',
+      return BiometricInputValidation.invalid(
+        '${spec.label} must be a valid number.',
       );
     }
     if (parsed <= 0) {
-      return (
-        canonicalCm: null,
-        error: '${spec.label} must be greater than 0.',
+      return BiometricInputValidation.invalid(
+        '${spec.label} must be greater than 0.',
       );
     }
     final canonicalCm = unit == MeasurementUnitSystem.metric
@@ -239,12 +302,11 @@ class PhysicalUnitConverter {
       final maxDisp = unit == MeasurementUnitSystem.metric
           ? spec.maxCm.toStringAsFixed(0)
           : cmToInches(spec.maxCm).toStringAsFixed(1);
-      return (
-        canonicalCm: null,
-        error: '${spec.label} must be between $minDisp and $maxDisp ${unit.lengthUnit}.',
+      return BiometricInputValidation.invalid(
+        '${spec.label} must be between $minDisp and $maxDisp ${unit.lengthUnit}.',
       );
     }
-    return (canonicalCm: canonicalCm, error: null);
+    return BiometricInputValidation.valid(canonicalCm);
   }
 
   static ({double? canonicalKg, String? error}) parseAndValidateWeightInput({
@@ -377,7 +439,9 @@ class PhysicalBiometricsRecord {
           ? bio['measurementSource'].toString()
           : 'SELF_REPORTED',
       verifiedBy: bio['verifiedBy']?.toString(),
-      verifiedByOfficialName: bio['verifiedByOfficialName']?.toString(),
+      verifiedByOfficialName: (bio['verifiedByOfficialName'] ??
+              bio['verifiedByName'])
+          ?.toString(),
       verifiedAt: bio['verifiedAt'] != null
           ? DateTime.tryParse(bio['verifiedAt'].toString())
           : null,
@@ -407,6 +471,24 @@ class PhysicalBiometricsRecord {
       case PhysicalBiometricField.armSpan:
         return armSpan;
     }
+  }
+
+  /// Convenience lookup by the raw API field key; `null` for unknown keys.
+  double? valueForKey(String key) {
+    for (final spec in kPhysicalBiometricSpecs) {
+      if (spec.apiKey == key) return valueForField(spec.field);
+    }
+    return null;
+  }
+
+  /// Display name of the verifying official, falling back to the raw verifier
+  /// id when the resolved official name is unavailable.
+  String? get verifiedByName {
+    final official = verifiedByOfficialName?.trim();
+    if (official != null && official.isNotEmpty) return official;
+    final raw = verifiedBy?.trim();
+    if (raw != null && raw.isNotEmpty) return raw;
+    return null;
   }
 
   Map<String, dynamic> toApiPayload() => <String, dynamic>{
@@ -460,6 +542,13 @@ class OfficialWeighInRecord {
     required this.officialName,
     this.recordedAt,
   });
+
+  /// Tolerant accessor: passes an existing record through, parses a raw map,
+  /// and returns `null` for anything else (never throws, never invents data).
+  static OfficialWeighInRecord? tryFromDynamic(dynamic raw) {
+    if (raw is OfficialWeighInRecord) return raw;
+    return fromMap(raw);
+  }
 
   static OfficialWeighInRecord? fromMap(dynamic raw) {
     if (raw is! Map) return null;
@@ -544,6 +633,9 @@ class BiometricHistoryEntry {
   }
 
   String get fieldLabel => biometricSpecByApiKey(fieldName)?.label ?? fieldName;
+
+  /// Name of the official who verified this history entry, when present.
+  String? get officialName => verifiedByOfficialName;
 }
 
 enum BiometricsSaveStatus {

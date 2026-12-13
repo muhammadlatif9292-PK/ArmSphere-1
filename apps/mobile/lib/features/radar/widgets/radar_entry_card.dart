@@ -207,7 +207,7 @@ class _RadarDiscoverEntryCardState extends State<RadarDiscoverEntryCard>
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    'LIVE TACTICAL MAP',
+                                    'OPEN RADAR',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 9.5,
@@ -221,7 +221,7 @@ class _RadarDiscoverEntryCardState extends State<RadarDiscoverEntryCard>
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Open Radar',
+                              'ARMSPHERE RADAR',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 17,

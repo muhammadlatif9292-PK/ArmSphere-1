@@ -120,15 +120,19 @@ class StatusChip extends StatelessWidget {
             Icon(icon, size: 12.0, color: fgColor),
             const SizedBox(width: 4.0),
           ],
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontWeight: FontWeight.w800,
-              fontSize: 10.0,
-              color: fgColor,
-              letterSpacing: 0.6,
-              shadows: AppTheme.crystalTextShadows,
+          Flexible(
+            child: Text(
+              label.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.w800,
+                fontSize: 10.0,
+                color: fgColor,
+                letterSpacing: 0.6,
+                shadows: AppTheme.crystalTextShadows,
+              ),
             ),
           ),
         ],

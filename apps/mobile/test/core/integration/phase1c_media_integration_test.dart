@@ -195,6 +195,11 @@ void main() {
 
       await tester.pump();
 
+      // MaterialApp animates theme changes over ~200ms; ArmSphereThemeTokens
+      // switches visualTheme at t=0.5 of that lerp, so settle the transition
+      // before asserting the forged-mythic backdrop slots.
+      await tester.pump(const Duration(milliseconds: 300));
+
       final mythicBackdropFinder = find.byWidgetPredicate(
         (widget) =>
             widget is MythicAssetImage &&

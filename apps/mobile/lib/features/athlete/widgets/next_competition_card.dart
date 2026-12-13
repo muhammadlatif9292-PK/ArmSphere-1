@@ -406,19 +406,24 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
                     color: isRegistered ? tokens.emerald : tokens.primaryAccent,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    isRegistered
-                        ? 'NEXT COMPETITION'
-                        : (isSpotlight
-                            ? 'SANCTIONED EVENT SPOTLIGHT'
-                            : 'COMPETITION SCHEDULE'),
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
-                      color:
-                          isRegistered ? tokens.emerald : tokens.primaryAccent,
+                  Flexible(
+                    child: Text(
+                      isRegistered
+                          ? 'NEXT COMPETITION'
+                          : (isSpotlight
+                              ? 'SANCTIONED EVENT SPOTLIGHT'
+                              : 'COMPETITION SCHEDULE'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: isRegistered
+                            ? tokens.emerald
+                            : tokens.primaryAccent,
+                      ),
                     ),
                   ),
                 ],
@@ -547,13 +552,17 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
                   color: tokens.textMuted,
                 ),
                 const SizedBox(width: 5),
-                TabularMetricText(
-                  activeSummary.eventDateLabel!,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontBody,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textSecondary,
+                Flexible(
+                  child: TabularMetricText(
+                    activeSummary.eventDateLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontBody,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textSecondary,
+                    ),
                   ),
                 ),
               ],

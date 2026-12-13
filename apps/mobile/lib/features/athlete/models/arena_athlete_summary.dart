@@ -114,6 +114,9 @@ class ArenaTrainingPreviewSummary {
   int get loggedSessionsCount => loggedSessionCount;
   String get lastSessionLabel => lastLoggedLabel;
   bool get hasAnyActivity => loggedSessionCount > 0 || totalPrCount > 0;
+
+  /// Whether the preview holds any renderable training/PR data.
+  bool get hasData => hasAnyActivity;
 }
 
 int? _parseNullableInt(Object? raw) {

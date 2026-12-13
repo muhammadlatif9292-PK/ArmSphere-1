@@ -7,6 +7,7 @@ import 'package:mobile/features/athlete/widgets/next_competition_card.dart';
 import 'package:mobile/features/notifications/screens/notification_screens.dart';
 import 'package:mobile/features/tournament/screens/tournament_screens.dart';
 import 'package:mobile/features/tournament/widgets/pkr_payment_widgets.dart';
+import 'package:mobile/features/verification/widgets/verification_status_widgets.dart';
 
 void main() {
   group('PKR Manual Tournament Payment — Pure State & Truthfulness Helpers', () {
@@ -153,9 +154,10 @@ void main() {
           'fullName': 'Hamza Khan',
         },
         athleteProfile: {'id': 'profile-uuid-999', 'userId': 'user-uuid-123'},
-        verificationStatus: null,
+        badge: resolveAthleteVerificationBadge(),
         registrations: pendingRegs,
         tournaments: tournaments,
+        hasLiveServerData: true,
         now: now,
       );
       expect(qrResult.payload.qrPayload, 'ARMSPHERE-ATHLETE-QR:user-uuid-123');
@@ -214,7 +216,7 @@ void main() {
         PkrPaymentSubmitPayload? submitted;
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.buildTheme(visualTheme),
+            theme: AppTheme.themeFor(visualTheme),
             home: MediaQuery(
               data: const MediaQueryData(
                 size: Size(360, 840),
@@ -271,7 +273,7 @@ void main() {
     testWidgets('shows rejection reason and RESUBMIT PAYMENT PROOF flow when REJECTED', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.buildTheme(ArmSphereVisualTheme.forgedMythic),
+          theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
           home: Scaffold(
             body: SingleChildScrollView(
               padding: const EdgeInsets.all(16),

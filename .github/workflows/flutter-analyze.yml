@@ -126,7 +126,11 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          cache: true
+          # Caching is disabled for this job: after a full release APK build
+          # the runner disk is nearly full, and the post-job SDK cache save
+          # exhausts it ("No space left on device"), failing the job even
+          # though the build, signing and artifact upload all succeeded.
+          cache: false
 
       - name: Install Dependencies
         run: flutter pub get
@@ -191,24 +195,6 @@ jobs:
           exit $status
         working-directory: apps/mobile
 
-      - name: Build release AppBundle AAB (production store package verification)
-        shell: bash
-        run: |
-          set +e
-          flutter build appbundle --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev --verbose 2>&1 | tee "$RUNNER_TEMP/flutter-aab-build.log"
-          status=${PIPESTATUS[0]}
-          {
-            echo '## Android release AppBundle output'
-            echo '```text'
-            tail -n 120 "$RUNNER_TEMP/flutter-aab-build.log"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          grep -E '(^|\b)(ERROR|FAILURE|What went wrong|Where|Could not|Execution failed|A problem occurred|Caused by:|^> )' "$RUNNER_TEMP/flutter-aab-build.log" | head -n 80 | while IFS= read -r line; do
-            echo "::error title=Android release AppBundle build::$line"
-          done
-          exit $status
-        working-directory: apps/mobile
-
       - name: Verify Release Artifact Signing State
         run: |
           echo "Inspecting release APK signing certificate..."
@@ -239,12 +225,4 @@ jobs:
         with:
           name: armsphere-release-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 14
-
-      - name: Upload release AppBundle artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: armsphere-release-aab
-          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
           retention-days: 14

@@ -10,6 +10,8 @@ import 'package:mobile/features/tournament/screens/tournament_operator_dashboard
 import 'package:mobile/features/home/screens/discover_screen.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/live_matches_provider.dart';
+import 'package:mobile/core/providers/messaging_provider.dart';
+import 'package:mobile/core/providers/notification_provider.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/providers/rankings_provider.dart';
 import 'package:mobile/core/providers/dispute_provider.dart';
@@ -17,6 +19,8 @@ import 'package:mobile/core/providers/referee_provider.dart';
 import 'package:mobile/core/providers/discover_provider.dart';
 import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/venue_provider.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class TestAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   TestAuthNotifier(super.state);
@@ -69,12 +73,43 @@ class FakeVenueListNotifier extends VenueListNotifier {
   Future<List<Map<String, dynamic>>> build() async => [];
 }
 
+class FakeConversationsNotifier extends ConversationsNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => [];
+}
+
+class FakeNotificationNotifier extends NotificationNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => [];
+}
+
+class FakeMyTeamsNotifier extends MyTeamsNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => [];
+}
+
+/// The athlete dashboard also watches inbox, notifications, teams, event
+/// registrations and verification status. Without these overrides the real
+/// providers issue live Dio requests whose timers outlive the disposed widget
+/// tree and trip the flutter_test pending-timer invariant.
+final List<Override> dashboardNetworkOverrides = [
+  myRegistrationsProvider
+      .overrideWith((ref) async => <Map<String, dynamic>>[]),
+  myTeamsProvider.overrideWith(() => FakeMyTeamsNotifier()),
+  conversationsProvider.overrideWith(() => FakeConversationsNotifier()),
+  notificationProvider.overrideWith(() => FakeNotificationNotifier()),
+  verificationStatusProvider.overrideWith(
+    (ref) async => VerificationStatusSummary.unverified(),
+  ),
+];
+
 void main() {
   group('RoleAwareHomeScreen Personalized Dashboard Routing Tests', () {
     testWidgets('Renders AthleteDashboardScreen for ATHLETE role', (WidgetTester tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...dashboardNetworkOverrides,
             authProvider.overrideWith((ref) => TestAuthNotifier(
                   AuthState(
                     status: AuthStatus.authenticated,
@@ -144,6 +179,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...dashboardNetworkOverrides,
             authProvider.overrideWith((ref) => TestAuthNotifier(
                   AuthState(
                     status: AuthStatus.authenticated,
@@ -180,6 +216,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...dashboardNetworkOverrides,
             authProvider.overrideWith((ref) => TestAuthNotifier(
                   AuthState(
                     status: AuthStatus.authenticated,
@@ -218,6 +255,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...dashboardNetworkOverrides,
             authProvider.overrideWith((ref) => TestAuthNotifier(
                   AuthState(
                     status: AuthStatus.authenticated,
@@ -285,11 +323,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Verify all 4 Federation Hub portals render simultaneously in the 2x2 bento grid
-      expect(find.text('Federation Hub'), findsOneWidget);
+      // Verify all 4 Federation Directory portals render simultaneously in the 2x2 bento grid
+      expect(find.text('Federation Directory'), findsOneWidget);
       expect(find.text('Training Venues'), findsWidgets);
       expect(find.text('Pickup Meetups'), findsOneWidget);
-      expect(find.text('Community Feed'), findsOneWidget);
+      expect(find.text('Federations'), findsOneWidget);
       expect(find.text('ELO Rankings'), findsOneWidget);
 
       // Verify active Top Rankings Leaderboard section is prioritized above empty sections
@@ -297,8 +335,15 @@ void main() {
       expect(find.text('Muhammad Latif'), findsOneWidget);
       expect(find.text('1000 ELO'), findsOneWidget);
 
-      // Verify framed empty state banners render cleanly
-      expect(find.text('Tournaments'), findsWidgets);
+      // Curated sections render on the All tab only when populated, so with
+      // empty tournament data the framed empty state lives on the dedicated
+      // Tournaments category tab.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('discover_category_tournaments')));
+      await tester.pumpAndSettle();
+
+      // Verify framed empty state banner renders cleanly on the Tournaments tab
+      expect(find.text('Tournaments'), findsOneWidget);
       expect(find.text('No upcoming tournaments'), findsOneWidget);
     });
   });

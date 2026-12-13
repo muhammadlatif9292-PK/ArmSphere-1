@@ -13,6 +13,8 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/state_providers.dart'
+    show athleteRepositoryProvider;
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/messaging_provider.dart';
 import '../../../core/providers/visual_preferences_provider.dart';
@@ -315,9 +317,14 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                           children: [
                             const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textMuted),
                             const SizedBox(width: AppTheme.space4),
-                            Text(
-                              location,
-                              style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                            Flexible(
+                              child: Text(
+                                location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                              ),
                             ),
                           ],
                         ),
@@ -1018,7 +1025,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           StaticSafeNameText(
-                                            text: 'vs. $opponentName',
+                                            'vs. $opponentName',
                                             maxLines: 2,
                                             style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
@@ -1229,8 +1236,8 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                 await ref
                     .read(athleteRepositoryProvider)
                     .verifyBiometricsByOfficial(
-                      athleteId: targetAthleteId,
-                      measurements: payload,
+                      targetAthleteId,
+                      payload,
                     );
                 ref.invalidate(publicAthleteProfileProvider(targetAthleteId));
                 ref.invalidate(biometricsHistoryProvider(targetAthleteId));

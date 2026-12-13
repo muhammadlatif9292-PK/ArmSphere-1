@@ -208,168 +208,23 @@ class HighStakesActionGuard {
       );
     }
 
-    final passwordController = TextEditingController();
-    bool isSubmitting = false;
-    bool obscure = true;
-    String? errorText;
-
     final verified = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       barrierColor: AppTheme.overlayG6Barrier,
       builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            Future<void> submit() async {
-              final pwd = passwordController.text;
-              if (pwd.isEmpty) {
-                setDialogState(() {
-                  errorText = 'Enter your ArmSphere account password.';
-                });
-                return;
-              }
-              setDialogState(() {
-                isSubmitting = true;
-                errorText = null;
-              });
-              try {
-                await _ref
-                    .read(authProvider.notifier)
-                    .verifyCurrentAccountPassword(pwd);
-                if (dialogCtx.mounted) {
-                  Navigator.of(dialogCtx).pop(true);
-                }
-              } catch (e) {
-                if (dialogCtx.mounted) {
-                  setDialogState(() {
-                    isSubmitting = false;
-                    errorText = e.toString().replaceFirst('Exception: ', '');
-                  });
-                }
-              }
-            }
-
-            return AlertDialog(
-              key: const ValueKey('high_stakes_password_dialog'),
-              backgroundColor: AppTheme.overlayG6Surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-                side: const BorderSide(color: AppTheme.overlayG6Border),
-              ),
-              title: Row(
-                children: [
-                  const Icon(
-                    Icons.verified_user_outlined,
-                    color: AppTheme.crimson,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _actionTitle(action),
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (summary.trim().isNotEmpty) ...[
-                    Text(
-                      summary.trim(),
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  Text(
-                    notice,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    key: const ValueKey('high_stakes_password_input'),
-                    controller: passwordController,
-                    obscureText: obscure,
-                    enabled: !isSubmitting,
-                    onSubmitted: (_) => submit(),
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 14,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Account Password',
-                      errorText: errorText,
-                      prefixIcon: const Icon(
-                        Icons.lock_outline,
-                        size: 18,
-                        color: AppTheme.textSecondary,
-                      ),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          size: 18,
-                          color: AppTheme.textMuted,
-                        ),
-                        onPressed: () {
-                          setDialogState(() => obscure = !obscure);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  key: const ValueKey('high_stakes_password_cancel_btn'),
-                  onPressed: isSubmitting
-                      ? null
-                      : () => Navigator.of(dialogCtx).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  key: const ValueKey('high_stakes_password_confirm_btn'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.crimson,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: isSubmitting ? null : submit,
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : const Text('Verify & Proceed'),
-                ),
-              ],
-            );
+        return _HighStakesPasswordDialog(
+          title: _actionTitle(action),
+          summary: summary.trim(),
+          notice: notice,
+          verify: (pwd) async {
+            await _ref
+                .read(authProvider.notifier)
+                .verifyCurrentAccountPassword(pwd);
           },
         );
       },
     );
-
-    passwordController.dispose();
 
     if (verified == true) {
       return HighStakesConfirmationResult.confirmed(
@@ -389,6 +244,194 @@ class HighStakesActionGuard {
         (profile['user'] is Map ? (profile['user'] as Map)['email'] : null);
     final str = raw?.toString().trim();
     return (str == null || str.isEmpty) ? null : str;
+  }
+}
+
+/// Self-contained password fallback dialog. Owning the [TextEditingController]
+/// here (instead of in the caller) keeps it alive for the full dialog exit
+/// animation: the dialog route keeps rebuilding its content while it animates
+/// out, and a controller disposed by the caller immediately after
+/// [showDialog] returns would throw "used after being disposed" during those
+/// rebuilds.
+class _HighStakesPasswordDialog extends StatefulWidget {
+  const _HighStakesPasswordDialog({
+    required this.title,
+    required this.summary,
+    required this.notice,
+    required this.verify,
+  });
+
+  final String title;
+  final String summary;
+  final String notice;
+  final Future<void> Function(String password) verify;
+
+  @override
+  State<_HighStakesPasswordDialog> createState() =>
+      _HighStakesPasswordDialogState();
+}
+
+class _HighStakesPasswordDialogState extends State<_HighStakesPasswordDialog> {
+  late final TextEditingController _passwordController;
+  bool _isSubmitting = false;
+  bool _obscure = true;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pwd = _passwordController.text;
+    if (pwd.isEmpty) {
+      setState(() {
+        _errorText = 'Enter your ArmSphere account password.';
+      });
+      return;
+    }
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+    try {
+      await widget.verify(pwd);
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorText = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      key: const ValueKey('high_stakes_password_dialog'),
+      backgroundColor: AppTheme.overlayG6Surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        side: const BorderSide(color: AppTheme.overlayG6Border),
+      ),
+      title: Row(
+        children: [
+          const Icon(
+            Icons.verified_user_outlined,
+            color: AppTheme.crimson,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              widget.title,
+              style: const TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.summary.trim().isNotEmpty) ...[
+            Text(
+              widget.summary.trim(),
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            widget.notice,
+            style: const TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('high_stakes_password_input'),
+            controller: _passwordController,
+            obscureText: _obscure,
+            enabled: !_isSubmitting,
+            onSubmitted: (_) => _submit(),
+            style: const TextStyle(
+              color: AppTheme.textPrimary,
+              fontSize: 14,
+            ),
+            decoration: InputDecoration(
+              labelText: 'Account Password',
+              errorText: _errorText,
+              prefixIcon: const Icon(
+                Icons.lock_outline,
+                size: 18,
+                color: AppTheme.textSecondary,
+              ),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 18,
+                  color: AppTheme.textMuted,
+                ),
+                onPressed: () {
+                  setState(() => _obscure = !_obscure);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('high_stakes_password_cancel_btn'),
+          onPressed: _isSubmitting
+              ? null
+              : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('high_stakes_password_confirm_btn'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.crimson,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _isSubmitting ? null : _submit,
+          child: _isSubmitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : const Text('Verify & Proceed'),
+        ),
+      ],
+    );
   }
 }
 

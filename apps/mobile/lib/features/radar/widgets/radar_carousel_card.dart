@@ -216,7 +216,7 @@ class RadarCarouselCard extends StatelessWidget {
           const Duration(milliseconds: 180),
         ),
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         decoration: BoxDecoration(
           color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
@@ -234,7 +234,10 @@ class RadarCarouselCard extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
+        // The carousel slot has a fixed height; hard-clip as a last resort so
+        // extreme text scales can never throw a RenderFlex overflow.
+        child: ClipRect(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -290,7 +293,7 @@ class RadarCarouselCard extends StatelessWidget {
                 ],
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
 
             // Title & Sanitized Location Line (zero raw lat/lng)
             StaticSafeNameText(
@@ -316,7 +319,7 @@ class RadarCarouselCard extends StatelessWidget {
             ),
 
             if (metaChips.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
@@ -342,13 +345,14 @@ class RadarCarouselCard extends StatelessWidget {
                 }).toList(),
               ),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 7),
 
             // Context Action Row
             Row(
               children: _buildActions(context, tokens),
             ),
           ],
+          ),
         ),
       ),
     );

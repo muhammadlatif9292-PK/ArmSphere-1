@@ -393,7 +393,13 @@ class BiometricSettingsTile extends ConsumerWidget {
     return CrystalSlashWrapper.sequentialRow(
       rowIndex: rowIndex,
       borderRadius: BorderRadius.zero,
-      child: tileContent,
+      // The ElevatedActionCard ancestor paints its background via a
+      // DecoratedBox; ListTile needs its own Material ancestor here or the
+      // framework assertion fires and ink splashes are swallowed.
+      child: Material(
+        type: MaterialType.transparency,
+        child: tileContent,
+      ),
     );
   }
 }

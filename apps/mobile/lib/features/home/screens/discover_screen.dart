@@ -1373,7 +1373,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   accentColor: tokens.primaryAccent,
                   title: filterState.hasRegion
                       ? 'No directory activity in ${filterState.region} yet'
-                      : 'No federation activity published yet',
+                      : 'No federation activity in this view yet',
                   actionLabel: filterState.hasRegion ? 'All Regions' : 'Refresh',
                   onAction: filterState.hasRegion
                       ? _clearAttributeFilters

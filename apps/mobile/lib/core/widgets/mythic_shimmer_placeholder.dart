@@ -88,9 +88,10 @@ class _MythicShimmerInherited extends InheritedWidget {
 ///
 /// When placed inside a [MythicShimmerScope], this widget creates ZERO
 /// [AnimationController] instances of its own and synchronizes smoothly with
-/// every sibling skeleton card. When reduced motion is active, renders a calm
-/// matte obsidian surface (`#13161D`).
-class MythicShimmerPlaceholder extends StatefulWidget {
+/// every sibling skeleton card. Outside a scope (or when reduced motion is
+/// active) it renders a calm matte obsidian surface — placeholders never spin
+/// private ticker loops, so screens using them stay pumpAndSettle-able.
+class MythicShimmerPlaceholder extends StatelessWidget {
   final double? width;
   final double height;
   final double borderRadius;
@@ -131,51 +132,18 @@ class MythicShimmerPlaceholder extends StatefulWidget {
     this.semanticLabel = 'Loading card',
   }) : shape = BoxShape.rectangle;
 
-  @override
-  State<MythicShimmerPlaceholder> createState() =>
-      _MythicShimmerPlaceholderState();
-}
-
-class _MythicShimmerPlaceholderState extends State<MythicShimmerPlaceholder>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _fallbackController;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduced = ReducedMotion.isReduced(context);
-    final hasSharedScope = MythicShimmerScope.hasScope(context);
-
-    if (reduced || hasSharedScope) {
-      _fallbackController?.dispose();
-      _fallbackController = null;
-    } else if (_fallbackController == null) {
-      _fallbackController = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 1450),
-      )..repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _fallbackController?.dispose();
-    _fallbackController = null;
-    super.dispose();
-  }
-
   Widget _buildShell(ArmSphereThemeTokens tokens, Gradient? gradient) {
-    final radius = widget.shape == BoxShape.circle
+    final radius = shape == BoxShape.circle
         ? null
-        : BorderRadius.circular(widget.borderRadius);
+        : BorderRadius.circular(borderRadius);
 
     return Semantics(
-      label: widget.semanticLabel ?? 'Loading content',
+      label: semanticLabel ?? 'Loading content',
       child: Container(
-        width: widget.width,
-        height: widget.height,
+        width: width,
+        height: height,
         decoration: BoxDecoration(
-          shape: widget.shape,
+          shape: shape,
           borderRadius: radius,
           color: gradient == null ? tokens.shimmerBase : null,
           gradient: gradient,
@@ -196,16 +164,18 @@ class _MythicShimmerPlaceholderState extends State<MythicShimmerPlaceholder>
       return _buildShell(tokens, null);
     }
 
+    // Only a shared MythicShimmerScope may drive the shimmer sweep. A
+    // placeholder used without a scope renders the static matte shell instead
+    // of spawning its own infinitely repeating ticker.
     final sharedAnimation = MythicShimmerScope.maybeOf(context);
-    final activeAnimation = sharedAnimation ?? _fallbackController;
-    if (activeAnimation == null) {
+    if (sharedAnimation == null) {
       return _buildShell(tokens, null);
     }
 
     return AnimatedBuilder(
-      animation: activeAnimation,
+      animation: sharedAnimation,
       builder: (_, __) {
-        final double slide = -1.6 + (activeAnimation.value * 3.2);
+        final double slide = -1.6 + (sharedAnimation.value * 3.2);
         return _buildShell(
           tokens,
           LinearGradient(

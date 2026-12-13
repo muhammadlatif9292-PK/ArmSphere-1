@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/cache/mythic_swr_cache.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
@@ -131,6 +130,10 @@ Widget _wrapThemed({
   double height = 780,
 }) {
   return ProviderScope(
+    // Unique key per pump: re-pumping with a different override set must mount
+    // a fresh ProviderContainer instead of updating the previous one, which
+    // riverpod rejects when the override kinds for a provider change.
+    key: UniqueKey(),
     overrides: overrides,
     child: MaterialApp(
       theme: AppTheme.themeFor(visualTheme),
@@ -606,7 +609,7 @@ void main() {
 
     testWidgets('MatchDetailScreen exposes Official Result share button ONLY for verified bouts', (tester) async {
       final hive = _FakeHiveStorage();
-      final authState = const AuthState(
+      final authState = AuthState(
         status: AuthStatus.authenticated,
         userProfile: <String, dynamic>{'id': 'u_1', 'role': 'ATHLETE'},
         activeRole: 'ATHLETE',
@@ -629,11 +632,11 @@ void main() {
           overrides: <Override>[
             hiveStorageProvider.overrideWithValue(hive),
             authProvider.overrideWith((_) => _TestAuthNotifier(authState)),
-            matchDetailProvider('bout_pending_7').overrideWith(
+            matchDetailProvider.overrideWith(
               () => _FakeMatchDetailNotifier(pendingMatch),
             ),
             matchDetailSwrMetaProvider('bout_pending_7').overrideWith(
-              (ref) => const SwrCacheMeta.empty(),
+              (ref) => const SwrSurfaceMeta(),
             ),
           ],
           child: const MatchDetailScreen(matchId: 'bout_pending_7'),
@@ -662,11 +665,11 @@ void main() {
           overrides: <Override>[
             hiveStorageProvider.overrideWithValue(hive),
             authProvider.overrideWith((_) => _TestAuthNotifier(authState)),
-            matchDetailProvider('bout_ok_8').overrideWith(
+            matchDetailProvider.overrideWith(
               () => _FakeMatchDetailNotifier(verifiedMatch),
             ),
             matchDetailSwrMetaProvider('bout_ok_8').overrideWith(
-              (ref) => const SwrCacheMeta.empty(),
+              (ref) => const SwrSurfaceMeta(),
             ),
           ],
           child: const MatchDetailScreen(matchId: 'bout_ok_8'),
@@ -683,7 +686,7 @@ void main() {
     });
 
     testWidgets('HeadToHeadScreen shows Share Matchup Card when paired athletes exist', (tester) async {
-      final authState = const AuthState(
+      final authState = AuthState(
         status: AuthStatus.authenticated,
         userProfile: <String, dynamic>{'id': 'u_1', 'role': 'ATHLETE'},
         activeRole: 'ATHLETE',
@@ -731,10 +734,10 @@ void main() {
                 Map<String, dynamic>.from(comparisonPayload['athlete1'] as Map),
               ),
             ),
-            athleteComparisonProvider((athlete1Id: 'ath_1', athlete2Id: 'ath_2'))
-                .overrideWith(() => _FakeAthleteComparisonNotifier(comparisonPayload)),
+            athleteComparisonProvider.overrideWith(
+                () => _FakeAthleteComparisonNotifier(comparisonPayload)),
             headToHeadSwrMetaProvider.overrideWith(
-              (ref) => const SwrCacheMeta.empty(),
+              (ref) => const SwrSurfaceMeta(),
             ),
           ],
           child: const HeadToHeadScreen(
@@ -852,7 +855,7 @@ void main() {
         overrides: <Override>[
           authProvider.overrideWith(
             (_) => _TestAuthNotifier(
-              const AuthState(
+              AuthState(
                 status: AuthStatus.authenticated,
                 userProfile: <String, dynamic>{'id': 'u_1', 'role': 'ATHLETE'},
                 activeRole: 'ATHLETE',
@@ -867,19 +870,19 @@ void main() {
       final router = container.read(routerProvider);
       final config = router.configuration;
 
-      expect(config.findMatch(Uri.parse('/athlete/ath_123')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/athlete/public/ath_123')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/athletes/ath_123')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/teams/team_42')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/team/team_42')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/tournament/event_9')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/tournaments/event_9')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/matches/bout_77')).isNotEmpty, isTrue);
-      expect(config.findMatch(Uri.parse('/matches/bout_77/head-to-head')).isNotEmpty, isTrue);
+      expect(config.findMatch('/athlete/ath_123').isNotEmpty, isTrue);
+      expect(config.findMatch('/athlete/public/ath_123').isNotEmpty, isTrue);
+      expect(config.findMatch('/athletes/ath_123').isNotEmpty, isTrue);
+      expect(config.findMatch('/teams/team_42').isNotEmpty, isTrue);
+      expect(config.findMatch('/team/team_42').isNotEmpty, isTrue);
+      expect(config.findMatch('/tournament/event_9').isNotEmpty, isTrue);
+      expect(config.findMatch('/tournaments/event_9').isNotEmpty, isTrue);
+      expect(config.findMatch('/matches/bout_77').isNotEmpty, isTrue);
+      expect(config.findMatch('/matches/bout_77/head-to-head').isNotEmpty, isTrue);
       expect(
         config
             .findMatch(
-              Uri.parse('/matches/head-to-head?athleteId1=a1&athleteId2=a2'),
+              '/matches/head-to-head?athleteId1=a1&athleteId2=a2',
             )
             .isNotEmpty,
         isTrue,

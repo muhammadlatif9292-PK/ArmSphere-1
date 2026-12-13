@@ -672,7 +672,7 @@ class _AthleteTrainingLogScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'LOG PERSONAL RECORD (PR)',
+                                    'Log Training PR',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 15,
@@ -843,7 +843,8 @@ class _AthleteTrainingLogScreenState
                           onChanged: (_) => setModalState(() {}),
                           decoration: InputDecoration(
                             labelText: 'Video URL (Optional)',
-                            hintText: 'YouTube, TikTok, or Facebook link',
+                            hintText:
+                                'https://youtube.com/... or https://tiktok.com/...',
                             prefixIcon: Icon(
                               Icons.link_rounded,
                               color: sheetTokens.textSecondary,
@@ -878,10 +879,15 @@ class _AthleteTrainingLogScreenState
                                     : sheetTokens.cardBorder,
                               ),
                             ),
-                            child: CheckboxListTile(
-                              key: const ValueKey<String>(
-                                'pr_submit_to_community_checkbox',
-                              ),
+                            // Own Material: ListTile paints its ink on the
+                            // nearest Material ancestor, which the wrapping
+                            // Container's DecoratedBox would hide.
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: CheckboxListTile(
+                                key: const ValueKey<String>(
+                                  'pr_submit_to_community_checkbox',
+                                ),
                               contentPadding: EdgeInsets.zero,
                               dense: true,
                               controlAffinity: ListTileControlAffinity.leading,
@@ -916,6 +922,7 @@ class _AthleteTrainingLogScreenState
                                   fontSize: 11,
                                   color: sheetTokens.textSecondary,
                                 ),
+                              ),
                               ),
                             ),
                           ),

@@ -7,6 +7,7 @@ import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
+import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
@@ -92,6 +93,21 @@ class _FakeBlockedUsersNotifier extends BlockedUsersNotifier {
 
   @override
   Future<List<Map<String, dynamic>>> build() async => _items;
+}
+
+class _FakeFollowStatusNotifier extends FollowStatusNotifier {
+  @override
+  Future<bool> build(String arg) async => false;
+}
+
+class _FakeFollowersNotifier extends FollowersNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build(String arg) async => [];
+}
+
+class _FakeFollowingNotifier extends FollowingNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build(String arg) async => [];
 }
 
 class _FakeRankingsRepository implements RankingsRepository {
@@ -215,7 +231,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_qr_1',
@@ -266,12 +282,16 @@ void main() {
         expect(find.textContaining('Complete Verification'), findsOneWidget);
 
         // Now verify Tier-2 Sanctioned athlete hides the prompt banner and uses animated frame when animations enabled
+        // Fully unmount the previous ProviderScope so the sanctioned overrides start a fresh container.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_qr_1',
@@ -302,6 +322,8 @@ void main() {
             ),
           ),
         );
+        // First pump flushes the provider futures; the second renders with the resolved Tier 2 data.
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 280));
 
         expect(
@@ -341,7 +363,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_expired_1',
@@ -427,7 +449,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_bio_1',
@@ -470,10 +492,12 @@ void main() {
         expect(find.text('Tap to record'), findsWidgets);
 
         await tester.ensureVisible(find.text('Tap to record').first);
+        // ensureVisible animates a 300ms scroll; pump it to completion before tapping.
+        await tester.pump(const Duration(milliseconds: 400));
         await tester.tap(find.text('Tap to record').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Edit Athlete Profile & Specs'), findsOneWidget);
+        expect(find.text('EDIT PROFILE & BIOMETRICS'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -504,9 +528,15 @@ void main() {
                   },
                 ),
                 athleteMatchesProvider(targetId).overrideWith((ref) async => []),
-                followStatusProvider(targetId).overrideWith((ref) async => false),
-                followersProvider(targetId).overrideWith((ref) async => []),
-                followingProvider(targetId).overrideWith((ref) async => []),
+                followStatusProvider.overrideWith(
+                  () => _FakeFollowStatusNotifier(),
+                ),
+                followersProvider.overrideWith(
+                  () => _FakeFollowersNotifier(),
+                ),
+                followingProvider.overrideWith(
+                  () => _FakeFollowingNotifier(),
+                ),
               ],
               child: MaterialApp(
                 theme: AppTheme.themeFor(visualTheme),
@@ -664,7 +694,7 @@ void main() {
                 ),
                 authProvider.overrideWith(
                   (ref) => _TestAuthNotifier(
-                    const AuthState(
+                    AuthState(
                       status: AuthStatus.authenticated,
                       userProfile: {
                         'id': 'user_settings_1',
@@ -702,7 +732,19 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(tester.takeException(), isNull);
+          // The PREFERENCES section sits far down the hub's lazy ListView; scroll until it is built.
+          await tester.scrollUntilVisible(
+            find.byType(ArenaThemeSwitcherCard),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
           expect(find.byType(ArenaThemeSwitcherCard), findsOneWidget);
+          // The QR identity card is the second child of the hub's lazy ListView,
+          // far above the preferences section; scroll back to the top so the
+          // card is built again before asserting on it.
+          await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+          await tester.pumpAndSettle();
           expect(
             find.byKey(const ValueKey('settings_athlete_identity_qr_card')),
             findsOneWidget,
@@ -729,6 +771,10 @@ void main() {
             equals(expectedAsset),
           );
         }
+
+        // Scroll back to the top so the QR identity card is hit-testable again.
+        await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+        await tester.pumpAndSettle();
 
         // Verify tapping the QR Identity card opens OfficialQrPassSheet cleanly
         await tester.tap(
@@ -769,6 +815,11 @@ void main() {
         expect(find.text('Blocked Users'), findsOneWidget);
         expect(find.text('Rival Competitor Name'), findsOneWidget);
         expect(tester.takeException(), isNull);
+
+        // Fully unmount the previous ProviderScope: riverpod does not support
+        // replacing one override set with a different one on scope update.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
 
         await tester.pumpWidget(
           ProviderScope(

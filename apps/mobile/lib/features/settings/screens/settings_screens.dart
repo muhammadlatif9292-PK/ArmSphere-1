@@ -271,40 +271,49 @@ class MyTicketsScreen extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(AppTheme.space8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: tokens.primaryAccent.withValues(alpha: 0.45),
-                                      width: 1.0,
+                            Flexible(
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(AppTheme.space8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.transparent,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                        width: 1.0,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.confirmation_number,
+                                      size: 20,
+                                      color: tokens.primaryAccent,
                                     ),
                                   ),
-                                  child: Icon(
-                                    Icons.confirmation_number,
-                                    size: 20,
-                                    color: tokens.primaryAccent,
+                                  const SizedBox(width: AppTheme.space10),
+                                  Flexible(
+                                    child: Text(
+                                      'OFFICIAL PASS',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: tokens.primaryAccent,
+                                        letterSpacing: 1.0,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: AppTheme.space10),
-                                Text(
-                                  'OFFICIAL PASS',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: tokens.primaryAccent,
-                                    letterSpacing: 1.0,
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                            StatusChip(
-                              label: accessSpec.toUpperCase(),
-                              type: StatusType.info,
+                            const SizedBox(width: AppTheme.space8),
+                            Flexible(
+                              child: StatusChip(
+                                label: accessSpec.toUpperCase(),
+                                type: StatusType.info,
+                              ),
                             ),
                           ],
                         ),

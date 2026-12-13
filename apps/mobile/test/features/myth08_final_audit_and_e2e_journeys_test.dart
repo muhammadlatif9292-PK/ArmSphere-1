@@ -102,6 +102,8 @@ class _FakeTournamentNotifier extends TournamentNotifier {
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
   }) async {
     lastRegistrationPayload = <String, dynamic>{
       'eventId': eventId,
@@ -110,6 +112,8 @@ class _FakeTournamentNotifier extends TournamentNotifier {
       'weightClass': weightClass,
       'arm': arm,
       if (divisionId != null && divisionId.isNotEmpty) 'divisionId': divisionId,
+      if (guestCount != null) 'guestCount': guestCount,
+      if (paymentMethod != null) 'paymentMethod': paymentMethod,
     };
     return <String, dynamic>{'id': 'reg_myth08_01', 'status': 'CONFIRMED'};
   }
@@ -184,10 +188,10 @@ void main() {
           ProviderScope(
             overrides: [
               hiveStorageProvider.overrideWithValue(fakeHive),
-              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(fakeHive)),
+              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(hiveStorage: fakeHive)),
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: <String, dynamic>{
                       'id': 'user_tier1_a',
@@ -217,7 +221,7 @@ void main() {
             ],
             child: MaterialApp(
               theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
-              home: const EventRegistrationScreen(eventId: 'evt_paf_2026'),
+              home: const EventRegistrationScreen(tournamentId: 'evt_paf_2026'),
             ),
           ),
         );
@@ -415,7 +419,7 @@ void main() {
           ProviderScope(
             overrides: [
               hiveStorageProvider.overrideWithValue(fakeHive),
-              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(fakeHive)),
+              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(hiveStorage: fakeHive)),
               athleteComparisonProvider.overrideWith(
                 () => _FakeAthleteComparisonNotifier(comparisonData),
               ),
@@ -430,8 +434,8 @@ void main() {
                 child: child!,
               ),
               home: const HeadToHeadScreen(
-                athlete1Id: 'ath_a',
-                athlete2Id: 'ath_b',
+                athleteId1: 'ath_a',
+                athleteId2: 'ath_b',
               ),
             ),
           ),
@@ -440,6 +444,12 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.textContaining('50%'), findsWidgets);
+
+        // Fully unmount the HeadToHead scope before pumping the MatchDetail
+        // scope: riverpod rejects ProviderScope updates whose override set
+        // changes origins (athleteComparisonProvider -> matchDetailProvider).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
 
         final conflictedBout = <String, dynamic>{
           'id': 'match_conflict_01',
@@ -466,7 +476,7 @@ void main() {
           ProviderScope(
             overrides: [
               hiveStorageProvider.overrideWithValue(fakeHive),
-              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(fakeHive)),
+              mythicSwrStoreProvider.overrideWithValue(MythicSwrStore(hiveStorage: fakeHive)),
               matchDetailProvider.overrideWith(
                 () => _FakeMatchDetailNotifier(conflictedBout),
               ),
@@ -548,7 +558,7 @@ void main() {
         overrides: <Override>[
           authProvider.overrideWith(
             (_) => _TestAuthNotifier(
-              const AuthState(
+              AuthState(
                 status: AuthStatus.authenticated,
                 userProfile: <String, dynamic>{'id': 'u_1', 'role': 'ATHLETE'},
                 activeRole: 'ATHLETE',
@@ -575,7 +585,7 @@ void main() {
         '/athlete/ath_777',
       ]) {
         expect(
-          config.findMatch(Uri.parse(route)).isNotEmpty,
+          config.findMatch(route).isNotEmpty,
           isTrue,
           reason: 'Expected canonical route $route to resolve in routerProvider',
         );
@@ -828,7 +838,14 @@ void main() {
           );
 
           // Classic Arena resolves original bundled assets untouched
-          final heroFinder = find.byType(MythicAssetImage).first;
+          // (target the hero grip image specifically: the scaffold's
+          // passport-sanctum backdrop is also a MythicAssetImage and appears
+          // earlier in the tree).
+          final heroFinder = find.byWidgetPredicate(
+            (w) =>
+                w is MythicAssetImage &&
+                w.visualSlot == ArmSphereVisualSlot.roleHeroGrip,
+          );
           final heroWidget = tester.widget<MythicAssetImage>(heroFinder);
           expect(
             heroWidget.resolvedAssetPath(tester.element(heroFinder)),

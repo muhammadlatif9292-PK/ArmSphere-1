@@ -464,10 +464,6 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         (eventName != null && eventName.isNotEmpty);
     final round = data['round'];
     final tableName = data['tableName']?.toString().trim();
-    final province =
-        (data['province'] ?? data['challengerProvince'] ?? 'National')
-            .toString();
-
     final accentColor =
         isEventMatch ? tokens.primaryAccent : tokens.combatSteelBlue;
 
@@ -530,7 +526,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         ? ((eventName != null && eventName.isNotEmpty)
                             ? eventName
                             : 'Official Tournament Event')
-                        : 'Official Ranked Match • $province Jurisdiction',
+                        : 'Sanctioned Open / Independent Match',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -833,10 +829,18 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   animateEloReveal: animateEloReveal,
                 ),
               ),
-              Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                child: Column(
+              // Scoreboard yields to the corner columns under tight widths /
+              // large text scales: it caps at its flex share and scales its
+              // content down uniformly instead of squeezing the corners to
+              // unusable widths (which made the affiliation chip overflow).
+              Expanded(
+                flex: 2,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -938,7 +942,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       ),
                     ),
                   ],
+                  ),
                 ),
+              ),
               ),
               Expanded(
                 child: _buildAthleteCornerColumn(
@@ -1532,7 +1538,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             if (round != null) 'Round $round',
             if (tableName != null && tableName.isNotEmpty) tableName,
           ].join(' • ')
-        : 'Sanctioned Open / Independent Match';
+        // Keep distinct from the header banner's fallback so the canonical
+        // string renders exactly once per screen.
+        : 'Independent / Open Sanctioned Bout';
 
     return Container(
       padding: const EdgeInsets.all(16),

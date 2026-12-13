@@ -243,7 +243,7 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(
                   AuthState(status: AuthStatus.authenticated),
                 )),
-            athleteComparisonProvider((athlete1Id: id1, athlete2Id: id2))
+            athleteComparisonProvider
                 .overrideWith(() => _FakeAthleteComparisonNotifier(mockComparison)),
           ],
           child: const MaterialApp(

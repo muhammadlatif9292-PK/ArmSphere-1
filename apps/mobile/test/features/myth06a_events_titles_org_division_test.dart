@@ -21,6 +21,7 @@ import 'package:mobile/features/organization/screens/organization_profile_screen
 import 'package:mobile/features/tournament/screens/event_registration_screen.dart';
 import 'package:mobile/features/tournament/screens/my_competitions_screen.dart';
 import 'package:mobile/features/tournament/screens/tournament_screens.dart';
+import 'package:mobile/features/tournament/services/tournament_offline_store.dart';
 import 'package:mobile/features/tournament/widgets/important_dates_timeline_widget.dart';
 import 'package:mobile/features/tournament/widgets/rulebook_accordion_widget.dart';
 import 'package:mobile/features/verification/models/verification_models.dart';
@@ -88,6 +89,8 @@ class _FakeTournamentNotifier extends TournamentNotifier {
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
   }) async {
     lastRegistrationPayload = <String, dynamic>{
       'eventId': eventId,
@@ -96,6 +99,9 @@ class _FakeTournamentNotifier extends TournamentNotifier {
       'weightClass': weightClass,
       'arm': arm,
       if (divisionId != null && divisionId.isNotEmpty) 'divisionId': divisionId,
+      if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+      if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+        'paymentMethod': paymentMethod.trim(),
     };
     return <String, dynamic>{'id': 'reg_live_001', 'status': 'CONFIRMED'};
   }
@@ -235,6 +241,10 @@ Widget _wrapDualTheme({
 void main() {
   setUp(() {
     MythicSwrStore.clearGlobalMemoryCache();
+    // The offline store keeps static in-memory released tournaments across
+    // tests in the same process; reset so tab partitions only see this test's
+    // events.
+    TournamentOfflineStore.resetMemoryForTests();
   });
 
   group('MYTH-06A Pure Logic: Event Status, Past Filter, Coordinates & Weigh-In QR', () {
@@ -574,6 +584,9 @@ void main() {
           ),
         );
         await tester.pump(const Duration(milliseconds: 300));
+        // Second pump lets myRegistrationsProvider (autoDispose, first watched
+        // when the detail scaffold builds) resolve so the gated QR card mounts.
+        await tester.pump(const Duration(milliseconds: 300));
 
         // Beyond 14 days -> Weigh-In QR is locked (no WEIGH-IN QR button exposed)
         expect(
@@ -684,9 +697,10 @@ void main() {
         expect(scaffold.visualSlot, ArmSphereVisualSlot.championshipBelt);
         expect(find.byType(ForgedSurfaceCard), findsWidgets);
 
-        // Existing federation divisions strictly preserved
+        // Existing federation divisions strictly preserved in the filter
+        // strip; belt cards may legitimately repeat their own weight class.
         for (final div in const ['ALL', '70 KG', '78 KG', '86 KG', '95 KG', 'OPEN']) {
-          expect(find.text(div), findsOneWidget);
+          expect(find.widgetWithText(ChoiceChip, div), findsOneWidget);
         }
         expect(
           find.text('Pakistan National 78kg Right Hand Title'),

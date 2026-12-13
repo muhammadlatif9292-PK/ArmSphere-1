@@ -1210,32 +1210,38 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: tokens.primaryAccent.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+              Flexible(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: tokens.primaryAccent.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long_outlined,
+                        size: 16,
+                        color: tokens.primaryAccent,
+                      ),
                     ),
-                    child: Icon(
-                      Icons.receipt_long_outlined,
-                      size: 16,
-                      color: tokens.primaryAccent,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'REGISTRATION SUMMARY',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          letterSpacing: 0.8,
+                          color: tokens.textPure,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'REGISTRATION SUMMARY',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                      letterSpacing: 0.8,
-                      color: tokens.textPure,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               StatusChip(
                 label: isUpdating ? 'UPDATE MODE' : 'SANCTIONED ENTRY',
@@ -1278,14 +1284,19 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Accompanied Spectator Guests',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontBody,
-                  fontSize: 12.5,
-                  color: tokens.textSecondary,
+              Flexible(
+                child: Text(
+                  'Accompanied Spectator Guests',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    fontSize: 12.5,
+                    color: tokens.textSecondary,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               TabularMetricText(
                 '$guestCount Guests',
                 style: TextStyle(
@@ -1301,24 +1312,34 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Total Entry Fee Due',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 14,
-                  letterSpacing: 0.5,
-                  color: tokens.textPure,
+              Flexible(
+                child: Text(
+                  'Total Entry Fee Due',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    letterSpacing: 0.5,
+                    color: tokens.textPure,
+                  ),
                 ),
               ),
-              Text(
-                isLoading ? 'Loading...' : feeLabel,
-                key: const ValueKey('registration_total_fee_text'),
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  color: tokens.primaryAccentLight,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  isLoading ? 'Loading...' : feeLabel,
+                  key: const ValueKey('registration_total_fee_text'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: tokens.primaryAccentLight,
+                  ),
                 ),
               ),
             ],

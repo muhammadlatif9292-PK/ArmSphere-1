@@ -1750,13 +1750,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   children: [
                                     Icon(Icons.stadium_outlined, size: 16, color: tokens.primaryAccent),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'Venue & Arena Information',
-                                      style: TextStyle(
-                                        fontFamily: 'Space Grotesk',
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: tokens.textPrimary,
+                                    Flexible(
+                                      child: Text(
+                                        'Venue & Arena Information',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontFamily: 'Space Grotesk',
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          color: tokens.textPrimary,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -2067,19 +2071,21 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.emoji_events_rounded,
+              const Icon(Icons.emoji_events_rounded,
                   size: 16, color: AppTheme.goldPrimary),
-              SizedBox(width: 8),
-              Text(
-                'DIVISIONS & CHAMPIONSHIP PURSE (PKR)',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: AppTheme.goldPrimary,
-                  letterSpacing: 0.5,
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'DIVISIONS & CHAMPIONSHIP PURSE (PKR)',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                    color: AppTheme.goldPrimary,
+                    letterSpacing: 0.5,
+                  ),
                 ),
               ),
             ],
@@ -2893,20 +2899,26 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Row(
-          children: [
-            Icon(Icons.sports_kabaddi, size: 16, color: AppTheme.goldPrimary),
-            SizedBox(width: 8),
-            Text(
-              'Live Arena Tables',
-              style: TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: AppTheme.textPrimary,
+        Flexible(
+          child: Row(
+            children: [
+              const Icon(Icons.sports_kabaddi, size: 16, color: AppTheme.goldPrimary),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Live Arena Tables',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Space Grotesk',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

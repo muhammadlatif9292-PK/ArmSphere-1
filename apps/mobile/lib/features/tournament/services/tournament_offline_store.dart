@@ -47,6 +47,15 @@ class TournamentOfflineStore {
   static final Set<String> _memorySubmittedMatchLocks = <String>{};
   static final Set<String> _deletedTournamentIds = <String>{};
 
+  /// Clears all in-memory caches (released tournaments, tombstones, match
+  /// locks). Intended for test isolation: the static caches otherwise leak
+  /// events between tests inside the same process.
+  static void resetMemoryForTests() {
+    _memoryReleasedTournaments.clear();
+    _memorySubmittedMatchLocks.clear();
+    _deletedTournamentIds.clear();
+  }
+
   /// Loads persisted tombstone IDs from Hive cache to permanently filter deleted events.
   static void _ensureTombstonesLoaded(HiveStorage? hive) {
     if (hive != null && _deletedTournamentIds.isEmpty) {
