@@ -1,23 +1,31 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'dart:ui';
-import 'package:flutter/services.dart';
 
+import '../../../core/cache/mythic_swr_cache.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/providers/admin_provider.dart';
+import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/dependency_providers.dart';
+import '../../../core/providers/discover_provider.dart';
+import '../../../core/providers/live_matches_provider.dart';
+import '../../../core/providers/state_providers.dart';
+import '../../../core/storage/hive_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
-import '../../../core/widgets/void_stage_scaffold.dart';
-import '../../../core/widgets/championship_name_marquee.dart';
-import '../../community/screens/video_player_modal.dart';
-import '../../../core/providers/state_providers.dart';
+import '../../../core/utils/reduced_motion.dart';
+import '../../../core/widgets/armsphere_image.dart';
+import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../../core/providers/live_matches_provider.dart';
-import '../../../core/providers/discover_provider.dart';
-import '../../../core/providers/athlete_provider.dart';
-import '../../../core/providers/admin_provider.dart';
-
+import '../../community/screens/video_player_modal.dart';
+import '../models/match_dossier_models.dart';
 
 class MatchDetailScreen extends ConsumerStatefulWidget {
   final String matchId;
@@ -35,15 +43,23 @@ class MatchDetailScreen extends ConsumerStatefulWidget {
 
 class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   bool _isActionLoading = false;
+  String? _celebrationEvalKey;
+  bool _allowEloReveal = false;
+  final Set<String> _markedCelebrationKeys = <String>{};
+
+  @override
+  void didUpdateWidget(covariant MatchDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.matchId != widget.matchId) {
+      _celebrationEvalKey = null;
+      _allowEloReveal = false;
+    }
+  }
 
   Future<void> _refreshMatch() async {
-    try {
-      await ref.read(matchRepositoryProvider).getMatchById(
-            widget.matchId,
-            forceRefresh: true,
-          );
-    } catch (_) {}
-    ref.invalidate(matchDetailProvider(widget.matchId));
+    await ref
+        .read(matchDetailProvider(widget.matchId).notifier)
+        .refresh(forceRefresh: true);
     ref.invalidate(discoverFeedProvider);
     ref.invalidate(liveMatchesProvider);
   }
@@ -53,9 +69,19 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final parsed = DateTime.tryParse(rawDate.toString());
     if (parsed == null) return rawDate.toString();
     final local = parsed.toLocal();
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final month = months[local.month - 1];
     final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
@@ -64,16 +90,59 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return '$month ${local.day}, ${local.year} • $hour12:$minute $period';
   }
 
-  MatchScoreSemantics _evaluateSemantics(Map<String, dynamic> data) {
-    return MatchResultSemanticsHelper.evaluate(data);
+  bool _resolveAnimateEloReveal({
+    required BuildContext context,
+    required BoutDossierPresentation presentation,
+    required String userScope,
+  }) {
+    final reducedMotion = ReducedMotion.isReduced(context);
+    if (!presentation.isCelebrationEligibleBase || reducedMotion) {
+      return false;
+    }
+
+    final evalKey = '$userScope::${widget.matchId}';
+    if (_celebrationEvalKey == evalKey) {
+      return _allowEloReveal;
+    }
+
+    HiveStorage? hive;
+    try {
+      hive = ref.read(hiveStorageProvider);
+    } catch (_) {}
+
+    final tracker = BoutCelebrationTracker(hiveStorage: hive);
+    final shouldAnimate = tracker.shouldAnimateReveal(
+      userScope: userScope,
+      matchId: widget.matchId,
+      presentation: presentation,
+      reducedMotion: reducedMotion,
+    );
+
+    _celebrationEvalKey = evalKey;
+    _allowEloReveal = shouldAnimate;
+
+    if (shouldAnimate && !_markedCelebrationKeys.contains(evalKey)) {
+      _markedCelebrationKeys.add(evalKey);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        tracker.markSeen(
+          userScope: userScope,
+          matchId: widget.matchId,
+        );
+      });
+    }
+
+    return shouldAnimate;
   }
 
   Future<void> _handleVerifyMatch(Map<String, dynamic> matchData) async {
     if (_isActionLoading) return;
+    final tokens = ArmSphereThemeTokens.of(context);
     setState(() => _isActionLoading = true);
     try {
       await ref.read(matchRepositoryProvider).verifyMatch(widget.matchId);
-      ref.invalidate(matchDetailProvider(widget.matchId));
+      await ref
+          .read(matchDetailProvider(widget.matchId).notifier)
+          .refresh(forceRefresh: true);
       ref.invalidate(discoverFeedProvider);
       ref.invalidate(liveMatchesProvider);
       ref.invalidate(adminMatchesProvider);
@@ -82,9 +151,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       if (mounted) {
         HapticFeedback.heavyImpact();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Match officially verified and ELO ratings updated.'),
-            backgroundColor: AppTheme.emerald,
+          SnackBar(
+            content: const Text(
+              'Match officially verified and ELO ratings updated.',
+            ),
+            backgroundColor: tokens.semanticEmerald,
           ),
         );
       }
@@ -95,7 +166,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             content: Text(
               e.toString().replaceAll('Exception: ', ''),
             ),
-            backgroundColor: AppTheme.crimson,
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       }
@@ -107,151 +178,34 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Future<void> _showDisputeSheet(Map<String, dynamic> matchData) async {
-    final controller = TextEditingController();
-    final submitted = await showModalBottomSheet<bool>(
+    final tokens = ArmSphereThemeTokens.of(context);
+    final reason = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1B1F28),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-              ),
-            ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(
-                            Icons.security_update_warning_rounded,
-                            color: AppTheme.goldPrimary,
-                            size: 20,
-                          ),
-                        ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'File Official Match Dispute',
-                        style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(false),
-                      icon: const Icon(Icons.close_rounded, color: AppTheme.textSecondary, size: 18),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Provide technical grounds for challenging this bout result (e.g. missed elbow foul, false start, or scoreline discrepancy).',
-                  style: TextStyle(fontFamily: AppTheme.fontBody, 
-                    color: AppTheme.textSecondary,
-                    fontSize: 12.5,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: controller,
-                  maxLines: 3,
-                  style: TextStyle(fontFamily: AppTheme.fontBody, color: Colors.white, fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText: 'Describe the official reason for dispute (minimum 5 characters)...',
-                    hintStyle: TextStyle(fontFamily: AppTheme.fontBody, color: AppTheme.textMuted, fontSize: 12.5),
-                    filled: true,
-                    fillColor: Colors.black.withValues(alpha: 0.35),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(color: AppTheme.goldPrimary),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      if (controller.text.trim().length < 5) {
-                        ScaffoldMessenger.of(ctx).showSnackBar(
-                          const SnackBar(
-                            content: Text('Please enter at least 5 characters explaining the dispute.'),
-                            backgroundColor: AppTheme.crimson,
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.of(ctx).pop(true);
-                    },
-                    icon: const Icon(Icons.flag_rounded, size: 16),
-                    label: Text(
-                      'SUBMIT TO GOVERNANCE BOARD',
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12.5,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.goldPrimary,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (_) => const _DisputeReasonSheet(),
     );
 
-    if (submitted == true && controller.text.trim().length >= 5) {
+    if (reason != null && reason.length >= 5) {
       setState(() => _isActionLoading = true);
       try {
         await ref.read(matchRepositoryProvider).disputeMatch(
               widget.matchId,
-              controller.text.trim(),
+              reason,
             );
-        ref.invalidate(matchDetailProvider(widget.matchId));
+        await ref
+            .read(matchDetailProvider(widget.matchId).notifier)
+            .refresh(forceRefresh: true);
         ref.invalidate(discoverFeedProvider);
         ref.invalidate(liveMatchesProvider);
         ref.invalidate(adminMatchesProvider);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Official match dispute submitted for Federation review.'),
-              backgroundColor: AppTheme.goldPrimary,
+            SnackBar(
+              content: const Text(
+                'Official match dispute submitted for Federation review.',
+              ),
+              backgroundColor: tokens.primaryAccent,
             ),
           );
         }
@@ -260,7 +214,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(e.toString().replaceAll('Exception: ', '')),
-              backgroundColor: AppTheme.crimson,
+              backgroundColor: tokens.combatCrimson,
             ),
           );
         }
@@ -274,8 +228,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final detailAsync = ref.watch(matchDetailProvider(widget.matchId));
+    final swrMeta = ref.watch(matchDetailSwrMetaProvider(widget.matchId));
     final authState = ref.watch(authProvider);
+
     final activeRole = (authState.activeRole ??
             authState.userProfile?['role']?.toString() ??
             'ATHLETE')
@@ -292,7 +249,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           r == 'PROVINCIAL_DIRECTOR',
     );
 
-    final Map<String, dynamic> matchData = {
+    final userScope = MythicSwrStore.normalizeScope(
+      (authState.userProfile?['id'] ?? authState.userProfile?['userId'])
+          ?.toString(),
+    );
+
+    final Map<String, dynamic> matchData = <String, dynamic>{
       ...?widget.initialMatchData,
       ...(detailAsync.valueOrNull ?? const <String, dynamic>{}),
     };
@@ -300,62 +262,46 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final isInitialLoading = detailAsync.isLoading && matchData.isEmpty;
     final hasFatalError = detailAsync.hasError && matchData.isEmpty;
 
-    return VoidStageScaffold(
-      stageAsset: ArmSphereAssets.stageArena9x16,
-      
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go('/home');
-            }
-          },
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'OFFICIAL BOUT DOSSIER',
-              style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.0,
-              ),
-            ),
-            Text(
-              'REF #${widget.matchId.length > 8 ? widget.matchId.substring(0, 8).toUpperCase() : widget.matchId.toUpperCase()}',
-              style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                color: AppTheme.goldPrimary,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
+    final shortRef = widget.matchId.length > 8
+        ? widget.matchId.substring(0, 8).toUpperCase()
+        : widget.matchId.toUpperCase();
+
+    final BoutDossierPresentation? presentation =
+        matchData.isNotEmpty ? resolveBoutDossierPresentation(matchData) : null;
+    final bool animateEloReveal = presentation != null &&
+        _resolveAnimateEloReveal(
+          context: context,
+          presentation: presentation,
+          userScope: userScope,
+        );
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.taleOfTapeRift,
+      enableEmberVignette: true,
+      appBar: MythicAppBar(
+        leading: const CrystalBackButton(),
+        title: 'OFFICIAL BOUT DOSSIER',
+        subtitle: 'REF #$shortRef',
         actions: [
-          IconButton(
+          CrystalIconPillButton(
             tooltip: 'Refresh Bout Telemetry',
             onPressed: _refreshMatch,
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 18),
+            icon: Icons.refresh_rounded,
+            iconColor: tokens.textPrimary,
+            borderColor: tokens.cardBorder,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 8),
         ],
       ),
       body: isInitialLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+          ? Center(
+              child: CircularProgressIndicator(color: tokens.primaryAccent),
             )
           : hasFatalError
-              ? _buildErrorState(detailAsync.error)
+              ? _buildErrorState(detailAsync.error, tokens)
               : RefreshIndicator(
-                  color: AppTheme.goldPrimary,
-                  backgroundColor: AppTheme.obsidianGlassHeader,
+                  color: tokens.primaryAccent,
+                  backgroundColor: tokens.modalSurface,
                   onRefresh: _refreshMatch,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(
@@ -363,20 +309,43 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     ),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                     children: [
-                      _buildEventOrSanctionBanner(matchData),
+                      if (swrMeta.isRefreshing || swrMeta.hasStaleError) ...[
+                        MythicSwrStatusBanner(
+                          meta: swrMeta,
+                          onRetry: _refreshMatch,
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      _buildEventOrSanctionBanner(matchData, tokens),
                       const SizedBox(height: 14),
-                      _buildFaceOffHeroCard(matchData),
+                      _buildFaceOffHeroCard(
+                        matchData,
+                        presentation!,
+                        tokens,
+                        animateEloReveal: animateEloReveal,
+                      ),
                       const SizedBox(height: 16),
-                      _buildBoutMomentumBar(matchData),
-                      const SizedBox(height: 16),
-                      _buildOfficialTelemetryGrid(matchData),
-                      if ((matchData['evidenceUrl']?.toString() ?? '').trim().isNotEmpty) ...[
+                      _buildBoutMomentumBar(matchData, presentation, tokens),
+                      if (presentation.showPinDominanceModule) ...[
                         const SizedBox(height: 16),
-                        _buildEvidenceVideoCard(matchData),
+                        _buildPinDominanceCard(
+                          matchData,
+                          presentation,
+                          tokens,
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      _buildOfficialTelemetryGrid(matchData, tokens),
+                      if ((matchData['evidenceUrl']?.toString() ?? '')
+                          .trim()
+                          .isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        _buildEvidenceVideoCard(matchData, tokens),
                       ],
                       const SizedBox(height: 18),
                       _buildConnectedActionsSection(
                         matchData,
+                        tokens,
                         canVerifyOrOfficiate: canVerifyOrOfficiate,
                       ),
                     ],
@@ -385,26 +354,33 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildErrorState(Object? error) {
+  Widget _buildErrorState(Object? error, ArmSphereThemeTokens tokens) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassHeader,
+            color: tokens.cardSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.crimson.withValues(alpha: 0.35)),
+            border: Border.all(
+              color: tokens.combatCrimson.withValues(alpha: 0.45),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.warning_amber_rounded, color: AppTheme.crimson, size: 36),
+              Icon(
+                Icons.warning_amber_rounded,
+                color: tokens.combatCrimson,
+                size: 36,
+              ),
               const SizedBox(height: 12),
               Text(
                 'Unable to Load Match Dossier',
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                  color: Colors.white,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  color: tokens.textPure,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                 ),
@@ -414,8 +390,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 error?.toString().replaceAll('Exception: ', '') ??
                     'The requested match record could not be retrieved.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontFamily: AppTheme.fontBody, 
-                  color: AppTheme.textSecondary,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontBody,
+                  color: tokens.textSecondary,
                   fontSize: 13,
                 ),
               ),
@@ -434,8 +411,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     icon: const Icon(Icons.arrow_back_rounded, size: 16),
                     label: const Text('Back'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                      foregroundColor: tokens.textPure,
+                      side: BorderSide(color: tokens.cardBorder),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -444,8 +421,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     icon: const Icon(Icons.refresh_rounded, size: 16),
                     label: const Text('Retry'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.goldPrimary,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.primaryAccent,
+                      foregroundColor: tokens.canvas,
                     ),
                   ),
                 ],
@@ -457,13 +434,23 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildEventOrSanctionBanner(Map<String, dynamic> data) {
-    final eventName = (data['eventName'] ?? data['tournamentName'])?.toString().trim();
+  Widget _buildEventOrSanctionBanner(
+    Map<String, dynamic> data,
+    ArmSphereThemeTokens tokens,
+  ) {
+    final eventName =
+        (data['eventName'] ?? data['tournamentName'])?.toString().trim();
     final eventId = data['eventId']?.toString().trim();
-    final isEventMatch = data['isEventMatch'] == true || (eventName != null && eventName.isNotEmpty);
+    final isEventMatch = data['isEventMatch'] == true ||
+        (eventName != null && eventName.isNotEmpty);
     final round = data['round'];
     final tableName = data['tableName']?.toString().trim();
-    final province = (data['province'] ?? data['challengerProvince'] ?? 'National').toString();
+    final province =
+        (data['province'] ?? data['challengerProvince'] ?? 'National')
+            .toString();
+
+    final accentColor =
+        isEventMatch ? tokens.primaryAccent : tokens.combatSteelBlue;
 
     return GestureDetector(
       onTap: isEventMatch && eventId != null && eventId.isNotEmpty
@@ -473,23 +460,16 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: isEventMatch
-                ? [
-                    AppTheme.goldPrimary.withValues(alpha: 0.20),
-                    AppTheme.obsidianGlassCard,
-                  ]
-                : [
-                    AppTheme.cyan.withValues(alpha: 0.14),
-                    AppTheme.obsidianGlassCard,
-                  ],
+            colors: <Color>[
+              accentColor.withValues(alpha: 0.16),
+              tokens.cardSurface,
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isEventMatch
-                ? AppTheme.goldPrimary.withValues(alpha: 0.45)
-                : AppTheme.cyan.withValues(alpha: 0.32),
+            color: accentColor.withValues(alpha: 0.42),
           ),
         ),
         child: Row(
@@ -497,13 +477,14 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             Container(
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: (isEventMatch ? AppTheme.goldPrimary : AppTheme.cyan)
-                    .withValues(alpha: 0.16),
+                color: accentColor.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
-                isEventMatch ? Icons.emoji_events_rounded : Icons.verified_user_rounded,
-                color: isEventMatch ? AppTheme.goldPrimary : AppTheme.cyan,
+                isEventMatch
+                    ? Icons.emoji_events_rounded
+                    : Icons.verified_user_rounded,
+                color: accentColor,
                 size: 20,
               ),
             ),
@@ -513,9 +494,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isEventMatch ? 'OFFICIAL TOURNAMENT BOUT' : 'SANCTIONED FEDERATION BOUT',
-                    style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                      color: isEventMatch ? AppTheme.goldPrimary : AppTheme.cyan,
+                    isEventMatch
+                        ? 'OFFICIAL TOURNAMENT BOUT'
+                        : 'SANCTIONED FEDERATION BOUT',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      color: accentColor,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.1,
@@ -530,21 +514,26 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         : 'Official Ranked Match • $province Jurisdiction',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                      color: Colors.white,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      color: tokens.textPure,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (isEventMatch && (round != null || (tableName != null && tableName.isNotEmpty))) ...[
+                  if (isEventMatch &&
+                      (round != null ||
+                          (tableName != null && tableName.isNotEmpty))) ...[
                     const SizedBox(height: 2),
                     Text(
-                      [
+                      <String>[
                         if (round != null) 'Round $round',
-                        if (tableName != null && tableName.isNotEmpty) tableName,
+                        if (tableName != null && tableName.isNotEmpty)
+                          tableName,
                       ].join(' • '),
-                      style: TextStyle(fontFamily: AppTheme.fontBody, 
-                        color: AppTheme.textSecondary,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontBody,
+                        color: tokens.textSecondary,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -555,27 +544,31 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
             if (isEventMatch && eventId != null && eventId.isNotEmpty)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.16),
+                  color: tokens.primaryAccent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       'EVENT',
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        color: AppTheme.goldPrimary,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.primaryAccent,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       size: 14,
                     ),
                   ],
@@ -587,93 +580,123 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildFaceOffHeroCard(Map<String, dynamic> data) {
-    final athleteAId = (data['athleteAId'] ?? data['challengerId'] ?? '').toString();
-    final athleteBId = (data['athleteBId'] ?? data['opponentId'] ?? '').toString();
+  Widget _buildFaceOffHeroCard(
+    Map<String, dynamic> data,
+    BoutDossierPresentation presentation,
+    ArmSphereThemeTokens tokens, {
+    required bool animateEloReveal,
+  }) {
+    final athleteAId =
+        (data['athleteAId'] ?? data['challengerId'] ?? '').toString();
+    final athleteBId =
+        (data['athleteBId'] ?? data['opponentId'] ?? '').toString();
 
-    final rawNameA = (data['athleteAName'] ?? data['challengerName'] ?? '').toString().trim();
-    final rawNameB = (data['athleteBName'] ?? data['opponentName'] ?? '').toString().trim();
+    final rawNameA =
+        (data['athleteAName'] ?? data['challengerName'] ?? '').toString().trim();
+    final rawNameB =
+        (data['athleteBName'] ?? data['opponentName'] ?? '').toString().trim();
     final athleteAName = rawNameA.isNotEmpty ? rawNameA : 'Challenger';
     final athleteBName = rawNameB.isNotEmpty ? rawNameB : 'Opponent';
 
-    final avatarA = (data['athleteAAvatar'] ?? data['challengerAvatar'])?.toString();
-    final avatarB = (data['athleteBAvatar'] ?? data['opponentAvatar'])?.toString();
+    final avatarA =
+        (data['athleteAAvatar'] ?? data['challengerAvatar'])?.toString();
+    final avatarB =
+        (data['athleteBAvatar'] ?? data['opponentAvatar'])?.toString();
 
-    final teamA = (data['athleteATeamName'] ?? data['challengerTeamName'] ?? data['athleteAClubName'])
+    final teamA = (data['athleteATeamName'] ??
+            data['challengerTeamName'] ??
+            data['athleteAClubName'])
         ?.toString()
         .trim();
-    final teamB = (data['athleteBTeamName'] ?? data['opponentTeamName'] ?? data['athleteBClubName'])
-        ?.toString()
-        .trim();
-
-    final weightA = (data['athleteAWeightClass'] ?? data['challengerWeightClass'] ?? data['weightClass'])
-        ?.toString()
-        .trim();
-    final weightB = (data['athleteBWeightClass'] ?? data['opponentWeightClass'] ?? data['weightClass'])
+    final teamB = (data['athleteBTeamName'] ??
+            data['opponentTeamName'] ??
+            data['athleteBClubName'])
         ?.toString()
         .trim();
 
-    final semantics = _evaluateSemantics(data);
+    final weightA = (data['athleteAWeightClass'] ??
+            data['challengerWeightClass'] ??
+            data['weightClass'])
+        ?.toString()
+        .trim();
+    final weightB = (data['athleteBWeightClass'] ??
+            data['opponentWeightClass'] ??
+            data['weightClass'])
+        ?.toString()
+        .trim();
+
+    final semantics = presentation.semantics;
     final scoreA = semantics.parsedScoreA;
     final scoreB = semantics.parsedScoreB;
 
-    final winnerId = data['winnerId']?.toString();
-    final isAWinner = (winnerId != null && winnerId.isNotEmpty && winnerId == athleteAId) ||
-        ((winnerId == null || winnerId.isEmpty) &&
-            semantics.hasConsistentNumericScore &&
-            scoreA! > scoreB!);
-    final isBWinner = (winnerId != null && winnerId.isNotEmpty && winnerId == athleteBId) ||
-        ((winnerId == null || winnerId.isEmpty) &&
-            semantics.hasConsistentNumericScore &&
-            scoreB! > scoreA!);
+    final isAWinner = presentation.isAWinner;
+    final isBWinner = presentation.isBWinner;
 
-    final status = (data['status'] ?? 'VERIFIED').toString().toUpperCase();
+    final status = presentation.statusUpper;
     final arm = (data['arm'] ?? 'RIGHT').toString().toUpperCase();
-    final division = (data['division'] ?? data['weightClass'] ?? weightA ?? weightB ?? 'Open').toString();
+    final division =
+        (data['division'] ?? data['weightClass'] ?? weightA ?? weightB ?? 'Open')
+            .toString();
 
     final eloA = data['challengerNewElo'] ?? data['challengerElo'];
     final eloB = data['opponentNewElo'] ?? data['opponentElo'];
-    final deltaA = data['challengerEloDelta'] as num?;
-    final deltaB = data['opponentEloDelta'] as num?;
+    final deltaA = presentation.eloDeltaA;
+    final deltaB = presentation.eloDeltaB;
 
-    Color statusColor;
-    String statusLabel;
-    switch (status) {
-      case 'VERIFIED':
-      case 'COMPLETED':
-        statusColor = AppTheme.emerald;
-        statusLabel = 'FINAL • VERIFIED';
-        break;
-      case 'LIVE':
-      case 'IN_PROGRESS':
-        statusColor = AppTheme.crimson;
-        statusLabel = 'LIVE ON TABLE';
-        break;
-      case 'DISPUTED':
-        statusColor = AppTheme.goldPrimary;
-        statusLabel = 'UNDER DISPUTE';
-        break;
-      case 'VOID':
-        statusColor = AppTheme.textMuted;
-        statusLabel = 'VOIDED';
-        break;
-      default:
-        statusColor = AppTheme.goldPrimary;
-        statusLabel = 'PENDING VERIFICATION';
+    final Color statusColor;
+    final String statusLabel;
+    if (presentation.isArchived) {
+      statusColor = tokens.textMuted;
+      statusLabel = 'ARCHIVED • RECORD';
+    } else {
+      switch (status) {
+        case 'VERIFIED':
+        case 'COMPLETED':
+          if (semantics.hasScoreConflict) {
+            statusColor = tokens.semanticAmber;
+            statusLabel = 'SCORE UNDER REVIEW';
+          } else {
+            statusColor = tokens.semanticEmerald;
+            statusLabel = 'FINAL • VERIFIED';
+          }
+          break;
+        case 'LIVE':
+        case 'IN_PROGRESS':
+          statusColor = tokens.combatCrimson;
+          statusLabel = 'LIVE ON TABLE';
+          break;
+        case 'DISPUTED':
+          statusColor = tokens.semanticAmber;
+          statusLabel = 'UNDER DISPUTE';
+          break;
+        case 'VOID':
+          statusColor = tokens.textMuted;
+          statusLabel = 'VOIDED';
+          break;
+        case 'SCHEDULED':
+          statusColor = tokens.combatSteelBlue;
+          statusLabel = 'SCHEDULED';
+          break;
+        default:
+          statusColor = tokens.semanticAmber;
+          statusLabel = 'PENDING VERIFICATION';
+      }
     }
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.32),
+          color: presentation.canHighlightWinner
+              ? tokens.primaryAccent.withValues(alpha: 0.36)
+              : tokens.cardBorder,
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
+            color: tokens.canvas.withValues(alpha: 0.52),
             blurRadius: 24,
             offset: const Offset(0, 12),
           ),
@@ -689,11 +712,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.45)),
+                  border:
+                      Border.all(color: statusColor.withValues(alpha: 0.45)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -709,7 +734,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     const SizedBox(width: 6),
                     Text(
                       statusLabel,
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
                         color: statusColor,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
@@ -723,16 +749,20 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                      color: tokens.primaryAccent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.35)),
+                      border: Border.all(
+                        color: tokens.primaryAccent.withValues(alpha: 0.35),
+                      ),
                     ),
                     child: Text(
                       ArmSphereFormatters.formatArmLabel(arm, uppercase: true),
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        color: AppTheme.goldPrimary,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.primaryAccent,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.6,
@@ -741,16 +771,18 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   ),
                   const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.06),
+                      color: tokens.cardBorder.withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                      border: Border.all(color: tokens.cardBorder),
                     ),
                     child: Text(
                       division.toUpperCase(),
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        color: Colors.white70,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.textSecondary,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -768,29 +800,35 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             children: [
               Expanded(
                 child: _buildAthleteCornerColumn(
+                  tokens: tokens,
                   athleteId: athleteAId,
                   name: athleteAName,
                   avatarUrl: avatarA,
                   teamName: teamA,
                   weightClass: weightA,
                   cornerLabel: 'RED CORNER',
-                  cornerColor: AppTheme.crimson,
+                  cornerColor: tokens.combatCrimson,
                   isWinner: isAWinner,
                   elo: eloA,
                   eloDelta: deltaA,
+                  animateEloReveal: animateEloReveal,
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
                 child: Column(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [
-                            AppTheme.obsidianGlassCard,
-                            AppTheme.obsidianGlassWell,
+                          colors: <Color>[
+                            tokens.cardSurface,
+                            tokens.modalSurface,
                           ],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
@@ -798,37 +836,45 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: semantics.hasScoreConflict
-                              ? AppTheme.amber.withValues(alpha: 0.6)
-                              : AppTheme.goldPrimary.withValues(alpha: 0.45),
+                              ? tokens.semanticAmber.withValues(alpha: 0.65)
+                              : tokens.primaryAccent.withValues(alpha: 0.45),
                         ),
                       ),
                       child: semantics.hasConsistentNumericScore
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
+                                TabularMetricText(
                                   '$scoreA',
-                                  style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                                    color: isAWinner ? AppTheme.goldPrimary : Colors.white,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    color: isAWinner
+                                        ? tokens.primaryAccent
+                                        : tokens.textPure,
                                     fontSize: 26,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 8),
                                   child: Text(
                                     ':',
-                                    style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                                      color: AppTheme.textMuted,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      color: tokens.textMuted,
                                       fontSize: 22,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
-                                Text(
+                                TabularMetricText(
                                   '$scoreB',
-                                  style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                                    color: isBWinner ? AppTheme.goldPrimary : Colors.white,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    color: isBWinner
+                                        ? tokens.primaryAccent
+                                        : tokens.textPure,
                                     fontSize: 26,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -844,8 +890,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 color: semantics.hasScoreConflict
-                                    ? AppTheme.amber
-                                    : AppTheme.goldPrimary,
+                                    ? tokens.semanticAmber
+                                    : tokens.primaryAccent,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.8,
@@ -858,13 +904,15 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                           ? 'BOUT SCORE'
                           : (semantics.hasScoreConflict
                               ? 'SCORE UNDER REVIEW'
-                              : MatchResultSemanticsHelper.formatMethodLabel(semantics)
-                                  .toUpperCase()),
+                              : MatchResultSemanticsHelper.formatMethodLabel(
+                                  semantics,
+                                ).toUpperCase()),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
                         color: semantics.hasScoreConflict
-                            ? AppTheme.amber
-                            : AppTheme.textMuted,
+                            ? tokens.semanticAmber
+                            : tokens.textMuted,
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.1,
@@ -875,44 +923,47 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ),
               Expanded(
                 child: _buildAthleteCornerColumn(
+                  tokens: tokens,
                   athleteId: athleteBId,
                   name: athleteBName,
                   avatarUrl: avatarB,
                   teamName: teamB,
                   weightClass: weightB,
                   cornerLabel: 'BLUE CORNER',
-                  cornerColor: AppTheme.cyan,
+                  cornerColor: tokens.combatSteelBlue,
                   isWinner: isBWinner,
                   elo: eloB,
                   eloDelta: deltaB,
+                  animateEloReveal: animateEloReveal,
                 ),
               ),
             ],
           ),
 
-          if (isAWinner || isBWinner) ...[
+          if (presentation.showWinnerBanner) ...[
             const SizedBox(height: 16),
             Container(
+              key: const ValueKey<String>('bout_official_winner_banner'),
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    AppTheme.goldPrimary.withValues(alpha: 0.18),
-                    AppTheme.goldPrimary.withValues(alpha: 0.05),
+                  colors: <Color>[
+                    tokens.primaryAccent.withValues(alpha: 0.18),
+                    tokens.primaryAccent.withValues(alpha: 0.05),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.38),
+                  color: tokens.primaryAccent.withValues(alpha: 0.38),
                 ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.military_tech_rounded,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     size: 16,
                   ),
                   const SizedBox(width: 8),
@@ -921,8 +972,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                       'OFFICIAL WINNER: ${(isAWinner ? athleteAName : athleteBName).toUpperCase()}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                        color: AppTheme.goldPrimary,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.primaryAccent,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7,
@@ -939,6 +991,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Widget _buildAthleteCornerColumn({
+    required ArmSphereThemeTokens tokens,
     required String athleteId,
     required String name,
     required String? avatarUrl,
@@ -949,6 +1002,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     required bool isWinner,
     required dynamic elo,
     required num? eloDelta,
+    required bool animateEloReveal,
   }) {
     final hasTeam = teamName != null && teamName.isNotEmpty;
     final affiliationText = hasTeam
@@ -966,8 +1020,16 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             .join()
         : 'A';
 
+    final trimmedUrl = avatarUrl?.trim();
+    final hasRemoteAvatar = trimmedUrl != null && trimmedUrl.isNotEmpty;
+    final defaultSlotAvatar = ArmSphereAssetResolver.resolve(
+      ArmSphereVisualSlot.defaultFighterAvatar,
+      tokens.visualTheme,
+    );
+
     return GestureDetector(
-      onTap: athleteId.isNotEmpty ? () => context.push('/athlete/$athleteId') : null,
+      onTap:
+          athleteId.isNotEmpty ? () => context.push('/athlete/$athleteId') : null,
       child: Column(
         children: [
           Container(
@@ -979,7 +1041,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
             child: Text(
               cornerLabel,
-              style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
                 color: cornerColor,
                 fontSize: 9.5,
                 fontWeight: FontWeight.w800,
@@ -999,62 +1062,65 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
                     colors: isWinner
-                        ? [AppTheme.goldPrimary, const Color(0xFFB8860B)]
-                        : [cornerColor.withValues(alpha: 0.65), Colors.white12],
+                        ? <Color>[
+                            tokens.primaryAccentLight,
+                            tokens.primaryAccentDeep,
+                          ]
+                        : <Color>[
+                            cornerColor.withValues(alpha: 0.65),
+                            tokens.cardBorder,
+                          ],
                   ),
                   boxShadow: isWinner
                       ? [
                           BoxShadow(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                            color: tokens.primaryAccent.withValues(alpha: 0.32),
                             blurRadius: 14,
                             spreadRadius: 1,
                           ),
                         ]
                       : null,
                 ),
-                padding: const EdgeInsets.all(2.5),
-                child: CircleAvatar(
-                  backgroundColor: AppTheme.obsidianGlassWell,
-                  backgroundImage: (avatarUrl != null && avatarUrl.isNotEmpty)
-                      ? NetworkImage(avatarUrl)
-                      : null,
-                  child: (avatarUrl == null || avatarUrl.isEmpty)
-                      ? Text(
-                          initials,
-                          style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        )
-                      : null,
+                padding: const EdgeInsets.all(2),
+                child: ArmSphereImage.avatar(
+                  imageUrl: hasRemoteAvatar ? trimmedUrl : null,
+                  assetPath: hasRemoteAvatar ? null : defaultSlotAvatar,
+                  size: 64,
+                  fallbackAsset: ArmSphereAssets.defaultAvatar,
+                  initial: initials,
+                  semanticLabel: '$cornerLabel athlete avatar for $name',
                 ),
               ),
               if (isWinner)
                 Positioned(
+                  key: const ValueKey<String>('bout_winner_crown_badge'),
                   top: -8,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.military_tech_rounded,
                       size: 12,
-                      color: Colors.black,
+                      color: tokens.canvas,
                     ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 10),
-          ChampionshipNameMarquee(
-            text: name,
+          StaticSafeNameText(
+            name,
+            maxLines: 2,
             textAlign: TextAlign.center,
-            style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-              color: Colors.white,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              color: tokens.textPure,
               fontSize: 14.5,
+              height: 1.2,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -1063,13 +1129,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
             decoration: BoxDecoration(
               color: hasTeam
-                  ? AppTheme.goldPrimary.withValues(alpha: 0.12)
-                  : Colors.white.withValues(alpha: 0.06),
+                  ? tokens.primaryAccent.withValues(alpha: 0.12)
+                  : tokens.modalSurface.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: hasTeam
-                    ? AppTheme.goldPrimary.withValues(alpha: 0.35)
-                    : Colors.white.withValues(alpha: 0.14),
+                    ? tokens.primaryAccent.withValues(alpha: 0.35)
+                    : tokens.cardBorder,
               ),
             ),
             child: Row(
@@ -1078,7 +1144,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 Icon(
                   hasTeam ? Icons.shield_outlined : Icons.how_to_reg_rounded,
                   size: 11,
-                  color: hasTeam ? AppTheme.goldPrimary : AppTheme.textSecondary,
+                  color: hasTeam ? tokens.primaryAccent : tokens.textSecondary,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
@@ -1086,8 +1152,10 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     affiliationText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: AppTheme.fontBody, 
-                      color: hasTeam ? AppTheme.goldPrimary : AppTheme.textSecondary,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontBody,
+                      color:
+                          hasTeam ? tokens.primaryAccent : tokens.textSecondary,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                     ),
@@ -1105,27 +1173,33 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (elo != null)
-                  Text(
+                  TabularMetricText(
                     '$elo ELO',
-                    style: TextStyle(fontFamily: AppTheme.fontDisplay, fontFeatures: const [FontFeature.tabularFigures()], 
-                      color: Colors.white70,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      color: tokens.textSecondary,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 if (eloDelta != null)
                   TweenAnimationBuilder<double>(
-                    key: ValueKey('elo_delta_${widget.matchId}_$eloDelta'),
+                    key: ValueKey<String>(
+                      'elo_delta_${widget.matchId}_${animateEloReveal ? 'reveal' : 'static'}_$eloDelta',
+                    ),
                     tween: Tween<double>(
-                      begin: MediaQuery.disableAnimationsOf(context) ? 1.0 : 0.0,
+                      begin: animateEloReveal ? 0.0 : 1.0,
                       end: 1.0,
                     ),
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 420),
+                    duration: animateEloReveal
+                        ? const Duration(milliseconds: 420)
+                        : Duration.zero,
                     curve: Curves.easeOutCubic,
                     builder: (context, t, _) {
                       final shownDelta = (eloDelta * t).round();
+                      final deltaColor = eloDelta >= 0
+                          ? tokens.semanticEmerald
+                          : tokens.combatCrimson;
                       return Opacity(
                         opacity: t.clamp(0.0, 1.0),
                         child: Container(
@@ -1134,20 +1208,14 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                             vertical: 1.5,
                           ),
                           decoration: BoxDecoration(
-                            color: (eloDelta >= 0
-                                    ? AppTheme.emerald
-                                    : AppTheme.crimson)
-                                .withValues(alpha: 0.16),
+                            color: deltaColor.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(5),
                           ),
-                          child: Text(
+                          child: TabularMetricText(
                             '${shownDelta >= 0 ? '+' : ''}$shownDelta',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                              color: eloDelta >= 0
-                                  ? AppTheme.emerald
-                                  : AppTheme.crimson,
+                              color: deltaColor,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1164,30 +1232,40 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildBoutMomentumBar(Map<String, dynamic> data) {
-    final semantics = _evaluateSemantics(data);
+  Widget _buildBoutMomentumBar(
+    Map<String, dynamic> data,
+    BoutDossierPresentation presentation,
+    ArmSphereThemeTokens tokens,
+  ) {
+    final semantics = presentation.semantics;
 
-    // Hide misleading score breakdowns when the record has a historical score/winner
-    // conflict, missing scoreline, or non-numeric result method (e.g. walkover/forfeit).
+    // Hide misleading score breakdowns when the record has a historical
+    // score/winner conflict, missing scoreline, or non-numeric result method.
     if (!semantics.hasConsistentNumericScore) {
       if (semantics.hasScoreConflict) {
         return Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassCard,
+            color: tokens.cardSurface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.amber.withValues(alpha: 0.35)),
+            border: Border.all(
+              color: tokens.semanticAmber.withValues(alpha: 0.42),
+            ),
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline_rounded, color: AppTheme.amber, size: 18),
+              Icon(
+                Icons.info_outline_rounded,
+                color: tokens.semanticAmber,
+                size: 18,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Official winner confirmed. Recorded scoreline is flagged for administrative review.',
                   style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1205,15 +1283,19 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final total = (scoreA + scoreB) > 0 ? (scoreA + scoreB) : 1;
     final ratioA = (scoreA + scoreB) > 0 ? scoreA / total : 0.5;
 
-    final rawNameA = (data['athleteAName'] ?? data['challengerName'] ?? 'Red Corner').toString();
-    final rawNameB = (data['athleteBName'] ?? data['opponentName'] ?? 'Blue Corner').toString();
+    final rawNameA =
+        (data['athleteAName'] ?? data['challengerName'] ?? 'Red Corner')
+            .toString();
+    final rawNameB =
+        (data['athleteBName'] ?? data['opponentName'] ?? 'Blue Corner')
+            .toString();
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        border: Border.all(color: tokens.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1223,7 +1305,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               'BOUT SCORE BREAKDOWN',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 1.0,
@@ -1234,13 +1316,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: TabularMetricText(
                   '$rawNameA ($scoreA pts)',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.crimson,
+                    color: tokens.combatCrimson,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1248,14 +1329,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
+                child: TabularMetricText(
                   '$rawNameB ($scoreB pts)',
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.cyan,
+                    color: tokens.combatSteelBlue,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1272,12 +1352,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 children: [
                   Expanded(
                     flex: (ratioA * 100).round().clamp(10, 90),
-                    child: Container(color: AppTheme.crimson),
+                    child: Container(color: tokens.combatCrimson),
                   ),
                   const SizedBox(width: 2),
                   Expanded(
                     flex: ((1 - ratioA) * 100).round().clamp(10, 90),
-                    child: Container(color: AppTheme.cyan),
+                    child: Container(color: tokens.combatSteelBlue),
                   ),
                 ],
               ),
@@ -1288,18 +1368,147 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildOfficialTelemetryGrid(Map<String, dynamic> data) {
+  /// Centered 2-row Pin Dominance module rendered STRICTLY when canonical
+  /// telemetry verifies `pinDominanceAvailable == true` with real pin counts.
+  Widget _buildPinDominanceCard(
+    Map<String, dynamic> data,
+    BoutDossierPresentation presentation,
+    ArmSphereThemeTokens tokens,
+  ) {
+    final pinA = presentation.pinCountA ?? 0;
+    final pinB = presentation.pinCountB ?? 0;
+    final total = (pinA + pinB) > 0 ? (pinA + pinB) : 1;
+    final flexA = (pinA + pinB) > 0
+        ? ((pinA / total) * 100).round().clamp(10, 90)
+        : 50;
+    final flexB = (pinA + pinB) > 0
+        ? ((pinB / total) * 100).round().clamp(10, 90)
+        : 50;
+
+    return Container(
+      key: const ValueKey<String>('pin_dominance_module'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tokens.cardSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.cardBorder),
+      ),
+      child: Column(
+        children: [
+          // Row 1: Centered Header
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.push_pin_rounded,
+                size: 13,
+                color: tokens.primaryAccent,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'PIN DOMINANCE',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  color: tokens.primaryAccent,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Row 2: Symmetrical Red vs Blue integer pin counts + bar
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    TabularMetricText(
+                      '$pinA PINS',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.combatCrimson,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                'VS',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  color: tokens.textMuted,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.9,
+                ),
+              ),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TabularMetricText(
+                      '$pinB PINS',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        color: tokens.combatSteelBlue,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 8,
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: flexA,
+                    child: Container(color: tokens.combatCrimson),
+                  ),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: flexB,
+                    child: Container(color: tokens.combatSteelBlue),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfficialTelemetryGrid(
+    Map<String, dynamic> data,
+    ArmSphereThemeTokens tokens,
+  ) {
     final dateStr = _formatDateTime(data['verifiedAt'] ?? data['createdAt']);
-    final venueName = (data['venueName'] ?? 'Sanctioned Championship Arena').toString();
+    final venueName =
+        (data['venueName'] ?? 'Sanctioned Championship Arena').toString();
     final city = (data['city'] ?? data['province'] ?? 'Pakistan').toString();
-    final refereeName = (data['refereeName'] ?? 'Certified Official').toString();
-    final refereeRole = (data['refereeRole'] ?? 'REFEREE').toString().replaceAll('_', ' ');
-    final eventName = (data['eventName'] ?? data['tournamentName'])?.toString().trim();
+    final refereeName =
+        (data['refereeName'] ?? 'Certified Official').toString();
+    final refereeRole =
+        (data['refereeRole'] ?? 'REFEREE').toString().replaceAll('_', ' ');
+    final eventName =
+        (data['eventName'] ?? data['tournamentName'])?.toString().trim();
     final tableName = data['tableName']?.toString().trim();
     final round = data['round'];
 
     final eventDisplay = (eventName != null && eventName.isNotEmpty)
-        ? [
+        ? <String>[
             eventName,
             if (round != null) 'Round $round',
             if (tableName != null && tableName.isNotEmpty) tableName,
@@ -1309,53 +1518,66 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+        border: Border.all(color: tokens.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.assignment_turned_in_rounded, color: AppTheme.goldPrimary, size: 16),
+              Icon(
+                Icons.assignment_turned_in_rounded,
+                color: tokens.primaryAccent,
+                size: 16,
+              ),
               const SizedBox(width: 8),
-              Text(
-                'OFFICIAL BOUT TELEMETRY & DOSSIER',
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.9,
+              Expanded(
+                child: Text(
+                  'OFFICIAL BOUT TELEMETRY & DOSSIER',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    color: tokens.textPure,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
           _buildTelemetryRow(
+            tokens: tokens,
             icon: Icons.calendar_today_rounded,
-            iconColor: AppTheme.goldPrimary,
+            iconColor: tokens.primaryAccent,
             label: 'DATE & OFFICIAL TIMESTAMP',
             value: dateStr,
           ),
-          const Divider(color: Colors.white10, height: 20),
+          Divider(color: tokens.cardBorder, height: 20),
           _buildTelemetryRow(
+            tokens: tokens,
             icon: Icons.location_on_rounded,
-            iconColor: AppTheme.cyan,
+            iconColor: tokens.combatSteelBlue,
             label: 'ARENA VENUE & LOCATION',
             value: '$venueName • $city',
           ),
-          const Divider(color: Colors.white10, height: 20),
+          Divider(color: tokens.cardBorder, height: 20),
           _buildTelemetryRow(
+            tokens: tokens,
             icon: Icons.gavel_rounded,
-            iconColor: AppTheme.emerald,
+            iconColor: tokens.semanticEmerald,
             label: 'OFFICIATING HEAD REFEREE',
             value: '$refereeName ($refereeRole)',
           ),
-          const Divider(color: Colors.white10, height: 20),
+          Divider(color: tokens.cardBorder, height: 20),
           _buildTelemetryRow(
+            tokens: tokens,
             icon: Icons.emoji_events_rounded,
-            iconColor: AppTheme.goldPrimary,
+            iconColor: tokens.primaryAccent,
             label: 'EVENT / TOURNAMENT CLASSIFICATION',
             value: eventDisplay,
           ),
@@ -1365,6 +1587,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Widget _buildTelemetryRow({
+    required ArmSphereThemeTokens tokens,
     required IconData icon,
     required Color iconColor,
     required String label,
@@ -1388,8 +1611,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             children: [
               Text(
                 label,
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                  color: AppTheme.textMuted,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  color: tokens.textMuted,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.8,
@@ -1398,8 +1622,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               const SizedBox(height: 3),
               Text(
                 value,
-                style: TextStyle(fontFamily: AppTheme.fontBody, 
-                  color: Colors.white,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontBody,
+                  color: tokens.textPure,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1411,10 +1636,17 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
-  Widget _buildEvidenceVideoCard(Map<String, dynamic> data) {
+  Widget _buildEvidenceVideoCard(
+    Map<String, dynamic> data,
+    ArmSphereThemeTokens tokens,
+  ) {
     final evidenceUrl = data['evidenceUrl']!.toString().trim();
-    final nameA = (data['athleteAName'] ?? data['challengerName'] ?? 'Athlete A').toString();
-    final nameB = (data['athleteBName'] ?? data['opponentName'] ?? 'Athlete B').toString();
+    final nameA =
+        (data['athleteAName'] ?? data['challengerName'] ?? 'Athlete A')
+            .toString();
+    final nameB =
+        (data['athleteBName'] ?? data['opponentName'] ?? 'Athlete B')
+            .toString();
 
     return GestureDetector(
       onTap: () {
@@ -1427,19 +1659,25 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.cyan.withValues(alpha: 0.35)),
+          border: Border.all(
+            color: tokens.combatSteelBlue.withValues(alpha: 0.38),
+          ),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppTheme.cyan.withValues(alpha: 0.16),
+                color: tokens.combatSteelBlue.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.play_circle_fill_rounded, color: AppTheme.cyan, size: 22),
+              child: Icon(
+                Icons.play_circle_fill_rounded,
+                color: tokens.combatSteelBlue,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1448,8 +1686,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 children: [
                   Text(
                     'OFFICIAL BOUT VIDEO EVIDENCE',
-                    style: TextStyle(fontFamily: AppTheme.fontDisplay, 
-                      color: AppTheme.cyan,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      color: tokens.combatSteelBlue,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.9,
@@ -1458,8 +1697,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   const SizedBox(height: 2),
                   Text(
                     'Watch verified table recording in ArmSphere Player',
-                    style: TextStyle(fontFamily: AppTheme.fontBody, 
-                      color: Colors.white,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontBody,
+                      color: tokens.textPure,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1467,7 +1707,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 ],
               ),
             ),
-            const Icon(Icons.open_in_new_rounded, color: AppTheme.cyan, size: 16),
+            Icon(
+              Icons.open_in_new_rounded,
+              color: tokens.combatSteelBlue,
+              size: 16,
+            ),
           ],
         ),
       ),
@@ -1475,11 +1719,14 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
   }
 
   Widget _buildConnectedActionsSection(
-    Map<String, dynamic> data, {
+    Map<String, dynamic> data,
+    ArmSphereThemeTokens tokens, {
     required bool canVerifyOrOfficiate,
   }) {
-    final athleteAId = (data['athleteAId'] ?? data['challengerId'] ?? '').toString();
-    final athleteBId = (data['athleteBId'] ?? data['opponentId'] ?? '').toString();
+    final athleteAId =
+        (data['athleteAId'] ?? data['challengerId'] ?? '').toString();
+    final athleteBId =
+        (data['athleteBId'] ?? data['opponentId'] ?? '').toString();
     final status = (data['status'] ?? 'VERIFIED').toString().toUpperCase();
     final isPending = status == 'PENDING_VERIFICATION';
     final canDispute = status == 'VERIFIED' || status == 'PENDING_VERIFICATION';
@@ -1493,7 +1740,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           child: ElevatedButton.icon(
             onPressed: () {
               final query = Uri(
-                queryParameters: {
+                queryParameters: <String, String>{
                   'matchId': widget.matchId,
                   if (athleteAId.isNotEmpty) 'athleteId1': athleteAId,
                   if (athleteBId.isNotEmpty) 'athleteId2': athleteBId,
@@ -1504,15 +1751,16 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             icon: const Icon(Icons.sports_kabaddi_rounded, size: 18),
             label: Text(
               'TALE OF THE TAPE (HEAD-TO-HEAD)',
-              style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.w800,
                 fontSize: 12.5,
                 letterSpacing: 0.8,
               ),
             ),
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.goldPrimary,
-              foregroundColor: Colors.black,
+              backgroundColor: tokens.primaryAccent,
+              foregroundColor: tokens.canvas,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -1525,25 +1773,30 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           SizedBox(
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: _isActionLoading ? null : () => _handleVerifyMatch(data),
+              onPressed:
+                  _isActionLoading ? null : () => _handleVerifyMatch(data),
               icon: _isActionLoading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.canvas,
+                      ),
                     )
                   : const Icon(Icons.check_circle_rounded, size: 18),
               label: Text(
                 'VERIFY RESULT & COMMIT ELO',
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w800,
                   fontSize: 12.5,
                   letterSpacing: 0.8,
                 ),
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.emerald,
-                foregroundColor: Colors.black,
+                backgroundColor: tokens.semanticEmerald,
+                foregroundColor: tokens.canvas,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -1557,19 +1810,23 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           SizedBox(
             height: 46,
             child: OutlinedButton.icon(
-              onPressed: _isActionLoading ? null : () => _showDisputeSheet(data),
+              onPressed:
+                  _isActionLoading ? null : () => _showDisputeSheet(data),
               icon: const Icon(Icons.flag_rounded, size: 16),
               label: Text(
                 'CHALLENGE / DISPUTE MATCH RESULT',
-                style: TextStyle(fontFamily: AppTheme.fontDisplay, 
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w800,
                   fontSize: 12,
                   letterSpacing: 0.7,
                 ),
               ),
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.goldPrimary,
-                side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.45)),
+                foregroundColor: tokens.primaryAccent,
+                side: BorderSide(
+                  color: tokens.primaryAccent.withValues(alpha: 0.45),
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -1578,6 +1835,167 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _DisputeReasonSheet extends StatefulWidget {
+  const _DisputeReasonSheet();
+
+  @override
+  State<_DisputeReasonSheet> createState() => _DisputeReasonSheetState();
+}
+
+class _DisputeReasonSheetState extends State<_DisputeReasonSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        decoration: BoxDecoration(
+          color: tokens.modalSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(
+            color: tokens.primaryAccent.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: tokens.primaryAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.security_update_warning_rounded,
+                    color: tokens.primaryAccent,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'File Official Match Dispute',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      color: tokens.textPure,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: tokens.textSecondary,
+                    size: 18,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Provide technical grounds for challenging this bout result (e.g. missed elbow foul, false start, or scoreline discrepancy).',
+              style: TextStyle(
+                fontFamily: AppTheme.fontBody,
+                color: tokens.textSecondary,
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _controller,
+              maxLines: 3,
+              style: TextStyle(
+                fontFamily: AppTheme.fontBody,
+                color: tokens.textPure,
+                fontSize: 13.5,
+              ),
+              decoration: InputDecoration(
+                hintText:
+                    'Describe the official reason for dispute (minimum 5 characters)...',
+                hintStyle: TextStyle(
+                  fontFamily: AppTheme.fontBody,
+                  color: tokens.textMuted,
+                  fontSize: 12.5,
+                ),
+                filled: true,
+                fillColor: tokens.canvas.withValues(alpha: 0.65),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: tokens.cardBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: tokens.cardBorder),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: tokens.primaryAccent),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  final text = _controller.text.trim();
+                  if (text.length < 5) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text(
+                          'Please enter at least 5 characters explaining the dispute.',
+                        ),
+                        backgroundColor: tokens.combatCrimson,
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.of(context).pop(text);
+                },
+                icon: const Icon(Icons.flag_rounded, size: 16),
+                label: Text(
+                  'SUBMIT TO GOVERNANCE BOARD',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.primaryAccent,
+                  foregroundColor: tokens.canvas,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

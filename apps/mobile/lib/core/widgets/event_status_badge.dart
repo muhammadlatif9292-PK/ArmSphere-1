@@ -20,8 +20,15 @@ class EventStatusStyle {
 }
 
 /// Pure resolver mapping any backend tournament status string into a single
-/// consistent Titanium Luxe badge specification.
-EventStatusStyle resolveEventStatusStyle(String? rawStatus) {
+/// truthful Forged Mythic Slate badge specification.
+///
+/// Reconciles backend enum values (`DRAFT | PUBLISHED | REGISTRATION_OPEN |
+/// ONGOING | COMPLETED` plus `WEIGH_IN` / `REGISTRATION_CLOSED` / `CANCELLED`)
+/// so a `PUBLISHED` or `DRAFT` event never falsely advertises open registration.
+EventStatusStyle resolveEventStatusStyle(
+  String? rawStatus, {
+  bool? registrationOpen,
+}) {
   final normalized = (rawStatus ?? '').trim().toUpperCase();
   switch (normalized) {
     case 'LIVE':
@@ -31,20 +38,51 @@ EventStatusStyle resolveEventStatusStyle(String? rawStatus) {
       return const EventStatusStyle(
         canonicalKey: 'LIVE',
         label: 'LIVE NOW',
-        color: AppTheme.crimson,
+        color: AppTheme.combatEmberCrimson,
         icon: Icons.sensors_rounded,
         isLive: true,
       );
     case 'REGISTRATION_OPEN':
     case 'OPEN':
-    case 'PUBLISHED':
-    case 'APPROVED':
     case 'ACCEPTING_ENTRIES':
       return const EventStatusStyle(
         canonicalKey: 'REGISTRATION_OPEN',
         label: 'REGISTRATION OPEN',
         color: AppTheme.emerald,
         icon: Icons.how_to_reg_rounded,
+      );
+    case 'REGISTRATION_CLOSED':
+    case 'ENTRIES_CLOSED':
+      return const EventStatusStyle(
+        canonicalKey: 'REGISTRATION_CLOSED',
+        label: 'REGISTRATION CLOSED',
+        color: AppTheme.amber,
+        icon: Icons.lock_clock_outlined,
+      );
+    case 'PUBLISHED':
+    case 'APPROVED':
+    case 'RELEASED':
+      if (registrationOpen == true) {
+        return const EventStatusStyle(
+          canonicalKey: 'REGISTRATION_OPEN',
+          label: 'REGISTRATION OPEN',
+          color: AppTheme.emerald,
+          icon: Icons.how_to_reg_rounded,
+        );
+      }
+      if (registrationOpen == false) {
+        return const EventStatusStyle(
+          canonicalKey: 'REGISTRATION_CLOSED',
+          label: 'REGISTRATION CLOSED',
+          color: AppTheme.amber,
+          icon: Icons.lock_clock_outlined,
+        );
+      }
+      return const EventStatusStyle(
+        canonicalKey: 'PUBLISHED',
+        label: 'PUBLISHED',
+        color: AppTheme.mythicGold,
+        icon: Icons.campaign_outlined,
       );
     case 'WEIGH_IN':
     case 'WEIGH_IN_OPEN':
@@ -53,7 +91,7 @@ EventStatusStyle resolveEventStatusStyle(String? rawStatus) {
       return const EventStatusStyle(
         canonicalKey: 'WEIGH_IN',
         label: 'WEIGH-IN OPEN',
-        color: AppTheme.cyan,
+        color: AppTheme.glacialSteelBlue,
         icon: Icons.monitor_weight_outlined,
       );
     case 'COMPLETED':
@@ -73,9 +111,15 @@ EventStatusStyle resolveEventStatusStyle(String? rawStatus) {
         color: AppTheme.error,
         icon: Icons.cancel_outlined,
       );
+    case 'DRAFT':
+      return const EventStatusStyle(
+        canonicalKey: 'DRAFT',
+        label: 'DRAFT',
+        color: AppTheme.amber,
+        icon: Icons.edit_note_rounded,
+      );
     case 'UPCOMING':
     case 'SCHEDULED':
-    case 'DRAFT':
     default:
       return const EventStatusStyle(
         canonicalKey: 'SCHEDULED',
@@ -86,20 +130,25 @@ EventStatusStyle resolveEventStatusStyle(String? rawStatus) {
   }
 }
 
-/// Unified, WCAG-AA readable Event Status Badge (WO-08).
+/// Unified, WCAG-AA readable Event Status Badge (WO-08 / MYTH-01).
 class EventStatusBadge extends StatelessWidget {
   final String? status;
   final bool compact;
+  final bool? registrationOpen;
 
   const EventStatusBadge({
     super.key,
     required this.status,
     this.compact = false,
+    this.registrationOpen,
   });
 
   @override
   Widget build(BuildContext context) {
-    final spec = resolveEventStatusStyle(status);
+    final spec = resolveEventStatusStyle(
+      status,
+      registrationOpen: registrationOpen,
+    );
     return Semantics(
       label: 'Event status: ${spec.label}',
       child: Container(

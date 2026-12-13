@@ -1,14 +1,16 @@
-import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/theme/app_theme.dart';
@@ -20,28 +22,26 @@ class BlockedUsersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final blockedAsync = ref.watch(blockedUsersProvider);
+    final tokens = ArmSphereThemeTokens.of(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.passport),
-        leading: const CrystalBackButton(),
-        title: const Text('Blocked Users'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Blocked Users',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          RefreshIndicator(
-            onRefresh: () async => ref.invalidate(blockedUsersProvider),
-            child: blockedAsync.when(
+      body: RefreshIndicator(
+        color: tokens.primaryAccent,
+        backgroundColor: tokens.cardSurface,
+        onRefresh: () async => ref.invalidate(blockedUsersProvider),
+        child: blockedAsync.when(
           loading: () => const CrystalScreenLoadingView(
             itemCount: 4,
             cardHeight: 74,
@@ -50,7 +50,7 @@ class BlockedUsersScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(AppTheme.space20),
             children: [
               const SizedBox(height: 80),
-              const Icon(Icons.error_outline, size: 48, color: AppTheme.error),
+              Icon(Icons.error_outline, size: 48, color: tokens.combatCrimson),
               const SizedBox(height: 12),
               Text(
                 'Could not load blocked users',
@@ -102,7 +102,10 @@ class BlockedUsersScreen extends ConsumerWidget {
 
                 return RepaintBoundary(
                   child: ElevatedActionCard(
-                    padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16, vertical: AppTheme.space12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.space16,
+                      vertical: AppTheme.space12,
+                    ),
                     child: Row(
                       children: [
                         Container(
@@ -111,32 +114,44 @@ class BlockedUsersScreen extends ConsumerWidget {
                           decoration: BoxDecoration(
                             color: Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0x80E23B3B), width: 1.0),
+                            border: Border.all(
+                              color: tokens.combatCrimson.withValues(alpha: 0.5),
+                              width: 1.0,
+                            ),
                           ),
-                          child: const Icon(Icons.block, size: 20, color: AppTheme.error),
+                          child: Icon(
+                            Icons.block,
+                            size: 20,
+                            color: tokens.combatCrimson,
+                          ),
                         ),
                         const SizedBox(width: AppTheme.space14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              StaticSafeNameText(
                                 name,
-                                style: const TextStyle(
+                                maxLines: 2,
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 15,
-                                  color: AppTheme.textPrimary,
+                                  color: tokens.textPrimary,
                                 ),
                               ),
                               const SizedBox(height: AppTheme.space4),
                               Text(
                                 location.isEmpty ? 'Blocked User' : location,
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.textSecondary,
+                                ),
                               ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: AppTheme.space8),
                         OutlinedButton(
                           onPressed: id.isEmpty
                               ? null
@@ -155,8 +170,6 @@ class BlockedUsersScreen extends ConsumerWidget {
           },
         ),
       ),
-        ],
-      ),
     );
   }
 }
@@ -168,28 +181,26 @@ class MyTicketsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ticketsAsync = ref.watch(myTicketsProvider);
+    final tokens = ArmSphereThemeTokens.of(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.passport),
-        leading: const CrystalBackButton(),
-        title: const Text('My Tickets & Passes'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'My Tickets & Passes',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          RefreshIndicator(
-            onRefresh: () async => ref.invalidate(myTicketsProvider),
-            child: ticketsAsync.when(
+      body: RefreshIndicator(
+        color: tokens.primaryAccent,
+        backgroundColor: tokens.cardSurface,
+        onRefresh: () async => ref.invalidate(myTicketsProvider),
+        child: ticketsAsync.when(
           loading: () => const CrystalScreenLoadingView(
             itemCount: 3,
             cardHeight: 132,
@@ -198,7 +209,7 @@ class MyTicketsScreen extends ConsumerWidget {
             padding: const EdgeInsets.all(AppTheme.space20),
             children: [
               const SizedBox(height: 80),
-              const Icon(Icons.error_outline, size: 48, color: AppTheme.error),
+              Icon(Icons.error_outline, size: 48, color: tokens.combatCrimson),
               const SizedBox(height: 12),
               Text(
                 'Could not load tickets',
@@ -268,20 +279,24 @@ class MyTicketsScreen extends ConsumerWidget {
                                     color: Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: const Color(0x73D4AF37),
+                                      color: tokens.primaryAccent.withValues(alpha: 0.45),
                                       width: 1.0,
                                     ),
                                   ),
-                                  child: const Icon(Icons.confirmation_number, size: 20, color: AppTheme.goldPrimary),
+                                  child: Icon(
+                                    Icons.confirmation_number,
+                                    size: 20,
+                                    color: tokens.primaryAccent,
+                                  ),
                                 ),
                                 const SizedBox(width: AppTheme.space10),
-                                const Text(
+                                Text(
                                   'OFFICIAL PASS',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 1.0,
                                   ),
                                 ),
@@ -294,41 +309,65 @@ class MyTicketsScreen extends ConsumerWidget {
                           ],
                         ),
                         const SizedBox(height: AppTheme.space14),
-                        Text(
+                        StaticSafeNameText(
                           eventName,
-                          style: const TextStyle(
+                          maxLines: 2,
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
-                            color: AppTheme.textPrimary,
+                            color: tokens.textPrimary,
                           ),
                         ),
                         if (location.isNotEmpty) ...[
                           const SizedBox(height: AppTheme.space6),
                           Row(
                             children: [
-                              const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textMuted),
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: tokens.textMuted,
+                              ),
                               const SizedBox(width: AppTheme.space4),
-                              Text(location, style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
+                              Expanded(
+                                child: Text(
+                                  location,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ],
                         const SizedBox(height: AppTheme.space14),
-                        const Divider(color: Color(0x22FFFFFF), height: 1, thickness: 1),
+                        Divider(
+                          color: tokens.cardBorder,
+                          height: 1,
+                          thickness: 1,
+                        ),
                         const SizedBox(height: AppTheme.space10),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'VERIFIED ENTRY',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.success),
-                            ),
                             Text(
-                              startDate.length >= 10 ? startDate.substring(0, 10) : startDate,
-                              style: const TextStyle(
+                              'VERIFIED ENTRY',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.semanticEmerald,
+                              ),
+                            ),
+                            TabularMetricText(
+                              startDate.length >= 10
+                                  ? startDate.substring(0, 10)
+                                  : startDate,
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.textMuted,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: tokens.textMuted,
                               ),
                             ),
                           ],
@@ -341,8 +380,6 @@ class MyTicketsScreen extends ConsumerWidget {
             );
           },
         ),
-      ),
-        ],
       ),
     );
   }

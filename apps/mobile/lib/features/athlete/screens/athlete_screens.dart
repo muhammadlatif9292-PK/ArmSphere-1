@@ -6,23 +6,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/config/map_config.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_asset_image.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
+import '../../../core/widgets/mythic_shimmer_placeholder.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/achievements_section.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
 import '../../../core/providers/messaging_provider.dart';
+import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/visual_preferences_provider.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
@@ -30,6 +41,7 @@ import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
+import '../models/arena_athlete_summary.dart';
 import '../models/physical_biometrics.dart';
 import '../widgets/next_competition_card.dart';
 import '../../verification/models/verification_models.dart';
@@ -90,37 +102,31 @@ class AthleteDashboardScreen extends ConsumerStatefulWidget {
 class _AthleteDashboardScreenState
     extends ConsumerState<AthleteDashboardScreen> {
   bool _isRightArm = true;
-  int _intelDeckTab = 0; // 0: Recent Bouts, 1: Tournaments, 2: Global Top 3
+  int _intelDeckTab = 0; // 0: Recent Bouts, 1: Global Top 3
+
+  void _setActiveArm(bool rightArm) {
+    if (_isRightArm == rightArm) return;
+    HapticFeedback.selectionClick();
+    setState(() => _isRightArm = rightArm);
+    ref.read(rankingsArmProvider.notifier).state = rightArm ? 'RIGHT' : 'LEFT';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final authState = ref.watch(authProvider);
-    final profile = authState.userProfile ?? {};
-    final rawName = profile['displayName'] ??
-        profile['name'] ??
-        profile['fullName'] ??
-        profile['email']?.toString().split('@').first;
-    final displayName =
-        (rawName != null && rawName.toString().trim().isNotEmpty)
-            ? rawName.toString().trim()
-            : 'Athlete';
-    final role = profile['role']?.toString().toUpperCase();
-    const officialRoles = {
-      'REFEREE',
-      'PROVINCIAL_DIRECTOR',
-      'NATIONAL_DIRECTOR',
-      'SYSTEM_ADMIN'
-    };
-    final isOfficial = role != null && officialRoles.contains(role);
+    final profile = authState.userProfile ?? const <String, dynamic>{};
     final profileAsync = ref.watch(athleteProfileProvider);
-    final p = profileAsync.value ?? profile;
+    final arenaSwrMeta = ref.watch(arenaSwrMetaProvider);
+    final p = profileAsync.valueOrNull ?? profile;
     final myProfileId =
-        profileAsync.value?['id']?.toString() ?? profile['id']?.toString();
+        profileAsync.valueOrNull?['id']?.toString() ?? profile['id']?.toString();
     final matchesAsync = ref.watch(liveMatchesProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
     final myRegistrationsAsync = ref.watch(myRegistrationsProvider);
     final myTeamsAsync = ref.watch(myTeamsProvider);
     final conversationsAsync = ref.watch(conversationsProvider);
+    final notificationsAsync = ref.watch(notificationProvider);
     final rankingsAsync = ref.watch(rankingsProvider);
     final trainingLogsAsync = myProfileId == null
         ? const AsyncValue<List<Map<String, dynamic>>>.data([])
@@ -129,59 +135,6 @@ class _AthleteDashboardScreenState
         ? const AsyncValue<List<Map<String, dynamic>>>.data([])
         : ref.watch(trainingLogPRsProvider(myProfileId));
 
-    final myTeams = myTeamsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    final primaryTeamName = myTeams.isNotEmpty
-        ? (myTeams.first['name']?.toString().trim() ?? '')
-        : '';
-    final conversations =
-        conversationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    final bool hasUnreadMessages = conversations.any(
-      (c) => ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0,
-    );
-
-    // Resolved athlete telemetry metrics (truthful, no fabrication)
-    final rawRank = p['rank']?.toString().trim();
-    final hasRank = rawRank != null && rawRank.isNotEmpty;
-    final rank = hasRank ? '#$rawRank' : 'Unranked';
-    final rawDelta = p['rankDelta']?.toString().trim();
-    final rankDelta =
-        (rawDelta != null && rawDelta.isNotEmpty) ? '↑ $rawDelta' : null;
-
-    final weightVal = p['weightKg'] ?? p['weight'];
-    final weightKg = (weightVal is num) ? weightVal.toStringAsFixed(1) : null;
-
-    final winRateVal = p['winRate'];
-    final winRate = (winRateVal is num) ? winRateVal.toStringAsFixed(1) : null;
-
-    final rawArm = p['armDominance']?.toString().trim() ??
-        p['dominantArm']?.toString().trim();
-    final dominantArm = (rawArm != null && rawArm.isNotEmpty) ? rawArm : null;
-
-    final rawClub =
-        p['club']?.toString().trim() ?? p['clubName']?.toString().trim();
-    final clubName = primaryTeamName.isNotEmpty
-        ? primaryTeamName
-        : ((rawClub != null && rawClub.isNotEmpty)
-            ? rawClub
-            : 'No club registered');
-
-    final rawCountry = p['country']?.toString().trim();
-    final country =
-        (rawCountry != null && rawCountry.isNotEmpty) ? rawCountry : null;
-
-    final rawRightElo = (p['rightArmElo'] as num?)?.toInt() ??
-        (p['eloRating'] as num?)?.toInt();
-    final rawLeftElo =
-        (p['leftArmElo'] as num?)?.toInt() ?? (p['eloRating'] as num?)?.toInt();
-    final currentElo = _isRightArm ? rawRightElo : rawLeftElo;
-    final eloDelta = (p['eloDelta'] as num?)?.toInt();
-    // Other arm's rating, shown only from the arm-specific field (never from
-    // the generic eloRating fallback, which would read as arm-specific).
-    final specificRightElo = (p['rightArmElo'] as num?)?.toInt();
-    final specificLeftElo = (p['leftArmElo'] as num?)?.toInt();
-    final otherArmElo = _isRightArm ? specificLeftElo : specificRightElo;
-    final otherArmLabel = _isRightArm ? 'LEFT' : 'RIGHT';
-
     VisualPreferencesState visualPrefs;
     try {
       visualPrefs = ref.watch(visualPreferencesProvider);
@@ -189,53 +142,113 @@ class _AthleteDashboardScreenState
       visualPrefs = const VisualPreferencesState();
     }
 
+    final myTeams = myTeamsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final conversations =
+        conversationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final bool hasUnreadMessages = conversations.any(
+      (c) => ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0,
+    );
+    final notifications =
+        notificationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final bool hasUnreadNotifications = notifications.any((n) {
+      if (n.containsKey('isRead')) return n['isRead'] == false;
+      if (n.containsKey('read')) return n['read'] == false;
+      if (n.containsKey('readAt')) return n['readAt'] == null;
+      return false;
+    });
+
+    // Single canonical Athlete summary powering Hero, ELO, Standing & Team
+    final ArenaAthleteSummary summary = resolveArenaAthleteSummary(
+      authProfile: profile,
+      athleteProfile: profileAsync.valueOrNull ?? const <String, dynamic>{},
+      myTeams: myTeams,
+      customPortraitImage: visualPrefs.customPortraitImage,
+    );
+
+    final int? currentElo = summary.activeArmElo(_isRightArm);
+    final int? otherArmElo = summary.otherArmElo(_isRightArm);
+    final String otherArmLabel = _isRightArm ? 'LEFT' : 'RIGHT';
+
+    final registrations =
+        myRegistrationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final tournaments =
+        tournamentsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final activeRegistrations = resolveActiveRegistrationSummaries(
+      registrations: registrations,
+      tournaments: tournaments,
+    );
+    final nextCompetitionSummary = resolveNextCompetitionSummary(
+      registrations: registrations,
+      tournaments: tournaments,
+    );
+
+    final ArenaTrainingPreviewSummary trainingPreview =
+        resolveArenaTrainingPreview(
+      trainingLogs:
+          trainingLogsAsync.valueOrNull ?? const <Map<String, dynamic>>[],
+      prs: prsAsync.valueOrNull ?? const <Map<String, dynamic>>[],
+    );
+
+    final bool isEmptyFirstLoad =
+        profileAsync.isLoading && !profileAsync.hasValue && profile.isEmpty;
+    final bool isEmptyFirstError =
+        profileAsync.hasError && !profileAsync.hasValue && profile.isEmpty;
+
     final bool insideRootShell = MainShellScope.isInsideShell(context);
     final double bottomDockGap = insideRootShell
         ? (kFloatingDockTotalHeight - 34.0)
         : 0.0;
 
     return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+      backgroundColor: tokens.canvas,
       extendBody: true,
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Full-Screen Crystal-Clear Functional Arena Backdrop (Zero Blur, 100% Sharp)
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.arena),
+          // Dual-theme Arena Backdrop (`bg_arena_mythic_obsidian.webp` in Forged Mythic,
+          // `stageArena9x16` in Classic Arena — zero BackdropFilter, guaranteed gradient fallback)
+          Positioned.fill(
+            child: CrystalStageBackdrop(
+              domain: ArmSphereStageDomain.arena,
+              scrimOpacity: tokens.isForgedMythic ? 0.46 : null,
+            ),
           ),
           SafeArea(
             bottom: false,
             child: Column(
               children: [
                 // ========================================================
-                // TOP MINIMAL BRAND HEADER (FIXED ABOVE VAPOR SCROLL VIEWPORT)
+                // TOP MINIMAL BRAND HEADER (Search, Inbox & Notifications)
                 // ========================================================
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: _buildBrandHeader(
                     context,
                     profile,
-                    displayName,
+                    summary.displayName,
                     hasUnreadMessages: hasUnreadMessages,
+                    hasUnreadNotifications: hasUnreadNotifications,
                   ),
                 ),
                 Expanded(
                   child: CrystalVaporDissolve(
                     bottomMargin: bottomDockGap,
                     child: RefreshIndicator(
-                      color: AppTheme.crimson,
-                      backgroundColor: AppTheme.cardSurface,
+                      color: tokens.primaryAccent,
+                      backgroundColor: tokens.cardSurface,
                       onRefresh: () async {
                         HapticFeedback.mediumImpact();
-                        ref.invalidate(athleteProfileProvider);
+                        await Future.wait([
+                          ref.read(athleteProfileProvider.notifier).refresh(),
+                          ref.read(conversationsProvider.notifier).refresh(),
+                          ref.read(rankingsProvider.notifier).refresh(),
+                        ]);
                         ref.invalidate(liveMatchesProvider);
                         ref.invalidate(tournamentProvider);
                         ref.invalidate(myRegistrationsProvider);
                         ref.invalidate(myTeamsProvider);
-                        ref.invalidate(conversationsProvider);
-                        ref.invalidate(rankingsProvider);
+                        ref.invalidate(notificationProvider);
                         if (myProfileId != null) {
                           ref.invalidate(trainingLogProvider(myProfileId));
                           ref.invalidate(trainingLogPRsProvider(myProfileId));
@@ -246,184 +259,346 @@ class _AthleteDashboardScreenState
                             'athlete_dashboard_scroll_view'),
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 66),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-              // ========================================================
-              // 1. IMMERSIVE ATHLETE CINEMATIC STAGE BANNER
-              // ========================================================
-              _buildAthleteCinematicBanner(
-                context: context,
-                displayName: displayName,
-                rank: rank,
-                rankDelta: rankDelta,
-                hasRank: hasRank,
-                weightKg: weightKg,
-                winRate: winRate,
-                dominantArm: dominantArm,
-                clubName: clubName,
-                country: country,
-                currentElo: currentElo,
-                eloDelta: eloDelta,
-                isRightArm: _isRightArm,
-                heroConfig: visualPrefs.resolveAthleteHeroConfig(
-                  profileAvatarUrl: visualPrefs.customPortraitImage ??
-                      (p['profilePhoto'] ??
-                              p['avatarUrl'] ??
-                              profile['avatarUrl'])
-                          ?.toString(),
-                ),
-                avatarUrl: visualPrefs.customPortraitImage ??
-                    (p['profilePhoto'] ??
-                            p['avatarUrl'] ??
-                            profile['avatarUrl'])
-                        ?.toString(),
-                cardBannerImage: visualPrefs.effectiveCardBannerImage,
-                verificationStatus:
-                    ref.watch(verificationStatusProvider).valueOrNull,
-                profileMap: p.isNotEmpty ? p : profile,
-                onVerificationTap: () {
-                  HapticFeedback.selectionClick();
-                  context.push('/verification');
-                },
-                hasTeamAffiliation: primaryTeamName.isNotEmpty,
-                onTeamTap: () {
-                  HapticFeedback.selectionClick();
-                  context.push('/teams');
-                },
-                onQrTap: () => OfficialQrPassSheet.show(
-                  context: context,
-                  ref: ref,
-                ),
-              ),
-              const SizedBox(height: AppTheme.space16),
+                        child: isEmptyFirstLoad
+                            ? _buildArenaFirstLoadSkeleton(tokens)
+                            : isEmptyFirstError
+                                ? _buildArenaFirstLoadError(
+                                    tokens: tokens,
+                                    onRetry: () => ref
+                                        .read(athleteProfileProvider.notifier)
+                                        .refresh(),
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      MythicSwrStatusBanner(
+                                        meta: arenaSwrMeta,
+                                        refreshingLabel:
+                                            'Syncing Arena telemetry…',
+                                        errorLabel:
+                                            'Showing cached Arena profile · Refresh failed',
+                                        onRetry: () => ref
+                                            .read(
+                                                athleteProfileProvider.notifier)
+                                            .refresh(),
+                                      ),
+                                      // ========================================================
+                                      // 1. CANONICAL ATHLETE HERO IDENTITY CARD
+                                      // ========================================================
+                                      _buildAthleteCinematicBanner(
+                                        context: context,
+                                        summary: summary,
+                                        currentElo: currentElo,
+                                        isRightArm: _isRightArm,
+                                        onToggleArm: () =>
+                                            _setActiveArm(!_isRightArm),
+                                        heroConfig: visualPrefs
+                                            .resolveAthleteHeroConfig(
+                                          profileAvatarUrl: summary.avatarUrl,
+                                        ),
+                                        cardBannerImage: visualPrefs
+                                            .effectiveCardBannerImage,
+                                        verificationStatus: ref
+                                            .watch(verificationStatusProvider)
+                                            .valueOrNull,
+                                        profileMap: p.isNotEmpty ? p : profile,
+                                        onVerificationTap: () {
+                                          HapticFeedback.selectionClick();
+                                          context.push('/verification');
+                                        },
+                                        onTeamTap: () {
+                                          HapticFeedback.selectionClick();
+                                          if (summary.primaryTeamId != null &&
+                                              summary
+                                                  .primaryTeamId!.isNotEmpty) {
+                                            context.push(
+                                                '/teams/${summary.primaryTeamId}');
+                                          } else {
+                                            context.push('/teams');
+                                          }
+                                        },
+                                        onQrTap: () => OfficialQrPassSheet.show(
+                                          context: context,
+                                          ref: ref,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppTheme.space16),
 
-              // ========================================================
-              // 2. DUAL-ARM ELO & COMBAT READINESS TELEMETRY RAIL
-              // ========================================================
-              const Text(
-                'COMPETITIVE STANDING',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  letterSpacing: 0.8,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 10.5,
-                  color: AppTheme.textMuted,
-                ),
-              ),
-              const SizedBox(height: 10),
-              _buildCombatTelemetryDual(
-                context: context,
-                currentElo: currentElo,
-                eloDelta: eloDelta,
-                otherArmElo: otherArmElo,
-                otherArmLabel: otherArmLabel,
-                trainingLogsAsync: trainingLogsAsync,
-                myProfileId: myProfileId,
-              ),
-              const SizedBox(height: AppTheme.space16),
+                                      // ========================================================
+                                      // 2. DUAL-ARM ELO & 9-LIFT TRAINING/PR RAIL
+                                      // ========================================================
+                                      Text(
+                                        'COMPETITIVE STANDING',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          letterSpacing: 0.8,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 10.5,
+                                          color: tokens.textMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _buildCombatTelemetryDual(
+                                        context: context,
+                                        summary: summary,
+                                        currentElo: currentElo,
+                                        otherArmElo: otherArmElo,
+                                        otherArmLabel: otherArmLabel,
+                                        trainingLogsAsync: trainingLogsAsync,
+                                        prsAsync: prsAsync,
+                                        trainingPreview: trainingPreview,
+                                        myProfileId: myProfileId,
+                                      ),
+                                      const SizedBox(height: AppTheme.space16),
 
-              // ========================================================
-              // 3. LIVE NEXT COMPETITION HUB (WIRED TO REGISTRATIONS & EVENTS)
-              // ========================================================
-              ArenaNextCompetitionCard(
-                summary: resolveNextCompetitionSummary(
-                  registrations: myRegistrationsAsync.valueOrNull ??
-                      const <Map<String, dynamic>>[],
-                  tournaments: tournamentsAsync.valueOrNull ??
-                      const <Map<String, dynamic>>[],
-                ),
-              ),
-              const SizedBox(height: AppTheme.space16),
+                                      // ========================================================
+                                      // 3. CONTEXTUAL NEXT COMPETITION HUB
+                                      // ========================================================
+                                      ArenaNextCompetitionCard(
+                                        summary: nextCompetitionSummary,
+                                        activeRegistrations:
+                                            activeRegistrations,
+                                        ref: ref,
+                                      ),
+                                      const SizedBox(height: AppTheme.space16),
 
-              // ========================================================
-              // 4. UNIFIED INTELLIGENCE DECK (RECENT BOUTS & RANKINGS)
-              // ========================================================
-              _buildIntelligenceDeck(
-                context: context,
-                matchesAsync: matchesAsync,
-                rankingsAsync: rankingsAsync,
-                myProfileId: myProfileId,
-              ),
-              const SizedBox(height: AppTheme.space24),
+                                      // ========================================================
+                                      // 4. ACTIVITY DECK (RECENT BOUTS & TOP STANDINGS)
+                                      // ========================================================
+                                      _buildIntelligenceDeck(
+                                        context: context,
+                                        matchesAsync: matchesAsync,
+                                        rankingsAsync: rankingsAsync,
+                                        myProfileId: myProfileId,
+                                      ),
+                                      const SizedBox(height: AppTheme.space24),
 
-              // ========================================================
-              // 6. PERSONAL RECORDS & LIFTS (TABULAR NUMBERS)
-              // ========================================================
-              prsAsync.maybeWhen(
-                data: (prs) {
-                  if (prs.isEmpty) return const SizedBox.shrink();
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'PERSONAL RECORDS & LIFTS',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          letterSpacing: 0.8,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 10.5,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final pr in prs)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: AppTheme.machinedTitaniumDecoration(
-                                radius: 10,
-                                borderColor: AppTheme.borderTitanium,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _prettyExercise(
-                                        pr['exerciseType']?.toString()),
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontBody,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.textPrimary,
-                                    ),
+                                      // ========================================================
+                                      // 5. 9-LIFT PERSONAL RECORDS PREVIEW (TABULAR NUMBERS)
+                                      // ========================================================
+                                      if (trainingPreview.topPrs.isNotEmpty)
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Text(
+                                                  'PERSONAL RECORDS & LIFTS',
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        AppTheme.fontDisplay,
+                                                    letterSpacing: 0.8,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 10.5,
+                                                    color: tokens.textMuted,
+                                                  ),
+                                                ),
+                                                GestureDetector(
+                                                  onTap: () {
+                                                    HapticFeedback
+                                                        .selectionClick();
+                                                    if (myProfileId != null) {
+                                                      context.push(
+                                                          '/athlete/$myProfileId/training-log');
+                                                    }
+                                                  },
+                                                  child: Text(
+                                                    '9-LIFT LOG',
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontDisplay,
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: 0.7,
+                                                      color:
+                                                          tokens.primaryAccent,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 10),
+                                            Wrap(
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: [
+                                                for (final pr in trainingPreview
+                                                    .topPrs)
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 8,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: tokens.cardSurface
+                                                          .withValues(
+                                                              alpha: 0.92),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              10),
+                                                      border: Border.all(
+                                                        color:
+                                                            tokens.cardBorder,
+                                                        width: 1.0,
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Text(
+                                                          pr.exerciseLabel,
+                                                          style: TextStyle(
+                                                            fontFamily: AppTheme
+                                                                .fontBody,
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: tokens
+                                                                .textPrimary,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 8),
+                                                        TabularMetricText(
+                                                          pr.formattedWeight,
+                                                          style: TextStyle(
+                                                            fontFamily: AppTheme
+                                                                .fontDisplay,
+                                                            fontSize: 13,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: tokens
+                                                                .primaryAccent,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 20),
+                                          ],
+                                        ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '${(pr['weightKg'] as num?)?.toInt() ?? '—'} kg',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppTheme.goldPrimary,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures()
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                  );
-                },
-                orElse: () => const SizedBox.shrink(),
-              ),
-                          ],
-                        ),
                       ),
                     ),
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArenaFirstLoadSkeleton(ArmSphereThemeTokens tokens) {
+    return MythicShimmerScope(
+      child: Column(
+        key: const ValueKey<String>('arena_first_load_skeleton'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          MythicShimmerPlaceholder(
+            width: double.infinity,
+            height: 224,
+            borderRadius: 20,
+          ),
+          SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                flex: 6,
+                child: MythicShimmerPlaceholder(
+                  width: double.infinity,
+                  height: 136,
+                  borderRadius: 18,
+                ),
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                flex: 4,
+                child: MythicShimmerPlaceholder(
+                  width: double.infinity,
+                  height: 136,
+                  borderRadius: 18,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 16),
+          MythicShimmerPlaceholder(
+            width: double.infinity,
+            height: 144,
+            borderRadius: 18,
+          ),
+          SizedBox(height: 16),
+          MythicShimmerPlaceholder(
+            width: double.infinity,
+            height: 180,
+            borderRadius: 18,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildArenaFirstLoadError({
+    required ArmSphereThemeTokens tokens,
+    required VoidCallback onRetry,
+  }) {
+    return ForgedSurfaceCard(
+      key: const ValueKey<String>('arena_first_load_error'),
+      padding: const EdgeInsets.all(20),
+      edgeAccent: tokens.combatCrimson,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.cloud_off_rounded,
+                color: tokens.combatCrimson,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Unable to load Arena profile',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Check your connection and retry to sync your official ratings, registrations, and bouts.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: tokens.textSecondary,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          CrystalActionButton(
+            label: 'RETRY ARENA SYNC',
+            icon: Icons.refresh_rounded,
+            accentColor: tokens.primaryAccent,
+            expand: true,
+            onPressed: onRetry,
           ),
         ],
       ),
@@ -438,7 +613,9 @@ class _AthleteDashboardScreenState
     Map<String, dynamic> profile,
     String displayName, {
     bool hasUnreadMessages = false,
+    bool hasUnreadNotifications = false,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -450,18 +627,17 @@ class _AthleteDashboardScreenState
               Expanded(
                 child: Row(
                   children: [
-                    // 40x40 Team Crest Emblem framed in 1px #4DD4AF37 gold/titanium border
+                    // 40x40 Crest Emblem framed in 1px metallic gold border
                     Container(
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        color: Colors.transparent,
+                        color: tokens.cardSurface.withValues(alpha: 0.72),
                         border: Border.all(
-                          color: const Color(0x73D4AF37),
+                          color: tokens.primaryAccent.withValues(alpha: 0.50),
                           width: 1.0,
                         ),
-                        boxShadow: const [],
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(9),
@@ -478,7 +654,7 @@ class _AthleteDashboardScreenState
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
+                        children: [
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
@@ -489,7 +665,7 @@ class _AthleteDashboardScreenState
                                 fontSize: 17,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 1.4,
-                                color: AppTheme.textPure,
+                                color: tokens.textPrimary,
                                 height: 1.0,
                               ),
                             ),
@@ -505,6 +681,7 @@ class _AthleteDashboardScreenState
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildGlassIconChip(
+                    key: const ValueKey('arena_header_inbox_button'),
                     icon: Icons.mail_outline_rounded,
                     hasBadge: hasUnreadMessages,
                     tooltip: 'Inbox',
@@ -515,8 +692,9 @@ class _AthleteDashboardScreenState
                   ),
                   const SizedBox(width: 6),
                   _buildGlassIconChip(
+                    key: const ValueKey('arena_header_notifications_button'),
                     icon: Icons.notifications_none_rounded,
-                    hasBadge: true,
+                    hasBadge: hasUnreadNotifications,
                     tooltip: 'Notifications',
                     onTap: () {
                       HapticFeedback.selectionClick();
@@ -525,12 +703,13 @@ class _AthleteDashboardScreenState
                   ),
                   const SizedBox(width: 6),
                   _buildGlassIconChip(
+                    key: const ValueKey('arena_header_search_button'),
                     icon: Icons.search_rounded,
                     hasBadge: false,
-                    tooltip: 'Discover & Search',
+                    tooltip: 'Search Athletes',
                     onTap: () {
                       HapticFeedback.selectionClick();
-                      MainShellScope.goToMainTabByPath(context, '/discover');
+                      context.push('/search');
                     },
                   ),
                 ],
@@ -543,18 +722,20 @@ class _AthleteDashboardScreenState
   }
 
   Widget _buildGlassIconChip({
+    Key? key,
     required IconData icon,
     required bool hasBadge,
     required String tooltip,
     required VoidCallback onTap,
   }) {
-    // 38x38px circular smoked-crystal pill (#99070A11 fill, 1px #26FFFFFF specular border)
+    final tokens = ArmSphereThemeTokens.of(context);
     return Semantics(
       button: true,
       label: tooltip,
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
+        key: key,
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -566,14 +747,13 @@ class _AthleteDashboardScreenState
               height: 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.transparent,
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-                boxShadow: const [],
+                color: tokens.cardSurface.withValues(alpha: 0.72),
+                border: Border.all(color: tokens.cardBorder, width: 1.0),
               ),
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Icon(icon, size: 18, color: AppTheme.textPrimary),
+                  Icon(icon, size: 18, color: tokens.textPrimary),
                   if (hasBadge)
                     Positioned(
                       top: 8,
@@ -581,9 +761,9 @@ class _AthleteDashboardScreenState
                       child: Container(
                         width: 6,
                         height: 6,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppTheme.crimson,
+                          color: tokens.combatCrimson,
                         ),
                       ),
                     ),
@@ -597,200 +777,36 @@ class _AthleteDashboardScreenState
   }
 
   // ---------------------------------------------------------------------------
-  // Sanctioned Arena Environmental Anchor (Titanium Luxe Glass)
-  // ---------------------------------------------------------------------------
-  Widget _buildSanctionedArenaRadar(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
-    final isStacked = textScale >= 1.45;
-
-    final exploreButton = TactilePressWrapper(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        MainShellScope.goToMainTabByPath(context, '/tournaments');
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: AppTheme.machinedTitaniumDecoration(
-          radius: 10,
-          borderColor: AppTheme.borderTitanium,
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Explore',
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontWeight: FontWeight.w700,
-                fontSize: 11,
-                color: AppTheme.goldPrimary,
-              ),
-            ),
-            SizedBox(width: 4),
-            Icon(Icons.arrow_forward_ios, size: 9, color: AppTheme.goldPrimary),
-          ],
-        ),
-      ),
-    );
-
-    return Container(
-      // minHeight (not a fixed height) so the card grows with text scale
-      // instead of overflowing at 1.4x.
-      constraints: const BoxConstraints(minHeight: 96),
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0x38FFFFFF),
-          width: 1.0,
-        ),
-        boxShadow: const [],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Dedicated Arena Radar artwork (`arena.home.radar_card` / 1920x820):
-            // Dark text-safe zone on the left, spotlighted competition table on the right-center.
-            Positioned.fill(
-              child: ArmSphereImage(
-                assetPath: ArmSphereAssets.resolveSemanticAsset(
-                  ArmSphereAssets.semanticArenaHomeRadarCard,
-                ),
-                fit: BoxFit.cover,
-                alignment: const Alignment(0.45, 0.0),
-                fallbackAsset: ArmSphereAssets.heroArena,
-                excludeFromSemantics: true,
-              ),
-            ),
-            // Subtle pure-black legibility fade (x: 0.0 -> 0.55):
-            // Protects left-side text while keeping the right 3D table subject 100% crystal-clear.
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    stops: [0.0, 0.55, 1.0],
-                    colors: [
-                      Color(0x80000000),
-                      Color(0x00000000),
-                      Color(0x00000000),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Content overlay constrained to left 58% dark safe zone so the 3D spotlighted
-            // table and jumbotron on the right remain completely visible.
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: isStacked ? 1.0 : 0.58,
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: AppTheme.goldPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Flexible(
-                            child: Text(
-                              'SANCTIONED ARENA RADAR',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                letterSpacing: 0.8,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 9.5,
-                                color: AppTheme.goldPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      const Text(
-                        'Championship Arena Active',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPure,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: exploreButton,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // 1. Immersive Athlete Cinematic Stage Banner (profile.athlete.dashboard_hero)
+  // 1. Canonical Athlete Hero Identity Card (profile.athlete.dashboard_hero)
   // ---------------------------------------------------------------------------
   Widget _buildAthleteCinematicBanner({
     required BuildContext context,
-    required String displayName,
-    required String rank,
-    required String? rankDelta,
-    required bool hasRank,
-    required String? weightKg,
-    required String? winRate,
-    required String? dominantArm,
-    required String clubName,
-    required String? country,
+    required ArenaAthleteSummary summary,
     int? currentElo,
-    int? eloDelta,
     bool isRightArm = true,
+    VoidCallback? onToggleArm,
     AthleteHeroImageConfig? heroConfig,
-    String? avatarUrl,
     String? cardBannerImage,
     VerificationStatusSummary? verificationStatus,
     Map<String, dynamic>? profileMap,
     VoidCallback? onVerificationTap,
-    bool hasTeamAffiliation = false,
     VoidCallback? onTeamTap,
     VoidCallback? onQrTap,
   }) {
-    final rankDigits = rank.replaceAll(RegExp(r'[^0-9]'), '');
-    final rankInt = int.tryParse(rankDigits);
-    final isPodium = hasRank && rankInt != null && rankInt >= 1 && rankInt <= 3;
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool isPodium = summary.isPodium;
 
     final effectiveConfig = heroConfig ??
         const VisualPreferencesState().resolveAthleteHeroConfig(
-          profileAvatarUrl: avatarUrl,
+          profileAvatarUrl: summary.avatarUrl,
           cardBannerOverride: cardBannerImage ??
               ArmSphereAssets.semanticProfileAthleteDashboardHero,
         );
 
     final bannerSource = effectiveConfig.backgroundSource;
     final subjectSource = effectiveConfig.subjectSource;
-    final hasPortraitSubject = effectiveConfig.mode ==
+    final bool hasPortraitSubject =
+        effectiveConfig.mode ==
             AthleteHeroPresentationMode.portraitSubjectWithStage &&
         subjectSource != null &&
         subjectSource.isNotEmpty;
@@ -799,21 +815,20 @@ class _AthleteDashboardScreenState
       key: const ValueKey('profile.athlete.dashboard_hero'),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.cardSurface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isPodium
-              ? const Color(0x73D4AF37)
-              : const Color(0x38FFFFFF),
+              ? tokens.primaryAccent.withValues(alpha: 0.60)
+              : tokens.cardBorder,
           width: 1.0,
         ),
-        boxShadow: const [],
       ),
       child: Stack(
         fit: StackFit.passthrough,
         children: [
           // ===================================================================
-          // LAYER 1 & 2: Full-Card Integrated Artwork + Adaptive Scrims
+          // LAYER 1 & 2: Full-Card Artwork / Mythic Silhouette + Adaptive Scrims
           // ===================================================================
           Positioned.fill(
             child: ClipRRect(
@@ -822,42 +837,57 @@ class _AthleteDashboardScreenState
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    // 1A. Continuous Full-Card Background Artwork at 100% Native Opacity
-                    // Resolved via semantic ID `profile.athlete.dashboard_hero`
-                    bannerSource.startsWith('assets/')
-                        ? ArmSphereImage(
-                            assetPath: bannerSource,
-                            fit: effectiveConfig.backgroundFit,
-                            alignment: effectiveConfig.backgroundAlignment,
-                            fallbackAsset:
-                                ArmSphereAssets.heroAthleteDashboard,
-                            semanticLabel: hasPortraitSubject
-                                ? null
-                                : 'Athlete Hero Artwork: $displayName',
-                            excludeFromSemantics: hasPortraitSubject,
-                          )
-                        : ArmSphereImage(
-                            imageUrl: bannerSource,
-                            fallbackAsset:
-                                ArmSphereAssets.heroAthleteDashboard,
-                            fit: effectiveConfig.backgroundFit,
-                            alignment: effectiveConfig.backgroundAlignment,
-                            semanticLabel: hasPortraitSubject
-                                ? null
-                                : 'Athlete Hero Artwork: $displayName',
-                            excludeFromSemantics: hasPortraitSubject,
+                    // 1A. Continuous Background Artwork (Classic Arena stage or Forged Obsidian base)
+                    if (tokens.isClassicArena)
+                      bannerSource.startsWith('assets/')
+                          ? ArmSphereImage(
+                              assetPath: bannerSource,
+                              fit: effectiveConfig.backgroundFit,
+                              alignment: effectiveConfig.backgroundAlignment,
+                              fallbackAsset:
+                                  ArmSphereAssets.heroAthleteDashboard,
+                              semanticLabel: hasPortraitSubject
+                                  ? null
+                                  : 'Athlete Hero Artwork: ${summary.displayName}',
+                              excludeFromSemantics: hasPortraitSubject,
+                            )
+                          : ArmSphereImage(
+                              imageUrl: bannerSource,
+                              fallbackAsset:
+                                  ArmSphereAssets.heroAthleteDashboard,
+                              fit: effectiveConfig.backgroundFit,
+                              alignment: effectiveConfig.backgroundAlignment,
+                              semanticLabel: hasPortraitSubject
+                                  ? null
+                                  : 'Athlete Hero Artwork: ${summary.displayName}',
+                              excludeFromSemantics: hasPortraitSubject,
+                            )
+                    else
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              tokens.warmEmberAccent.withValues(alpha: 0.72),
+                              tokens.cardSurface,
+                              tokens.canvas,
+                            ],
+                            stops: const [0.0, 0.48, 1.0],
                           ),
+                        ),
+                      ),
 
-                    // 1B. Portrait / Square Athlete Subject Stage (when a distinct
-                    // portrait or square athlete photo is supplied). Never stretches
-                    // the portrait across the 16:9 card; instead blends its right
-                    // and bottom edges naturally into the atmospheric stage.
+                    // 1B. Athlete Portrait Subject Stage:
+                    // - Real uploaded/profile photo when available
+                    // - Forged Mythic `avatar_forged_silhouette_default.webp` (with native initials
+                    //   gradient fallback) whenever no real photo exists
                     if (hasPortraitSubject)
                       Align(
                         alignment: Alignment.topLeft,
                         child: FractionallySizedBox(
-                          widthFactor: 0.48,
-                          heightFactor: 0.88,
+                          widthFactor: 0.46,
+                          heightFactor: 0.86,
                           child: ShaderMask(
                             shaderCallback: (Rect bounds) {
                               return const LinearGradient(
@@ -883,12 +913,14 @@ class _AthleteDashboardScreenState
                                     Colors.white,
                                     Colors.transparent,
                                   ],
-                                  stops: [0.0, 0.72, 1.0],
+                                  stops: [0.0, 0.74, 1.0],
                                 ).createShader(bounds);
                               },
                               blendMode: BlendMode.dstIn,
                               child: subjectSource.startsWith('assets/')
                                   ? ArmSphereImage(
+                                      key: const ValueKey(
+                                          'arena_hero_real_avatar'),
                                       assetPath: subjectSource,
                                       fit: effectiveConfig.subjectFit,
                                       alignment:
@@ -896,9 +928,11 @@ class _AthleteDashboardScreenState
                                       fallbackAsset:
                                           ArmSphereAssets.defaultAvatar,
                                       semanticLabel:
-                                          'Athlete Avatar: $displayName',
+                                          'Athlete Avatar: ${summary.displayName}',
                                     )
                                   : ArmSphereImage(
+                                      key: const ValueKey(
+                                          'arena_hero_real_avatar'),
                                       imageUrl: subjectSource,
                                       fit: effectiveConfig.subjectFit,
                                       alignment:
@@ -906,16 +940,69 @@ class _AthleteDashboardScreenState
                                       fallbackAsset:
                                           ArmSphereAssets.defaultAvatar,
                                       semanticLabel:
-                                          'Athlete Avatar: $displayName',
+                                          'Athlete Avatar: ${summary.displayName}',
                                     ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (!hasPortraitSubject && tokens.isForgedMythic)
+                      Align(
+                        alignment: Alignment.topLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.46,
+                          heightFactor: 0.86,
+                          child: ShaderMask(
+                            shaderCallback: (Rect bounds) {
+                              return const LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                colors: [
+                                  Colors.white,
+                                  Colors.white,
+                                  Color(0x70FFFFFF),
+                                  Colors.transparent,
+                                ],
+                                stops: [0.0, 0.58, 0.82, 1.0],
+                              ).createShader(bounds);
+                            },
+                            blendMode: BlendMode.dstIn,
+                            child: ShaderMask(
+                              shaderCallback: (Rect bounds) {
+                                return const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.white,
+                                    Colors.white,
+                                    Colors.transparent,
+                                  ],
+                                  stops: [0.0, 0.76, 1.0],
+                                ).createShader(bounds);
+                              },
+                              blendMode: BlendMode.dstIn,
+                              child: MythicAssetImage(
+                                key: const ValueKey(
+                                    'arena_hero_default_avatar'),
+                                visualSlot:
+                                    ArmSphereVisualSlot.defaultFighterAvatar,
+                                fit: BoxFit.cover,
+                                alignment: Alignment.topCenter,
+                                enableEmberAccent: true,
+                                excludeFromSemantics: false,
+                                semanticLabel:
+                                    'Athlete Silhouette: ${summary.displayName}',
+                                fallbackChild: _HeroInitialsFallback(
+                                  initials: summary.initials,
+                                  tokens: tokens,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
 
-                    // 2A. Left-to-Right Directional Readability Scrim:
-                    // Keeps the left athlete 3D subject zone (0%–45%) 100% crystal-clear with zero haze
-                    // while anchoring the right-side 55% athlete dossier text with pure-black legibility fade.
+                    // 2A. Left-to-Right Directional Readability Scrim
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -923,16 +1010,16 @@ class _AthleteDashboardScreenState
                           end: Alignment.centerRight,
                           colors: [
                             Color(0x00000000),
-                            Color(0x00000000),
-                            Color(0x80000000),
-                            Color(0x99000000),
+                            Color(0x18000000),
+                            Color(0x90000000),
+                            Color(0xB2000000),
                           ],
-                          stops: [0.0, 0.45, 0.56, 1.0],
+                          stops: [0.0, 0.40, 0.56, 1.0],
                         ),
                       ),
                     ),
 
-                    // 2B. Bottom-Third Vignette Scrim protecting the 4-stat performance ribbon
+                    // 2B. Bottom-Third Vignette Scrim protecting the performance ribbon
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -941,9 +1028,9 @@ class _AthleteDashboardScreenState
                           colors: [
                             Color(0x00000000),
                             Color(0x00000000),
-                            Color(0x99000000),
+                            Color(0xAD000000),
                           ],
-                          stops: [0.0, 0.65, 1.0],
+                          stops: [0.0, 0.62, 1.0],
                         ),
                       ),
                     ),
@@ -954,7 +1041,7 @@ class _AthleteDashboardScreenState
           ),
 
           // Specular top hairline rim highlight
-          const Positioned(
+          Positioned(
             top: 0,
             left: 0,
             right: 0,
@@ -963,30 +1050,30 @@ class _AthleteDashboardScreenState
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Color(0x00DAE2EB),
-                    Color(0x48DAE2EB),
-                    Color(0x00DAE2EB),
+                    tokens.cardTopHighlight.withValues(alpha: 0.0),
+                    tokens.cardTopHighlight,
+                    tokens.cardTopHighlight.withValues(alpha: 0.0),
                   ],
-                  stops: [0.0, 0.5, 1.0],
+                  stops: const [0.0, 0.5, 1.0],
                 ),
               ),
             ),
           ),
 
           // Background Rank Watermark (only if athlete has verified ranking)
-          if (hasRank)
+          if (summary.hasRank)
             Positioned(
               right: -4,
               bottom: -20,
               child: IgnorePointer(
                 child: Text(
-                  rank,
+                  summary.rankLabel,
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 115,
                     fontWeight: FontWeight.w900,
                     color: isPodium
-                        ? AppTheme.goldPrimary.withValues(alpha: 0.04)
+                        ? tokens.primaryAccent.withValues(alpha: 0.05)
                         : Colors.white.withValues(alpha: 0.035),
                     height: 1.0,
                     letterSpacing: -4.0,
@@ -1005,13 +1092,11 @@ class _AthleteDashboardScreenState
                 final cardInnerWidth = constraints.maxWidth;
                 final textScale =
                     MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
-                // Gracefully rearrange when ultra-narrow or at extreme text scale
-                // so the athlete's dossier never feels cramped.
                 final isCompactStacked =
                     cardInnerWidth < 290.0 || textScale >= 1.65;
                 final leftVisualStageWidth = (cardInnerWidth *
-                        (textScale > 1.25 ? 0.36 : 0.45))
-                    .clamp(96.0, 210.0);
+                        (textScale > 1.25 ? 0.34 : 0.42))
+                    .clamp(92.0, 200.0);
 
                 final credentialBadgesRow = Wrap(
                   alignment: WrapAlignment.start,
@@ -1030,23 +1115,23 @@ class _AthleteDashboardScreenState
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: ShapeDecoration(
-                        color: Colors.transparent,
+                        color: tokens.canvas.withValues(alpha: 0.45),
                         shape: BeveledRectangleBorder(
-                          side: const BorderSide(
-                            color: Color(0x73D4AF37),
+                          side: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.52),
                             width: 1.0,
                           ),
                           borderRadius: BorderRadius.circular(4.0),
                         ),
                       ),
-                      child: const FittedBox(
+                      child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.workspace_premium_rounded,
-                                size: 12, color: AppTheme.goldPrimary),
-                            SizedBox(width: 4),
+                                size: 12, color: tokens.primaryAccent),
+                            const SizedBox(width: 4),
                             Text(
                               'ARMSPHERE ATHLETE',
                               style: TextStyle(
@@ -1054,7 +1139,7 @@ class _AthleteDashboardScreenState
                                 fontSize: 8.5,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.8,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ],
@@ -1074,22 +1159,24 @@ class _AthleteDashboardScreenState
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.65),
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.68),
                                 width: 1.0,
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(
                                   Icons.qr_code_2_rounded,
                                   size: 13,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccentLight,
                                 ),
-                                SizedBox(width: 4),
+                                const SizedBox(width: 4),
                                 Text(
                                   'QR',
                                   style: TextStyle(
@@ -1097,7 +1184,7 @@ class _AthleteDashboardScreenState
                                     fontSize: 9,
                                     fontWeight: FontWeight.w900,
                                     letterSpacing: 0.6,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccentLight,
                                   ),
                                 ),
                               ],
@@ -1112,21 +1199,22 @@ class _AthleteDashboardScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // 0. Credential Badges Row inside right 55% column (leaving left 45% silhouette 100% clear)
+                    // 0. Credential Badges Row
                     credentialBadgesRow,
                     const SizedBox(height: 8),
 
-                    // 1. Athlete Name (Primary Hierarchy Anchor)
-                    Text(
-                      displayName,
-                      style: const TextStyle(
+                    // 1. Static Full Athlete Name (Zero Marquee)
+                    StaticSafeNameText(
+                      summary.displayName,
+                      maxLines: 3,
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
-                        fontSize: 22,
+                        fontSize: 21.5,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.4,
-                        color: AppTheme.textPure,
+                        color: tokens.textPrimary,
                         height: 1.10,
-                        shadows: [
+                        shadows: const [
                           Shadow(
                             color: Color(0xCC000000),
                             blurRadius: 12,
@@ -1134,39 +1222,39 @@ class _AthleteDashboardScreenState
                           ),
                         ],
                       ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
 
-                    // 2. Club / Team & Country Identity
+                    // 2. Club / Team, Truthful Captain Tag & Country Identity
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 6,
                       runSpacing: 4,
                       children: [
-                        if (country != null && country.isNotEmpty)
+                        if (summary.country != null &&
+                            summary.country!.isNotEmpty)
                           Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 5.5, vertical: 1.5),
                             decoration: BoxDecoration(
-                              color: Colors.transparent,
+                              color: tokens.canvas.withValues(alpha: 0.45),
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
-                                  color: const Color(0x26FFFFFF), width: 1.0),
+                                  color: tokens.cardBorder, width: 1.0),
                             ),
                             child: Text(
-                              country,
-                              style: const TextStyle(
+                              summary.country!,
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 10,
-                                color: AppTheme.textPure,
+                                color: tokens.textPrimary,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.5,
                               ),
                             ),
                           ),
                         GestureDetector(
+                          key: const ValueKey('arena_hero_team_chip'),
                           onTap: onTeamTap,
                           child: Text.rich(
                             TextSpan(
@@ -1176,26 +1264,26 @@ class _AthleteDashboardScreenState
                                   child: Padding(
                                     padding: const EdgeInsets.only(right: 4.0),
                                     child: Icon(
-                                      hasTeamAffiliation
+                                      summary.hasTeamAffiliation
                                           ? Icons.groups_rounded
                                           : Icons.shield_outlined,
                                       size: 12,
-                                      color: hasTeamAffiliation
-                                          ? AppTheme.cyan
-                                          : AppTheme.crimson.withValues(alpha: 0.9),
+                                      color: summary.hasTeamAffiliation
+                                          ? tokens.combatSteelBlue
+                                          : tokens.textMuted,
                                     ),
                                   ),
                                 ),
                                 TextSpan(
-                                  text: clubName,
+                                  text: summary.clubDisplayLabel,
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontBody,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0.2,
-                                    color: hasTeamAffiliation
-                                        ? AppTheme.cyan
-                                        : AppTheme.textSecondary,
+                                    color: summary.hasTeamAffiliation
+                                        ? tokens.combatSteelBlue
+                                        : tokens.textSecondary,
                                   ),
                                 ),
                               ],
@@ -1204,25 +1292,58 @@ class _AthleteDashboardScreenState
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (summary.isTeamCaptain)
+                          Container(
+                            key: const ValueKey('arena_hero_captain_badge'),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5.5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.65),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Text(
+                              'CAPTAIN',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.6,
+                                color: tokens.primaryAccentLight,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 10),
 
-                    // 3. Prominent Active-Arm ELO Rating Callout
+                    // 3. Synchronized Active-Arm ELO Callout (Tappable -> toggles Right/Left)
                     _buildHeroEloCallout(
+                      context: context,
                       currentElo: currentElo,
-                      eloDelta: eloDelta,
+                      eloDelta: summary.eloDelta,
+                      recordLabel: summary.recordLabel,
                       isRightArm: isRightArm,
                       isPodium: isPodium,
+                      onTap: onToggleArm,
                     ),
                   ],
                 );
+
+                final String weightDisplay = summary.weightKgLabel ??
+                    summary.divisionLabel ??
+                    '--';
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Integrated Athlete Identity Composition (Tap -> Profile)
+                    // Integrated Athlete Identity Composition (Tap -> Passport)
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
@@ -1235,9 +1356,6 @@ class _AthleteDashboardScreenState
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                // Dedicated top visual breathing window on ultra-narrow
-                                // or 2.0x text scale viewports so artwork and text
-                                // never crowd one another.
                                 const SizedBox(height: 52),
                                 dossierColumn,
                               ],
@@ -1247,14 +1365,11 @@ class _AthleteDashboardScreenState
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  // Left 45% portion: Open visual stage letting the
-                                  // athlete figure command presence in the card.
                                   SizedBox(
                                     width: leftVisualStageWidth,
                                     height: 138,
                                   ),
                                   const SizedBox(width: 8),
-                                  // Right 55% portion: Structured Athlete Dossier
                                   Expanded(child: dossierColumn),
                                 ],
                               ),
@@ -1262,41 +1377,55 @@ class _AthleteDashboardScreenState
                     ),
                     const SizedBox(height: 16),
 
-                    // Bottom 4-Stat Biometric & Performance Ribbon
+                    // Bottom 4-Stat Canonical Performance Ribbon
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.only(top: 13),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         border: Border(
-                          top: BorderSide(color: Color(0x28D6DCE3), width: 1.0),
+                          top: BorderSide(
+                            color: tokens.cardBorder,
+                            width: 1.0,
+                          ),
                         ),
                       ),
                       child: Row(
                         children: [
                           Expanded(
-                            child: _buildBioStat('WORLD RANK', rank,
-                                delta: rankDelta,
-                                hasRank: hasRank,
-                                isPodium: isPodium),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: _buildBioStat('WEIGHT',
-                                weightKg != null ? '$weightKg kg' : '--'),
+                            child: _buildBioStat(
+                              'WORLD RANK',
+                              summary.rankLabel,
+                              delta: summary.rankDelta,
+                              hasRank: summary.hasRank,
+                              isPodium: isPodium,
+                            ),
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: _buildBioStat(
-                                'WIN RATE', winRate != null ? '$winRate%' : '--',
-                                isEmerald: winRate != null),
+                              'WEIGHT',
+                              weightDisplay,
+                              subtitle: summary.weightKgLabel != null &&
+                                      summary.divisionLabel != null
+                                  ? summary.divisionLabel
+                                  : null,
+                            ),
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: _buildBioStat(
-                                'DISCIPLINE',
-                                dominantArm != null
-                                    ? _disciplineLabel(dominantArm)
-                                    : '--'),
+                              'WIN RATE',
+                              summary.winRateLabel ?? '--',
+                              subtitle: summary.recordLabel,
+                              isEmerald: summary.winRateLabel != null,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _buildBioStat(
+                              'DISCIPLINE',
+                              summary.dominantArmLabel ?? '--',
+                            ),
                           ),
                         ],
                       ),
@@ -1311,150 +1440,178 @@ class _AthleteDashboardScreenState
     );
   }
 
-  /// Prominent Active-Arm ELO Callout inside the right-hand athlete identity column.
+  /// Synchronized Active-Arm ELO Callout inside the Hero card.
+  /// Animates in lockstep with the Competitive Standing ELO card (240ms,
+  /// instant when `ReducedMotion.isReduced` is true).
   Widget _buildHeroEloCallout({
+    required BuildContext context,
     required int? currentElo,
     required int? eloDelta,
+    required String? recordLabel,
     required bool isRightArm,
     required bool isPodium,
+    VoidCallback? onTap,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final armTag = isRightArm ? 'R-ARM RATING' : 'L-ARM RATING';
     final eloText = currentElo != null ? 'ELO $currentElo' : 'ELO UNRATED';
     final hasDelta = eloDelta != null && eloDelta != 0;
     final isPositive = (eloDelta ?? 0) > 0;
+    final Duration switchDuration =
+        ReducedMotion.duration(context, const Duration(milliseconds: 240));
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: const Color(0x73D4AF37),
-          width: 1.0,
+    return GestureDetector(
+      key: const ValueKey('arena_hero_elo_callout'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+        decoration: BoxDecoration(
+          color: tokens.canvas.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: tokens.primaryAccent.withValues(alpha: 0.52),
+            width: 1.0,
+          ),
         ),
-      ),
-      child: SizedBox(
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.bolt_rounded,
-                  size: 14,
-                  color: isPodium ? AppTheme.goldLight : AppTheme.goldPrimary,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          armTag,
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 8.0,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.7,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          eloText,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.2,
-                            color: isPodium
-                                ? AppTheme.goldLight
-                                : AppTheme.textPure,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
+        child: SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.bolt_rounded,
+                    size: 14,
+                    color: isPodium
+                        ? tokens.primaryAccentLight
+                        : tokens.primaryAccent,
                   ),
-                ),
-              ],
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(5),
-                border: Border.all(
-                  color: hasDelta
-                      ? (isPositive
-                          ? const Color(0x6610B981)
-                          : const Color(0x80E23B3B))
-                      : const Color(0x73D4AF37),
-                  width: 1.0,
-                ),
-              ),
-              child: hasDelta
-                  ? Row(
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isPositive
-                              ? Icons.arrow_drop_up_rounded
-                              : Icons.arrow_drop_down_rounded,
-                          size: 13,
-                          color: isPositive ? AppTheme.emerald : AppTheme.crimson,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            armTag,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 8.0,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: tokens.textMuted,
+                            ),
+                          ),
                         ),
-                        Text(
-                          '${isPositive ? '+' : ''}$eloDelta',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
-                            color: isPositive
-                                ? AppTheme.emerald
-                                : AppTheme.crimson,
+                        const SizedBox(height: 1),
+                        AnimatedSwitcher(
+                          duration: switchDuration,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(opacity: animation, child: child),
+                          child: FittedBox(
+                            key: ValueKey<String>(
+                                'hero_elo_${isRightArm ? 'R' : 'L'}_${currentElo ?? 'unrated'}'),
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: TabularMetricText(
+                              eloText,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.2,
+                                color: isPodium
+                                    ? tokens.primaryAccentLight
+                                    : tokens.textPrimary,
+                              ),
+                            ),
                           ),
                         ),
                       ],
-                    )
-                  : Text(
-                      currentElo != null ? 'ACTIVE' : 'PENDING',
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        color: AppTheme.goldPrimary,
-                      ),
                     ),
-            ),
-          ],
+                  ),
+                ],
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                decoration: BoxDecoration(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(
+                    color: hasDelta
+                        ? (isPositive
+                            ? tokens.emerald.withValues(alpha: 0.45)
+                            : tokens.combatCrimson.withValues(alpha: 0.55))
+                        : tokens.primaryAccent.withValues(alpha: 0.52),
+                    width: 1.0,
+                  ),
+                ),
+                child: hasDelta
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isPositive
+                                ? Icons.arrow_drop_up_rounded
+                                : Icons.arrow_drop_down_rounded,
+                            size: 13,
+                            color: isPositive
+                                ? tokens.emerald
+                                : tokens.combatCrimson,
+                          ),
+                          TabularMetricText(
+                            '${isPositive ? '+' : ''}$eloDelta',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                              color: isPositive
+                                  ? tokens.emerald
+                                  : tokens.combatCrimson,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(
+                        currentElo != null ? 'ACTIVE' : 'PENDING',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                          color: tokens.primaryAccent,
+                        ),
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildBioStat(String label, String value,
-      {String? delta,
-      bool isEmerald = false,
-      bool hasRank = false,
-      bool isPodium = false}) {
+  Widget _buildBioStat(
+    String label,
+    String value, {
+    String? delta,
+    String? subtitle,
+    bool isEmerald = false,
+    bool hasRank = false,
+    bool isPodium = false,
+  }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isRankStat = label == 'WORLD RANK';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1463,12 +1620,12 @@ class _AthleteDashboardScreenState
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 8.5,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.8,
-            color: AppTheme.textMuted,
+            color: tokens.textMuted,
           ),
         ),
         const SizedBox(height: 3.5),
@@ -1478,22 +1635,19 @@ class _AthleteDashboardScreenState
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              TabularMetricText(
                 value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                   color: isEmerald
-                      ? AppTheme.emerald
+                      ? tokens.emerald
                       : (isRankStat && hasRank
                           ? (isPodium
-                              ? AppTheme.goldLight
-                              : AppTheme.textPrimary)
-                          : AppTheme.textPrimary),
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                              ? tokens.primaryAccentLight
+                              : tokens.textPrimary)
+                          : tokens.textPrimary),
                 ),
               ),
               if (delta != null) ...[
@@ -1505,15 +1659,17 @@ class _AthleteDashboardScreenState
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(3),
                     border: Border.all(
-                        color: const Color(0x6610B981), width: 1.0),
+                      color: tokens.emerald.withValues(alpha: 0.45),
+                      width: 1.0,
+                    ),
                   ),
                   child: Text(
                     delta,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 8.5,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.emerald,
+                      color: tokens.emerald,
                     ),
                   ),
                 ),
@@ -1521,23 +1677,48 @@ class _AthleteDashboardScreenState
             ],
           ),
         ),
+        if (subtitle != null && subtitle.isNotEmpty) ...[
+          const SizedBox(height: 1.5),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTheme.fontMono,
+              fontSize: 8.5,
+              fontWeight: FontWeight.w600,
+              color: tokens.textSecondary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
 
   // ---------------------------------------------------------------------------
-  // 2. Dual-Arm ELO & Combat Readiness Telemetry Rail
+  // 2. Dual-Arm ELO & 9-Lift Training / PR Preview Rail
   // ---------------------------------------------------------------------------
   Widget _buildCombatTelemetryDual({
     required BuildContext context,
+    required ArenaAthleteSummary summary,
     required int? currentElo,
-    required int? eloDelta,
+    required int? otherArmElo,
+    required String otherArmLabel,
     required AsyncValue<List<Map<String, dynamic>>> trainingLogsAsync,
+    required AsyncValue<List<Map<String, dynamic>>> prsAsync,
+    required ArenaTrainingPreviewSummary trainingPreview,
     required String? myProfileId,
-    int? otherArmElo,
-    String otherArmLabel = 'LEFT',
   }) {
-    void onRecoveryTap() {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final int? eloDelta = summary.eloDelta;
+    final bool isTrainingLoadingEmpty =
+        (trainingLogsAsync.isLoading || prsAsync.isLoading) &&
+            !trainingPreview.hasData;
+    final switchDuration =
+        ReducedMotion.duration(context, const Duration(milliseconds: 240));
+
+    void onTrainingTap() {
       HapticFeedback.selectionClick();
       if (myProfileId != null) {
         context.push('/athlete/$myProfileId/training-log');
@@ -1546,39 +1727,32 @@ class _AthleteDashboardScreenState
       }
     }
 
-    final String recoverySemanticsLabel = trainingLogsAsync.maybeWhen(
-      data: (logs) {
-        if (logs.isEmpty) {
-          return 'Recovery data unavailable. Tap to log training.';
-        }
-        final latest = logs.first;
-        final dateStr = latest['date'] ?? latest['createdAt'];
-        final parsedDate = DateTime.tryParse(dateStr?.toString() ?? '');
-        final daysAgo = parsedDate != null
-            ? DateTime.now().difference(parsedDate).inDays
-            : null;
-        final sessionsCount = logs.length;
-        final lastActivity = daysAgo == null
-            ? 'Activity tracked.'
-            : (daysAgo == 0 ? 'Today.' : '${daysAgo}d ago.');
-        return 'Recovery status: $sessionsCount Logged. Last activity: $lastActivity Tap to view training log.';
-      },
-      orElse: () => 'Recovery data unavailable. Tap to log training.',
-    );
+    final String trainingSemanticsLabel = !trainingPreview.hasData
+        ? '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.'
+        : trainingPreview.peakPr != null
+            ? 'Peak 9-lift personal record ${trainingPreview.peakPr!.formattedWeight} on ${trainingPreview.peakPr!.exerciseLabel}. ${trainingPreview.loggedSessionCount} sessions logged. Tap to view training log.'
+            : '${trainingPreview.loggedSessionCount} training sessions logged. ${trainingPreview.lastLoggedLabel}. Tap to view training log.';
 
-    // IntrinsicHeight + stretch keeps both cards the same height now that the
-    // arm selector lives inside the ELO card.
+    final stackTraining =
+        MediaQuery.textScalerOf(context).scale(12) / 12 >= 1.3;
+
+    // IntrinsicHeight + stretch keeps both cards visually balanced.
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Dynamic ELO Card (1.2fr)
+          // Synchronized Dual-Arm ELO Standing Card
           Expanded(
             flex: 6,
             child: Container(
-              decoration: AppTheme.machinedTitaniumDecoration(
-                radius: 18,
-                borderColor: AppTheme.borderTitanium,
+              key: const ValueKey<String>('arena_standing_elo_card'),
+              decoration: BoxDecoration(
+                color: tokens.surfaceElevated.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: tokens.borderSubtle,
+                  width: 1.0,
+                ),
               ),
               child: CrystalSlashWrapper.crossedCard(
                 borderRadius: BorderRadius.circular(18),
@@ -1589,230 +1763,234 @@ class _AthleteDashboardScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'DYNAMIC ELO',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: AppTheme.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Arm selector inside recessed obsidian well
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: AppTheme.recessedObsidianWellDecoration(radius: 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _buildArmPill(
-                              'RIGHT', 'Right arm', _isRightArm, () {
-                            if (!_isRightArm) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _isRightArm = true);
-                              ref.read(rankingsArmProvider.notifier).state =
-                                  'RIGHT';
-                            }
-                          }),
-                        ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: _buildArmPill('LEFT', 'Left arm', !_isRightArm,
-                              () {
-                            if (_isRightArm) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _isRightArm = false);
-                              ref.read(rankingsArmProvider.notifier).state =
-                                  'LEFT';
-                            }
-                          }),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  // Wrap (not Row) so the delta badge drops below the rating at
-                  // very large text scales instead of overflowing.
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 220),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: Offset(0, _isRightArm ? -0.18 : 0.18),
-                                end: Offset.zero,
-                              ).animate(
-                                CurvedAnimation(
-                                  parent: animation,
-                                  curve: Curves.easeOutCubic,
-                                ),
-                              ),
-                              child: child,
-                            ),
-                          ),
-                          child: Text(
-                            currentElo != null ? '$currentElo' : '--',
-                            key: ValueKey<String>(
-                              'elo_${_isRightArm ? 'R' : 'L'}_${currentElo ?? 'none'}',
-                            ),
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 29,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.6,
-                              color: AppTheme.textPure,
-                              height: 1.0,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                        if (eloDelta != null) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 3),
-                            decoration: ShapeDecoration(
-                              color: Colors.transparent,
-                              shape: BeveledRectangleBorder(
-                                side: BorderSide(
-                                  color: eloDelta >= 0
-                                      ? const Color(0x6610B981)
-                                      : const Color(0x80E23B3B),
-                                  width: 1.0,
-                                ),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                            // Icon (not a "▲" text glyph): renders identically
-                            // on every device font.
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  eloDelta >= 0
-                                      ? Icons.arrow_drop_up_rounded
-                                      : Icons.arrow_drop_down_rounded,
-                                  size: 14,
-                                  color: eloDelta >= 0
-                                      ? AppTheme.emerald
-                                      : AppTheme.crimson,
-                                ),
-                                Text(
-                                  '${eloDelta >= 0 ? '+' : ''}$eloDelta',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: eloDelta >= 0
-                                        ? AppTheme.emerald
-                                        : AppTheme.crimson,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 3),
-                            decoration: ShapeDecoration(
-                              color: Colors.transparent,
-                              shape: BeveledRectangleBorder(
-                                side: const BorderSide(
-                                    color: Color(0x26FFFFFF), width: 1.0),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                            child: const Text(
-                              'PROVISIONAL',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  // The former cyan "sparkline" was a hard-coded rising curve
-                  // with no data behind it (it showed an upward trend for every
-                  // athlete). Replaced with the other arm's real rating.
-                  if (otherArmElo != null) ...[
-                    const SizedBox(height: 10),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.only(top: 8),
-                      decoration: const BoxDecoration(
-                        border: Border(
-                          top: BorderSide(color: Color(0x1AFFFFFF), width: 1.0),
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: tokens.textMuted,
                         ),
                       ),
-                      child: Text.rich(
-                        TextSpan(
+                      const SizedBox(height: 8),
+                      // Arm selector inside recessed obsidian well
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration:
+                            AppTheme.recessedObsidianWellDecoration(radius: 10),
+                        child: Row(
                           children: [
-                            TextSpan(
-                              text: otherArmLabel,
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: AppTheme.textMuted,
+                            Expanded(
+                              child: _buildArmPill(
+                                key: const ValueKey<String>(
+                                    'arena_arm_pill_right'),
+                                label: 'RIGHT',
+                                semanticsLabel: 'Right arm',
+                                isActive: _isRightArm,
+                                tokens: tokens,
+                                onTap: () => _setActiveArm(true),
                               ),
                             ),
-                            TextSpan(
-                              text: '  $otherArmElo',
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.textSecondary,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: _buildArmPill(
+                                key: const ValueKey<String>(
+                                    'arena_arm_pill_left'),
+                                label: 'LEFT',
+                                semanticsLabel: 'Left arm',
+                                isActive: !_isRightArm,
+                                tokens: tokens,
+                                onTap: () => _setActiveArm(false),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                ],
-              ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            AnimatedSwitcher(
+                              duration: switchDuration,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin:
+                                        Offset(0, _isRightArm ? -0.16 : 0.16),
+                                    end: Offset.zero,
+                                  ).animate(
+                                    CurvedAnimation(
+                                      parent: animation,
+                                      curve: Curves.easeOutCubic,
+                                    ),
+                                  ),
+                                  child: child,
+                                ),
+                              ),
+                              child: TabularMetricText(
+                                currentElo != null ? '$currentElo' : '--',
+                                key: ValueKey<String>(
+                                  'elo_${_isRightArm ? 'R' : 'L'}_${currentElo ?? 'none'}',
+                                ),
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 29,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.6,
+                                  color: tokens.textPrimary,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ),
+                            if (eloDelta != null) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 3),
+                                decoration: ShapeDecoration(
+                                  color: Colors.transparent,
+                                  shape: BeveledRectangleBorder(
+                                    side: BorderSide(
+                                      color: eloDelta >= 0
+                                          ? tokens.emerald
+                                              .withValues(alpha: 0.45)
+                                          : tokens.combatCrimson
+                                              .withValues(alpha: 0.55),
+                                      width: 1.0,
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      eloDelta >= 0
+                                          ? Icons.arrow_drop_up_rounded
+                                          : Icons.arrow_drop_down_rounded,
+                                      size: 14,
+                                      color: eloDelta >= 0
+                                          ? tokens.emerald
+                                          : tokens.combatCrimson,
+                                    ),
+                                    TabularMetricText(
+                                      '${eloDelta >= 0 ? '+' : ''}$eloDelta',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        color: eloDelta >= 0
+                                            ? tokens.emerald
+                                            : tokens.combatCrimson,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ] else ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 3),
+                                decoration: ShapeDecoration(
+                                  color: Colors.transparent,
+                                  shape: BeveledRectangleBorder(
+                                    side: BorderSide(
+                                      color: tokens.borderSubtle,
+                                      width: 1.0,
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                child: Text(
+                                  currentElo != null ? 'OFFICIAL' : 'PROVISIONAL',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (otherArmElo != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.only(top: 8),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(
+                                color:
+                                    tokens.borderSubtle.withValues(alpha: 0.6),
+                                width: 1.0,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                otherArmLabel,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                  color: tokens.textMuted,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              TabularMetricText(
+                                '$otherArmElo',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(width: 10),
 
-          // Truthful Readiness / Training Recovery Card (0.8fr)
+          // 9-Lift Training & PR Preview Card
           Expanded(
             flex: 4,
             child: Semantics(
               container: true,
               button: true,
-              label: recoverySemanticsLabel,
-              onTap: onRecoveryTap,
+              label: trainingSemanticsLabel,
+              onTap: onTrainingTap,
               excludeSemantics: true,
               child: GestureDetector(
-                onTap: onRecoveryTap,
+                key: const ValueKey<String>('arena_training_pr_card'),
+                onTap: onTrainingTap,
                 child: Container(
-                  decoration: AppTheme.machinedTitaniumDecoration(
-                    radius: 18,
-                    borderColor: AppTheme.borderTitanium,
+                  decoration: BoxDecoration(
+                    color: tokens.surfaceElevated.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: tokens.borderSubtle,
+                      width: 1.0,
+                    ),
                   ),
                   child: CrystalSlashWrapper.crossedCard(
                     borderRadius: BorderRadius.circular(18),
@@ -1824,141 +2002,64 @@ class _AthleteDashboardScreenState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'TRAINING & PRS',
-                              textScaler: MediaQuery.textScalerOf(context)
-                                  .clamp(maxScaleFactor: 1.4),
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                                color: AppTheme.textMuted,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'TRAINING & PRS',
+                                  textScaler: MediaQuery.textScalerOf(context)
+                                      .clamp(maxScaleFactor: 1.4),
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                    color: tokens.textMuted,
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 4),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 1),
+                                child: Icon(
+                                  Icons.fitness_center_outlined,
+                                  size: 12,
+                                  color: tokens.textMuted,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          const Padding(
-                            padding: EdgeInsets.only(top: 1),
-                            child: Icon(
-                              Icons.fitness_center_outlined,
-                              size: 12,
-                              color: AppTheme.textMuted,
+                          const SizedBox(height: 8),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: isTrainingLoadingEmpty
+                                  ? const MythicShimmerScope(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          MythicSkeletonBox(
+                                              width: 72, height: 18, radius: 6),
+                                          SizedBox(height: 8),
+                                          MythicSkeletonBox(
+                                              width: 96, height: 12, radius: 4),
+                                        ],
+                                      ),
+                                    )
+                                  : !trainingPreview.hasData
+                                      ? _buildNeutralRecoveryView(tokens)
+                                      : _buildPopulatedTrainingPreview(
+                                          tokens: tokens,
+                                          preview: trainingPreview,
+                                          stackLayout: stackTraining,
+                                        ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: trainingLogsAsync.when(
-                            loading: () => const SizedBox(
-                              height: 44,
-                              child: Center(
-                                child: SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: AppTheme.goldPrimary),
-                                ),
-                              ),
-                            ),
-                            error: (_, __) => _buildNeutralRecoveryView(),
-                            data: (logs) {
-                              if (logs.isEmpty) {
-                                return _buildNeutralRecoveryView();
-                              }
-                              final latest = logs.first;
-                              final dateStr =
-                                  latest['date'] ?? latest['createdAt'];
-                              final parsedDate =
-                                  DateTime.tryParse(dateStr?.toString() ?? '');
-                              final daysAgo = parsedDate != null
-                                  ? DateTime.now().difference(parsedDate).inDays
-                                  : null;
-                              final sessionsCount = logs.length;
-                              // At large text scales the ~50dp text column made
-                              // "2 Logged" break mid-word ("Logge/d"); stack the
-                              // icon above the text instead.
-                              final stackRecovery =
-                                  MediaQuery.textScalerOf(context).scale(12) /
-                                          12 >=
-                                      1.3;
-
-                              return Flex(
-                                direction: stackRecovery
-                                    ? Axis.vertical
-                                    : Axis.horizontal,
-                                crossAxisAlignment: stackRecovery
-                                    ? CrossAxisAlignment.start
-                                    : CrossAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      color: Colors.transparent,
-                                      border: Border.all(
-                                          color: const Color(0x6610B981),
-                                          width: 1.0),
-                                    ),
-                                    child: const Center(
-                                      child: Icon(Icons.fitness_center,
-                                          size: 18, color: AppTheme.emerald),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8, height: 8),
-                                  Flexible(
-                                    fit: FlexFit.loose,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          '$sessionsCount Logged',
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppTheme.textPure,
-                                            height: 1.1,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          daysAgo != null
-                                              ? (daysAgo == 0
-                                                  ? 'Last: Today'
-                                                  : 'Last: ${daysAgo}d ago')
-                                              : 'Activity tracked',
-                                          style: const TextStyle(
-                                            fontSize: 9,
-                                            color: AppTheme.textMuted,
-                                            height: 1.1,
-                                          ),
-                                          maxLines: 2,
-                                          softWrap: true,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                     ),
                   ),
                 ),
@@ -1970,23 +2071,120 @@ class _AthleteDashboardScreenState
     );
   }
 
-  Widget _buildNeutralRecoveryView() {
+  Widget _buildPopulatedTrainingPreview({
+    required ArmSphereThemeTokens tokens,
+    required ArenaTrainingPreviewSummary preview,
+    required bool stackLayout,
+  }) {
+    final peak = preview.peakPr;
+    final hasPeak = peak != null;
+    final primaryMetric = hasPeak
+        ? peak.formattedWeight
+        : '${preview.loggedSessionCount} Logged';
+    final secondaryText = hasPeak
+        ? peak.exerciseLabel
+        : preview.lastLoggedLabel;
+    final tertiaryText = hasPeak && preview.loggedSessionCount > 0
+        ? '${preview.loggedSessionCount} logged • ${preview.lastLoggedLabel}'
+        : (hasPeak ? '9-lift peak PR' : '9-lift log');
+
+    return Flex(
+      direction: stackLayout ? Axis.vertical : Axis.horizontal,
+      crossAxisAlignment:
+          stackLayout ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            color: (hasPeak ? tokens.primaryAccent : tokens.emerald)
+                .withValues(alpha: 0.12),
+            border: Border.all(
+              color: (hasPeak ? tokens.primaryAccent : tokens.emerald)
+                  .withValues(alpha: 0.45),
+              width: 1.0,
+            ),
+          ),
+          child: Center(
+            child: Icon(
+              hasPeak
+                  ? Icons.workspace_premium_outlined
+                  : Icons.fitness_center_rounded,
+              size: 17,
+              color: hasPeak ? tokens.primaryAccent : tokens.emerald,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8, height: 8),
+        Flexible(
+          fit: FlexFit.loose,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TabularMetricText(
+                primaryMetric,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: hasPeak ? 14 : 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.textPrimary,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 2),
+              StaticSafeNameText(
+                secondaryText,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w700,
+                  color: hasPeak ? tokens.primaryAccentLight : tokens.textSecondary,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                tertiaryText,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 8.5,
+                  color: tokens.textMuted,
+                  height: 1.15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNeutralRecoveryView(ArmSphereThemeTokens tokens) {
     return Row(
       children: [
         Container(
-          width: 38,
-          height: 38,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            color: Colors.transparent,
-            border: Border.all(color: const Color(0x55D4AF37), width: 1.0),
+            color: tokens.primaryAccent.withValues(alpha: 0.10),
+            border: Border.all(
+              color: tokens.primaryAccent.withValues(alpha: 0.45),
+              width: 1.0,
+            ),
           ),
-          child: const Center(
-            child: Icon(Icons.add, size: 18, color: AppTheme.goldPrimary),
+          child: Center(
+            child: Icon(Icons.add_rounded,
+                size: 18, color: tokens.primaryAccent),
           ),
         ),
         const SizedBox(width: 8),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -1997,17 +2195,17 @@ class _AthleteDashboardScreenState
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textPure,
+                  color: tokens.textPrimary,
                   height: 1.1,
                 ),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
                 'Log & track your 9 puller PRs',
                 style: TextStyle(
                   fontSize: 9,
-                  color: AppTheme.textMuted,
-                  height: 1.1,
+                  color: tokens.textMuted,
+                  height: 1.15,
                 ),
                 maxLines: 2,
                 softWrap: true,
@@ -2019,11 +2217,16 @@ class _AthleteDashboardScreenState
     );
   }
 
-  Widget _buildArmPill(
-      String label, String semanticsLabel, bool isActive, VoidCallback onTap) {
-    // Active state mirrors the verified dock/deck standard: crimson tint +
-    // crimson hairline, titanium-white label (cyan text is no longer used for
-    // selection).
+  Widget _buildArmPill({
+    Key? key,
+    required String label,
+    required String semanticsLabel,
+    required bool isActive,
+    required ArmSphereThemeTokens tokens,
+    required VoidCallback onTap,
+  }) {
+    final pillDuration =
+        ReducedMotion.duration(context, const Duration(milliseconds: 160));
     return Semantics(
       button: true,
       selected: isActive,
@@ -2031,21 +2234,24 @@ class _AthleteDashboardScreenState
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
+        key: key,
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: pillDuration,
           curve: Curves.easeOutCubic,
           constraints: const BoxConstraints(minHeight: 34),
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
           decoration: ShapeDecoration(
-            color: Colors.transparent,
+            color: isActive
+                ? tokens.combatCrimson.withValues(alpha: 0.16)
+                : Colors.transparent,
             shape: BeveledRectangleBorder(
               side: BorderSide(
                 color: isActive
-                    ? const Color(0x80E23B3B)
-                    : const Color(0x2EFFFFFF),
+                    ? tokens.combatCrimson.withValues(alpha: 0.78)
+                    : tokens.borderSubtle,
                 width: isActive ? 1.2 : 1.0,
               ),
               borderRadius: BorderRadius.circular(6),
@@ -2061,548 +2267,17 @@ class _AthleteDashboardScreenState
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
-                color: isActive ? AppTheme.textPrimary : AppTheme.textMuted,
+                color: isActive ? tokens.textPrimary : tokens.textMuted,
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUpcomingSupermatchCard({
-    required BuildContext context,
-    required AsyncValue<List<Map<String, dynamic>>> matchesAsync,
-    required String athleteName,
-    required int? athleteElo,
-  }) {
-    return matchesAsync.when(
-      loading: () => Container(
-        height: 100,
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-        ),
-        child: const Center(
-          child: CircularProgressIndicator(
-              color: AppTheme.crimson, strokeWidth: 2),
-        ),
-      ),
-      error: (_, __) => _buildNoUpcomingBoutsCard(context),
-      data: (matches) {
-        final upcomingMatches = matches.where((m) {
-          final s = m['status']?.toString().toUpperCase() ?? '';
-          return s == 'IN_PROGRESS' ||
-              s == 'CALLED' ||
-              s == 'READY' ||
-              s == 'SCHEDULED';
-        }).toList();
-
-        if (upcomingMatches.isEmpty) {
-          return _buildNoUpcomingBoutsCard(context);
-        }
-
-        final match = upcomingMatches.first;
-        final aName = match['athleteAName']?.toString() ?? athleteName;
-        final bName = match['athleteBName']?.toString() ?? 'Opponent';
-        final statusKey =
-            (match['status']?.toString() ?? 'SCHEDULED').toUpperCase();
-        final statusText = statusKey.replaceAll('_', ' ');
-
-        // The headline reflects the real status instead of claiming "LIVE" for
-        // a scheduled bout. Only in-progress / called bouts get the crimson
-        // live treatment.
-        final bool isHot = statusKey == 'IN_PROGRESS' || statusKey == 'CALLED';
-        final String headline = switch (statusKey) {
-          'IN_PROGRESS' => 'LIVE NOW',
-          'CALLED' => 'CALLED TO TABLE',
-          'READY' => 'READY',
-          _ => 'UPCOMING BOUT',
-        };
-        final Color headlineColor =
-            isHot ? AppTheme.crimson : AppTheme.textSecondary;
-
-        // Table / tournament line: real values only. No fabricated "Table 1"
-        // default, and no doubled "Table Table 1" when the value already says
-        // "Table".
-        String? tableLabel(Object? raw) {
-          final text = raw?.toString().trim() ?? '';
-          final number = text
-              .replaceFirst(RegExp(r'^table\s*', caseSensitive: false), '')
-              .trim();
-          return number.isEmpty ? null : 'Table $number';
-        }
-
-        final table = tableLabel(match['tableNumber'] ?? match['tableName']);
-        final tournamentRaw = match['tournamentName']?.toString().trim();
-        final tournament = (tournamentRaw == null || tournamentRaw.isEmpty)
-            ? null
-            : tournamentRaw;
-        final metaLine = [table, tournament].whereType<String>().join(' • ');
-
-        void openBracket() {
-          HapticFeedback.mediumImpact();
-          MainShellScope.goToMainTabByPath(context, '/tournaments');
-        }
-
-        // Two fighter plates side by side; stacked at large text scales so
-        // names stay fully readable instead of truncating.
-        final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
-        final stackFighters = textScale >= 1.3;
-
-        Widget fighterPlate(String name, Color accent,
-            {required bool alignEnd}) {
-          final bar = Container(
-            width: 3,
-            height: 32,
-            decoration: BoxDecoration(
-              color: accent,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          );
-          final label = Expanded(
-            child: Text(
-              name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: alignEnd ? TextAlign.end : TextAlign.start,
-              style: const TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textPure,
-                height: 1.15,
-              ),
-            ),
-          );
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: ShapeDecoration(
-              color: Colors.transparent,
-              shape: BeveledRectangleBorder(
-                side: const BorderSide(
-                    color: Color(0x38FFFFFF), width: 1.0),
-                borderRadius: BorderRadius.circular(7),
-              ),
-            ),
-            child: Row(
-              children: alignEnd
-                  ? [label, const SizedBox(width: 8), bar]
-                  : [bar, const SizedBox(width: 8), label],
-            ),
-          );
-        }
-
-        final vsBadge = Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: ShapeDecoration(
-            color: Colors.transparent,
-            shape: BeveledRectangleBorder(
-              side:
-                  const BorderSide(color: Color(0x38FFFFFF), width: 1.0),
-              borderRadius: BorderRadius.circular(5),
-            ),
-          ),
-          child: const Text(
-            'VS',
-            style: TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
-              color: AppTheme.textPure,
-            ),
-          ),
-        );
-
-        final Widget fighters = stackFighters
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  fighterPlate(aName, AppTheme.crimson, alignEnd: false),
-                  const SizedBox(height: 6),
-                  Center(child: vsBadge),
-                  const SizedBox(height: 6),
-                  fighterPlate(bName, AppTheme.cyan, alignEnd: false),
-                ],
-              )
-            : IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Red Corner (x: 0%–32% left safe zone)
-                    Expanded(
-                      flex: 32,
-                      child: fighterPlate(aName, AppTheme.crimson,
-                          alignEnd: false),
-                    ),
-                    // Center Spotlighted Supermatch Table Safe Zone (x: 32%–68% kept open)
-                    Expanded(
-                      flex: 36,
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: vsBadge,
-                      ),
-                    ),
-                    // Blue Corner (x: 68%–100% right safe zone)
-                    Expanded(
-                      flex: 32,
-                      child: fighterPlate(bName, AppTheme.cyan, alignEnd: true),
-                    ),
-                  ],
-                ),
-              );
-
-        return Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-                color: const Color(0x80E23B3B), width: 1.0),
-            boxShadow: const [],
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Per-card internal fight-stage imagery (`m1_card_supermatch_vs.webp` at 100% opacity
-              // with pure-black edge-only readability vignette keeping center x: 32%–68% crystal clear)
-              Positioned.fill(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: IgnorePointer(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        const ArmSphereImage(
-                          assetPath: ArmSphereAssets.cardSupermatchVs,
-                          fit: BoxFit.cover,
-                          alignment: Alignment(0.0, 0.15),
-                          fallbackAsset: ArmSphereAssets.cardSupermatchVs,
-                          excludeFromSemantics: true,
-                        ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                              stops: [0.0, 0.32, 0.50, 0.68, 1.0],
-                              colors: [
-                                Color(0x80000000),
-                                Color(0x00000000),
-                                Color(0x00000000),
-                                Color(0x00000000),
-                                Color(0x80000000),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Specular top rim: same lighting language as the athlete banner.
-              const Positioned(
-                top: -15,
-                left: -3,
-                right: -3,
-                height: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Color(0x00DAE2EB),
-                        Color(0x40DAE2EB),
-                        Color(0x00DAE2EB),
-                      ],
-                      stops: [0.0, 0.5, 1.0],
-                    ),
-                  ),
-                ),
-              ),
-              // stretch + a full-width Wrap: without these the header chips
-              // shrink-wrap and centre together instead of spreading to the
-              // edges (confirmed in the Stage 2 baseline capture).
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isHot
-                                    ? AppTheme.crimson
-                                    : AppTheme.textMuted,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              headline,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: headlineColor,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: ShapeDecoration(
-                            color: Colors.transparent,
-                            shape: BeveledRectangleBorder(
-                              side: const BorderSide(
-                                  color: Color(0x38FFFFFF), width: 1.0),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          child: Text(
-                            statusText,
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  fighters,
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.only(top: 10),
-                    decoration: const BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: Color(0x1AFFFFFF), width: 1.0),
-                      ),
-                    ),
-                    child: Wrap(
-                      alignment: metaLine.isEmpty
-                          ? WrapAlignment.end
-                          : WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (metaLine.isNotEmpty)
-                          Text(
-                            metaLine,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        Semantics(
-                          button: true,
-                          label: 'View bracket',
-                          onTap: openBracket,
-                          excludeSemantics: true,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: openBracket,
-                            child: Container(
-                              constraints: const BoxConstraints(minHeight: 36),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                              decoration: ShapeDecoration(
-                                color: Colors.transparent,
-                                shape: BeveledRectangleBorder(
-                                  side: const BorderSide(
-                                      color: Color(0x80E23B3B), width: 1.2),
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                              ),
-                              child: const Center(
-                                widthFactor: 1.0,
-                                child: Text(
-                                  'VIEW BRACKET',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.6,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildNoUpcomingBoutsCard(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
-    final isExtremeScale = textScale >= 1.5;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-        boxShadow: const [],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(17),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    const ArmSphereImage(
-                      assetPath: ArmSphereAssets.cardStandbyTable,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerRight,
-                      excludeFromSemantics: true,
-                    ),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          stops: [0.0, 0.55, 1.0],
-                          colors: [
-                            Color(0x80000000),
-                            Color(0x00000000),
-                            Color(0x00000000),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Constrain label, heading, subtitle, and button to the left 58% dark obsidian safe zone
-            // so the spotlighted 3D table and coiled strap on the right (x: 58%–100%) remain clear.
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: isExtremeScale ? 1.0 : 0.58,
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Wrap(
-                        alignment: WrapAlignment.start,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.calendar_today_outlined,
-                                    size: 13, color: AppTheme.goldPrimary),
-                                SizedBox(width: 5),
-                                Text(
-                                  'ARENA SCHEDULE',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: AppTheme.goldPrimary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 2.5),
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(5),
-                              border: Border.all(
-                                  color: const Color(0x38FFFFFF), width: 1.0),
-                            ),
-                            child: const Text(
-                              'STANDBY',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'No Upcoming Bouts',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPure,
-                          letterSpacing: 0.2,
-                          height: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      CrystalActionButton(
-                        label: 'BROWSE TOURNAMENTS',
-                        icon: Icons.emoji_events_outlined,
-                        expand: true,
-                        onPressed: () {
-                          MainShellScope.goToMainTabByPath(
-                              context, '/tournaments');
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // 4. Unified Intelligence Deck (Functional, Truthful Tabs)
+  // 4. Activity Deck (Recent Bouts -> Bout Dossier & Top Standings -> Athlete Dossier)
   // ---------------------------------------------------------------------------
   Widget _buildIntelligenceDeck({
     required BuildContext context,
@@ -2610,10 +2285,13 @@ class _AthleteDashboardScreenState
     required AsyncValue<List<Map<String, dynamic>>> rankingsAsync,
     required String? myProfileId,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
-      decoration: AppTheme.machinedTitaniumDecoration(
-        radius: 18,
-        borderColor: AppTheme.borderTitanium,
+      key: const ValueKey('arena_activity_deck'),
+      decoration: BoxDecoration(
+        color: tokens.cardSurface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
       child: CrystalSlashWrapper.crossedCard(
         borderRadius: BorderRadius.circular(18),
@@ -2624,8 +2302,7 @@ class _AthleteDashboardScreenState
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // Specular top rim: same lighting language as the banner and fight card.
-              const Positioned(
+              Positioned(
                 top: -16,
                 left: -3,
                 right: -3,
@@ -2634,11 +2311,11 @@ class _AthleteDashboardScreenState
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        Color(0x00DAE2EB),
-                        Color(0x40DAE2EB),
-                        Color(0x00DAE2EB),
+                        tokens.cardTopHighlight.withValues(alpha: 0.0),
+                        tokens.cardTopHighlight,
+                        tokens.cardTopHighlight.withValues(alpha: 0.0),
                       ],
-                      stops: [0.0, 0.5, 1.0],
+                      stops: const [0.0, 0.5, 1.0],
                     ),
                   ),
                 ),
@@ -2646,7 +2323,7 @@ class _AthleteDashboardScreenState
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Deck Navigation Tabs (WO-04: 2 truthful tabs — Recent Bouts & Global Top 3)
+                  // 2 truthful tabs only: Recent Bouts & Global Top 3 (Top Standings)
                   IntelligenceDeckTabBar(
                     labels: const ['Recent Bouts', 'Global Top 3'],
                     selectedIndex: _intelDeckTab.clamp(0, 1),
@@ -2656,192 +2333,241 @@ class _AthleteDashboardScreenState
                     },
                   ),
                   const SizedBox(height: 12),
-                  const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                  Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                   const SizedBox(height: 8),
 
-                  // Deck Tab Content
                   if (_intelDeckTab == 0) ...[
                     matchesAsync.when(
-                      loading: () => const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: CircularProgressIndicator(
-                              color: AppTheme.crimson, strokeWidth: 2),
+                      loading: () => const MythicShimmerScope(
+                        child: Column(
+                          children: [
+                            MythicShimmerPlaceholder.line(
+                              width: double.infinity,
+                              height: 44,
+                            ),
+                            SizedBox(height: 8),
+                            MythicShimmerPlaceholder.line(
+                              width: double.infinity,
+                              height: 44,
+                            ),
+                          ],
                         ),
                       ),
                       error: (err, _) => Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text('Could not load bouts: $err',
-                            style: const TextStyle(
-                                color: AppTheme.textMuted, fontSize: 11)),
+                        child: Text(
+                          'Could not load recent bouts.',
+                          style: TextStyle(
+                            color: tokens.textMuted,
+                            fontSize: 11.5,
+                          ),
+                        ),
                       ),
                       data: (matches) {
                         if (matches.isEmpty) {
                           return Container(
                             width: double.infinity,
-                            decoration:
-                                AppTheme.recessedObsidianWellDecoration(radius: 14),
+                            decoration: AppTheme.recessedObsidianWellDecoration(
+                                radius: 14),
                             child: CrystalSlashWrapper.sequentialRow(
                               rowIndex: 0,
                               borderRadius: BorderRadius.circular(14),
-                              child: const Padding(
-                                padding: EdgeInsets.symmetric(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
                                     vertical: 18, horizontal: 14),
                                 child: Column(
                                   children: [
                                     Icon(Icons.sports_kabaddi_outlined,
-                                        color: AppTheme.textMuted, size: 24),
-                                    SizedBox(height: 6),
-                                    Text('No verified bouts yet',
-                                        style: TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppTheme.textSecondary,
-                                            fontSize: 12)),
+                                        color: tokens.textMuted, size: 24),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      'No verified bouts yet',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.bold,
+                                        color: tokens.textSecondary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ),
                           );
                         }
-                    final recent = matches.take(3).toList();
-                    return Column(
-                      children: [
-                        for (int i = 0; i < recent.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                          _buildDynamicIntelRow(recent[i], myProfileId),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ] else ...[
-                rankingsAsync.when(
-                  loading: () => const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: CircularProgressIndicator(
-                          color: AppTheme.cyan, strokeWidth: 2),
+                        final recent = matches.take(3).toList();
+                        return Column(
+                          children: [
+                            for (int i = 0; i < recent.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: tokens.cardBorder),
+                              _buildDynamicIntelRow(recent[i], myProfileId),
+                            ],
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                  error: (err, _) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Could not load rankings: $err',
-                        style: const TextStyle(
-                            color: AppTheme.textMuted, fontSize: 11)),
-                  ),
-                  data: (rankings) {
-                    final hasArmSpecificElo = rankings.any((r) =>
-                        r.containsKey('rightArmElo') ||
-                        r.containsKey('leftArmElo'));
-
-                    final List<Map<String, dynamic>> armRankings;
-                    if (hasArmSpecificElo) {
-                      int resolveArmElo(Map<String, dynamic> r) {
-                        final raw = _isRightArm
-                            ? (r['rightArmElo'] ?? r['eloRating'] ?? r['points'])
-                            : (r['leftArmElo'] ?? r['eloRating'] ?? r['points']);
-                        if (raw is num) return raw.toInt();
-                        return int.tryParse(raw?.toString() ?? '') ?? 0;
-                      }
-
-                      armRankings = rankings.map((r) {
-                        final copy = Map<String, dynamic>.from(r);
-                        final resolved = _isRightArm
-                            ? (r['rightArmElo'] ?? r['eloRating'] ?? r['points'])
-                            : (r['leftArmElo'] ?? r['eloRating'] ?? r['points']);
-                        if (resolved != null) {
-                          copy['eloRating'] = resolved;
-                        }
-                        return copy;
-                      }).toList()
-                        ..sort(
-                            (a, b) => resolveArmElo(b).compareTo(resolveArmElo(a)));
-                    } else {
-                      armRankings = rankings;
-                    }
-
-                    final top3 = armRankings.take(3).toList();
-                    if (top3.isEmpty) {
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 18, horizontal: 14),
-                        decoration:
-                            AppTheme.recessedObsidianWellDecoration(radius: 14),
+                  ] else ...[
+                    rankingsAsync.when(
+                      loading: () => const MythicShimmerScope(
                         child: Column(
-                          children: const [
-                            Icon(Icons.leaderboard_outlined,
-                                color: AppTheme.textMuted, size: 24),
-                            SizedBox(height: 6),
-                            Text('Rankings data unavailable',
-                                style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 12)),
+                          children: [
+                            MythicShimmerPlaceholder.line(
+                              width: double.infinity,
+                              height: 44,
+                            ),
+                            SizedBox(height: 8),
+                            MythicShimmerPlaceholder.line(
+                              width: double.infinity,
+                              height: 44,
+                            ),
                           ],
                         ),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (int i = 0; i < top3.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                          _buildRankingRowItem(top3[i], i + 1),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ],
+                      ),
+                      error: (err, _) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Could not load top standings.',
+                          style: TextStyle(
+                            color: tokens.textMuted,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                      data: (rankings) {
+                        final hasArmSpecificElo = rankings.any((r) =>
+                            r.containsKey('rightArmElo') ||
+                            r.containsKey('leftArmElo'));
+
+                        final List<Map<String, dynamic>> armRankings;
+                        if (hasArmSpecificElo) {
+                          int resolveArmElo(Map<String, dynamic> r) {
+                            final raw = _isRightArm
+                                ? (r['rightArmElo'] ??
+                                    r['eloRating'] ??
+                                    r['points'])
+                                : (r['leftArmElo'] ??
+                                    r['eloRating'] ??
+                                    r['points']);
+                            if (raw is num) return raw.toInt();
+                            return int.tryParse(raw?.toString() ?? '') ?? 0;
+                          }
+
+                          armRankings = rankings.map((r) {
+                            final copy = Map<String, dynamic>.from(r);
+                            final resolved = _isRightArm
+                                ? (r['rightArmElo'] ??
+                                    r['eloRating'] ??
+                                    r['points'])
+                                : (r['leftArmElo'] ??
+                                    r['eloRating'] ??
+                                    r['points']);
+                            if (resolved != null) {
+                              copy['eloRating'] = resolved;
+                            }
+                            return copy;
+                          }).toList()
+                            ..sort((a, b) =>
+                                resolveArmElo(b).compareTo(resolveArmElo(a)));
+                        } else {
+                          armRankings = rankings;
+                        }
+
+                        final top3 = armRankings.take(3).toList();
+                        if (top3.isEmpty) {
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 18, horizontal: 14),
+                            decoration: AppTheme.recessedObsidianWellDecoration(
+                                radius: 14),
+                            child: Column(
+                              children: [
+                                Icon(Icons.leaderboard_outlined,
+                                    color: tokens.textMuted, size: 24),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Rankings data unavailable',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.bold,
+                                    color: tokens.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        return Column(
+                          children: [
+                            for (int i = 0; i < top3.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: tokens.cardBorder),
+                              _buildRankingRowItem(top3[i], i + 1),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
             ],
           ),
-        ],
-      ),
         ),
       ),
     );
   }
 
   Widget _buildRankingRowItem(Map<String, dynamic> r, int position) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final name =
         r['athleteName'] ?? r['displayName'] ?? r['fullName'] ?? 'Competitor';
-    // Only real values are shown: no invented "Independent" club and no
-    // "-- ELO" placeholder when the rating is missing.
+    final athleteId =
+        (r['athleteId'] ?? r['id'] ?? r['userId'])?.toString().trim();
     final clubRaw = (r['clubName'] ?? r['province'])?.toString().trim();
     final club = (clubRaw == null || clubRaw.isEmpty) ? null : clubRaw;
     final eloRaw = (r['eloRating'] ?? r['points'])?.toString().trim();
     final elo = (eloRaw == null || eloRaw.isEmpty) ? null : eloRaw;
     final Color badgeColor = position == 1
-        ? AppTheme.goldPrimary
+        ? tokens.primaryAccent
         : (position == 2 ? const Color(0xFF94A3B8) : const Color(0xFFB45309));
     final stackElo = MediaQuery.textScalerOf(context).scale(12) / 12 >= 1.3;
+
+    void onOpenDossier() {
+      if (athleteId == null || athleteId.isEmpty) return;
+      HapticFeedback.selectionClick();
+      context.push('/athlete/$athleteId');
+    }
 
     Widget eloBlock(CrossAxisAlignment align) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: align,
           children: [
-            Text(
+            TabularMetricText(
               elo!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 14,
                 fontWeight: FontWeight.w900,
-                color: AppTheme.textPrimary,
-                fontFeatures: [FontFeature.tabularFigures()],
+                color: tokens.textPrimary,
               ),
             ),
-            const Text(
+            Text(
               'ELO',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 8,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.8,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
               ),
             ),
           ],
@@ -2858,10 +2584,10 @@ class _AthleteDashboardScreenState
               borderRadius: BorderRadius.circular(10),
               color: Colors.transparent,
               border: Border.all(
-                  color: badgeColor.withValues(alpha: 0.5), width: 1.0),
+                  color: badgeColor.withValues(alpha: 0.55), width: 1.0),
             ),
             child: Center(
-              child: Text(
+              child: TabularMetricText(
                 '#$position',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
@@ -2877,21 +2603,21 @@ class _AthleteDashboardScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ChampionshipNameMarquee(
-                  name: name.toString(),
-                  style: const TextStyle(
+                StaticSafeNameText(
+                  name.toString(),
+                  maxLines: 2,
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
                 if (club != null) ...[
                   const SizedBox(height: 1),
                   Text(
                     club,
-                    style:
-                        const TextStyle(fontSize: 9, color: AppTheme.textMuted),
+                    style: TextStyle(fontSize: 9, color: tokens.textMuted),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -2907,23 +2633,40 @@ class _AthleteDashboardScreenState
             const SizedBox(width: 8),
             eloBlock(CrossAxisAlignment.end),
           ],
+          if (athleteId != null && athleteId.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: tokens.textMuted,
+            ),
+          ],
         ],
       ),
     );
     return Semantics(
       container: true,
+      button: athleteId != null && athleteId.isNotEmpty,
+      onTap: athleteId != null && athleteId.isNotEmpty ? onOpenDossier : null,
       label: [
         'Rank $position',
         name.toString(),
         if (club != null) club,
         if (elo != null) '$elo Elo',
       ].join(', '),
-      child: ExcludeSemantics(child: row),
+      child: GestureDetector(
+        key: ValueKey('arena_standing_row_${athleteId ?? position}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: athleteId != null && athleteId.isNotEmpty ? onOpenDossier : null,
+        child: ExcludeSemantics(child: row),
+      ),
     );
   }
 
   Widget _buildDynamicIntelRow(
       Map<String, dynamic> match, String? myProfileId) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final matchId = (match['id'] ?? match['matchId'])?.toString().trim();
     final winnerId = match['winnerId']?.toString();
     final status = match['status']?.toString().toUpperCase() ?? '';
     final isPendingOrActive = status == 'SCHEDULED' ||
@@ -2937,8 +2680,8 @@ class _AthleteDashboardScreenState
     final isLoss = isDecided && myProfileId != null && winnerId != myProfileId;
     final symbol = isWin ? 'W' : (isLoss ? 'L' : '–');
     final accentColor = isWin
-        ? AppTheme.emerald
-        : (isLoss ? AppTheme.crimson : AppTheme.textMuted);
+        ? tokens.emerald
+        : (isLoss ? tokens.combatCrimson : tokens.textMuted);
 
     final aId = (match['athleteAId'] ?? match['challengerId'])?.toString();
     final bId = (match['athleteBId'] ?? match['opponentId'])?.toString();
@@ -2961,8 +2704,6 @@ class _AthleteDashboardScreenState
 
     final rawArm = match['arm']?.toString();
     final armLabel = _normalizeArmDiscipline(rawArm);
-    // Decided bouts show how they ended; pending ones show their real status
-    // (instead of a generic "MATCH" placeholder). Nothing is invented.
     final method =
         match['winMethod']?.toString() ?? match['scoreLine']?.toString();
     final lead = isPendingOrActive ? status.replaceAll('_', ' ') : method;
@@ -2979,13 +2720,22 @@ class _AthleteDashboardScreenState
     final outcome = isWin
         ? 'Win'
         : (isLoss ? 'Loss' : (isPendingOrActive ? 'Upcoming bout' : 'Bout'));
+
+    void onOpenBoutDossier() {
+      if (matchId == null || matchId.isEmpty) return;
+      HapticFeedback.selectionClick();
+      context.push('/matches/$matchId');
+    }
+
     return _buildIntelRowItem(
+      rowKey: ValueKey('arena_bout_row_${matchId ?? opponent}'),
       symbol: symbol,
       accentColor: accentColor,
       title: 'vs $opponent',
       subtitle: subtitle,
       tag: tag,
       isTagPositive: (eloDelta ?? 0) >= 0,
+      onTap: matchId != null && matchId.isNotEmpty ? onOpenBoutDossier : null,
       semanticsLabel: [
         '$outcome versus $opponent',
         if (tag != null) tag,
@@ -2995,28 +2745,28 @@ class _AthleteDashboardScreenState
   }
 
   Widget _buildIntelRowItem({
+    Key? rowKey,
     required String symbol,
     Color? accentColor,
     required String title,
     required String subtitle,
     String? tag,
     bool isTagPositive = true,
+    VoidCallback? onTap,
     String? semanticsLabel,
   }) {
-    final effectiveAccent = accentColor ?? AppTheme.textMuted;
-    // At large text sizes the right-hand ELO tag used to steal the width the
-    // opponent name needs ("vs Denis Cypl..."): drop it under the subtitle.
+    final tokens = ArmSphereThemeTokens.of(context);
+    final effectiveAccent = accentColor ?? tokens.textMuted;
     final stackTag = MediaQuery.textScalerOf(context).scale(12) / 12 >= 1.3;
     final Widget? tagText = tag == null
         ? null
-        : Text(
+        : TabularMetricText(
             tag,
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 12.5,
               fontWeight: FontWeight.w900,
-              color: isTagPositive ? AppTheme.emerald : AppTheme.crimson,
-              fontFeatures: const [FontFeature.tabularFigures()],
+              color: isTagPositive ? tokens.emerald : tokens.combatCrimson,
             ),
           );
 
@@ -3031,7 +2781,7 @@ class _AthleteDashboardScreenState
               color: Colors.transparent,
               shape: BeveledRectangleBorder(
                 side: BorderSide(
-                  color: effectiveAccent.withValues(alpha: 0.45),
+                  color: effectiveAccent.withValues(alpha: 0.48),
                   width: 1.0,
                 ),
                 borderRadius: BorderRadius.circular(10),
@@ -3054,24 +2804,23 @@ class _AthleteDashboardScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                StaticSafeNameText(
                   title,
-                  style: const TextStyle(
+                  maxLines: 2,
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 if (subtitle.isNotEmpty) ...[
                   const SizedBox(height: 1),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 9,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -3088,117 +2837,35 @@ class _AthleteDashboardScreenState
             const SizedBox(width: 8),
             tagText,
           ],
+          if (onTap != null) ...[
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: tokens.textMuted,
+            ),
+          ],
         ],
       ),
     );
-    if (semanticsLabel == null) return row;
+    final Widget interactiveRow = GestureDetector(
+      key: rowKey,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: row,
+    );
+    if (semanticsLabel == null) return interactiveRow;
     return Semantics(
       container: true,
+      button: onTap != null,
+      onTap: onTap,
       label: semanticsLabel,
-      child: ExcludeSemantics(child: row),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // 5. Quick Commands Grid
-  // ---------------------------------------------------------------------------
-  Widget _buildQuickCommandsGrid(
-      BuildContext context, bool isOfficial, String? myProfileId) {
-    // When text scaling is >= 1.35x, adapt to a deliberate single-column layout
-    // so command labels have ample horizontal space without clipping or hyphenation.
-    // At nominal text scales (< 1.35x), retain the 2-column tactical grid.
-    final textScale = MediaQuery.textScalerOf(context).scale(12) / 12;
-    final isSingleColumn = textScale >= 1.35;
-    final crossAxisCount = isSingleColumn ? 1 : 2;
-    // Remove the artificial 2.0x ceiling; height scales smoothly with content.
-    final tileExtent = isSingleColumn
-        ? (56.0 + 16.0 * (textScale - 1.0))
-        : (68.0 + 22.0 * (textScale - 1.0));
-
-    final authState = ref.watch(authProvider);
-    final bool hasCertifiedRefereeRole = authState.verifiedRoles
-            .any((r) => r.trim().toUpperCase() == 'REFEREE') ||
-        (authState.userProfile?['role']?.toString().trim().toUpperCase() ==
-            'REFEREE');
-
-    return GridView(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        mainAxisExtent: tileExtent,
+      child: GestureDetector(
+        key: rowKey,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ExcludeSemantics(child: row),
       ),
-      children: [
-        _ShortcutButton(
-          rowIndex: 0,
-          icon: Icons.emoji_events_outlined,
-          label: 'Tournaments',
-          color: AppTheme.goldPrimary,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            MainShellScope.goToMainTabByPath(context, '/tournaments');
-          },
-        ),
-        _ShortcutButton(
-          rowIndex: 1,
-          icon: Icons.fitness_center,
-          label: 'Training Log',
-          color: AppTheme.emerald,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            if (myProfileId != null) {
-              context.push('/athlete/$myProfileId/training-log');
-            } else {
-              MainShellScope.goToMainTabByPath(context, '/athlete/profile');
-            }
-          },
-        ),
-        _ShortcutButton(
-          rowIndex: 2,
-          icon: Icons.group_outlined,
-          label: 'Clubs & Teams',
-          color: AppTheme.cyan,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            context.push('/teams');
-          },
-        ),
-        _ShortcutButton(
-          rowIndex: 3,
-          icon: Icons.inbox_outlined,
-          label: 'Messages',
-          color: AppTheme.textSecondary,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            context.push('/messages');
-          },
-        ),
-        if (hasCertifiedRefereeRole)
-          _ShortcutButton(
-            rowIndex: 4,
-            icon: Icons.swap_horiz_rounded,
-            label: 'Switch to Referee Mode',
-            color: AppTheme.goldPrimary,
-            onTap: () async {
-              HapticFeedback.selectionClick();
-              try {
-                await ref
-                    .read(authProvider.notifier)
-                    .switchActiveRole('REFEREE');
-                if (context.mounted) {
-                  context.go('/home');
-                }
-              } catch (_) {
-                if (context.mounted) {
-                  context.push('/settings/roles');
-                }
-              }
-            },
-          ),
-      ],
     );
   }
 
@@ -3229,18 +2896,60 @@ class _AthleteDashboardScreenState
         trimmed[0].toUpperCase() + trimmed.substring(1).toLowerCase();
     return '$capitalized Arm';
   }
+}
 
-  static String _disciplineLabel(String arm) {
-    return _normalizeArmDiscipline(arm) ?? arm;
-  }
+/// Native initials + forged obsidian-gold gradient fallback rendered if
+/// `avatar_forged_silhouette_default.webp` is absent or fails to decode.
+class _HeroInitialsFallback extends StatelessWidget {
+  final String initials;
+  final ArmSphereThemeTokens tokens;
 
-  static String _prettyExercise(String? raw) {
-    if (raw == null || raw.isEmpty) return 'Exercise';
-    return raw
-        .toLowerCase()
-        .split('_')
-        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
-        .join(' ');
+  const _HeroInitialsFallback({
+    required this.initials,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('arena_hero_initials_fallback'),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0.0, -0.15),
+          radius: 0.9,
+          colors: [
+            tokens.primaryAccent.withValues(alpha: 0.24),
+            tokens.warmEmberAccent,
+            tokens.canvas,
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ),
+      ),
+      child: Container(
+        width: 64,
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: tokens.canvas.withValues(alpha: 0.72),
+          border: Border.all(
+            color: tokens.primaryAccent.withValues(alpha: 0.65),
+            width: 1.4,
+          ),
+        ),
+        child: Text(
+          initials,
+          style: TextStyle(
+            fontFamily: AppTheme.fontDisplay,
+            fontSize: 22,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 1.0,
+            color: tokens.primaryAccentLight,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -3375,62 +3084,6 @@ class IntelligenceDeckTabBar extends StatelessWidget {
           ),
           child: expand ? text : Center(widthFactor: 1.0, child: text),
         ),
-      ),
-    );
-  }
-}
-
-/// Helper Shortcut Button with ElevatedActionCard styling & Tactile Feedback
-class _ShortcutButton extends StatelessWidget {
-  final int rowIndex;
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ShortcutButton({
-    this.rowIndex = 0,
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ElevatedActionCard(
-      onTap: onTap,
-      slashVariant: CrystalSlashVariant.sequentialRow(rowIndex),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: color.withValues(alpha: 0.45),
-                width: 1.0,
-              ),
-            ),
-            child: Icon(icon, color: color, size: 18),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-                color: AppTheme.textPrimary,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -3700,36 +3353,30 @@ class AthleteProfileScreen extends ConsumerWidget {
         ? (myTeams.first['name']?.toString().trim() ?? '')
         : '';
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.passportSanctum,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.76 : 0.68,
+      bottomScrimOpacity: 0.94,
+      appBar: MythicAppBar(
         automaticallyImplyLeading: false,
         leading: CrystalBackButton.maybeForInnerScreen(context),
-        title: const Text(
-          'Passport',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
-            fontSize: 18,
-          ),
-        ),
+        title: 'Passport',
         actions: [
           CrystalHeaderActionPill(
             label: 'QR Pass',
             icon: Icons.qr_code_2_rounded,
-            accentColor: AppTheme.goldPrimary,
+            accentColor: tokens.primaryAccent,
             onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
           ),
           if (myProfileId != null && myProfileId.isNotEmpty)
             CrystalIconPillButton(
               icon: Icons.edit_outlined,
-              iconColor: AppTheme.goldPrimary,
+              iconColor: tokens.primaryAccent,
               tooltip: 'Edit Profile & Biometrics',
               onPressed: () {
                 HapticFeedback.selectionClick();
@@ -3738,7 +3385,7 @@ class AthleteProfileScreen extends ConsumerWidget {
             ),
           CrystalIconPillButton(
             icon: Icons.settings_outlined,
-            iconColor: AppTheme.textSecondary,
+            iconColor: tokens.textSecondary,
             tooltip: 'Settings',
             onPressed: () {
               HapticFeedback.selectionClick();
@@ -3749,35 +3396,28 @@ class AthleteProfileScreen extends ConsumerWidget {
           const SizedBox(width: 6),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: MainShellScope.isInsideShell(context)
-                  ? (kFloatingDockTotalHeight - 34.0)
-                  : 0.0,
-              child: SingleChildScrollView(
-                key: const PageStorageKey<String>('athlete_profile_scroll_view'),
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  8,
-                  16,
-                  MainShellScope.isInsideShell(context)
-                      ? (66.0 + MediaQuery.paddingOf(context).bottom)
-                      : kFloatingDockTotalHeight +
-                          MediaQuery.paddingOf(context).bottom +
-                          44,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-            // 1. Top Sanctuary & Trophy Hall Header (height: 300px) aligned with the overhead arch
-            // and hanging 24k gold medals on m1_stage_passport_vault_9x16.webp so they crown the avatar
+      body: SafeArea(
+        bottom: false,
+        child: CrystalVaporDissolve(
+          bottomMargin: MainShellScope.isInsideShell(context)
+              ? (kFloatingDockTotalHeight - 34.0)
+              : 0.0,
+          child: SingleChildScrollView(
+            key: const PageStorageKey<String>('athlete_profile_scroll_view'),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              MainShellScope.isInsideShell(context)
+                  ? (66.0 + MediaQuery.paddingOf(context).bottom)
+                  : kFloatingDockTotalHeight +
+                      MediaQuery.paddingOf(context).bottom +
+                      44,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+            // 1. Top Sanctuary & Trophy Hall Header (height: 300px)
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 300),
               child: Column(
@@ -3785,53 +3425,44 @@ class AthleteProfileScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const SizedBox(height: 38),
-                  // Circular Athlete Avatar (112x112) crowned by the overhead arch and hanging 24k gold medals
-                  Container(
+                  // Circular Athlete Avatar (112x112) inside Passport Sanctum halo
+                  MythicFighterAvatar(
+                    imageUrl: visualPrefs.customPortraitImage ??
+                        (mergedProfile['profilePhoto'] ??
+                                mergedProfile['avatarUrl'])
+                            ?.toString(),
+                    initial: displayName,
+                    size: 112,
                     padding: const EdgeInsets.all(2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: const Color(0xFFD4AF37), // #D4AF37 Championship Gold
-                        width: 1.5,
+                    borderColor: tokens.primaryAccent,
+                    borderWidth: 1.5,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        blurRadius: 20,
+                        spreadRadius: 2,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          blurRadius: 20,
-                          spreadRadius: 2,
-                        ),
-                        BoxShadow(
-                          color: const Color(0xFF94A3B8).withValues(alpha: 0.22),
-                          blurRadius: 10,
-                          spreadRadius: 0.5,
-                        ),
-                      ],
-                    ),
-                    child: ArmSphereImage.avatar(
-                      imageUrl: visualPrefs.customPortraitImage ??
-                          (mergedProfile['profilePhoto'] ??
-                                  mergedProfile['avatarUrl'])
-                              ?.toString(),
-                      initial: displayName,
-                      size: 112,
-                      fallbackAsset: ArmSphereAssets.avatarNeutralDark,
-                      semanticLabel: 'Athlete Avatar for $displayName',
-                    ),
+                      BoxShadow(
+                        color: tokens.primaryAccent.withValues(alpha: 0.18),
+                        blurRadius: 18,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                    semanticLabel: 'Athlete Avatar for $displayName',
                   ),
                   const SizedBox(height: 20),
-                  // Athlete full name in 22sp bold white (maxLines: 2, centered, never truncated with ...)
-                  Text(
+                  // Athlete full name in 22sp bold white (maxLines: 2, centered, never truncated)
+                  StaticSafeNameText(
                     displayName,
                     textAlign: TextAlign.center,
                     maxLines: 2,
-                    softWrap: true,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w800,
                       fontSize: 22,
-                      color: AppTheme.textPure,
+                      color: tokens.textPure,
                       height: 1.15,
-                      shadows: [
+                      shadows: const [
                         Shadow(
                           color: Color(0xE6000000),
                           blurRadius: 12,
@@ -3857,10 +3488,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                             (email.isEmpty ? 'Federation Member' : email),
                         ].join(' • '),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w500,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                         ),
                       ),
                       Container(
@@ -3870,9 +3501,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                           color: Colors.transparent,
                           borderRadius: BorderRadius.circular(999),
                           border: Border.all(
-                            color: isOfficial
-                                ? const Color(0x80E23B3B)
-                                : const Color(0x73D4AF37),
+                            color: (isOfficial
+                                    ? tokens.combatCrimson
+                                    : tokens.primaryAccent)
+                                .withValues(alpha: 0.5),
                             width: 1.0,
                           ),
                         ),
@@ -3885,8 +3517,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                                   : Icons.workspace_premium_rounded,
                               size: 12,
                               color: isOfficial
-                                  ? AppTheme.crimson
-                                  : AppTheme.goldPrimary,
+                                  ? tokens.combatCrimson
+                                  : tokens.primaryAccent,
                             ),
                             const SizedBox(width: 5),
                             Text(
@@ -3897,8 +3529,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.4,
                                 color: isOfficial
-                                    ? AppTheme.crimson
-                                    : AppTheme.goldPrimary,
+                                    ? tokens.combatCrimson
+                                    : tokens.primaryAccent,
                               ),
                             ),
                           ],
@@ -3917,29 +3549,29 @@ class AthleteProfileScreen extends ConsumerWidget {
                               vertical: 3.5,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.cyan.withValues(alpha: 0.12),
+                              color: tokens.combatSteelBlue.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color: AppTheme.cyan.withValues(alpha: 0.5),
+                                color: tokens.combatSteelBlue.withValues(alpha: 0.5),
                                 width: 1.0,
                               ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.groups_rounded,
                                   size: 12,
-                                  color: AppTheme.cyan,
+                                  color: tokens.combatSteelBlue,
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
                                   primaryTeamName,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.cyan,
+                                    color: tokens.combatSteelBlue,
                                   ),
                                 ),
                               ],
@@ -3957,10 +3589,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                       weightClass: mergedProfile['weightClass']?.toString(),
                     ),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                 ],
@@ -3970,7 +3602,7 @@ class AthleteProfileScreen extends ConsumerWidget {
             // Official Weigh-In QR Pass Hero Strip (accessible offline in 1 tap)
             ElevatedActionCard(
               key: const ValueKey('passport_official_qr_pass_strip'),
-              borderColor: AppTheme.goldPrimary.withValues(alpha: 0.55),
+              borderColor: tokens.primaryAccent.withValues(alpha: 0.55),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
               child: Row(
@@ -3979,20 +3611,20 @@ class AthleteProfileScreen extends ConsumerWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                      color: tokens.primaryAccent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.5),
+                        color: tokens.primaryAccent.withValues(alpha: 0.5),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.qr_code_2_rounded,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       size: 22,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -4002,26 +3634,26 @@ class AthleteProfileScreen extends ConsumerWidget {
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.textPure,
+                            color: tokens.textPure,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                           'Tap to present offline QR at venue gate & table',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right_rounded,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     size: 20,
                   ),
                 ],
@@ -4034,14 +3666,14 @@ class AthleteProfileScreen extends ConsumerWidget {
             ],
 
             // 2. Competitive ELO Rating with Arm-Switch Flip (SIG-4 & SIG-3)
-            const Text(
+            Text(
               'COMPETITIVE ELO RATING',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 letterSpacing: 0.8,
                 fontWeight: FontWeight.w700,
                 fontSize: 11,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
               ),
             ),
             const SizedBox(height: 10),
@@ -4056,14 +3688,14 @@ class AthleteProfileScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'BIOMETRICS & SPECIFICATIONS',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     letterSpacing: 0.8,
                     fontWeight: FontWeight.w700,
                     fontSize: 11,
-                    color: AppTheme.textMuted,
+                    color: tokens.textMuted,
                   ),
                 ),
                 if (myProfileId != null && myProfileId.isNotEmpty)
@@ -4072,13 +3704,13 @@ class AthleteProfileScreen extends ConsumerWidget {
                       HapticFeedback.selectionClick();
                       _showEditProfileSheet(context, ref, mergedProfile, myProfileId);
                     },
-                    child: const Text(
+                    child: Text(
                       'EDIT METRICS',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         letterSpacing: 0.6,
                       ),
                     ),
@@ -4103,6 +3735,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                         );
                       }
                     : null,
+                onFieldTap: myProfileId != null && myProfileId.isNotEmpty
+                    ? (fieldKey) {
+                        HapticFeedback.selectionClick();
+                        _showEditProfileSheet(
+                          context,
+                          ref,
+                          mergedProfile,
+                          myProfileId,
+                          initialFocusField: fieldKey,
+                        );
+                      }
+                    : null,
               ),
               data: (p) => _buildBiometricsCard(
                 context,
@@ -4114,6 +3758,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                         _showEditProfileSheet(context, ref, p, myProfileId);
                       }
                     : null,
+                onFieldTap: myProfileId != null && myProfileId.isNotEmpty
+                    ? (fieldKey) {
+                        HapticFeedback.selectionClick();
+                        _showEditProfileSheet(
+                          context,
+                          ref,
+                          p,
+                          myProfileId,
+                          initialFocusField: fieldKey,
+                        );
+                      }
+                    : null,
               ),
             ),
             const SizedBox(height: 22),
@@ -4121,14 +3777,14 @@ class AthleteProfileScreen extends ConsumerWidget {
             // 4b. Organization-Issued Referee Certifications (only real DB records)
             if (mergedProfile['refereeCertifications'] is List &&
                 (mergedProfile['refereeCertifications'] as List).isNotEmpty) ...[
-              const Text(
+              Text(
                 'REFEREE CERTIFICATIONS',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   letterSpacing: 0.8,
                   fontWeight: FontWeight.w700,
                   fontSize: 11,
-                  color: AppTheme.textMuted,
+                  color: tokens.textMuted,
                 ),
               ),
               const SizedBox(height: 10),
@@ -4153,9 +3809,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.verified_rounded,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           size: 22,
                         ),
                         const SizedBox(width: 12),
@@ -4165,29 +3821,29 @@ class AthleteProfileScreen extends ConsumerWidget {
                             children: [
                               Text(
                                 level,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
-                                  color: AppTheme.textPure,
+                                  color: tokens.textPure,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Issued by: $issuer',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
                               ),
                               if (issuedDate != null) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   'Issued $issuedDate',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
-                                    color: AppTheme.textMuted,
+                                    color: tokens.textMuted,
                                   ),
                                 ),
                               ],
@@ -4196,7 +3852,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                         ),
                         StatusChip(
                           label: status,
-                          color: status == 'ACTIVE' ? AppTheme.emerald : AppTheme.crimson,
+                          color: status == 'ACTIVE'
+                              ? tokens.semanticEmerald
+                              : tokens.combatCrimson,
                         ),
                       ],
                     ),
@@ -4207,14 +3865,14 @@ class AthleteProfileScreen extends ConsumerWidget {
             ],
 
             // 5. Account & Federation Workspaces
-            const Text(
+            Text(
               'ACCOUNT & FEDERATION WORKSPACES',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 letterSpacing: 0.8,
                 fontWeight: FontWeight.w700,
                 fontSize: 11,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
               ),
             ),
             const SizedBox(height: 10),
@@ -4228,7 +3886,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                     _WorkspaceTile(
                       rowIndex: 0,
                       icon: Icons.event_note_rounded,
-                      iconColor: AppTheme.emerald,
+                      iconColor: tokens.semanticEmerald,
                       title: 'My Competitions',
                       subtitle: null,
                       onTap: () {
@@ -4236,11 +3894,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                         context.push('/athlete/competitions');
                       },
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
                       rowIndex: 1,
                       icon: Icons.radar_rounded,
-                      iconColor: AppTheme.crimson,
+                      iconColor: tokens.combatCrimson,
                       title: 'My Radar & Beacons',
                       subtitle: null,
                       onTap: () {
@@ -4248,11 +3906,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                         context.push('/radar?scope=mine');
                       },
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
                       rowIndex: 1,
                       icon: Icons.fitness_center,
-                      iconColor: AppTheme.goldPrimary,
+                      iconColor: tokens.primaryAccent,
                       title: 'Training Log & PRs',
                       subtitle: null,
                       onTap: () {
@@ -4262,11 +3920,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                             : '/settings');
                       },
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
                       rowIndex: 2,
                       icon: Icons.military_tech_outlined,
-                      iconColor: AppTheme.goldPrimary,
+                      iconColor: tokens.primaryAccent,
                       title: 'Athletic Honors',
                       subtitle: null,
                       onTap: () {
@@ -4274,11 +3932,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                         context.push('/athlete/achievements');
                       },
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
                       rowIndex: 3,
                       icon: Icons.groups_outlined,
-                      iconColor: AppTheme.cyan,
+                      iconColor: tokens.combatSteelBlue,
                       title: 'Teams & Clubs',
                       subtitle: null,
                       onTap: () {
@@ -4286,11 +3944,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                         context.push('/teams');
                       },
                     ),
-                    const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
                       rowIndex: 4,
                       icon: Icons.emoji_events_outlined,
-                      iconColor: AppTheme.goldPrimary,
+                      iconColor: tokens.primaryAccent,
                       title: 'Championship Titles',
                       subtitle: null,
                       onTap: () {
@@ -4308,8 +3966,6 @@ class AthleteProfileScreen extends ConsumerWidget {
               ),
             ),
           ),
-        ],
-      ),
     );
   }
 
@@ -4378,10 +4034,10 @@ class AthleteProfileScreen extends ConsumerWidget {
     WidgetRef ref,
     Map<String, dynamic> profile, {
     VoidCallback? onEditTap,
+    void Function(String fieldKey)? onFieldTap,
   }) {
     final unitSystem = ref.watch(measurementUnitProvider);
-    final pendingSyncAsync = ref.watch(pendingBiometricsSyncProvider);
-    final pendingItems = pendingSyncAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final pendingItems = ref.watch(pendingBiometricsSyncProvider);
     final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
       profile['latestOfficialWeighIn'],
     );
@@ -4566,6 +4222,7 @@ class AthleteProfileScreen extends ConsumerWidget {
           profile: profile,
           unitSystem: unitSystem,
           onEditTap: onEditTap,
+          onFieldTap: onFieldTap,
         ),
         if (latestWeighIn != null) ...[
           const SizedBox(height: 10),
@@ -4640,8 +4297,9 @@ class AthleteProfileScreen extends ConsumerWidget {
             selected: currentUnit == MeasurementUnitSystem.metric,
             onTap: () {
               HapticFeedback.selectionClick();
-              ref.read(measurementUnitProvider.notifier).state =
-                  MeasurementUnitSystem.metric;
+              ref
+                  .read(measurementUnitProvider.notifier)
+                  .setUnit(MeasurementUnitSystem.metric);
             },
           ),
           _buildUnitChipOption(
@@ -4649,8 +4307,9 @@ class AthleteProfileScreen extends ConsumerWidget {
             selected: currentUnit == MeasurementUnitSystem.imperial,
             onTap: () {
               HapticFeedback.selectionClick();
-              ref.read(measurementUnitProvider.notifier).state =
-                  MeasurementUnitSystem.imperial;
+              ref
+                  .read(measurementUnitProvider.notifier)
+                  .setUnit(MeasurementUnitSystem.imperial);
             },
           ),
         ],
@@ -4862,8 +4521,9 @@ class AthleteProfileScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     Map<String, dynamic> profile,
-    String athleteId,
-  ) async {
+    String athleteId, {
+    String? initialFocusField,
+  }) async {
     final measurements = profile['measurements'] as Map<String, dynamic>?;
     final currentBioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
     MeasurementUnitSystem activeUnit = ref.read(measurementUnitProvider);
@@ -4950,6 +4610,18 @@ class AthleteProfileScreen extends ConsumerWidget {
       'palmLength': palmLengthCtrl,
       'armSpan': armSpanCtrl,
     };
+    final Map<String, FocusNode> fieldFocusNodes = {
+      'weight': FocusNode(),
+      'height': FocusNode(),
+      'reach': FocusNode(),
+      'forearmCircumference': FocusNode(),
+      'bicepCircumference': FocusNode(),
+      'handLength': FocusNode(),
+      'handWidth': FocusNode(),
+      'palmLength': FocusNode(),
+      'armSpan': FocusNode(),
+    };
+    bool initialFocusScheduled = false;
     final Map<String, String?> fieldErrors = {};
 
     void switchEditorUnits(
@@ -5053,6 +4725,17 @@ class AthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            if (!initialFocusScheduled &&
+                initialFocusField != null &&
+                fieldFocusNodes.containsKey(initialFocusField)) {
+              initialFocusScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final node = fieldFocusNodes[initialFocusField];
+                if (node != null && node.canRequestFocus) {
+                  node.requestFocus();
+                }
+              });
+            }
             final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(activeUnit);
             final wtSuffix = PhysicalUnitConverter.weightUnitLabel(activeUnit);
 
@@ -5229,6 +4912,7 @@ class AthleteProfileScreen extends ConsumerWidget {
               return TextField(
                 key: Key('biometric_input_${spec.apiKey}'),
                 controller: ctrl,
+                focusNode: fieldFocusNodes[spec.apiKey],
                 onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -5442,6 +5126,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: TextField(
                           controller: weightCtrl,
+                          focusNode: fieldFocusNodes['weight'],
                           onTapOutside: (_) =>
                               CrystalModalSheet.unfocusActiveInput(ctx),
                           keyboardType: const TextInputType.numberWithOptions(
@@ -5478,6 +5163,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: TextField(
                           controller: heightCtrl,
+                          focusNode: fieldFocusNodes['height'],
                           onTapOutside: (_) =>
                               CrystalModalSheet.unfocusActiveInput(ctx),
                           keyboardType: const TextInputType.numberWithOptions(
@@ -5499,6 +5185,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                   const SizedBox(height: 12),
                   TextField(
                     controller: reachCtrl,
+                    focusNode: fieldFocusNodes['reach'],
                     onTapOutside: (_) =>
                         CrystalModalSheet.unfocusActiveInput(ctx),
                     keyboardType:
@@ -5672,7 +5359,19 @@ class AthleteProfileScreen extends ConsumerWidget {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      bioCtrl.dispose();
+      weightCtrl.dispose();
+      heightCtrl.dispose();
+      reachCtrl.dispose();
+      for (final c in bioControllers.values) {
+        c.dispose();
+      }
+      for (final f in fieldFocusNodes.values) {
+        f.dispose();
+      }
+    });
   }
 }
 

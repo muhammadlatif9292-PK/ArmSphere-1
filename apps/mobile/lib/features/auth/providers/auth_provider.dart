@@ -4,6 +4,7 @@ import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/security/admin_permissions.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/storage/hive_storage.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/notifications/push_notification_manager.dart';
@@ -358,6 +359,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       OfflineQrPassCache.cacheKey,
     ];
     OfflineQrPassCache.clearMemoryCache();
+    MythicSwrStore.clearGlobalMemoryCache();
     for (final key in exactKeys) {
       try {
         await hiveStorage.evictCache(key);
@@ -365,6 +367,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
 
     const prefixes = <String>[
+      MythicSwrStore.hivePrefix,
       'admin_',
       'support_',
       'event_',

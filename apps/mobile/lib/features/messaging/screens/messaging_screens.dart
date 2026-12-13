@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/messaging_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -12,6 +13,7 @@ import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -29,6 +31,7 @@ class ConversationsListScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final conversationsAsync = ref.watch(conversationsProvider);
+    final inboxSwrMeta = ref.watch(inboxSwrMetaProvider);
 
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
@@ -56,14 +59,9 @@ class ConversationsListScreen extends ConsumerWidget {
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.community),
           ),
           conversationsAsync.when(
-        loading: () => ListView.separated(
-          padding: const EdgeInsets.all(AppTheme.space16),
+        loading: () => const CrystalScreenLoadingView(
           itemCount: 5,
-          separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
-          itemBuilder: (_, __) => const SkeletonPlaceholder(
-            height: 76,
-            borderRadius: AppTheme.radiusMedium,
-          ),
+          cardHeight: 76,
         ),
         error: (error, _) => AppErrorView(
           error: error,
@@ -74,25 +72,49 @@ class ConversationsListScreen extends ConsumerWidget {
         ),
         data: (conversations) {
           if (conversations.isEmpty) {
-            return AppEmptyState(
-              icon: Icons.forum_outlined,
-              title: 'No conversations yet',
-              subtitle:
-                  'Open an athlete\'s profile and tap Message to coordinate sparring or discuss matchups.',
-              ctaLabel: 'Find Sparring Partners',
-              onCtaTap: () => context.push('/search'),
-              secondaryCtaLabel: 'Return to Home',
-              onSecondaryCtaTap: () => context.go('/'),
+            return Column(
+              children: [
+                MythicSwrStatusBanner(
+                  meta: inboxSwrMeta,
+                  refreshingLabel: 'Checking for new messages…',
+                  errorLabel: 'Showing cached inbox · Refresh failed',
+                  onRetry: () =>
+                      ref.read(conversationsProvider.notifier).refresh(),
+                ),
+                Expanded(
+                  child: AppEmptyState(
+                    icon: Icons.forum_outlined,
+                    title: 'No conversations yet',
+                    subtitle:
+                        'Open an athlete\'s profile and tap Message to coordinate sparring or discuss matchups.',
+                    ctaLabel: 'Find Sparring Partners',
+                    onCtaTap: () => context.push('/search'),
+                    secondaryCtaLabel: 'Return to Home',
+                    onSecondaryCtaTap: () => context.go('/'),
+                  ),
+                ),
+              ],
             );
           }
-          return RefreshIndicator(
-            color: AppTheme.goldPrimary,
-            backgroundColor: AppTheme.cardSurface,
-            onRefresh: () async => ref.invalidate(conversationsProvider),
-            child: ListView.separated(
-              key: const ValueKey<String>('conversations_list_view'),
-              padding: const EdgeInsets.all(AppTheme.space16),
-              itemCount: conversations.length,
+          return Column(
+            children: [
+              MythicSwrStatusBanner(
+                meta: inboxSwrMeta,
+                refreshingLabel: 'Updating Athlete Inbox…',
+                errorLabel: 'Showing cached inbox · Refresh failed',
+                onRetry: () =>
+                    ref.read(conversationsProvider.notifier).refresh(),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  color: AppTheme.mythicGold,
+                  backgroundColor: AppTheme.forgedCard,
+                  onRefresh: () =>
+                      ref.read(conversationsProvider.notifier).refresh(),
+                  child: ListView.separated(
+                    key: const ValueKey<String>('conversations_list_view'),
+                    padding: const EdgeInsets.all(AppTheme.space16),
+                    itemCount: conversations.length,
               separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
               itemBuilder: (context, index) {
                 final c = conversations[index];
@@ -206,6 +228,9 @@ class ConversationsListScreen extends ConsumerWidget {
                 );
               },
             ),
+          ),
+              ),
+            ],
           );
         },
       ),

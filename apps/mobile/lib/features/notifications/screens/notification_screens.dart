@@ -85,14 +85,11 @@ class _NotificationsListScreenState
       return;
     }
 
-    if (category == 'TEAM_CHALLENGE' && teamId.isNotEmpty) {
-      router.push('/teams/$teamId');
-      return;
-    }
-
-    if (teamId.isNotEmpty) {
-      router.push('/teams/$teamId');
-      return;
+    if (category == 'TEAM_CHALLENGE' || category == 'CLUB_WAR') {
+      if (teamId.isNotEmpty) {
+        router.push('/teams/$teamId');
+        return;
+      }
     }
 
     if (category == 'VERIFICATION' ||
@@ -102,10 +99,16 @@ class _NotificationsListScreenState
       return;
     }
 
-    // Prioritize Official Bout Dossier when a notification references a specific match
-    // (tournament match-result notifications frequently carry both matchId and eventId).
+    // Prioritize Official Bout Dossier whenever a notification references a specific
+    // match (e.g. MATCH, MATCH_RESULT, RESULT, ELO, RANKING, DISPUTE alerts that
+    // may also carry teamId or eventId metadata).
     if (matchId.isNotEmpty) {
       router.push('/matches/$matchId');
+      return;
+    }
+
+    if (teamId.isNotEmpty) {
+      router.push('/teams/$teamId');
       return;
     }
 

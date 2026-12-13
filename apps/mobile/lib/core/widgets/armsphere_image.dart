@@ -276,7 +276,7 @@ class ArmSphereImage extends StatelessWidget {
         filterQuality: FilterQuality.high,
         memCacheWidth: _effectiveCacheWidth,
         memCacheHeight: _effectiveCacheHeight,
-        placeholder: (ctx, url) => _buildPlaceholder(),
+        placeholder: (ctx, url) => _buildPlaceholder(ctx),
         errorWidget: (ctx, url, error) => _buildLevel2Fallback(context),
       );
     }
@@ -323,6 +323,7 @@ class ArmSphereImage extends StatelessWidget {
 
   /// Level 3: Safe Procedural GPU Gradient + High-Contrast Vector Glyph
   Widget _buildLevel3Fallback(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveWidth = width;
     final effectiveHeight = height;
 
@@ -335,13 +336,13 @@ class ArmSphereImage extends StatelessWidget {
     return Container(
       width: effectiveWidth,
       height: effectiveHeight,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppTheme.voidBackground, // #070A11
-            AppTheme.cardSurface,    // #121826
+            tokens.canvas,
+            tokens.cardSurface,
           ],
         ),
       ),
@@ -353,32 +354,33 @@ class ArmSphereImage extends StatelessWidget {
                   fontFamily: 'Space Grotesk',
                   fontSize: glyphSize * 0.95,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
               )
             : Icon(
                 fallbackIcon,
-                color: AppTheme.goldPrimary.withValues(alpha: 0.65),
+                color: tokens.primaryAccent.withValues(alpha: 0.7),
                 size: glyphSize,
               ),
       ),
     );
   }
 
-  /// Subtle loading placeholder aligned with AppTheme surface tokens
-  Widget _buildPlaceholder() {
+  /// Subtle loading placeholder aligned with active ArmSphereThemeTokens
+  Widget _buildPlaceholder(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       width: width,
       height: height,
-      color: AppTheme.cardSurface,
+      color: tokens.cardSurface,
       child: showLoadingIndicator
-          ? const Center(
+          ? Center(
               child: SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
+                  valueColor: AlwaysStoppedAnimation<Color>(tokens.primaryAccent),
                 ),
               ),
             )

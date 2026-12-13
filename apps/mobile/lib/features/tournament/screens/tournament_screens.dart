@@ -707,28 +707,23 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 ),
                               ),
 
-                            // 2. Frosted translucent obsidian header & title when collapsed (replaces blank black bar)
+                            // 2. Forged obsidian header & title when collapsed (zero BackdropFilter inside scrollable)
                             if (barOpacity > 0.01)
                               Positioned.fill(
                                 child: ClipRect(
-                                  child: BackdropFilter(
-                                    filter: ImageFilter.blur(
-                                      sigmaX: 14.0 * barOpacity,
-                                      sigmaY: 14.0 * barOpacity,
-                                    ),
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF070A11)
-                                            .withValues(alpha: 0.62 * barOpacity),
-                                        border: Border(
-                                          bottom: BorderSide(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.14 * barOpacity),
-                                            width: 1.0,
-                                          ),
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.mythicCanvas
+                                          .withValues(alpha: 0.92 * barOpacity),
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.14 * barOpacity),
+                                          width: 1.0,
                                         ),
                                       ),
-                                      child: SafeArea(
+                                    ),
+                                    child: SafeArea(
                                         bottom: false,
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
@@ -759,7 +754,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     ),
                                   ),
                                 ),
-                              ),
                           ],
                         );
                       },

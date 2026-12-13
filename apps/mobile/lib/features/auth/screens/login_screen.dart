@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
-import '../../../core/widgets/arena_backdrop_scrim.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
+import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -30,7 +32,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _passwordController.dispose();
     super.dispose();
   }
-
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -64,207 +65,251 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        leading: const CrystalBackButton(fallbackRoute: '/welcome'),
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
+      enableEmberVignette: true,
+      topScrimOpacity: 0.72,
+      midScrimOpacity: 0.88,
+      bottomScrimOpacity: 0.97,
+      resizeToAvoidBottomInset: true,
+      extendBodyBehindAppBar: false,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(fallbackRoute: '/welcome'),
+        title: 'Sign In',
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
-          ),
-          const Positioned.fill(child: ArenaBackdropScrim()),
-          SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              24.0,
-              MediaQuery.sizeOf(context).height * 0.28,
-              24.0,
-              120.0,
-            ),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Lower 62% Safe-Zone Header below the 3D Walkout Tunnel Octagonal Light
-                const Center(
-                  child: Text(
-                    'ArmSphere',
-                    style: TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 30,
-                      letterSpacing: -1.0,
-                      color: AppTheme.goldPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                Form(
-                  key: _formKey,
-                  child: Container(
-                    padding: const EdgeInsets.all(22.0),
-                    decoration: BoxDecoration(
-                      color: const Color(0xE614171D),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: const Color(0x38FFFFFF),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                      // Email Field
-                      TextFormField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Email Address',
-                          prefixIcon: Icon(Icons.email_outlined, color: AppTheme.goldPrimary),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please enter your email';
-                          }
-                          if (!value.contains('@')) {
-                            return 'Please enter a valid email address';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Password Field
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _submit(),
-                        decoration: InputDecoration(
-                          labelText: 'Password',
-                          prefixIcon: const Icon(Icons.lock_outline, color: AppTheme.goldPrimary),
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                              color: AppTheme.textMuted,
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                _obscurePassword = !_obscurePassword;
-                              });
-                            },
-                          ),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please enter your password';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Forgot Password Link
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () => context.push('/forgot-password'),
-                          child: const Text(
-                            'Forgot password?',
-                            style: TextStyle(
-                              color: AppTheme.goldPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool compact = constraints.maxHeight < 700 || keyboardOpen;
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const BouncingScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                20.0,
+                compact ? 16.0 : 40.0,
+                20.0,
+                28.0,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Text(
+                          'ArmSphere',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 30,
+                            letterSpacing: -0.8,
+                            color: tokens.primaryAccentLight,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
-
-                      // Submit Button
-                      Container(
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: AppTheme.goldActionFill,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: AppTheme.goldOutline,
-                            width: 1.2,
-                          ),
-                          boxShadow: const [],
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Sign in to access your athlete passport, events, and live bouts.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 13,
+                          height: 1.4,
+                          color: AppTheme.textSecondary,
                         ),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(18),
-                            onTap: _isLoading
-                                ? null
-                                : () {
-                                    HapticFeedback.lightImpact();
-                                    _submit();
-                                  },
-                            child: Center(
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        valueColor: AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Sign In to Account',
-                                      style: TextStyle(
-                                        fontFamily: 'Space Grotesk',
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.goldPrimary,
-                                        letterSpacing: 0.3,
-                                      ),
+                      ),
+                      SizedBox(height: compact ? 18 : 26),
+
+                      Form(
+                        key: _formKey,
+                        child: ForgedSurfaceCard(
+                          backgroundColor: AppTheme.forgedCard,
+                          borderColor: AppTheme.forgedCardBorder,
+                          borderRadius: 18,
+                          padding: const EdgeInsets.all(20.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Email Field
+                              TextFormField(
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                autofillHints: const [AutofillHints.email],
+                                textInputAction: TextInputAction.next,
+                                decoration: const InputDecoration(
+                                  labelText: 'Email Address',
+                                  prefixIcon: Icon(
+                                    Icons.email_outlined,
+                                    color: AppTheme.mythicGold,
+                                  ),
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return 'Please enter your email';
+                                  }
+                                  if (!value.contains('@')) {
+                                    return 'Please enter a valid email address';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 14),
+
+                              // Password Field
+                              TextFormField(
+                                controller: _passwordController,
+                                obscureText: _obscurePassword,
+                                autofillHints: const [AutofillHints.password],
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _submit(),
+                                decoration: InputDecoration(
+                                  labelText: 'Password',
+                                  prefixIcon: const Icon(
+                                    Icons.lock_outline,
+                                    color: AppTheme.mythicGold,
+                                  ),
+                                  suffixIcon: IconButton(
+                                    tooltip: _obscurePassword
+                                        ? 'Show password'
+                                        : 'Hide password',
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                      color: AppTheme.textSecondary,
                                     ),
-                            ),
+                                    onPressed: () {
+                                      setState(() {
+                                        _obscurePassword = !_obscurePassword;
+                                      });
+                                    },
+                                  ),
+                                ),
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Please enter your password';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 6),
+
+                              // Forgot Password Link
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: () =>
+                                      context.push('/forgot-password'),
+                                  child: const Text(
+                                    'Forgot password?',
+                                    style: TextStyle(
+                                      color: AppTheme.mythicGoldLight,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              // Submit Button
+                              Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      AppTheme.warmEmber,
+                                      Color(0xFF1F160E),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: AppTheme.mythicGold,
+                                    width: 1.25,
+                                  ),
+                                ),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(16),
+                                    onTap: _isLoading
+                                        ? null
+                                        : () {
+                                            HapticFeedback.selectionClick();
+                                            _submit();
+                                          },
+                                    child: Center(
+                                      child: _isLoading
+                                          ? const SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.2,
+                                                valueColor:
+                                                    AlwaysStoppedAnimation<Color>(
+                                                  AppTheme.mythicGoldLight,
+                                                ),
+                                              ),
+                                            )
+                                          : const Text(
+                                              'Sign In to Account',
+                                              style: TextStyle(
+                                                fontFamily: AppTheme.fontDisplay,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppTheme.mythicGoldLight,
+                                                letterSpacing: 0.3,
+                                              ),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Register Prompt
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text(
+                            "Don't have an account?",
+                            style: TextStyle(
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              context.go('/register');
+                            },
+                            child: const Text(
+                              'Sign Up',
+                              style: TextStyle(
+                                color: AppTheme.mythicGoldLight,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
-
-              // Register Prompt
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    "Don't have an account?",
-                    style: TextStyle(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      context.go('/register');
-                    },
-                    child: const Text('Sign Up'),
-                  ),
-                ],
-              ),
-                ],
-              ),
-            ),
-        ],
+            );
+          },
+        ),
       ),
     );
   }

@@ -247,22 +247,24 @@ class ArmSphereAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final List<Widget> effectiveActions = [
       if (actions != null) ...actions!,
       if (showCommandTrigger)
         IconButton(
           tooltip: 'Tactical Command Hub',
           onPressed: () => TacticalCommandSheet.show(context),
-          icon: const Icon(
+          icon: Icon(
             Icons.grid_view_rounded,
             size: 18,
-            color: AppTheme.goldPrimary,
+            color: tokens.primaryAccent,
           ),
         ),
     ];
 
     return AppBar(
-      backgroundColor: backgroundColor ?? Colors.transparent,
+      backgroundColor: backgroundColor ?? tokens.appBarSurface,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: centerTitle,
@@ -273,6 +275,19 @@ class ArmSphereAppBar extends StatelessWidget implements PreferredSizeWidget {
       actions: effectiveActions,
       bottom: bottom,
       title: _buildTitleWidget(),
+      flexibleSpace: backgroundColor == Colors.transparent
+          ? null
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.appBarSurface,
+                border: Border(
+                  bottom: BorderSide(
+                    color: tokens.cardBorder,
+                    width: 1.0,
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }

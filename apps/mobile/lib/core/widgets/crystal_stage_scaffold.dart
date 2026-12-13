@@ -1,14 +1,16 @@
 // lib/core/widgets/crystal_stage_scaffold.dart
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
 import '../providers/visual_preferences_provider.dart';
 import '../theme/app_theme.dart';
 import 'armsphere_image.dart';
 import 'crystal_gloss_card.dart';
 import 'crystal_slash_painter.dart';
+import 'mythic_asset_image.dart';
+import 'mythic_fighter_avatar.dart';
 
 export '../providers/visual_preferences_provider.dart'
     show ArmSphereStageDomain, VisualCustomizeSlot;
@@ -79,6 +81,26 @@ class CrystalStageBackdrop extends ConsumerWidget {
             (MediaQuery.paddingOf(context).top + kToolbarHeight))
         : 0.0;
 
+    final tokens = ArmSphereThemeTokens.of(context);
+    final ArmSphereVisualSlot? domainVisualSlot = switch (domain) {
+      ArmSphereStageDomain.arena ||
+      ArmSphereStageDomain.venues ||
+      ArmSphereStageDomain.teams ||
+      ArmSphereStageDomain.referee ||
+      ArmSphereStageDomain.governance ||
+      ArmSphereStageDomain.authWalkout =>
+        ArmSphereVisualSlot.arenaBackdrop,
+      ArmSphereStageDomain.discover => ArmSphereVisualSlot.landmarkIslamabad,
+      ArmSphereStageDomain.community => ArmSphereVisualSlot.landmarkLahore,
+      ArmSphereStageDomain.events ||
+      ArmSphereStageDomain.championships =>
+        ArmSphereVisualSlot.championshipBelt,
+      ArmSphereStageDomain.headToHead => ArmSphereVisualSlot.taleOfTapeRift,
+      ArmSphereStageDomain.passport => ArmSphereVisualSlot.passportSanctum,
+      ArmSphereStageDomain.training => ArmSphereVisualSlot.trainingForge,
+      ArmSphereStageDomain.rankings => ArmSphereVisualSlot.leaderboardPodium,
+    };
+
     return IgnorePointer(
       child: SizedBox.expand(
         child: ClipRect(
@@ -93,30 +115,42 @@ class CrystalStageBackdrop extends ConsumerWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 1. Deep void base canvas
-                  const ColoredBox(color: AppTheme.voidBackground),
+                  // 1. Theme-aware deep base canvas
+                  ColoredBox(color: tokens.canvas),
 
-                  // 2. Full-Screen Crystal-Clear Primary Functional Image (100% native opacity, NO BLUR)
-                  (customImg != null && customImg.trim().isNotEmpty)
-                      ? ArmSphereImage(
-                          imageUrl:
-                              ArmSphereAssets.resolveSemanticAsset(customImg),
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fallbackAsset: preset.primaryAsset,
-                          excludeFromSemantics: true,
-                        )
-                      : ArmSphereImage(
-                          assetPath: ArmSphereAssets.resolveSemanticAsset(
-                              preset.primaryAsset),
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          width: double.infinity,
-                          height: double.infinity,
-                          excludeFromSemantics: true,
-                        ),
+                  // 2. Full-Screen Primary Functional Image
+                  if (customImg != null && customImg.trim().isNotEmpty)
+                    ArmSphereImage(
+                      imageUrl: ArmSphereAssets.resolveSemanticAsset(customImg),
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fallbackAsset: preset.primaryAsset,
+                      excludeFromSemantics: true,
+                    )
+                  else ...[
+                    ArmSphereImage(
+                      assetPath: ArmSphereAssets.resolveSemanticAsset(
+                        preset.primaryAsset,
+                      ),
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      width: double.infinity,
+                      height: double.infinity,
+                      excludeFromSemantics: true,
+                    ),
+                    if (tokens.isForgedMythic && domainVisualSlot != null)
+                      MythicAssetImage(
+                        visualSlot: domainVisualSlot,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        width: double.infinity,
+                        height: double.infinity,
+                        enableEmberAccent: true,
+                        excludeFromSemantics: true,
+                      ),
+                  ],
 
                   // 3. Lightened Stage Backdrop Scrim so 9:16 artwork shines through transparent cards
                   const DecoratedBox(
@@ -144,16 +178,16 @@ class CrystalStageBackdrop extends ConsumerWidget {
                           end: Alignment.bottomCenter,
                           stops: const [0.0, 0.14, 0.85, 1.0],
                           colors: [
-                            AppTheme.voidBackground.withValues(
+                            tokens.canvas.withValues(
                               alpha: (scrimOpacity! * 0.72).clamp(0.0, 0.92),
                             ),
-                            AppTheme.voidBackground.withValues(
+                            tokens.canvas.withValues(
                               alpha: scrimOpacity!.clamp(0.0, 0.92),
                             ),
-                            AppTheme.voidBackground.withValues(
+                            tokens.canvas.withValues(
                               alpha: (scrimOpacity! * 1.04).clamp(0.0, 0.94),
                             ),
-                            AppTheme.voidBackground.withValues(
+                            tokens.canvas.withValues(
                               alpha: (scrimOpacity! * 1.08).clamp(0.0, 0.96),
                             ),
                           ],
@@ -173,11 +207,12 @@ class CrystalStageBackdrop extends ConsumerWidget {
   }
 }
 
-/// Frosted Dark Obsidian Top Header Scrim for `AppBar.flexibleSpace`.
+/// Forged Mythic Slate Dark Obsidian Top Header Scrim for `AppBar.flexibleSpace`.
 ///
-/// Renders a crisp frosted `#070A11` (~82% opacity) blur bar with a subtle
-/// bottom hairline so scrolled content never collides behind `<` back buttons
-/// or AppBar titles, whether `extendBodyBehindAppBar` is true or false.
+/// Renders a crisp matte obsidian (`#090A0E` at ~92% opacity) bar with a subtle
+/// bottom metallic hairline and zero live [BackdropFilter], so scrolled content
+/// never collides behind `<` back buttons or AppBar titles while maintaining
+/// 60fps scrolling performance.
 class CrystalHeaderStageBar extends StatelessWidget {
   final ArmSphereStageDomain domain;
   final String? customImageOverride;
@@ -190,38 +225,36 @@ class CrystalHeaderStageBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final scaffold = Scaffold.maybeOf(context);
     final bool extendsBehind =
         scaffold != null && scaffold.widget.extendBodyBehindAppBar;
     return IgnorePointer(
       child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16.0, sigmaY: 16.0),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (!extendsBehind) ...[
-                const ColoredBox(color: AppTheme.voidBackground),
-                CrystalStageBackdrop(
-                  domain: domain,
-                  customImageOverride: customImageOverride,
-                  viewportAlignment: Alignment.topCenter,
-                  isHeaderBar: true,
-                ),
-              ],
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  color: AppTheme.frostedAppBarSurface,
-                  border: Border(
-                    bottom: BorderSide(
-                      color: AppTheme.overlayG6Border,
-                      width: 1.0,
-                    ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!extendsBehind) ...[
+              ColoredBox(color: tokens.canvas),
+              CrystalStageBackdrop(
+                domain: domain,
+                customImageOverride: customImageOverride,
+                viewportAlignment: Alignment.topCenter,
+                isHeaderBar: true,
+              ),
+            ],
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.appBarSurface,
+                border: Border(
+                  bottom: BorderSide(
+                    color: tokens.cardBorder,
+                    width: 1.0,
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -374,14 +407,11 @@ class _VisualCustomizationStudioSheet extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      ArmSphereImage.avatar(
+                      MythicFighterAvatar(
                         imageUrl: prefs.customPortraitImage,
-                        assetPath: prefs.customPortraitImage == null
-                            ? ArmSphereAssets.heroGrip
-                            : null,
                         size: 56,
-                        border: Border.all(
-                            color: AppTheme.goldPrimary, width: 1.5),
+                        borderColor: ArmSphereThemeTokens.of(context).primaryAccent,
+                        borderWidth: 1.5,
                       ),
                       const SizedBox(width: 14),
                       const Expanded(

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/armsphere_image.dart';
+import 'package:mobile/core/widgets/mythic_asset_image.dart';
 import 'package:mobile/features/auth/screens/splash_screen.dart';
 import 'package:mobile/features/auth/screens/welcome_screen.dart';
 import 'package:mobile/features/athlete/screens/athlete_screens.dart';
@@ -115,7 +118,8 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('AthleteDashboardScreen integrates ArmSphereAssets.stageArena9x16, cardArenaRadar, and heroAthleteDashboard', (WidgetTester tester) async {
+    testWidgets('AthleteDashboardScreen integrates dual-theme Arena backdrops and MYTH-03 command center', (WidgetTester tester) async {
+      // 1. Classic Arena preserves ArmSphereAssets.stageArena9x16 environmental anchor
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -136,15 +140,15 @@ void main() {
             trainingLogProvider('test_ath_1').overrideWith((ref) async => <Map<String, dynamic>>[]),
             trainingLogPRsProvider('test_ath_1').overrideWith((ref) async => <Map<String, dynamic>>[]),
           ],
-          child: const MaterialApp(
-            home: AthleteDashboardScreen(),
+          child: MaterialApp(
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
+            home: const AthleteDashboardScreen(),
           ),
         ),
       );
 
       await tester.pump();
 
-      // Verify stageArena9x16 (arena.home.background) environmental anchor is active in the full-screen CrystalStageBackdrop
       final arenaStageFinder = find.byWidgetPredicate(
         (widget) =>
             widget is ArmSphereImage &&
@@ -154,24 +158,50 @@ void main() {
       );
       expect(arenaStageFinder, findsAtLeastNWidgets(1));
 
-      // Verify dedicated cardArenaRadar (arena.home.radar_card) is integrated in the Sanctioned Arena Radar card
-      final radarCardImageFinder = find.byWidgetPredicate(
-        (widget) =>
-            widget is ArmSphereImage &&
-            widget.assetPath == ArmSphereAssets.cardArenaRadar &&
-            widget.alignment == const Alignment(0.45, 0.0) &&
-            widget.excludeFromSemantics == true,
-      );
-      expect(radarCardImageFinder, findsOneWidget);
-
-      // Verify the Sanctioned Arena Radar copy
-      expect(find.text('SANCTIONED ARENA RADAR'), findsOneWidget);
-      expect(find.text('Championship Arena Active'), findsOneWidget);
-
-      // Verify real athlete data is preserved
+      // Verify real athlete data is preserved and legacy redundant cards stay removed (MYTH-03)
       expect(find.text('Tariq Iron Grip'), findsOneWidget);
       expect(find.text('COMPETITIVE STANDING'), findsOneWidget);
-      expect(find.text('QUICK COMMANDS'), findsOneWidget);
+      expect(find.text('SANCTIONED ARENA RADAR'), findsNothing);
+      expect(find.text('QUICK COMMANDS'), findsNothing);
+      expect(find.text('Switch to Referee Mode'), findsNothing);
+
+      // 2. Forged Mythic activates MythicAssetImage slots (bg_arena_mythic_obsidian.webp + defaultFighterAvatar)
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authProvider.overrideWith((ref) => _FakeAuthNotifier(
+                  AuthState(
+                    status: AuthStatus.authenticated,
+                    userProfile: {'id': 'test_ath_1', 'displayName': 'Tariq Iron Grip', 'role': 'ATHLETE'},
+                  ),
+                )),
+            athleteProfileProvider.overrideWith(() => _FakeAthleteProfileNotifier({
+                  'id': 'test_ath_1',
+                  'rightArmElo': 1750,
+                  'leftArmElo': 1690,
+                })),
+            liveMatchesProvider.overrideWith(() => _FakeLiveMatchesNotifier()),
+            tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
+            rankingsProvider.overrideWith(() => _FakeRankingsNotifier()),
+            trainingLogProvider('test_ath_1').overrideWith((ref) async => <Map<String, dynamic>>[]),
+            trainingLogPRsProvider('test_ath_1').overrideWith((ref) async => <Map<String, dynamic>>[]),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+            home: const AthleteDashboardScreen(),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      final mythicBackdropFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is MythicAssetImage &&
+            widget.visualSlot == ArmSphereVisualSlot.arenaBackdrop,
+      );
+      expect(mythicBackdropFinder, findsAtLeastNWidgets(1));
+      expect(find.byKey(const ValueKey('arena_hero_default_avatar')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

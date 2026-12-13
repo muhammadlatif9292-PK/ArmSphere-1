@@ -48,6 +48,7 @@ class ChampionshipNameMarquee extends StatelessWidget {
 
 /// Data model for a single biometric or specification card in [BiometricsHorizontalCarousel].
 class BiometricMetricSpec {
+  final String? fieldKey;
   final String tag;
   final String label;
   final String value;
@@ -57,6 +58,7 @@ class BiometricMetricSpec {
   final bool isWide;
 
   const BiometricMetricSpec({
+    this.fieldKey,
     required this.tag,
     required this.label,
     required this.value,
@@ -75,6 +77,7 @@ class BiometricMetricSpec {
 class BiometricsHorizontalCarousel extends StatefulWidget {
   final Map<String, dynamic> profile;
   final VoidCallback? onEditTap;
+  final void Function(String fieldKey)? onFieldTap;
   final MeasurementUnitSystem unitSystem;
   final bool showAllBiometricSlots;
 
@@ -82,6 +85,7 @@ class BiometricsHorizontalCarousel extends StatefulWidget {
     super.key,
     required this.profile,
     this.onEditTap,
+    this.onFieldTap,
     this.unitSystem = MeasurementUnitSystem.metric,
     this.showAllBiometricSlots = true,
   });
@@ -132,7 +136,10 @@ class _BiometricsHorizontalCarouselState
     return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
   }
 
-  List<BiometricMetricSpec> _buildMetricsList(Map<String, dynamic> profile) {
+  List<BiometricMetricSpec> _buildMetricsList(
+    Map<String, dynamic> profile,
+    ArmSphereThemeTokens tokens,
+  ) {
     final measurements = profile['measurements'] as Map<String, dynamic>?;
     final biometrics = profile['biometrics'] as Map<String, dynamic>?;
     final bioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
@@ -192,6 +199,7 @@ class _BiometricsHorizontalCarouselState
     }
 
     BiometricMetricSpec buildAnthropometricCard({
+      required String fieldKey,
       required String tag,
       required String label,
       required double? canonicalCm,
@@ -200,6 +208,7 @@ class _BiometricsHorizontalCarouselState
     }) {
       final hasVal = canonicalCm != null && canonicalCm > 0;
       return BiometricMetricSpec(
+        fieldKey: fieldKey,
         tag: tag,
         label: label,
         value: formatLengthValue(canonicalCm),
@@ -211,38 +220,43 @@ class _BiometricsHorizontalCarouselState
 
     final List<BiometricMetricSpec> items = [
       BiometricMetricSpec(
+        fieldKey: 'dominantArm',
         tag: 'HAND OF PLAY',
         label: 'Arm Dominance',
         value: formatHandOfPlay(rawDominance),
         icon: Icons.front_hand_outlined,
-        accentColor: AppTheme.goldPrimary,
+        accentColor: tokens.primaryAccent,
         isWide: true,
       ),
       BiometricMetricSpec(
+        fieldKey: 'weight',
         tag: 'MASS',
         label: 'Body Weight',
         value: formatWeightValue(rawWeightKg),
         unit: rawWeightKg != null ? weightUnit : null,
         icon: Icons.monitor_weight_outlined,
-        accentColor: AppTheme.crimson,
+        accentColor: tokens.combatCrimson,
       ),
       BiometricMetricSpec(
+        fieldKey: 'height',
         tag: 'STATURE',
         label: 'Standing Height',
         value: formatLengthValue(rawHeightCm),
         unit: rawHeightCm != null ? lengthUnit : null,
         icon: Icons.height_rounded,
-        accentColor: AppTheme.cyan,
+        accentColor: tokens.combatSteelBlue,
       ),
       BiometricMetricSpec(
+        fieldKey: 'reach',
         tag: 'REACH',
         label: 'Standing Reach',
         value: formatLengthValue(rawReachCm),
         unit: rawReachCm != null ? lengthUnit : null,
         icon: Icons.open_in_full_rounded,
-        accentColor: AppTheme.goldPrimary,
+        accentColor: tokens.primaryAccent,
       ),
       BiometricMetricSpec(
+        fieldKey: 'weightClass',
         tag: 'CATEGORY',
         label: rawDivision != null && rawDivision.isNotEmpty
             ? '$rawDivision Class'
@@ -253,55 +267,61 @@ class _BiometricsHorizontalCarouselState
                 : rawWeightClass.toUpperCase())
             : 'Open',
         icon: Icons.shield_outlined,
-        accentColor: AppTheme.emerald,
+        accentColor: tokens.semanticEmerald,
       ),
       if (widget.showAllBiometricSlots || bioRecord.forearmCircumference != null)
         buildAnthropometricCard(
+          fieldKey: 'forearmCircumference',
           tag: 'LEVERAGE',
           label: 'Forearm Circumference',
           canonicalCm: bioRecord.forearmCircumference,
           icon: Icons.fitness_center_rounded,
-          accentColor: AppTheme.crimson,
+          accentColor: tokens.combatCrimson,
         ),
       if (widget.showAllBiometricSlots || bioRecord.bicepCircumference != null)
         buildAnthropometricCard(
+          fieldKey: 'bicepCircumference',
           tag: 'POWER',
           label: 'Bicep Circumference',
           canonicalCm: bioRecord.bicepCircumference,
           icon: Icons.bolt_rounded,
-          accentColor: AppTheme.goldPrimary,
+          accentColor: tokens.primaryAccent,
         ),
       if (widget.showAllBiometricSlots || bioRecord.handLength != null)
         buildAnthropometricCard(
+          fieldKey: 'handLength',
           tag: 'GRIP LENGTH',
           label: 'Hand Length',
           canonicalCm: bioRecord.handLength,
           icon: Icons.pan_tool_alt_outlined,
-          accentColor: AppTheme.cyan,
+          accentColor: tokens.combatSteelBlue,
         ),
       if (widget.showAllBiometricSlots || bioRecord.handWidth != null)
         buildAnthropometricCard(
+          fieldKey: 'handWidth',
           tag: 'GRIP WIDTH',
           label: 'Hand Width',
           canonicalCm: bioRecord.handWidth,
           icon: Icons.swap_horiz_rounded,
-          accentColor: AppTheme.emerald,
+          accentColor: tokens.semanticEmerald,
         ),
       if (widget.showAllBiometricSlots || bioRecord.palmLength != null)
         buildAnthropometricCard(
+          fieldKey: 'palmLength',
           tag: 'CUP DEPTH',
           label: 'Palm Length',
           canonicalCm: bioRecord.palmLength,
           icon: Icons.back_hand_outlined,
-          accentColor: AppTheme.goldPrimary,
+          accentColor: tokens.primaryAccent,
         ),
       if (widget.showAllBiometricSlots || bioRecord.armSpan != null)
         buildAnthropometricCard(
+          fieldKey: 'armSpan',
           tag: 'WINGSPAN',
           label: 'Arm Span',
           canonicalCm: bioRecord.armSpan,
           icon: Icons.straighten_rounded,
-          accentColor: AppTheme.cyan,
+          accentColor: tokens.combatSteelBlue,
         ),
     ];
 
@@ -310,7 +330,8 @@ class _BiometricsHorizontalCarouselState
 
   @override
   Widget build(BuildContext context) {
-    final metrics = _buildMetricsList(widget.profile);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final metrics = _buildMetricsList(widget.profile, tokens);
     final bioRecord = PhysicalBiometricsRecord.fromProfileMap(widget.profile);
     final latestWeighIn = OfficialWeighInRecord.tryFromDynamic(
       widget.profile['latestOfficialWeighIn'],
@@ -332,14 +353,14 @@ class _BiometricsHorizontalCarouselState
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: (isOfficiallyVerified
-                          ? AppTheme.emerald
-                          : AppTheme.cyan)
+                          ? tokens.semanticEmerald
+                          : tokens.combatSteelBlue)
                       .withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: (isOfficiallyVerified
-                            ? AppTheme.emerald
-                            : AppTheme.cyan)
+                            ? tokens.semanticEmerald
+                            : tokens.combatSteelBlue)
                         .withValues(alpha: 0.42),
                   ),
                 ),
@@ -352,8 +373,8 @@ class _BiometricsHorizontalCarouselState
                           : Icons.edit_note_rounded,
                       size: 12,
                       color: isOfficiallyVerified
-                          ? AppTheme.emerald
-                          : AppTheme.cyan,
+                          ? tokens.semanticEmerald
+                          : tokens.combatSteelBlue,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -369,8 +390,8 @@ class _BiometricsHorizontalCarouselState
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.6,
                         color: isOfficiallyVerified
-                            ? AppTheme.emerald
-                            : AppTheme.cyan,
+                            ? tokens.semanticEmerald
+                            : tokens.combatSteelBlue,
                       ),
                     ),
                   ],
@@ -381,30 +402,30 @@ class _BiometricsHorizontalCarouselState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                    color: tokens.primaryAccent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.42),
+                      color: tokens.primaryAccent.withValues(alpha: 0.42),
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.scale_rounded,
                         size: 11,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(latestWeighIn.weightKg, widget.unitSystem)}'
                         '${latestWeighIn.eventTitle != null ? ' • ${latestWeighIn.eventTitle}' : ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.5,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                     ],
@@ -415,21 +436,21 @@ class _BiometricsHorizontalCarouselState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppTheme.warning.withValues(alpha: 0.16),
+                    color: tokens.semanticAmber.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: AppTheme.warning.withValues(alpha: 0.45),
+                      color: tokens.semanticAmber.withValues(alpha: 0.45),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.cloud_upload_outlined,
                         size: 11,
-                        color: AppTheme.warning,
+                        color: tokens.semanticAmber,
                       ),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Text(
                         'PENDING SYNC',
                         style: TextStyle(
@@ -437,7 +458,7 @@ class _BiometricsHorizontalCarouselState
                           fontSize: 9.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.6,
-                          color: AppTheme.warning,
+                          color: tokens.semanticAmber,
                         ),
                       ),
                     ],
@@ -457,9 +478,15 @@ class _BiometricsHorizontalCarouselState
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
               final spec = metrics[index];
+              final VoidCallback? cardTap;
+              if (widget.onFieldTap != null && spec.fieldKey != null) {
+                cardTap = () => widget.onFieldTap!(spec.fieldKey!);
+              } else {
+                cardTap = widget.onEditTap;
+              }
               return _BiometricCarouselCard(
                 spec: spec,
-                onTap: widget.onEditTap,
+                onTap: cardTap,
               );
             },
           ),
@@ -470,20 +497,20 @@ class _BiometricsHorizontalCarouselState
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.swipe_rounded,
                 size: 12,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
               ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'SWIPE TELEMETRY',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 9.5,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.9,
-                  color: AppTheme.textMuted,
+                  color: tokens.textMuted,
                 ),
               ),
               const SizedBox(width: 12),
@@ -496,7 +523,7 @@ class _BiometricsHorizontalCarouselState
                     return Container(
                       height: 3.5,
                       decoration: BoxDecoration(
-                        color: const Color(0x22FFFFFF),
+                        color: tokens.cardBorder,
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Align(
@@ -507,10 +534,10 @@ class _BiometricsHorizontalCarouselState
                             width: thumbW,
                             height: 3.5,
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
+                              gradient: LinearGradient(
                                 colors: [
-                                  AppTheme.crimson,
-                                  AppTheme.goldPrimary,
+                                  tokens.combatCrimson,
+                                  tokens.primaryAccent,
                                 ],
                               ),
                               borderRadius: BorderRadius.circular(99),
@@ -541,6 +568,7 @@ class _BiometricCarouselCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
     final bool isCompactScreen = screenWidth < 360;
     final double cardWidth = spec.isWide
@@ -551,12 +579,12 @@ class _BiometricCarouselCard extends StatelessWidget {
     final cardContent = Container(
       width: cardWidth,
       decoration: BoxDecoration(
-        color: const Color(0xCC14171D),
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isUnset
-              ? AppTheme.goldPrimary.withValues(alpha: 0.32)
-              : spec.accentColor.withValues(alpha: 0.42),
+              ? tokens.primaryAccent.withValues(alpha: 0.36)
+              : spec.accentColor.withValues(alpha: 0.44),
           width: 1.0,
         ),
       ),
@@ -606,23 +634,23 @@ class _BiometricCarouselCard extends StatelessWidget {
                     child: isUnset && onTap != null
                         ? Row(
                             mainAxisSize: MainAxisSize.min,
-                            children: const [
+                            children: [
                               Icon(
                                 Icons.add_circle_outline_rounded,
                                 size: 15,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
-                              SizedBox(width: 5),
+                              const SizedBox(width: 5),
                               Flexible(
                                 child: Text(
-                                  'Tap to set',
+                                  'Tap to record',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
-                                    color: AppTheme.goldLight,
+                                    fontSize: 13.0,
+                                    color: tokens.primaryAccentLight,
                                   ),
                                 ),
                               ),
@@ -644,8 +672,8 @@ class _BiometricCarouselCard extends StatelessWidget {
                                     fontSize: spec.isWide ? 15.5 : 21.0,
                                     letterSpacing: spec.isWide ? 0.3 : -0.3,
                                     color: isUnset
-                                        ? AppTheme.textMuted
-                                        : AppTheme.textPure,
+                                        ? tokens.textMuted
+                                        : tokens.textPure,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures()
                                     ],
@@ -675,11 +703,11 @@ class _BiometricCarouselCard extends StatelessWidget {
                 spec.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontBody,
                   fontSize: 11.0,
                   fontWeight: FontWeight.w500,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                 ),
               ),
             ],

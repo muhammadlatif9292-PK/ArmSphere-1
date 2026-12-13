@@ -2,19 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/widgets/elevated_action_card.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
+import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
@@ -31,7 +34,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    HapticFeedback.mediumImpact();
+    HapticFeedback.selectionClick();
     setState(() {
       _isLoading = true;
     });
@@ -40,12 +43,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       final email = _emailController.text.trim();
       final authRepository = ref.read(authRepositoryProvider);
       await authRepository.requestPasswordReset(email);
-      
+
       if (mounted) {
-        HapticFeedback.lightImpact();
+        HapticFeedback.selectionClick();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text('Password recovery link sent to your registered email.'),
+            content: const Text(
+              'Password recovery link sent to your registered email.',
+            ),
             backgroundColor: AppTheme.success,
             behavior: SnackBarBehavior.floating,
           ),
@@ -73,112 +78,129 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: const CrystalBackButton(fallbackRoute: '/login'),
-        title: const Text('Reset Credential'),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
+      enableEmberVignette: true,
+      topScrimOpacity: 0.72,
+      midScrimOpacity: 0.88,
+      bottomScrimOpacity: 0.97,
+      resizeToAvoidBottomInset: true,
+      extendBodyBehindAppBar: false,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(fallbackRoute: '/login'),
+        title: 'Reset Credential',
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
-          ),
-          Center(
-            child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTheme.space24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(AppTheme.space14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.3),
-                          width: 1,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(AppTheme.space14),
+                          decoration: BoxDecoration(
+                            color: AppTheme.forgedNavActiveFill,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppTheme.forgedNavActiveBorder,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.lock_open_outlined,
+                            size: 36,
+                            color: AppTheme.mythicGoldLight,
+                          ),
                         ),
-                      ),
-                      child: const Icon(
-                        Icons.lock_open_outlined,
-                        size: 40,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.space16),
-                    const Text(
-                      'Forgot Password?',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.space8),
-                    const Text(
-                      'Enter your registered federation email address to receive an official recovery token.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppTheme.space24),
-
-              Form(
-                key: _formKey,
-                child: ElevatedActionCard(
-                  padding: const EdgeInsets.all(AppTheme.space20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          labelText: 'Registered Email Address',
-                          prefixIcon: Icon(Icons.email_outlined, color: AppTheme.textSecondary),
+                        const SizedBox(height: AppTheme.space16),
+                        const Text(
+                          'Forgot Password?',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 22,
+                            color: AppTheme.textPure,
+                          ),
                         ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter your email';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: AppTheme.space20),
-                      ElevatedButton(
-                        onPressed: _isLoading ? null : _submit,
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Send Recovery Token'),
-                      ),
-                    ],
+                        const SizedBox(height: AppTheme.space8),
+                        const Text(
+                          'Enter your registered federation email address to receive an official recovery token.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                  const SizedBox(height: AppTheme.space24),
+                  Form(
+                    key: _formKey,
+                    child: ForgedSurfaceCard(
+                      backgroundColor: AppTheme.forgedCard,
+                      borderColor: AppTheme.forgedCardBorder,
+                      borderRadius: 18,
+                      padding: const EdgeInsets.all(AppTheme.space20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _submit(),
+                            decoration: const InputDecoration(
+                              labelText: 'Registered Email Address',
+                              prefixIcon: Icon(
+                                Icons.email_outlined,
+                                color: AppTheme.mythicGold,
+                              ),
+                            ),
+                            validator: (value) {
+                              if (value == null || value.trim().isEmpty) {
+                                return 'Please enter your email';
+                              }
+                              if (!value.contains('@')) {
+                                return 'Please enter a valid email address';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppTheme.space20),
+                          ElevatedButton(
+                            onPressed: _isLoading ? null : _submit,
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.black,
+                                    ),
+                                  )
+                                : const Text('Send Recovery Token'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
-        ],
       ),
     );
   }

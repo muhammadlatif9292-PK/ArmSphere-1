@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/dio_client.dart';
+import '../cache/mythic_swr_cache.dart';
 import 'dependency_providers.dart';
 import 'state_providers.dart';
 import '../../features/athlete/models/physical_biometrics.dart';
@@ -8,15 +9,25 @@ import '../../features/auth/providers/auth_provider.dart';
 
 class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynamic>> {
   StreamSubscription<Map<String, dynamic>>? _syncSub;
+  bool _disposed = false;
 
   @override
   Future<Map<String, dynamic>> build() async {
+    _disposed = false;
     ref.keepAlive();
     ref.watch(authSessionScopeProvider);
     final authState = ref.watch(authProvider);
     final user = authState.userProfile;
     final athleteId = user?['id']?.toString() ?? 'self';
+    final scope = resolveSwrUserScope(ref);
+    final store = ref.read(mythicSwrStoreProvider);
+    final cacheKey = MythicSwrKeys.arenaProfile(athleteId);
     final repo = ref.watch(athleteRepositoryProvider);
+
+    ref.onDispose(() {
+      _disposed = true;
+      _syncSub?.cancel();
+    });
 
     // Subscribe once to OfflineSyncManager events so completed or conflicted
     // offline biometrics updates refresh the profile & sync banner automatically.
@@ -27,21 +38,84 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
         final actionType = event['actionType']?.toString().toUpperCase() ?? '';
         if (actionType == 'UPDATE_BIOMETRICS') {
           ref.invalidate(pendingBiometricsSyncProvider);
-          if (event['event'] == 'SYNCED') {
+          if (event['event'] == 'SYNCED' && !_disposed) {
             try {
               final fresh = await repo.getProfile(athleteId);
-              state = AsyncData(fresh);
+              if (!_disposed) {
+                await store.writeRaw(scope, cacheKey, fresh);
+                state = AsyncData(_overlayPendingBiometricsIfAny(fresh));
+              }
             } catch (_) {}
           }
         }
       });
-      ref.onDispose(() {
-        _syncSub?.cancel();
-      });
     } catch (_) {}
 
+    // Cache-First SWR: render cached profile immediately on revisit and refresh
+    // silently in the background without hiding current data.
+    final cached = store.readRaw(scope, cacheKey);
+    if (cached != null && cached.payload is Map) {
+      final cachedMap = Map<String, dynamic>.from(cached.payload as Map);
+      Future<void>.microtask(
+        () => _revalidateInBackground(
+          scope: scope,
+          cacheKey: cacheKey,
+          athleteId: athleteId,
+        ),
+      );
+      return _overlayPendingBiometricsIfAny(cachedMap);
+    }
+
     final profile = await repo.getProfile(athleteId);
+    await store.writeRaw(scope, cacheKey, profile);
     return _overlayPendingBiometricsIfAny(profile);
+  }
+
+  Future<void> _revalidateInBackground({
+    required String scope,
+    required String cacheKey,
+    required String athleteId,
+  }) async {
+    if (_disposed) return;
+    ref.read(arenaSwrMetaProvider.notifier).state = ref
+        .read(arenaSwrMetaProvider)
+        .copyWith(isRefreshing: true, clearError: true);
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      final store = ref.read(mythicSwrStoreProvider);
+      final fresh = await repo.getProfile(athleteId);
+      if (_disposed) return;
+      await store.writeRaw(scope, cacheKey, fresh);
+      state = AsyncData(_overlayPendingBiometricsIfAny(fresh));
+      ref.read(arenaSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+        isRefreshing: false,
+        lastUpdatedAt: DateTime.now(),
+      );
+    } catch (e) {
+      if (_disposed) return;
+      // Non-destructive error: keep cached profile visible and surface retry banner.
+      ref.read(arenaSwrMetaProvider.notifier).state = ref
+          .read(arenaSwrMetaProvider)
+          .copyWith(isRefreshing: false, staleError: e);
+    }
+  }
+
+  /// Explicit non-destructive refresh / retry keeping cached profile visible.
+  Future<void> refresh() async {
+    final authState = ref.read(authProvider);
+    final athleteId = authState.userProfile?['id']?.toString() ?? 'self';
+    final scope = resolveSwrUserScope(ref);
+    final cacheKey = MythicSwrKeys.arenaProfile(athleteId);
+
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      return;
+    }
+    await _revalidateInBackground(
+      scope: scope,
+      cacheKey: cacheKey,
+      athleteId: athleteId,
+    );
   }
 
   Map<String, dynamic> _overlayPendingBiometricsIfAny(Map<String, dynamic> profile) {
@@ -222,6 +296,14 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
       }
 
       final refreshed = await repo.getProfile(athleteId);
+      final scope = resolveSwrUserScope(ref);
+      final store = ref.read(mythicSwrStoreProvider);
+      await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
+      await store.writeRaw(
+        scope,
+        MythicSwrKeys.arenaProfile(athleteId),
+        refreshed,
+      );
       state = AsyncData(refreshed);
       ref.invalidate(biometricsHistoryProvider(athleteId));
       return const BiometricsSaveResult(

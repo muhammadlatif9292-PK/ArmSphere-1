@@ -5,6 +5,7 @@ import 'core/constants/asset_paths.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/providers/dependency_providers.dart';
+import 'core/providers/visual_theme_provider.dart';
 import 'core/storage/hive_storage.dart';
 import 'core/notifications/push_notification_manager.dart';
 import 'core/widgets/biometric_lock_gate.dart';
@@ -22,15 +23,18 @@ void main() async {
     // Safeguard against initialization errors
   }
 
-  // Initialize Hive local cache storage
+  // Initialize Hive local cache storage & isolated UI theme preference store
   final hiveStorage = HiveStorage();
   await hiveStorage.initialize();
+  final visualThemeStore = await HiveVisualThemeStore.initialize();
 
   runApp(
     ProviderScope(
       overrides: [
         // Inject production Hive local storage instance
         hiveStorageProvider.overrideWithValue(hiveStorage),
+        // Inject isolated visual theme preference store for synchronous boot
+        visualThemeStoreProvider.overrideWithValue(visualThemeStore),
       ],
       child: const ArmSphereApp(),
     ),
@@ -85,11 +89,12 @@ class _ArmSphereAppState extends ConsumerState<ArmSphereApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    final visualTheme = ref.watch(visualThemeProvider);
 
     return MaterialApp.router(
       title: 'ArmSphere Mobile',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.themeFor(visualTheme),
       routerConfig: router,
       builder: (context, child) {
         return BiometricLockGate(

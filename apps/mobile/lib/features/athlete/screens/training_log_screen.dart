@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/post_creation_provider.dart';
@@ -657,6 +658,8 @@ class _AthleteTrainingLogScreenState
                                           trainingLogProvider(athleteId));
                                       ref.invalidate(
                                           trainingLogPRsProvider(athleteId));
+                                      await MythicSwrInvalidation.afterPrSaved(
+                                          ref);
 
                                       if (sheetCtx.mounted) {
                                         Navigator.of(sheetCtx).pop();

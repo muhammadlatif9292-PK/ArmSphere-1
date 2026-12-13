@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../routing/page_transitions.dart';
 import '../widgets/crystal_glass_nav_controls.dart';
+import 'armsphere_theme_tokens.dart';
+
+export 'armsphere_theme_tokens.dart';
 
 /// ArmSphere Design System & Theme Engine
 ///
@@ -15,10 +18,46 @@ import '../widgets/crystal_glass_nav_controls.dart';
 /// - Centralized Material 3 ThemeData with form, button, and card decorators
 class AppTheme {
   // ---------------------------------------------------------------------------
-  // 1. Foundational Canvas & Surface Tiers (Titanium Glass Elite Championship)
+  // 1. Foundational Canvas & Surface Tiers (Forged Mythic Slate Canonical System)
   // ---------------------------------------------------------------------------
-  /// Ultimate dark canvas void background (#070A11) - Deepest architectural foundation.
-  static const Color voidBackground = Color(0xFF070A11);
+  /// Canonical Forged Mythic Slate obsidian canvas (#090A0E).
+  static const Color mythicCanvas = Color(0xFF090A0E);
+
+  /// Ultimate dark canvas void background (#090A0E) - Deepest architectural foundation.
+  static const Color voidBackground = mythicCanvas;
+
+  /// Forged matte card fill (#13161D) - High-contrast calm obsidian card substrate.
+  static const Color forgedCard = Color(0xFF13161D);
+
+  /// Backward-compatible alias for forgedCard.
+  static const Color forgedCardSurface = forgedCard;
+
+  /// Forged card subtle outer border (rgba(255, 255, 255, 0.14)).
+  static const Color forgedCardBorder = Color(0x24FFFFFF);
+
+  /// Forged card subtle top metallic hairline (rgba(255, 255, 255, 0.24)).
+  static const Color forgedCardTopHairline = Color(0x3DFFFFFF);
+
+  /// Forged opaque modal / sheet surface (#1A1E28).
+  static const Color forgedModalSurface = Color(0xFF1A1E28);
+
+  /// Restrained warm ember accent (#2A180D) - Used sparingly in active capsules & subtle vignettes.
+  static const Color warmEmber = Color(0xFF2A180D);
+
+  /// Restrained warm ember translucent vignette wash.
+  static const Color emberWash = Color(0x882A180D);
+
+  /// Forged 5-tab floating navigation capsule tokens (zero BackdropFilter).
+  static const Color forgedNavCapsule = Color(0xF213161D);
+  static const Color forgedNavBorder = Color(0x2EFFFFFF);
+  static const Color forgedNavTopHairline = Color(0x52F2CE7E);
+  static const Color forgedNavActiveFill = warmEmber;
+  static const Color forgedNavActiveBorder = mythicGold;
+  static const Color forgedNavActiveIcon = mythicGoldLight;
+  static const Color forgedNavInactiveIcon = Color(0xFFE2E8F0);
+
+  /// Forged sub-screen AppBar matte obsidian surface (~92% #090A0E, zero BackdropFilter).
+  static const Color forgedAppBarSurface = Color(0xEB090A0E);
 
   /// Viewport base background (#0B0F19) - Midnight graphite substrate.
   static const Color background = Color(0xFF0B0F19);
@@ -75,7 +114,7 @@ class AppTheme {
   static const Color obsidianRimBorder = Color(0x38FFFFFF);
 
   /// Obsidian background color token.
-  static const Color obsidian = Color(0xFF070A11);
+  static const Color obsidian = mythicCanvas;
 
   /// Smoked obsidian glass surface token -> 100% Pure Crystal Transparent.
   static const Color smokedObsidianGlass = Colors.transparent;
@@ -86,9 +125,9 @@ class AppTheme {
   /// Backward-compatible alias for background (#0B0F19).
   static const Color surfaceDark = background;
 
-  /// Canonical G6 opaque overlay surface (#0E1118 at 96% opacity) for dialogs,
+  /// Canonical G6 opaque overlay surface (#1A1E28 at 97% opacity) for dialogs,
   /// bottom sheets, dropdown menus, popup menus, and date/time pickers.
-  static const Color overlayG6Surface = Color(0xF50E1118);
+  static const Color overlayG6Surface = Color(0xF81A1E28);
 
   /// Canonical G6 overlay border (rgba(255, 255, 255, 0.16) = 0x29FFFFFF).
   static const Color overlayG6Border = Color(0x29FFFFFF);
@@ -121,8 +160,8 @@ class AppTheme {
   /// Teams & Clubs dark gold obsidian action button fill (~80% deep obsidian-gold).
   static const Color goldActionFill = Color(0xCC18150E);
 
-  /// Canonical frosted dark obsidian AppBar surface (~82% #070A11).
-  static const Color frostedAppBarSurface = Color(0xD1070A11);
+  /// Canonical Forged Mythic Slate dark obsidian AppBar surface (~92% #090A0E).
+  static const Color frostedAppBarSurface = forgedAppBarSurface;
 
   /// Crisp white/platinum-silver accent for Referee White Corner controls.
   static const Color cornerWhiteAccent = Color(0xFFE2E8F0);
@@ -195,30 +234,52 @@ class AppTheme {
       );
 
   // ---------------------------------------------------------------------------
-  // 2. Accents & Semantics (Championship Illumination)
+  // 2. Accents & Semantics (Forged Mythic Slate Illumination)
   // ---------------------------------------------------------------------------
-  /// Competition Crimson (#E23B3B) - Competitive intensity, red-corner identity, live bouts.
+  /// Combat Ember Crimson (#DC2626) - Restricted to matchup/red-corner & live-bout contexts.
+  static const Color combatEmberCrimson = Color(0xFFDC2626);
+
+  /// Competition Crimson (#E23B3B) - Compatibility alias for existing competitive accents.
   static const Color crimson = Color(0xFFE23B3B);
   static const Color crimsonPrimary = Color(0xFFE23B3B);
   static const Color primaryAccent = crimson;
   static const Color primaryRed = crimson;
-  static const Color combatCrimson = crimson;
+  static const Color combatCrimson = combatEmberCrimson;
   static const Color competitionCrimson = crimson;
 
   /// Restrained 12% Crimson glow.
-  static const Color crimsonGlow = Color(0x1FE23B3B);
+  static const Color crimsonGlow = Color(0x1FDC2626);
 
-  /// Championship Champagne Gold (#D4AF37) - Medals, rankings, achievements, prestige.
+  /// Forged Mythic Champagne Gold gradient family (#F2CE7E -> #D4AF5A -> #9E7424).
+  static const Color mythicGoldLight = Color(0xFFF2CE7E);
+  static const Color mythicGold = Color(0xFFD4AF5A);
+  static const Color mythicGoldDeep = Color(0xFF9E7424);
+
+  /// Canonical Forged Mythic Champagne Gold linear gradient.
+  static const LinearGradient mythicGoldGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: <Color>[
+      mythicGoldLight,
+      mythicGold,
+      mythicGoldDeep,
+    ],
+  );
+
+  /// Championship Champagne Gold (#D4AF37) - Preserved alias for existing prestige call sites.
   static const Color goldPrimary = Color(0xFFD4AF37);
   static const Color goldLight = Color(0xFFF5E096);
   static const Color goldDark = Color(0xFF997A15);
   static const Color championshipGold = goldPrimary;
 
   /// Restrained 10% Gold Halo glow.
-  static const Color goldGlow = Color(0x1AD4AF37);
+  static const Color goldGlow = Color(0x1AD4AF5A);
 
-  /// Electric Cyan (#38BDF8) - Live telemetry, active controls, focus states, blue corner.
-  static const Color cyan = Color(0xFF38BDF8);
+  /// Glacial Steel-Blue (#38BDF8) - Restricted to matchup blue-corner & live telemetry.
+  static const Color glacialSteelBlue = Color(0xFF38BDF8);
+
+  /// Electric Cyan (#38BDF8) - Compatibility alias for glacialSteelBlue.
+  static const Color cyan = glacialSteelBlue;
   static const Color cyanAccent = cyan;
   static const Color activeCyan = cyan;
   static const Color cyanLight = Color(0xFF7DD3FC);
@@ -228,7 +289,7 @@ class AppTheme {
   /// Restrained 12% Cyan glow.
   static const Color cyanGlow = Color(0x1F38BDF8);
 
-  /// Verified Emerald (#10B981) - Official verification, cleared weigh-ins, match victories.
+  /// Verified Emerald (#10B981) - Reserved for truthful verified/victory states.
   static const Color emerald = Color(0xFF10B981);
   static const Color success = emerald;
   static const Color verifiedEmerald = emerald;
@@ -236,7 +297,11 @@ class AppTheme {
   /// Restrained 12% Emerald glow.
   static const Color emeraldGlow = Color(0x1F10B981);
 
-  /// Unified Warning / Secondary Gold (#D4AF37) harmonized to Teams & Clubs Champagne Gold.
+  /// Semantic Provisional Amber (#F59E0B) - Reserved for pending, provisional, or diagnostic mismatch states.
+  static const Color amber = Color(0xFFF59E0B);
+  static const Color provisionalAmber = amber;
+
+  /// Unified Warning / Secondary Gold (#D4AF37) harmonized to Champagne Gold.
   static const Color warning = goldPrimary;
   static const Color secondaryAccent = goldPrimary;
 
@@ -249,6 +314,29 @@ class AppTheme {
 
   /// Distinct Purple (#C084FC) - Public event and grassroots indicator.
   static const Color highlightPurple = Color(0xFFC084FC);
+
+  // ---------------------------------------------------------------------------
+  // 2B. WCAG Contrast Ratio Utilities (Pure Verification Helpers)
+  // ---------------------------------------------------------------------------
+  /// Computes WCAG 2.1 contrast ratio (`1.0` to `21.0`) between [foreground] and [background].
+  static double contrastRatio(Color foreground, Color background) {
+    final l1 = foreground.computeLuminance();
+    final l2 = background.computeLuminance();
+    final lighter = l1 > l2 ? l1 : l2;
+    final darker = l1 > l2 ? l2 : l1;
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  /// Returns `true` when [foreground] over [background] meets WCAG AA
+  /// (`>= 4.5` normal text, `>= 3.0` large text / UI graphics).
+  static bool meetsWcagAa(
+    Color foreground,
+    Color background, {
+    bool largeText = false,
+  }) {
+    final threshold = largeText ? 3.0 : 4.5;
+    return contrastRatio(foreground, background) >= threshold;
+  }
 
   // ---------------------------------------------------------------------------
   // 3. Crystal Glassmorphic / Glossmorphic Surface Tokens (100% Transparent)
@@ -674,37 +762,52 @@ class AppTheme {
   }
 
   // ---------------------------------------------------------------------------
-  // 12. Material 3 ThemeData Specification
+  // 12. Material 3 ThemeData Specification (Dual Visual Theme Engine)
   // ---------------------------------------------------------------------------
-  static ThemeData get darkTheme {
+  /// Default dark theme delegating to [kDefaultArmSphereVisualTheme] with
+  /// [ArmSphereThemeTokens] attached as a [ThemeExtension].
+  static ThemeData get darkTheme => themeFor(kDefaultArmSphereVisualTheme);
+
+  /// Builds the full Material 3 [ThemeData] for [visualTheme]
+  /// (`classicArena` or `forgedMythic`), attaching [ArmSphereThemeTokens] as the
+  /// canonical dynamic token source of truth.
+  static ThemeData themeFor(ArmSphereVisualTheme visualTheme) {
+    final tokens = ArmSphereThemeTokens.forTheme(visualTheme);
+    final Color accentPrimary = tokens.primaryAccent;
+    final Color modalFill = tokens.modalSurface;
+    final Color canvasFill = tokens.canvas;
+    final Color accentBorder = accentPrimary.withValues(alpha: 0.45);
+    final Color accentTrack = accentPrimary.withValues(alpha: 0.16);
+
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: background,
-      canvasColor: overlayG6Surface,
-      primaryColor: goldPrimary,
-      colorScheme: const ColorScheme.dark(
-        surface: overlayG6Surface,
-        surfaceContainerLowest: voidBackground,
-        surfaceContainerLow: background,
-        surfaceContainer: overlayG6Surface,
-        surfaceContainerHigh: obsidianGlassCard,
-        surfaceContainerHighest: obsidianGlassHeader,
-        primary: goldPrimary,
-        secondary: secondaryAccent,
+      extensions: <ThemeExtension<dynamic>>[tokens],
+      scaffoldBackgroundColor: canvasFill,
+      canvasColor: modalFill,
+      primaryColor: accentPrimary,
+      colorScheme: ColorScheme.dark(
+        surface: modalFill,
+        surfaceContainerLowest: canvasFill,
+        surfaceContainerLow: tokens.cardSurface,
+        surfaceContainer: modalFill,
+        surfaceContainerHigh: tokens.cardSurface,
+        surfaceContainerHighest: tokens.appBarSurface,
+        primary: accentPrimary,
+        secondary: tokens.primaryAccentLight,
         error: error,
-        onSurface: textPure,
-        onSurfaceVariant: textSecondary,
-        onPrimary: voidBackground,
-        onSecondary: voidBackground,
-        onError: textPure,
-        outline: border,
+        onSurface: tokens.textPure,
+        onSurfaceVariant: tokens.textSecondary,
+        onPrimary: canvasFill,
+        onSecondary: canvasFill,
+        onError: tokens.textPure,
+        outline: tokens.cardBorder,
         outlineVariant: overlayG6Border,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: goldPrimary,
-        circularTrackColor: Color(0x26D4AF37),
-        linearTrackColor: Color(0x26D4AF37),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: accentPrimary,
+        circularTrackColor: accentTrack,
+        linearTrackColor: accentTrack,
       ),
       dividerColor: const Color(0x22FFFFFF),
       dividerTheme: const DividerThemeData(
@@ -843,15 +946,15 @@ class AppTheme {
             const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+          borderSide: BorderSide(color: tokens.cardBorder, width: 1.0),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+          borderSide: BorderSide(color: tokens.cardBorder, width: 1.0),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: goldPrimary, width: 1.2),
+          borderSide: BorderSide(color: accentPrimary, width: 1.2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
@@ -883,14 +986,14 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor: goldPrimary,
+          foregroundColor: accentPrimary,
           disabledBackgroundColor: Colors.transparent,
           disabledForegroundColor: textMuted,
           shadowColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 14.0),
-          side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
+          side: BorderSide(color: accentBorder, width: 1.0),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -913,7 +1016,7 @@ class AppTheme {
           surfaceTintColor: Colors.transparent,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 14.0),
-          side: const BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+          side: BorderSide(color: tokens.cardBorder, width: 1.0),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -928,7 +1031,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           backgroundColor: Colors.transparent,
-          foregroundColor: goldPrimary,
+          foregroundColor: accentPrimary,
           shadowColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           minimumSize: const Size(48, 48),
@@ -957,35 +1060,35 @@ class AppTheme {
           fontSize: 12.0,
           shadows: crystalTextShadows,
         ),
-        secondaryLabelStyle: const TextStyle(
+        secondaryLabelStyle: TextStyle(
           fontFamily: fontBody,
-          color: goldPrimary,
+          color: accentPrimary,
           fontSize: 12.0,
           shadows: crystalTextShadows,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusSmall),
-          side: const BorderSide(color: Color(0x2EFFFFFF), width: 1.0),
+          side: BorderSide(color: tokens.cardBorder, width: 1.0),
         ),
       ),
       switchTheme: SwitchThemeData(
         trackColor: WidgetStateProperty.all(Colors.transparent),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const Color(0x73D4AF37);
+            return accentBorder;
           }
           return const Color(0x59FFFFFF);
         }),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return goldPrimary;
+            return accentPrimary;
           }
           return textSecondary;
         }),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: overlayG6Surface,
+        backgroundColor: modalFill,
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.black,
         barrierColor: overlayG6Barrier,
@@ -1004,19 +1107,19 @@ class AppTheme {
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: overlayG6Border, width: 1.0),
+          side: BorderSide(color: tokens.cardBorder, width: 1.0),
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: overlayG6Surface,
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: modalFill,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: overlayG6Surface,
+        modalBackgroundColor: modalFill,
         modalBarrierColor: overlayG6Barrier,
         elevation: 8,
         modalElevation: 8,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          side: BorderSide(color: overlayG6Border, width: 1.0),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          side: BorderSide(color: tokens.cardBorder, width: 1.0),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
@@ -1195,12 +1298,12 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xEB0B101C),
+        backgroundColor: tokens.appBarSurface,
         elevation: 0,
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
+          side: BorderSide(color: accentBorder, width: 1.0),
         ),
         contentTextStyle: const TextStyle(
           fontFamily: fontBody,
@@ -1212,26 +1315,26 @@ class AppTheme {
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: Colors.transparent,
-        foregroundColor: goldPrimary,
+        foregroundColor: accentPrimary,
         elevation: 0,
         highlightElevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0x73D4AF37), width: 1.2),
+          side: BorderSide(color: accentBorder, width: 1.2),
         ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        selectedItemColor: goldPrimary,
+        selectedItemColor: accentPrimary,
         unselectedItemColor: textMuted,
-        selectedLabelStyle: TextStyle(
+        selectedLabelStyle: const TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w600,
           fontSize: 11.0,
           shadows: crystalTextShadows,
         ),
-        unselectedLabelStyle: TextStyle(
+        unselectedLabelStyle: const TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.normal,
           fontSize: 11.0,

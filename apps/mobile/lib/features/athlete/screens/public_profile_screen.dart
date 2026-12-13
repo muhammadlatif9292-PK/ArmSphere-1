@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/theme/app_theme.dart';
@@ -18,6 +19,9 @@ import '../../../core/providers/visual_preferences_provider.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/api/repositories.dart';
@@ -80,30 +84,26 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
           'PROVINCIAL_DIRECTOR',
         ]);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.passportSanctum,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text('Athlete Dossier'),
-        actions: const [
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.76 : 0.68,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Athlete Dossier',
+        actions: [
           CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: 12.0,
+      body: SafeArea(
+        bottom: false,
+        child: CrystalVaporDissolve(
+          bottomMargin: 12.0,
               child: profileAsync.when(
                 loading: () => const CrystalScreenLoadingView(
                   itemCount: 4,
@@ -207,39 +207,41 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                           child: Column(
                             children: [
                               const SizedBox(height: 36),
-                              Container(
+                              MythicFighterAvatar(
+                                imageUrl: photo.isNotEmpty ? photo : null,
+                                initial: displayName,
+                                size: 104,
                                 padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.transparent,
-                                  border: Border.all(color: const Color(0xFFD4AF37), width: 1.5),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.65),
-                                      blurRadius: 20,
-                                      spreadRadius: 2,
-                                    ),
-                                  ],
-                                ),
-                                child: ArmSphereImage.avatar(
-                                  imageUrl: photo.isNotEmpty ? photo : null,
-                                  initial: displayName,
-                                  size: 104,
-                                  fallbackAsset: ArmSphereAssets.defaultAvatar,
-                                  semanticLabel: 'Athlete profile photo for $displayName',
-                                ),
+                                borderColor: tokens.primaryAccent,
+                                borderWidth: 1.5,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    blurRadius: 20,
+                                    spreadRadius: 2,
+                                  ),
+                                  BoxShadow(
+                                    color: tokens.primaryAccent
+                                        .withValues(alpha: 0.16),
+                                    blurRadius: 16,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                                semanticLabel:
+                                    'Athlete profile photo for $displayName',
                               ),
                               const SizedBox(height: AppTheme.space16),
-                      Text(
-                        displayName,
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 22,
-                          color: AppTheme.textPrimary,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
+                              StaticSafeNameText(
+                                displayName,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 22,
+                                  color: tokens.textPrimary,
+                                ),
+                              ),
                       const SizedBox(height: AppTheme.space6),
                       AthleteVerificationBadge.fromStatus(
                         profileMap: p,
@@ -305,88 +307,92 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                               HapticFeedback.lightImpact();
                               context.push('/athlete/$athleteId/followers');
                             },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppTheme.space16,
-                                vertical: AppTheme.space8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.transparent,
-                                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '$followersCount',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                      color: AppTheme.textPrimary,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppTheme.space16,
+                                  vertical: AppTheme.space8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      tokens.cardSurface.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusSmall),
+                                  border: Border.all(
+                                      color: tokens.cardBorder, width: 1.0),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TabularMetricText(
+                                      '$followersCount',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: tokens.textPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'FOLLOWERS',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textMuted,
-                                      letterSpacing: 1.0,
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'FOLLOWERS',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: tokens.textMuted,
+                                        letterSpacing: 1.0,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: AppTheme.space12),
-                          TactilePressWrapper(
-                            onTap: () {
-                              HapticFeedback.lightImpact();
-                              context.push('/athlete/$athleteId/following');
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppTheme.space16,
-                                vertical: AppTheme.space8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.transparent,
-                                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '$followingCount',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
-                                      color: AppTheme.textPrimary,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                            const SizedBox(width: AppTheme.space12),
+                            TactilePressWrapper(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                context.push('/athlete/$athleteId/following');
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppTheme.space16,
+                                  vertical: AppTheme.space8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      tokens.cardSurface.withValues(alpha: 0.55),
+                                  borderRadius: BorderRadius.circular(
+                                      AppTheme.radiusSmall),
+                                  border: Border.all(
+                                      color: tokens.cardBorder, width: 1.0),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TabularMetricText(
+                                      '$followingCount',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: tokens.textPrimary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  const Text(
-                                    'FOLLOWING',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textMuted,
-                                      letterSpacing: 1.0,
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'FOLLOWING',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: tokens.textMuted,
+                                        letterSpacing: 1.0,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ],
@@ -1066,8 +1072,6 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
               ),
             ),
           ),
-        ],
-      ),
     );
   }
 
@@ -1283,15 +1287,26 @@ class _SpecRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w500, color: AppTheme.textSecondary, fontSize: 13)),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontWeight: FontWeight.w500,
+              color: tokens.textSecondary,
+              fontSize: 13,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
         Text(
           value,
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            color: isHighlighted ? AppTheme.goldPrimary : AppTheme.textPrimary,
+            color: isHighlighted ? tokens.primaryAccent : tokens.textPrimary,
             fontSize: 14,
             fontFamily: isTabular ? AppTheme.fontDisplay : AppTheme.fontBody,
             fontFeatures: isTabular ? const [FontFeature.tabularFigures()] : null,

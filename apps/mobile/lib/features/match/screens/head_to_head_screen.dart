@@ -1,21 +1,31 @@
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../core/cache/mythic_swr_cache.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
-import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/messaging_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/reduced_motion.dart';
+import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
+import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
-import '../../../core/widgets/crystal_toast.dart';
-import '../../../core/utils/display_formatters.dart';
 import '../../athlete/models/physical_biometrics.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../models/match_dossier_models.dart';
 
 /// Pure descriptor for a single Tale of the Tape bilateral biometric metric (WO-08).
 class TapeMetricRow {
@@ -60,19 +70,17 @@ class TapeMetricRow {
   return (populated: populated, unrecorded: unrecorded);
 }
 
-/// Canary 5: Head-to-Head Comparison Screen (`/matches/head-to-head`)
+/// Canary 5: Head-to-Head Comparison Screen (`/matches/head-to-head`) — MYTH-04
 ///
-/// Supreme Sports Authority & Anti-Drift:
-/// - Tale of the Tape: Direct physical, tactical, and statistical comparison between two armwrestlers.
-/// - 15° Diagonal Shear Divider in Champagne Gold (`#D4AF37`) with glowing laser bloom.
-/// - Left Competitor: Red Corner (`#EF4444` ambient hue & corner badge).
-/// - Right Competitor: Blue Corner (`#38BDF8` ambient hue & corner badge).
-/// - Walkout Entry Animation (SIG-1, 500ms): Panels slide in from left/right (200ms `Curves.easeOutCubic`),
-///   center laser divider slices down (150ms `Curves.easeInOutCubic`), VS locks with heavy haptic (350ms).
-/// - Center Axis Metric Bar Growth (350ms `Curves.easeOutCubic`): Comparative bilateral bars
-///   expanding outward from center for Forearm, Bicep, Hand Size, Reach, Body Weight, Win Rate, and ELO.
-/// - Arm Toggle: Synchronized 3D perspective flip (SIG-4) switching between Right Arm and Left Arm metrics.
-/// - Tabular monospace figures (`FontFeature.tabularFigures()`) to eradicate layout jitter.
+/// Competitive truth first, dual-theme presentation second:
+/// - Renders seamlessly under both `classicArena` and `forgedMythic` themes via
+///   [MythicBackdropScaffold] (`ArmSphereVisualSlot.taleOfTapeRift`) and
+///   [ArmSphereThemeTokens.of].
+/// - Symmetrical exact-tie favorability & bilateral bars (`EVEN MATCHUP • DEAD HEAT`).
+/// - Null-safe biometrics sorting populated fields first, collapsing unrecorded rows.
+/// - Responsive 2-line static contender names ([StaticSafeNameText]) & tabular numerals.
+/// - Cancellation-safe walkout entrance, ReducedMotion compliance, Swap Red/Blue,
+///   and direct Message Opponent flow.
 class HeadToHeadScreen extends ConsumerStatefulWidget {
   final String? matchId;
   final String? athleteId1;
@@ -93,7 +101,6 @@ class HeadToHeadScreen extends ConsumerStatefulWidget {
 
 class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     with TickerProviderStateMixin {
-  // SIG-1 Walkout Animation Controller (500ms total sequence)
   late AnimationController _walkoutController;
   late Animation<double> _redSlideAnim;
   late Animation<double> _blueSlideAnim;
@@ -101,13 +108,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
   late Animation<double> _vsLockAnim;
   late Animation<double> _barsGrowthAnim;
 
-  // SIG-4 3D Flip Controller for Arm Toggle (240ms duration)
-  late AnimationController _armFlipController;
-  late Animation<double> _flipRotationAnim;
+  late AnimationController _armMorphController;
+  late Animation<double> _armPulseAnim;
 
   bool _isRightArm = true;
   bool _showUnrecordedMetrics = false;
   bool _didStartWalkout = false;
+  bool _didTriggerMidHaptic = false;
+  bool _didTriggerLockHaptic = false;
+  bool _isOpeningChat = false;
   String? _selectedAthleteId1;
   String? _selectedAthleteId2;
 
@@ -117,64 +126,65 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     _selectedAthleteId1 = widget.athleteId1;
     _selectedAthleteId2 = widget.athleteId2;
 
-    // 1. SIG-1 Walkout Entrance Sequence (500ms)
     _walkoutController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
+      duration: const Duration(milliseconds: 520),
+    )..addListener(_handleWalkoutTick);
 
-    // Stage 1 (0–200ms): Red Corner slides in from left (-100% to 0%)
-    _redSlideAnim = Tween<double>(begin: -1.0, end: 0.0).animate(
+    // Restrained entrance reveal without jarring off-screen overshoots.
+    _redSlideAnim = Tween<double>(begin: -0.24, end: 0.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.0, 0.40, curve: Curves.easeOutCubic),
+        curve: const Interval(0.0, 0.42, curve: Curves.easeOutCubic),
       ),
     );
-
-    // Stage 1 (0–200ms): Blue Corner slides in from right (+100% to 0%)
-    _blueSlideAnim = Tween<double>(begin: 1.0, end: 0.0).animate(
+    _blueSlideAnim = Tween<double>(begin: 0.24, end: 0.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.0, 0.40, curve: Curves.easeOutCubic),
+        curve: const Interval(0.0, 0.42, curve: Curves.easeOutCubic),
       ),
     );
-
-    // Stage 2 (200–350ms): Gold laser line cuts down 15° shear line
     _laserLineAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.40, 0.70, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.35, 0.72, curve: Curves.easeInOutCubic),
       ),
     );
-
-    // Stage 3 (350–500ms): Central VS crest slam and lock
     _vsLockAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.65, 1.00, curve: Curves.easeOutBack),
+        curve: const Interval(0.62, 1.00, curve: Curves.easeOutBack),
       ),
     );
-
-    // Stage 3 (350–500ms): Metric bars expand from center axis
     _barsGrowthAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.50, 1.00, curve: Curves.easeOutCubic),
+        curve: const Interval(0.45, 1.00, curve: Curves.easeOutCubic),
       ),
     );
 
-    // 2. SIG-4 3D Card Flip (240ms)
-    _armFlipController = AnimationController(
+    _armMorphController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 200),
+      value: 1.0,
     );
-
-    _flipRotationAnim = Tween<double>(begin: 0.0, end: math.pi).animate(
-      CurvedAnimation(parent: _armFlipController, curve: Curves.easeInOutCubic),
+    _armPulseAnim = CurvedAnimation(
+      parent: _armMorphController,
+      curve: Curves.easeOutCubic,
     );
+  }
 
-    // Walkout entrance is triggered in didChangeDependencies so reduced-motion
-    // accessibility preferences (`MediaQuery.disableAnimationsOf`) are honored.
+  void _handleWalkoutTick() {
+    if (!mounted) return;
+    final v = _walkoutController.value;
+    if (!_didTriggerMidHaptic && v >= 0.40) {
+      _didTriggerMidHaptic = true;
+      HapticFeedback.mediumImpact();
+    }
+    if (!_didTriggerLockHaptic && v >= 0.72) {
+      _didTriggerLockHaptic = true;
+      HapticFeedback.heavyImpact();
+    }
   }
 
   @override
@@ -182,18 +192,14 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     super.didChangeDependencies();
     if (_didStartWalkout) return;
     _didStartWalkout = true;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations) {
+    if (ReducedMotion.isReduced(context)) {
+      _didTriggerMidHaptic = true;
+      _didTriggerLockHaptic = true;
       _walkoutController.value = 1.0;
+      _armMorphController.value = 1.0;
       return;
     }
     _walkoutController.forward();
-    Future.delayed(const Duration(milliseconds: 200), () {
-      if (mounted) HapticFeedback.mediumImpact();
-    });
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (mounted) HapticFeedback.heavyImpact();
-    });
   }
 
   @override
@@ -209,27 +215,20 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
 
   @override
   void dispose() {
+    _walkoutController.removeListener(_handleWalkoutTick);
     _walkoutController.dispose();
-    _armFlipController.dispose();
+    _armMorphController.dispose();
     super.dispose();
   }
 
-  void _toggleArm() {
+  void _selectArm(bool rightArm) {
+    if (_isRightArm == rightArm) return;
     HapticFeedback.selectionClick();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      setState(() => _isRightArm = !_isRightArm);
-      return;
-    }
-    if (_armFlipController.isAnimating) return;
-
-    if (_isRightArm) {
-      _armFlipController.forward().then((_) {
-        if (mounted) setState(() => _isRightArm = false);
-      });
+    setState(() => _isRightArm = rightArm);
+    if (ReducedMotion.isReduced(context)) {
+      _armMorphController.value = 1.0;
     } else {
-      _armFlipController.reverse().then((_) {
-        if (mounted) setState(() => _isRightArm = true);
-      });
+      _armMorphController.forward(from: 0.72);
     }
   }
 
@@ -242,7 +241,6 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required String defaultInitial,
   }) {
     final measurements = a['measurements'] as Map<String, dynamic>?;
-    final biometrics = a['biometrics'] as Map<String, dynamic>?;
     final baseElo = (a['eloRating'] as num?)?.toInt() ?? 1000;
     final eloRight = (a['rightArmElo'] as num?)?.toInt() ?? baseElo;
     final eloLeft = (a['leftArmElo'] as num?)?.toInt() ?? baseElo;
@@ -311,8 +309,6 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
     }
 
-    // Strict 1:1 field extraction — never collapse handLength with handWidth
-    // or reachCm with armSpan, and never invent 0.0 for missing measurements.
     final double? forearmCm = bioRecord.forearmCircumference;
     final double? bicepCm = bioRecord.bicepCircumference;
     final double? handLengthCm = bioRecord.handLength;
@@ -367,11 +363,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'latestOfficialWeighIn': latestWeighIn,
       'pullStyle': dominant == 'LEFT'
           ? 'OUTSIDE TOP-ROLL (LEFT)'
-          : (dominant == 'AMBIDEXTROUS' ? 'VERSATILE DUAL-ARM' : 'INSIDE HOOK & TOP-ROLL'),
+          : (dominant == 'AMBIDEXTROUS'
+              ? 'VERSATILE DUAL-ARM'
+              : 'INSIDE HOOK & TOP-ROLL'),
     };
   }
 
-  // --- Dynamic Athlete Profiles ---
   Map<String, dynamic> _resolveRedAthlete([
     Map<String, dynamic>? comparisonData,
     Map<String, dynamic>? redCornerProfile,
@@ -398,6 +395,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     }
     return {
       'id': _selectedAthleteId1 ?? widget.athleteId1,
+      'userId': null,
       'name': 'Red Corner Contender',
       'nickname': 'RED CORNER',
       'club': 'Tap to Select Athlete',
@@ -417,11 +415,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'rightArmLosses': 0,
       'leftArmWins': 0,
       'leftArmLosses': 0,
-      'forearmCm': 0.0,
-      'bicepCm': 0.0,
-      'handSpanCm': 0.0,
-      'reachCm': 0.0,
-      'weightKg': 0.0,
+      'forearmCm': null,
+      'bicepCm': null,
+      'handLengthCm': null,
+      'handWidthCm': null,
+      'palmLengthCm': null,
+      'armSpanCm': null,
+      'reachCm': null,
+      'weightKg': null,
+      'biometricsVerified': false,
       'pullStyle': 'UNSPECIFIED',
     };
   }
@@ -452,6 +454,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     }
     return {
       'id': _selectedAthleteId2 ?? widget.athleteId2,
+      'userId': null,
       'name': 'Blue Corner Contender',
       'nickname': 'BLUE CORNER',
       'club': 'Tap to Select Opponent',
@@ -471,29 +474,90 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'rightArmLosses': 0,
       'leftArmWins': 0,
       'leftArmLosses': 0,
-      'forearmCm': 0.0,
-      'bicepCm': 0.0,
-      'handSpanCm': 0.0,
-      'reachCm': 0.0,
-      'weightKg': 0.0,
+      'forearmCm': null,
+      'bicepCm': null,
+      'handLengthCm': null,
+      'handWidthCm': null,
+      'palmLengthCm': null,
+      'armSpanCm': null,
+      'reachCm': null,
+      'weightKg': null,
+      'biometricsVerified': false,
       'pullStyle': 'UNSPECIFIED',
     };
   }
 
+  Future<void> _messageOpponent(Map<String, dynamic> opponent) async {
+    final targetUserId = opponent['userId']?.toString().trim() ?? '';
+    final tokens = ArmSphereThemeTokens.of(context);
+    if (targetUserId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text('Messaging is available once an opponent is selected.'),
+          backgroundColor: tokens.semanticAmber,
+        ),
+      );
+      return;
+    }
+    if (_isOpeningChat) return;
+    setState(() => _isOpeningChat = true);
+    try {
+      final conversation = await ref
+          .read(conversationsProvider.notifier)
+          .getOrCreateConversation(targetUserId);
+      if (!mounted) return;
+      final convId = conversation?['id']?.toString().trim() ?? '';
+      if (convId.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text('Could not start conversation'),
+            backgroundColor: tokens.combatCrimson,
+          ),
+        );
+        return;
+      }
+      final recipientName = opponent['name']?.toString().trim() ?? 'Opponent';
+      context.push(
+        '/messages/$convId',
+        extra: {'recipientName': recipientName},
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text('Could not start conversation'),
+            backgroundColor: tokens.combatCrimson,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isOpeningChat = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final authState = ref.watch(authProvider);
+    final selfUserId = (authState.userProfile?['id'] ??
+            authState.userProfile?['userId'])
+        ?.toString()
+        .trim();
     final selfProfile = ref.watch(athleteProfileProvider).value;
     final effectiveId1 = _selectedAthleteId1 ??
         widget.athleteId1 ??
         selfProfile?['id']?.toString();
     final effectiveId2 = _selectedAthleteId2 ?? widget.athleteId2;
 
-    final comparisonAsync = (effectiveId1 != null &&
+    final headToHeadSwrMeta = ref.watch(headToHeadSwrMetaProvider);
+    final comparisonArgs = (effectiveId1 != null &&
             effectiveId1.isNotEmpty &&
             effectiveId2 != null &&
             effectiveId2.isNotEmpty)
-        ? ref.watch(athleteComparisonProvider(
-            (athlete1Id: effectiveId1, athlete2Id: effectiveId2)))
+        ? (athlete1Id: effectiveId1, athlete2Id: effectiveId2)
+        : null;
+    final comparisonAsync = comparisonArgs != null
+        ? ref.watch(athleteComparisonProvider(comparisonArgs))
         : null;
     final singleRedProfile = (comparisonAsync?.value == null &&
             effectiveId1 != null &&
@@ -508,56 +572,71 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         : null;
     final red = _resolveRedAthlete(comparisonAsync?.value, singleRedProfile);
     final blue = _resolveBlueAthlete(comparisonAsync?.value, singleBlueProfile);
-    final headToHead = comparisonAsync?.value?['headToHead'] as Map<String, dynamic>?;
+    final headToHead =
+        comparisonAsync?.value?['headToHead'] as Map<String, dynamic>?;
 
     final redElo = (_isRightArm ? red['eloRight'] : red['eloLeft']) as int;
     final blueElo = (_isRightArm ? blue['eloRight'] : blue['eloLeft']) as int;
-    final redWinRate = (_isRightArm ? red['winRateRight'] : red['winRateLeft']) as double;
-    final blueWinRate = (_isRightArm ? blue['winRateRight'] : blue['winRateLeft']) as double;
-    final eloDiff = (redElo - blueElo).abs();
-    final redFavored = redElo >= blueElo;
+    final redWinRate =
+        (_isRightArm ? red['winRateRight'] : red['winRateLeft']) as double;
+    final blueWinRate =
+        (_isRightArm ? blue['winRateRight'] : blue['winRateLeft']) as double;
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final favorability = resolveTapeComparisonFavorability(
+      redElo: redElo,
+      blueElo: blueElo,
+      redName: red['name']?.toString() ?? 'Red Corner',
+      blueName: blue['name']?.toString() ?? 'Blue Corner',
+    );
+
+    final double armSwitchDurationScale =
+        ReducedMotion.isReduced(context) ? 0.0 : 1.0;
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.taleOfTapeRift,
+      enableEmberVignette: true,
+      topScrimOpacity: tokens.isForgedMythic ? 0.56 : 0.44,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: tokens.appBarSurface,
         surfaceTintColor: Colors.transparent,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.headToHead),
         elevation: 0,
+        scrolledUnderElevation: 0,
         titleSpacing: 4,
         leading: const CrystalBackButton(),
+        flexibleSpace: DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.appBarSurface,
+            border: Border(
+              bottom: BorderSide(color: tokens.cardBorder, width: 1.0),
+            ),
+          ),
+        ),
         title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ArmSphereImage(
-                    assetPath: ArmSphereAssets.sealFed,
-                    width: 16,
-                    height: 16,
-                    semanticLabel: 'Official Federation Sanctioned Match',
-                  ),
-                  SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'TALE OF THE TAPE',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                        color: Colors.white,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ],
+              const ArmSphereImage(
+                assetPath: ArmSphereAssets.sealFed,
+                width: 16,
+                height: 16,
+                semanticLabel: 'Official Federation Sanctioned Match',
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'TALE OF THE TAPE',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: tokens.textPure,
+                  letterSpacing: 0.5,
+                ),
               ),
             ],
           ),
@@ -572,57 +651,58 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               '${red['weightClass']} • ${_isRightArm ? 'RIGHT ARM' : 'LEFT ARM'} DIVISION',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.6,
-                color: AppTheme.textSecondary,
+                color: tokens.textSecondary,
               ),
             ),
           ),
         ),
         actions: [
-          // Arm Switch Dual-Pill Container (ISSUE-P3-01: 90% opacity, gold border on active arm)
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: Center(
               child: Semantics(
                 button: true,
-                label: 'Switch arm comparison. Currently ${_isRightArm ? "Right Arm" : "Left Arm"} selected.',
+                label:
+                    'Switch arm comparison. Currently ${_isRightArm ? "Right Arm" : "Left Arm"} selected.',
                 child: Container(
                   height: 32,
                   padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: tokens.cardSurface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: const Color(0x38FFFFFF),
+                      color: tokens.cardBorder,
                       width: 1.0,
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Right Arm Segment
                       InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () {
-                          if (!_isRightArm) _toggleArm();
-                        },
+                        onTap: () => _selectArm(true),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          duration: Duration(
+                            milliseconds: (180 * armSwitchDurationScale).round(),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: _isRightArm
+                                ? tokens.primaryAccent.withValues(alpha: 0.16)
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: _isRightArm
-                                  ? const Color(0x73D4AF37)
+                                  ? tokens.primaryAccent.withValues(alpha: 0.72)
                                   : Colors.transparent,
                               width: 1.2,
                             ),
-                            boxShadow: const [],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -631,19 +711,19 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 Icons.pan_tool_alt_rounded,
                                 size: 12,
                                 color: _isRightArm
-                                    ? const Color(0xFFEF4444)
-                                    : const Color(0xFF94A3B8),
+                                    ? tokens.combatCrimson
+                                    : tokens.textMuted,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 'RIGHT',
                                 style: TextStyle(
-                                  fontFamily: 'Space Grotesk',
+                                  fontFamily: AppTheme.fontDisplay,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   color: _isRightArm
-                                      ? AppTheme.goldPrimary
-                                      : const Color(0xFFCBD5E1),
+                                      ? tokens.primaryAccentLight
+                                      : tokens.textSecondary,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -652,25 +732,26 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                         ),
                       ),
                       const SizedBox(width: 2),
-                      // Left Arm Segment
                       InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        onTap: () {
-                          if (_isRightArm) _toggleArm();
-                        },
+                        onTap: () => _selectArm(false),
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          duration: Duration(
+                            milliseconds: (180 * armSwitchDurationScale).round(),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: !_isRightArm
+                                ? tokens.primaryAccent.withValues(alpha: 0.16)
+                                : Colors.transparent,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: !_isRightArm
-                                  ? const Color(0x73D4AF37)
+                                  ? tokens.primaryAccent.withValues(alpha: 0.72)
                                   : Colors.transparent,
                               width: 1.2,
                             ),
-                            boxShadow: const [],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -679,19 +760,19 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 Icons.pan_tool_alt_rounded,
                                 size: 12,
                                 color: !_isRightArm
-                                    ? const Color(0xFF38BDF8)
-                                    : const Color(0xFF94A3B8),
+                                    ? tokens.combatSteelBlue
+                                    : tokens.textMuted,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 'LEFT',
                                 style: TextStyle(
-                                  fontFamily: 'Space Grotesk',
+                                  fontFamily: AppTheme.fontDisplay,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   color: !_isRightArm
-                                      ? AppTheme.goldPrimary
-                                      : const Color(0xFFCBD5E1),
+                                      ? tokens.primaryAccentLight
+                                      : tokens.textSecondary,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -708,99 +789,147 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           const CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.headToHead),
-          ),
-          (comparisonAsync != null && comparisonAsync.isLoading)
+      body: (comparisonAsync != null &&
+              comparisonAsync.isLoading &&
+              !comparisonAsync.hasValue)
           ? const CrystalScreenLoadingView(
               itemCount: 4,
               cardHeight: 112,
             )
-          : (comparisonAsync != null && comparisonAsync.hasError)
+          : (comparisonAsync != null &&
+                  comparisonAsync.hasError &&
+                  !comparisonAsync.hasValue)
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 48, color: Color(0xFFEF4444)),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'FAILED TO LOAD MATCHUP',
-                          style: TextStyle(
-                            fontFamily: 'Space Grotesk',
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                    child: Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: tokens.cardSurface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: tokens.combatCrimson.withValues(alpha: 0.42),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 44,
+                            color: tokens.combatCrimson,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          comparisonAsync.error.toString(),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.goldPrimary,
-                            foregroundColor: Colors.black,
+                          const SizedBox(height: 12),
+                          Text(
+                            'FAILED TO LOAD MATCHUP',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: tokens.textPure,
+                            ),
                           ),
-                          onPressed: () => ref.invalidate(athleteComparisonProvider),
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('RETRY'),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          Text(
+                            comparisonAsync.error
+                                .toString()
+                                .replaceAll('Exception: ', ''),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: tokens.primaryAccent,
+                              foregroundColor: Colors.black,
+                            ),
+                            onPressed: () {
+                              if (comparisonArgs != null) {
+                                ref.invalidate(
+                                  athleteComparisonProvider(comparisonArgs),
+                                );
+                              } else {
+                                ref.invalidate(athleteComparisonProvider);
+                              }
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('RETRY'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 )
               : RepaintBoundary(
                   child: ListView(
                     padding: EdgeInsets.only(
-                      top: 165,
-                      bottom: MediaQuery.paddingOf(context).bottom + 120,
+                      top: 12,
+                      bottom: MediaQuery.paddingOf(context).bottom + 96,
                     ),
                     children: [
+                      if (comparisonArgs != null)
+                        MythicSwrStatusBanner(
+                          meta: headToHeadSwrMeta,
+                          refreshingLabel:
+                              'Refreshing Tale of the Tape metrics…',
+                          errorLabel:
+                              'Showing cached comparison · Refresh failed',
+                          onRetry: () => ref
+                              .read(athleteComparisonProvider(comparisonArgs)
+                                  .notifier)
+                              .refresh(),
+                        ),
                       if (effectiveId1 == null || effectiveId2 == null)
                         Container(
                           width: double.infinity,
-                          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: tokens.cardSurface.withValues(alpha: 0.90),
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                            border: Border.all(
+                              color: tokens.cardBorder,
+                              width: 1.0,
+                            ),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.sports_mma_outlined, size: 16, color: AppTheme.goldPrimary),
+                              Icon(
+                                Icons.sports_mma_outlined,
+                                size: 16,
+                                color: tokens.primaryAccent,
+                              ),
                               const SizedBox(width: 8),
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   'Select contenders to load live federation Tale of the Tape metrics.',
                                   style: TextStyle(
-                                    fontFamily: 'Space Grotesk',
+                                    fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
-                                    color: AppTheme.textSecondary,
+                                    color: tokens.textSecondary,
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               TextButton.icon(
                                 style: TextButton.styleFrom(
-                                  foregroundColor: AppTheme.goldPrimary,
+                                  foregroundColor: tokens.primaryAccentLight,
                                   visualDensity: VisualDensity.compact,
                                 ),
-                                onPressed: () => _showAthletePickerSheet(isRedCorner: effectiveId1 == null),
-                                icon: const Icon(Icons.person_search_outlined, size: 15),
+                                onPressed: () => _showAthletePickerSheet(
+                                    isRedCorner: effectiveId1 == null),
+                                icon: const Icon(Icons.person_search_outlined,
+                                    size: 15),
                                 label: const Text(
                                   'PICK OPPONENT',
                                   style: TextStyle(
-                                    fontFamily: 'Space Grotesk',
+                                    fontFamily: AppTheme.fontDisplay,
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -809,18 +938,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                             ],
                           ),
                         ),
-                      // 1. Walkout Hero Stage with 15° Diagonal Shear Divider
-                      _buildWalkoutHeroStage(red, blue, redElo, blueElo, redFavored, eloDiff),
-
-                      // 2. Tactical Arm Toggle & Favorability Banner
-                      _buildTacticalMatchBanner(red, blue, redFavored, eloDiff),
-
+                      FadeTransition(
+                        opacity: _armPulseAnim,
+                        child: _buildWalkoutHeroStage(
+                          tokens: tokens,
+                          red: red,
+                          blue: blue,
+                          redElo: redElo,
+                          blueElo: blueElo,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildTacticalMatchBanner(tokens, favorability),
                       const SizedBox(height: 16),
-
-                      // 3. Center Axis Comparative Biometric Bars
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: _buildBiometricsComparisonPlane(
+                          tokens: tokens,
                           red: red,
                           blue: blue,
                           redWinRate: redWinRate,
@@ -829,317 +963,338 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                           blueElo: blueElo,
                         ),
                       ),
-
-                      const SizedBox(height: 20),
-
-                      // 4. Tactical Pulling Styles Comparison
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _buildTacticalStyleCard(red, blue),
-                      ),
-
                       const SizedBox(height: 16),
-
-                      // 5. Head-to-Head Series & Matchup Actions
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _buildSeriesAndActionsCard(red, blue, headToHead),
+                        child: _buildTacticalStyleCard(tokens, red, blue),
                       ),
-
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildSeriesAndActionsCard(
+                          tokens: tokens,
+                          red: red,
+                          blue: blue,
+                          headToHead: headToHead,
+                          selfUserId: selfUserId,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
-        ],
-      ),
     );
   }
 
-  // --- 1. Walkout Hero Stage with 15° Diagonal Shear Divider ---
-  Widget _buildWalkoutHeroStage(
-    Map<String, dynamic> red,
-    Map<String, dynamic> blue,
-    int redElo,
-    int blueElo,
-    bool redFavored,
-    int eloDiff,
-  ) {
-    const double heroHeight = 250.0;
+  Widget _buildWalkoutHeroStage({
+    required ArmSphereThemeTokens tokens,
+    required Map<String, dynamic> red,
+    required Map<String, dynamic> blue,
+    required int redElo,
+    required int blueElo,
+  }) {
+    final defaultFighterAsset = ArmSphereAssetResolver.resolve(
+      ArmSphereVisualSlot.defaultFighterAvatar,
+      tokens.visualTheme,
+    );
+    final redUrl = red['avatarUrl']?.toString().trim();
+    final blueUrl = blue['avatarUrl']?.toString().trim();
+    final bool hasRedPhoto = redUrl != null && redUrl.isNotEmpty;
+    final bool hasBluePhoto = blueUrl != null && blueUrl.isNotEmpty;
 
-    return SizedBox(
-      height: heroHeight,
-      width: double.infinity,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Red Corner Panel (Left Side with 15° Shear Angle — aligned below left 3D Red Corner silhouette)
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _redSlideAnim,
-              builder: (context, _) {
-                return Transform.translate(
-                  offset: Offset(_redSlideAnim.value * MediaQuery.of(context).size.width, 0),
-                  child: ClipPath(
-                    clipper: _LeftDiagonalClipper(),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: Colors.transparent,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          left: 16,
-                          top: 18,
-                          right: (MediaQuery.sizeOf(context).width * 0.5) + 30,
+    final double screenWidth = MediaQuery.sizeOf(context).width;
+    final double cornerPad = (screenWidth * 0.50) + 22.0;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 244),
+      child: SizedBox(
+        height: 256,
+        width: double.infinity,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Red Corner Panel
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _redSlideAnim,
+                builder: (context, _) {
+                  return Transform.translate(
+                    offset: Offset(_redSlideAnim.value * screenWidth, 0),
+                    child: ClipPath(
+                      clipper: _LeftDiagonalClipper(),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              tokens.combatCrimson.withValues(alpha: 0.14),
+                              tokens.cardSurface.withValues(alpha: 0.72),
+                            ],
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Corner Badge
-                            _buildCornerPill('RED CORNER', const Color(0xFFE23B3B)),
-                            const SizedBox(height: 12),
-
-                            // Clickable Avatar with Competition Crimson (#E23B3B) Ring
-                            TactilePressWrapper(
-                              onTap: () {
-                                final athleteId = red['id']?.toString() ?? widget.athleteId1;
-                                if (athleteId != null && athleteId.isNotEmpty) {
-                                  context.push('/athlete/$athleteId');
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    CrystalSnackBar(
-                                      content: Text('Athlete passport unavailable in preview mode.'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              },
-                              child: Tooltip(
-                                message: 'View ${red['name']} Passport',
-                                child: Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFFE23B3B), width: 2.0),
-                                    boxShadow: const [],
-                                  ),
-                                  child: ArmSphereImage.avatar(
-                                    imageUrl: red['avatarUrl']?.toString(),
-                                    initial: red['avatar']?.toString() ?? (red['name']?.toString().isNotEmpty == true ? red['name']![0] : 'R'),
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            left: 16,
+                            top: 16,
+                            right: cornerPad.clamp(140.0, screenWidth - 130.0),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildCornerPill(
+                                  'RED CORNER', tokens.combatCrimson),
+                              const SizedBox(height: 10),
+                              TactilePressWrapper(
+                                onTap: () {
+                                  final athleteId =
+                                      red['id']?.toString() ?? widget.athleteId1;
+                                  if (athleteId != null &&
+                                      athleteId.isNotEmpty) {
+                                    context.push('/athlete/$athleteId');
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: const Text(
+                                            'Athlete passport unavailable in preview mode.'),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Tooltip(
+                                  message: 'View ${red['name']} Passport',
+                                  child: MythicFighterAvatar(
+                                    imageUrl: hasRedPhoto ? redUrl : null,
+                                    assetPath: hasRedPhoto
+                                        ? null
+                                        : defaultFighterAsset,
+                                    initial: red['avatar']?.toString() ??
+                                        (red['name']?.toString().isNotEmpty ==
+                                                true
+                                            ? red['name'].toString()[0]
+                                            : 'R'),
                                     size: 56,
-                                    fallbackAsset: ArmSphereAssets.avatarNeutralDark,
-                                    semanticLabel: 'Red corner competitor avatar for ${red['name']}',
+                                    borderColor: tokens.combatCrimson,
+                                    borderWidth: 2.0,
+                                    semanticLabel:
+                                        'Red corner competitor avatar for ${red['name']}',
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-
-                            // Athlete Name & Rank
-                            Text(
-                              red['name'],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                color: Colors.white,
-                                height: 1.15,
+                              const SizedBox(height: 10),
+                              StaticSafeNameText(
+                                red['name']?.toString() ?? 'Red Corner Contender',
+                                maxLines: 2,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                  color: tokens.textPure,
+                                  height: 1.18,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${red['rank']} • ${red['province']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 10,
-                                color: Colors.white70,
+                              const SizedBox(height: 3),
+                              Text(
+                                '${red['rank']} • ${red['province']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10,
+                                  color: tokens.textSecondary,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '$redElo ELO',
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 18,
-                                color: Color(0xFFE23B3B),
-                                fontFeatures: [FontFeature.tabularFigures()],
+                              const SizedBox(height: 5),
+                              TabularMetricText(
+                                '$redElo ELO',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 17.5,
+                                  color: tokens.combatCrimson,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
 
-          // Blue Corner Panel (Right Side with 15° Shear Angle — aligned below right 3D Blue Corner silhouette)
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _blueSlideAnim,
-              builder: (context, _) {
-                return Transform.translate(
-                  offset: Offset(_blueSlideAnim.value * MediaQuery.of(context).size.width, 0),
-                  child: ClipPath(
-                    clipper: _RightDiagonalClipper(),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        color: Colors.transparent,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          right: 16,
-                          top: 18,
-                          left: (MediaQuery.sizeOf(context).width * 0.5) + 30,
+            // Blue Corner Panel
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _blueSlideAnim,
+                builder: (context, _) {
+                  return Transform.translate(
+                    offset: Offset(_blueSlideAnim.value * screenWidth, 0),
+                    child: ClipPath(
+                      clipper: _RightDiagonalClipper(),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [
+                              tokens.combatSteelBlue.withValues(alpha: 0.14),
+                              tokens.cardSurface.withValues(alpha: 0.72),
+                            ],
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            // Corner Badge
-                            _buildCornerPill('BLUE CORNER', const Color(0xFF94A3B8)),
-                            const SizedBox(height: 12),
-
-                            // Clickable Avatar with Brushed-Titanium/Silver (#94A3B8) Ring
-                            TactilePressWrapper(
-                              onTap: () {
-                                final athleteId = blue['id']?.toString() ?? widget.athleteId2;
-                                if (athleteId != null && athleteId.isNotEmpty) {
-                                  context.push('/athlete/$athleteId');
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    CrystalSnackBar(
-                                      content: Text('Athlete passport unavailable in preview mode.'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-                                }
-                              },
-                              child: Tooltip(
-                                message: 'View ${blue['name']} Passport',
-                                child: Container(
-                                  width: 56,
-                                  height: 56,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFF94A3B8), width: 2.0),
-                                    boxShadow: const [],
-                                  ),
-                                  child: ArmSphereImage.avatar(
-                                    imageUrl: blue['avatarUrl']?.toString(),
-                                    initial: blue['avatar']?.toString() ?? (blue['name']?.toString().isNotEmpty == true ? blue['name']![0] : 'B'),
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            right: 16,
+                            top: 16,
+                            left: cornerPad.clamp(140.0, screenWidth - 130.0),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              _buildCornerPill(
+                                  'BLUE CORNER', tokens.combatSteelBlue),
+                              const SizedBox(height: 10),
+                              TactilePressWrapper(
+                                onTap: () {
+                                  final athleteId = blue['id']?.toString() ??
+                                      widget.athleteId2;
+                                  if (athleteId != null &&
+                                      athleteId.isNotEmpty) {
+                                    context.push('/athlete/$athleteId');
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: const Text(
+                                            'Athlete passport unavailable in preview mode.'),
+                                        duration: const Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Tooltip(
+                                  message: 'View ${blue['name']} Passport',
+                                  child: MythicFighterAvatar(
+                                    imageUrl: hasBluePhoto ? blueUrl : null,
+                                    assetPath: hasBluePhoto
+                                        ? null
+                                        : defaultFighterAsset,
+                                    initial: blue['avatar']?.toString() ??
+                                        (blue['name']?.toString().isNotEmpty ==
+                                                true
+                                            ? blue['name'].toString()[0]
+                                            : 'B'),
                                     size: 56,
-                                    fallbackAsset: ArmSphereAssets.avatarNeutralDark,
-                                    semanticLabel: 'Blue corner competitor avatar for ${blue['name']}',
+                                    borderColor: tokens.combatSteelBlue,
+                                    borderWidth: 2.0,
+                                    semanticLabel:
+                                        'Blue corner competitor avatar for ${blue['name']}',
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(height: 10),
-
-                            // Athlete Name & Rank
-                            Text(
-                              blue['name'],
-                              textAlign: TextAlign.right,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 15,
-                                color: Colors.white,
-                                height: 1.15,
+                              const SizedBox(height: 10),
+                              StaticSafeNameText(
+                                blue['name']?.toString() ??
+                                    'Blue Corner Contender',
+                                maxLines: 2,
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 15,
+                                  color: tokens.textPure,
+                                  height: 1.18,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${blue['rank']} • ${blue['province']}',
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 10,
-                                color: Colors.white70,
+                              const SizedBox(height: 3),
+                              Text(
+                                '${blue['rank']} • ${blue['province']}',
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10,
+                                  color: tokens.textSecondary,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              '$blueElo ELO',
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 18,
-                                color: Color(0xFFCBD5E1),
-                                fontFeatures: [FontFeature.tabularFigures()],
+                              const SizedBox(height: 5),
+                              TabularMetricText(
+                                '$blueElo ELO',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 17.5,
+                                  color: tokens.combatSteelBlue,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
 
-          // Laser Divider Line (Stage 2: 15° Champagne Gold Beam)
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: _laserLineAnim,
-              builder: (context, _) {
-                if (_laserLineAnim.value <= 0.0) return const SizedBox.shrink();
-                return CustomPaint(
-                  painter: _LaserDividerPainter(
-                    progress: _laserLineAnim.value,
-                    laserColor: AppTheme.goldPrimary,
-                  ),
-                );
-              },
-            ),
-          ),
-
-          // Central "VS" Medallion (Stage 3 Lock)
-          Center(
-            child: AnimatedBuilder(
-              animation: _vsLockAnim,
-              builder: (context, child) {
-                final scale = _vsLockAnim.value.clamp(0.0, 1.0);
-                return Transform.scale(
-                  scale: scale,
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppTheme.overlayG6Surface,
-                      border: Border.all(color: AppTheme.goldPrimary, width: 2.0),
-                      boxShadow: const [],
+            // 15° Gold Shear Divider Line
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _laserLineAnim,
+                builder: (context, _) {
+                  if (_laserLineAnim.value <= 0.0) {
+                    return const SizedBox.shrink();
+                  }
+                  return CustomPaint(
+                    painter: _LaserDividerPainter(
+                      progress: _laserLineAnim.value,
+                      laserColor: tokens.primaryAccent,
                     ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'VS',
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: AppTheme.goldPrimary,
-                        letterSpacing: 0.8,
+                  );
+                },
+              ),
+            ),
+
+            // Central VS Medallion
+            Center(
+              child: AnimatedBuilder(
+                animation: _vsLockAnim,
+                builder: (context, _) {
+                  final scale = _vsLockAnim.value.clamp(0.0, 1.0);
+                  return Transform.scale(
+                    scale: scale,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: tokens.canvas,
+                        border: Border.all(
+                          color: tokens.primaryAccent,
+                          width: 2.0,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'VS',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15.5,
+                          color: tokens.primaryAccentLight,
+                          letterSpacing: 0.8,
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1148,14 +1303,14 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.55), width: 1.0),
+        border: Border.all(color: color.withValues(alpha: 0.58), width: 1.0),
       ),
       child: Text(
         label,
         style: TextStyle(
-          fontFamily: 'Space Grotesk',
+          fontFamily: AppTheme.fontDisplay,
           fontWeight: FontWeight.w900,
           fontSize: 8.5,
           color: color,
@@ -1165,36 +1320,29 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     );
   }
 
-  // --- 2. Tactical Match Banner ---
   Widget _buildTacticalMatchBanner(
-    Map<String, dynamic> red,
-    Map<String, dynamic> blue,
-    bool redFavored,
-    int eloDiff,
+    ArmSphereThemeTokens tokens,
+    TapeComparisonFavorability favorability,
   ) {
-    final rawFavoredName =
-        (redFavored ? red['name'] : blue['name'])?.toString() ?? 'ATHLETE';
-    final favorability = ArmSphereFormatters.formatEloFavorability(
-      eloDiff: eloDiff,
-      favoredName: rawFavoredName,
-    );
-    final favoredColor = favorability.isEven
-        ? AppTheme.goldLight
-        : (redFavored ? const Color(0xFFEF4444) : const Color(0xFF38BDF8));
+    final Color favoredColor = favorability.isEven
+        ? tokens.primaryAccentLight
+        : (favorability.redFavored
+            ? tokens.combatCrimson
+            : tokens.combatSteelBlue);
 
     return Container(
+      key: const ValueKey('tape_favorability_banner'),
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xE614171D),
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: favorability.isEven
-              ? const Color(0x66D4AF37)
-              : const Color(0x38FFFFFF),
+              ? tokens.primaryAccent.withValues(alpha: 0.52)
+              : tokens.cardBorder,
           width: 1.0,
         ),
-        boxShadow: const [],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1207,19 +1355,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                       ? Icons.balance_rounded
                       : Icons.bolt_rounded,
                   size: 16,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  favorability.isEven
-                      ? 'FEDERATION LINE:'
-                      : 'FEDERATION FAVORABILITY:',
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: FontWeight.w800,
-                    fontSize: 9.5,
-                    color: AppTheme.textMuted,
-                    letterSpacing: 0.5,
+                Flexible(
+                  child: Text(
+                    favorability.isEven
+                        ? 'FEDERATION LINE:'
+                        : 'FEDERATION FAVORABILITY:',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 9.5,
+                      color: tokens.textMuted,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1229,7 +1381,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w900,
                       fontSize: 11,
                       color: favoredColor,
@@ -1241,22 +1393,28 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           ),
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
             decoration: BoxDecoration(
               color: favorability.isEven
-                  ? const Color(0x1FD4AF37)
-                  : Colors.transparent,
+                  ? tokens.primaryAccent.withValues(alpha: 0.16)
+                  : favoredColor.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+              border: Border.all(
+                color: favorability.isEven
+                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                    : favoredColor.withValues(alpha: 0.45),
+                width: 1.0,
+              ),
             ),
-            child: Text(
+            child: TabularMetricText(
               favorability.badgeLabel,
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.w900,
                 fontSize: 9,
-                color: AppTheme.goldPrimary,
-                fontFeatures: [FontFeature.tabularFigures()],
+                color: favorability.isEven
+                    ? tokens.primaryAccentLight
+                    : favoredColor,
               ),
             ),
           ),
@@ -1265,8 +1423,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     );
   }
 
-  // --- 3. Center Axis Comparative Biometric Bars ---
   Widget _buildBiometricsComparisonPlane({
+    required ArmSphereThemeTokens tokens,
     required Map<String, dynamic> red,
     required Map<String, dynamic> blue,
     required double redWinRate,
@@ -1309,70 +1467,95 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-        boxShadow: const [],
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Row(
             children: [
-              Text(
-                'RED CORNER',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 10,
-                  color: Color(0xFFEF4444),
-                  letterSpacing: 0.8,
+              Expanded(
+                child: Text(
+                  'RED CORNER',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10,
+                    color: tokens.combatCrimson,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
-              Text(
-                'BIOMETRICS COMPARISON',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w900,
-                  fontSize: 10.5,
-                  color: Colors.white,
-                  letterSpacing: 0.8,
+              Expanded(
+                flex: 2,
+                child: Text(
+                  'BIOMETRICS COMPARISON',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 10.5,
+                    color: tokens.textPure,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
-              Text(
-                'BLUE CORNER',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 10,
-                  color: Color(0xFF38BDF8),
-                  letterSpacing: 0.8,
+              Expanded(
+                child: Text(
+                  'BLUE CORNER',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10,
+                    color: tokens.combatSteelBlue,
+                    letterSpacing: 0.8,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                redVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  color: redVerified ? AppTheme.emerald : AppTheme.textSecondary,
+              Expanded(
+                child: Text(
+                  redVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: redVerified
+                        ? tokens.semanticEmerald
+                        : tokens.textSecondary,
+                  ),
                 ),
               ),
-              Text(
-                blueVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                  color:
-                      blueVerified ? AppTheme.emerald : AppTheme.textSecondary,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  blueVerified ? 'OFFICIALLY VERIFIED' : 'SELF-REPORTED',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    color: blueVerified
+                        ? tokens.semanticEmerald
+                        : tokens.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -1380,40 +1563,46 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           if (redWeighIn != null || blueWeighIn != null) ...[
             const SizedBox(height: 4),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  redWeighIn != null
-                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(redWeighIn.weightKg, unitSystem)}'
-                      : 'NO EVENT WEIGH-IN',
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.goldPrimary,
+                Expanded(
+                  child: Text(
+                    redWeighIn != null
+                        ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(redWeighIn.weightKg, unitSystem)}'
+                        : 'NO EVENT WEIGH-IN',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.primaryAccent,
+                    ),
                   ),
                 ),
-                Text(
-                  blueWeighIn != null
-                      ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(blueWeighIn.weightKg, unitSystem)}'
-                      : 'NO EVENT WEIGH-IN',
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.goldPrimary,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    blueWeighIn != null
+                        ? 'EVENT WEIGH-IN: ${PhysicalUnitConverter.formatWeight(blueWeighIn.weightKg, unitSystem)}'
+                        : 'NO EVENT WEIGH-IN',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.primaryAccent,
+                    ),
                   ),
                 ),
               ],
             ),
           ],
           const SizedBox(height: 12),
-          const Divider(color: Color(0x22FFFFFF), height: 1, thickness: 1),
+          Divider(color: tokens.cardBorder, height: 1, thickness: 1),
           const SizedBox(height: 12),
 
-          // WO-08 Smart Sorting: Always surface populated competitive & physical
-          // measurements first, collapsing mutually unrecorded metrics behind an
-          // expandable disclosure with a Complete Your Tape CTA.
           ...() {
             final redArmWins = (_isRightArm
                 ? (red['rightArmWins'] as int? ?? 0)
@@ -1527,6 +1716,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             Widget renderMetricRow(TapeMetricRow m) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _buildBilateralBar(
+                    tokens: tokens,
                     label: m.label,
                     redVal: m.redVal,
                     blueVal: m.blueVal,
@@ -1542,16 +1732,18 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               if (partitioned.unrecorded.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Container(
+                  key: const ValueKey('tape_unrecorded_drawer'),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xCC14171D),
+                    color: tokens.canvas.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x28FFFFFF)),
+                    border: Border.all(color: tokens.cardBorder),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       InkWell(
+                        key: const ValueKey('tape_unrecorded_toggle'),
                         borderRadius: BorderRadius.circular(8),
                         onTap: () {
                           HapticFeedback.selectionClick();
@@ -1562,31 +1754,31 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.straighten_rounded,
                                 size: 15,
-                                color: AppTheme.textMuted,
+                                color: tokens.textMuted,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '${partitioned.unrecorded.length} Unrecorded Measurements',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppTheme.textSecondary,
+                                    color: tokens.textSecondary,
                                   ),
                                 ),
                               ),
                               Text(
                                 _showUnrecordedMetrics ? 'HIDE' : 'EXPAND',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.6,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
                               ),
                               const SizedBox(width: 4),
@@ -1595,7 +1787,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                     ? Icons.expand_less_rounded
                                     : Icons.expand_more_rounded,
                                 size: 18,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ],
                           ),
@@ -1603,7 +1795,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                       ),
                       if (_showUnrecordedMetrics) ...[
                         const SizedBox(height: 12),
-                        const Divider(color: Color(0x22FFFFFF), height: 1),
+                        Divider(color: tokens.cardBorder, height: 1),
                         const SizedBox(height: 12),
                         for (final m in partitioned.unrecorded)
                           renderMetricRow(m),
@@ -1612,8 +1804,9 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
+                          key: const ValueKey('tape_complete_profile_cta'),
                           style: TextButton.styleFrom(
-                            foregroundColor: AppTheme.goldPrimary,
+                            foregroundColor: tokens.primaryAccentLight,
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 6),
                             minimumSize: Size.zero,
@@ -1647,6 +1840,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
   }
 
   Widget _buildBilateralBar({
+    required ArmSphereThemeTokens tokens,
     required String label,
     required double? redVal,
     required double? blueVal,
@@ -1655,28 +1849,25 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     bool isInteger = false,
     bool isPhysical = true,
   }) {
-    final bool hasRed = redVal != null && (!isPhysical || redVal > 0.0);
-    final bool hasBlue = blueVal != null && (!isPhysical || blueVal > 0.0);
+    final dom = resolveBilateralBarDominance(
+      redVal: redVal,
+      blueVal: blueVal,
+      isPhysical: isPhysical,
+    );
 
-    final double safeRed = hasRed ? redVal : 0.0;
-    final double safeBlue = hasBlue ? blueVal : 0.0;
-
+    final double safeRed = dom.hasRed ? redVal! : 0.0;
+    final double safeBlue = dom.hasBlue ? blueVal! : 0.0;
     final double redRatio =
-        hasRed ? (safeRed / maxExpected).clamp(0.0, 1.0) : 0.0;
+        dom.hasRed ? (safeRed / maxExpected).clamp(0.0, 1.0) : 0.0;
     final double blueRatio =
-        hasBlue ? (safeBlue / maxExpected).clamp(0.0, 1.0) : 0.0;
+        dom.hasBlue ? (safeBlue / maxExpected).clamp(0.0, 1.0) : 0.0;
 
-    final bool redLeads =
-        hasRed && (!hasBlue || safeRed >= safeBlue);
-    final bool blueLeads =
-        hasBlue && (!hasRed || safeBlue > safeRed);
-
-    final String redStr = !hasRed
+    final String redStr = !dom.hasRed
         ? 'Not set'
         : (isInteger
             ? '${safeRed.toInt()} $unit'
             : '${safeRed.toStringAsFixed(1)} $unit');
-    final String blueStr = !hasBlue
+    final String blueStr = !dom.hasBlue
         ? 'Not set'
         : (isInteger
             ? '${safeBlue.toInt()} $unit'
@@ -1690,100 +1881,103 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
 
         return Column(
           children: [
-            // Values and Label Row
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  redStr,
-                  style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: redLeads ? FontWeight.w900 : FontWeight.w600,
-                    fontSize: 12,
-                    color: !hasRed
-                        ? AppTheme.textMuted
-                        : (redLeads
-                            ? const Color(0xFFEF4444)
-                            : Colors.white70),
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Expanded(
+                  child: TabularMetricText(
+                    redStr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight:
+                          dom.redLeads ? FontWeight.w900 : FontWeight.w600,
+                      fontSize: 12,
+                      color: !dom.hasRed
+                          ? tokens.textMuted
+                          : (dom.redLeads
+                              ? tokens.combatCrimson
+                              : tokens.textSecondary),
+                    ),
                   ),
                 ),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textMuted,
-                    letterSpacing: 0.5,
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: tokens.textMuted,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
-                Text(
-                  blueStr,
-                  style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: blueLeads ? FontWeight.w900 : FontWeight.w600,
-                    fontSize: 12,
-                    color: !hasBlue
-                        ? AppTheme.textMuted
-                        : (blueLeads
-                            ? const Color(0xFF38BDF8)
-                            : Colors.white70),
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TabularMetricText(
+                    blueStr,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight:
+                          dom.blueLeads ? FontWeight.w900 : FontWeight.w600,
+                      fontSize: 12,
+                      color: !dom.hasBlue
+                          ? tokens.textMuted
+                          : (dom.blueLeads
+                              ? tokens.combatSteelBlue
+                              : tokens.textSecondary),
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 5),
-
-            // Bilateral Growing Horizontal Bars
             Row(
               children: [
-                // Red Bar (Grows left-to-right toward center)
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: FractionallySizedBox(
-                      widthFactor: hasRed
-                          ? animatedRedRatio.clamp(0.02, 1.0)
-                          : 0.0,
+                      widthFactor:
+                          dom.hasRed ? animatedRedRatio.clamp(0.02, 1.0) : 0.0,
                       child: Container(
                         height: 7,
                         decoration: BoxDecoration(
                           borderRadius: const BorderRadius.horizontal(
                             left: Radius.circular(3),
                           ),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF991B1B), Color(0xFFEF4444)],
+                          gradient: LinearGradient(
+                            colors: [
+                              tokens.combatCrimson.withValues(alpha: 0.65),
+                              tokens.combatCrimson,
+                            ],
                           ),
-                          boxShadow: redLeads
-                              ? [
-                                  BoxShadow(
-                                    color: const Color(0xFFEF4444)
-                                        .withValues(alpha: 0.4),
-                                    blurRadius: 4,
-                                  ),
-                                ]
-                              : null,
                         ),
                       ),
                     ),
                   ),
                 ),
-
-                // Center Axis Tick Mark
                 Container(
                   width: 2,
                   height: 12,
-                  color: AppTheme.goldPrimary,
+                  color: dom.isTie
+                      ? tokens.primaryAccentLight
+                      : tokens.primaryAccent,
                 ),
-
-                // Blue Bar (Grows center toward right)
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
-                      widthFactor: hasBlue
+                      widthFactor: dom.hasBlue
                           ? animatedBlueRatio.clamp(0.02, 1.0)
                           : 0.0,
                       child: Container(
@@ -1792,18 +1986,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                           borderRadius: const BorderRadius.horizontal(
                             right: Radius.circular(3),
                           ),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF38BDF8), Color(0xFF0284C7)],
+                          gradient: LinearGradient(
+                            colors: [
+                              tokens.combatSteelBlue,
+                              tokens.combatSteelBlue.withValues(alpha: 0.65),
+                            ],
                           ),
-                          boxShadow: blueLeads
-                              ? [
-                                  BoxShadow(
-                                    color: const Color(0xFF38BDF8)
-                                        .withValues(alpha: 0.4),
-                                    blurRadius: 4,
-                                  ),
-                                ]
-                              : null,
                         ),
                       ),
                     ),
@@ -1817,30 +2005,33 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     );
   }
 
-  // --- 4. Tactical Pulling Styles Comparison ---
-  Widget _buildTacticalStyleCard(Map<String, dynamic> red, Map<String, dynamic> blue) {
+  Widget _buildTacticalStyleCard(
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> red,
+    Map<String, dynamic> blue,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-        boxShadow: const [],
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.psychology_outlined, size: 16, color: AppTheme.goldPrimary),
-              SizedBox(width: 8),
+              Icon(Icons.psychology_outlined,
+                  size: 16, color: tokens.primaryAccent),
+              const SizedBox(width: 8),
               Text(
                 'TACTICAL COMBAT ANALYSIS',
                 style: TextStyle(
-                  fontFamily: 'Space Grotesk',
+                  fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w800,
                   fontSize: 11,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                   letterSpacing: 0.6,
                 ),
               ),
@@ -1854,23 +2045,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'RED STRATEGY',
                       style: TextStyle(
-                        fontFamily: 'Space Grotesk',
+                        fontFamily: AppTheme.fontDisplay,
                         fontSize: 9,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFEF4444),
+                        color: tokens.combatCrimson,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      red['pullStyle'],
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
+                      red['pullStyle']?.toString() ?? 'UNSPECIFIED',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
                         fontWeight: FontWeight.w800,
                         fontSize: 11.5,
-                        color: Colors.white,
+                        color: tokens.textPure,
                       ),
                     ),
                   ],
@@ -1881,24 +2072,24 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text(
+                    Text(
                       'BLUE STRATEGY',
                       style: TextStyle(
-                        fontFamily: 'Space Grotesk',
+                        fontFamily: AppTheme.fontDisplay,
                         fontSize: 9,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF38BDF8),
+                        color: tokens.combatSteelBlue,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      blue['pullStyle'],
+                      blue['pullStyle']?.toString() ?? 'UNSPECIFIED',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
                         fontWeight: FontWeight.w800,
                         fontSize: 11.5,
-                        color: Colors.white,
+                        color: tokens.textPure,
                       ),
                     ),
                   ],
@@ -1911,13 +2102,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     );
   }
 
-  // --- 5. Head-to-Head Official Series & Matchup Actions ---
-  Widget _buildSeriesAndActionsCard(
-    Map<String, dynamic> red,
-    Map<String, dynamic> blue,
-    Map<String, dynamic>? headToHead,
-  ) {
-    final totalEncounters = (headToHead?['totalEncounters'] as num?)?.toInt() ?? 0;
+  Widget _buildSeriesAndActionsCard({
+    required ArmSphereThemeTokens tokens,
+    required Map<String, dynamic> red,
+    required Map<String, dynamic> blue,
+    required Map<String, dynamic>? headToHead,
+    required String? selfUserId,
+  }) {
+    final totalEncounters =
+        (headToHead?['totalEncounters'] as num?)?.toInt() ?? 0;
     final h2hRedWins = (_isRightArm
             ? ((headToHead?['rightArmAthlete1Wins'] as num?)?.toInt() ??
                 (headToHead?['athlete1Wins'] as num?)?.toInt())
@@ -1938,25 +2131,27 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         ? ((blue['rightArmWins'] as int?) ?? 0)
         : ((blue['leftArmWins'] as int?) ?? 0);
 
-    final redCareerWins = redArmWins > 0 ? redArmWins : ((red['wins'] as int?) ?? 0);
-    final blueCareerWins = blueArmWins > 0 ? blueArmWins : ((blue['wins'] as int?) ?? 0);
+    final redCareerWins =
+        redArmWins > 0 ? redArmWins : ((red['wins'] as int?) ?? 0);
+    final blueCareerWins =
+        blueArmWins > 0 ? blueArmWins : ((blue['wins'] as int?) ?? 0);
     final redCareerLosses = (red['losses'] as int?) ?? 0;
     final blueCareerLosses = (blue['losses'] as int?) ?? 0;
 
-    final displayRedWins = totalEncounters > 0
-        ? math.max(h2hRedWins, redCareerWins)
-        : redCareerWins;
-    final displayBlueWins = totalEncounters > 0
-        ? math.max(h2hBlueWins, blueCareerWins)
-        : blueCareerWins;
+    final int shownRedWins = totalEncounters > 0 ? h2hRedWins : redCareerWins;
+    final int shownBlueWins =
+        totalEncounters > 0 ? h2hBlueWins : blueCareerWins;
+
+    final blueUserId = blue['userId']?.toString().trim() ?? '';
+    final canMessageOpponent =
+        blueUserId.isNotEmpty && blueUserId != (selfUserId ?? '');
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-        boxShadow: const [],
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1964,129 +2159,137 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.history_edu_outlined, size: 16, color: AppTheme.goldPrimary),
-                  SizedBox(width: 8),
+                  Icon(Icons.history_edu_outlined,
+                      size: 16, color: tokens.primaryAccent),
+                  const SizedBox(width: 8),
                   Text(
                     'OFFICIAL SERIES LEDGER',
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w800,
                       fontSize: 11,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       letterSpacing: 0.6,
                     ),
                   ),
                 ],
               ),
-              Text(
+              TabularMetricText(
                 '$totalEncounters ENCOUNTER${totalEncounters == 1 ? '' : 'S'}',
-                style: const TextStyle(
-                  fontFamily: 'Space Grotesk',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.textMuted,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: tokens.textMuted,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$displayRedWins WIN${displayRedWins == 1 ? '' : 'S'}',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      color: Color(0xFFEF4444),
-                      fontFeatures: [FontFeature.tabularFigures()],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TabularMetricText(
+                      '$shownRedWins WIN${shownRedWins == 1 ? '' : 'S'}',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: tokens.combatCrimson,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'CAREER: ${redCareerWins}W - ${redCareerLosses}L',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textMuted,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                children: [
-                  Text(
-                    totalEncounters == 0 ? 'FIRST ENCOUNTER' : 'SERIES RECORD',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textSecondary,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  if (totalEncounters > 0) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      'H2H: $h2hRedWins - $h2hBlueWins',
-                      style: const TextStyle(
-                        fontFamily: 'Space Grotesk',
+                    TabularMetricText(
+                      'CAREER: ${redCareerWins}W - ${redCareerLosses}L',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
                         fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.goldPrimary,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textMuted,
                       ),
                     ),
                   ],
-                ],
+                ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '$displayBlueWins WIN${displayBlueWins == 1 ? '' : 'S'}',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      color: Color(0xFF38BDF8),
-                      fontFeatures: [FontFeature.tabularFigures()],
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      totalEncounters == 0 ? 'FIRST ENCOUNTER' : 'SERIES RECORD',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textSecondary,
+                        letterSpacing: 0.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'CAREER: ${blueCareerWins}W - ${blueCareerLosses}L',
-                    style: const TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textMuted,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                    if (totalEncounters > 0) ...[
+                      const SizedBox(height: 2),
+                      TabularMetricText(
+                        'H2H: $h2hRedWins - $h2hBlueWins',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.primaryAccentLight,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    TabularMetricText(
+                      '$shownBlueWins WIN${shownBlueWins == 1 ? '' : 'S'}',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: tokens.combatSteelBlue,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    TabularMetricText(
+                      'CAREER: ${blueCareerWins}W - ${blueCareerLosses}L',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          const Divider(color: Color(0x22FFFFFF), height: 1, thickness: 1),
+          Divider(color: tokens.cardBorder, height: 1, thickness: 1),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: OutlinedButton.icon(
+                  key: const ValueKey('tape_swap_red_button'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFEF4444),
-                    side: BorderSide(color: const Color(0xFFEF4444).withValues(alpha: 0.45)),
+                    foregroundColor: tokens.combatCrimson,
+                    side: BorderSide(
+                      color: tokens.combatCrimson.withValues(alpha: 0.48),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                   onPressed: () => _showAthletePickerSheet(isRedCorner: true),
@@ -2094,7 +2297,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   label: const Text(
                     'SWAP RED',
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -2104,9 +2307,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               const SizedBox(width: 10),
               Expanded(
                 child: OutlinedButton.icon(
+                  key: const ValueKey('tape_swap_blue_button'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF38BDF8),
-                    side: BorderSide(color: const Color(0xFF38BDF8).withValues(alpha: 0.45)),
+                    foregroundColor: tokens.combatSteelBlue,
+                    side: BorderSide(
+                      color: tokens.combatSteelBlue.withValues(alpha: 0.48),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                   onPressed: () => _showAthletePickerSheet(isRedCorner: false),
@@ -2114,7 +2320,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   label: const Text(
                     'SWAP BLUE',
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                     ),
@@ -2123,6 +2329,18 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ),
             ],
           ),
+          if (canMessageOpponent) ...[
+            const SizedBox(height: 10),
+            CrystalActionButton(
+              key: const ValueKey('tape_message_opponent_button'),
+              label: _isOpeningChat ? 'OPENING CHAT...' : 'MESSAGE OPPONENT',
+              icon: Icons.mail_outline_rounded,
+              accentColor: tokens.primaryAccent,
+              expand: true,
+              isLoading: _isOpeningChat,
+              onPressed: () => _messageOpponent(blue),
+            ),
+          ],
         ],
       ),
     );
@@ -2130,215 +2348,268 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
 
   Future<void> _showAthletePickerSheet({required bool isRedCorner}) async {
     HapticFeedback.selectionClick();
-    final searchCtrl = TextEditingController();
-    List<Map<String, dynamic>> results = [];
-    bool loading = true;
+    final tokens = ArmSphereThemeTokens.of(context);
+    final selfId = ref.read(athleteProfileProvider).value?['id']?.toString();
+    final oppositeCornerId = isRedCorner
+        ? (_selectedAthleteId2 ?? widget.athleteId2)
+        : (_selectedAthleteId1 ?? widget.athleteId1 ?? selfId);
 
-    await showModalBottomSheet<void>(
+    final selectedId = await showModalBottomSheet<String>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      backgroundColor: const Color(0xF00B101B),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+      backgroundColor: tokens.modalSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: tokens.cardBorder, width: 1.0),
       ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            Future<void> runSearch(String query) async {
-              setSheetState(() => loading = true);
-              try {
-                final list = await ref
-                    .read(athleteRepositoryProvider)
-                    .searchAthletes(query.trim());
-                if (ctx.mounted) {
-                  setSheetState(() {
-                    results = list;
-                    loading = false;
-                  });
-                }
-              } catch (_) {
-                if (ctx.mounted) {
-                  setSheetState(() => loading = false);
-                }
-              }
-            }
+      builder: (_) => _AthletePickerModalSheet(
+        isRedCorner: isRedCorner,
+        oppositeCornerId: oppositeCornerId,
+      ),
+    );
 
-            if (loading && results.isEmpty && searchCtrl.text.isEmpty) {
-              Future.microtask(() => runSearch(''));
-            }
+    if (!mounted || selectedId == null || selectedId.isEmpty) return;
+    setState(() {
+      if (isRedCorner) {
+        _selectedAthleteId1 = selectedId;
+      } else {
+        _selectedAthleteId2 = selectedId;
+      }
+    });
+  }
+}
 
-            final cornerLabel = isRedCorner ? 'RED CORNER' : 'BLUE CORNER';
-            final cornerColor = isRedCorner
-                ? const Color(0xFFEF4444)
-                : const Color(0xFF38BDF8);
+class _AthletePickerModalSheet extends ConsumerStatefulWidget {
+  final bool isRedCorner;
+  final String? oppositeCornerId;
 
-            return GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => CrystalModalSheet.unfocusActiveInput(ctx),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: 16,
-                  right: 16,
-                  top: 16,
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+  const _AthletePickerModalSheet({
+    required this.isRedCorner,
+    required this.oppositeCornerId,
+  });
+
+  @override
+  ConsumerState<_AthletePickerModalSheet> createState() =>
+      _AthletePickerModalSheetState();
+}
+
+class _AthletePickerModalSheetState
+    extends ConsumerState<_AthletePickerModalSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  List<Map<String, dynamic>> _results = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() => _runSearch(''));
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch(String query) async {
+    if (!mounted) return;
+    setState(() => _loading = true);
+    try {
+      final list =
+          await ref.read(athleteRepositoryProvider).searchAthletes(query.trim());
+      if (mounted) {
+        setState(() {
+          _results = list;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final cornerLabel = widget.isRedCorner ? 'RED CORNER' : 'BLUE CORNER';
+    final cornerColor =
+        widget.isRedCorner ? tokens.combatCrimson : tokens.combatSteelBlue;
+    final defaultFighterAsset = ArmSphereAssetResolver.resolve(
+      ArmSphereVisualSlot.defaultFighterAvatar,
+      tokens.visualTheme,
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => CrystalModalSheet.unfocusActiveInput(context),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SizedBox(
+          height: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'SELECT $cornerLabel CONTENDER',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                      color: cornerColor,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close, size: 18, color: tokens.textMuted),
+                    onPressed: () {
+                      CrystalModalSheet.unfocusActiveInput(context);
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _searchCtrl,
+                onTapOutside: (_) =>
+                    CrystalModalSheet.unfocusActiveInput(context),
+                onChanged: _runSearch,
+                decoration: CrystalModalSheet.inputDecoration(
+                  labelText: 'Search Athlete',
+                  hintText: 'Search federation athletes by name...',
+                  prefixIcon: Icons.search,
                 ),
-                child: SizedBox(
-                  height: 420,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'SELECT $cornerLabel CONTENDER',
-                            style: TextStyle(
-                              fontFamily: 'Space Grotesk',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 13,
-                              color: cornerColor,
-                              letterSpacing: 0.8,
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: _loading
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: tokens.primaryAccent,
+                        ),
+                      )
+                    : _results.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No matching athletes found',
+                              style: TextStyle(
+                                color: tokens.textMuted,
+                                fontSize: 12,
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.close, size: 18, color: AppTheme.textMuted),
-                            onPressed: () {
-                              CrystalModalSheet.unfocusActiveInput(ctx);
-                              Navigator.of(ctx).pop();
+                          )
+                        : ListView.separated(
+                            itemCount: _results.length,
+                            separatorBuilder: (_, __) => Divider(
+                              height: 1,
+                              color: tokens.cardBorder,
+                            ),
+                            itemBuilder: (_, idx) {
+                              final item = _results[idx];
+                              final id = item['id']?.toString() ??
+                                  item['athleteId']?.toString() ??
+                                  '';
+                              final name = item['displayName']?.toString() ??
+                                  'Athlete';
+                              final wc =
+                                  item['weightClass']?.toString() ?? 'Open';
+                              final prov = item['province']?.toString() ?? '';
+                              final rElo =
+                                  (item['rightArmElo'] as num?)?.toInt() ??
+                                      (item['eloRating'] as num?)?.toInt() ??
+                                      1000;
+                              final rawUrl =
+                                  (item['profilePhoto'] ?? item['avatarUrl'])
+                                      ?.toString()
+                                      .trim();
+                              final hasUrl =
+                                  rawUrl != null && rawUrl.isNotEmpty;
+                              return ListTile(
+                                dense: true,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                leading: ArmSphereImage.avatar(
+                                  imageUrl: hasUrl ? rawUrl : null,
+                                  assetPath:
+                                      hasUrl ? null : defaultFighterAsset,
+                                  initial: name,
+                                  size: 36,
+                                  fallbackAsset: ArmSphereAssets.defaultAvatar,
+                                  semanticLabel: name,
+                                ),
+                                title: StaticSafeNameText(
+                                  name,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                    color: tokens.textPure,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  [wc, if (prov.isNotEmpty) prov].join(' • '),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                                trailing: TabularMetricText(
+                                  '$rElo ELO',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    color: cornerColor,
+                                  ),
+                                ),
+                                onTap: () {
+                                  if (id.isEmpty) return;
+                                  if (widget.oppositeCornerId != null &&
+                                      widget.oppositeCornerId == id) {
+                                    HapticFeedback.heavyImpact();
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: const Text(
+                                          'Select a different athlete than the opposite corner contender.',
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  HapticFeedback.mediumImpact();
+                                  Navigator.of(context).pop(id);
+                                },
+                              );
                             },
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: searchCtrl,
-                        onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(ctx),
-                        onChanged: (v) => runSearch(v),
-                        decoration: CrystalModalSheet.inputDecoration(
-                          labelText: 'Search Athlete',
-                          hintText: 'Search federation athletes by name...',
-                          prefixIcon: Icons.search,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Expanded(
-                      child: loading
-                          ? const Center(
-                              child: CircularProgressIndicator(color: AppTheme.goldPrimary),
-                            )
-                          : results.isEmpty
-                              ? const Center(
-                                  child: Text(
-                                    'No matching athletes found',
-                                    style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
-                                  ),
-                                )
-                              : ListView.separated(
-                                  itemCount: results.length,
-                                  separatorBuilder: (_, __) => const Divider(
-                                    height: 1,
-                                    color: AppTheme.borderSubtle,
-                                  ),
-                                  itemBuilder: (_, idx) {
-                                    final item = results[idx];
-                                    final id = item['id']?.toString() ??
-                                        item['athleteId']?.toString() ??
-                                        '';
-                                    final name = item['displayName']?.toString() ?? 'Athlete';
-                                    final wc = item['weightClass']?.toString() ?? 'Open';
-                                    final prov = item['province']?.toString() ?? '';
-                                    final rElo = (item['rightArmElo'] as num?)?.toInt() ??
-                                        (item['eloRating'] as num?)?.toInt() ??
-                                        1000;
-                                    return ListTile(
-                                      dense: true,
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                                      leading: ArmSphereImage.avatar(
-                                        imageUrl: (item['profilePhoto'] ?? item['avatarUrl'])?.toString(),
-                                        initial: name,
-                                        size: 36,
-                                        fallbackAsset: ArmSphereAssets.defaultAvatar,
-                                        semanticLabel: name,
-                                      ),
-                                      title: Text(
-                                        name,
-                                        style: const TextStyle(
-                                          fontFamily: 'Space Grotesk',
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 13.5,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        [wc, if (prov.isNotEmpty) prov].join(' • '),
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                      trailing: Text(
-                                        '$rElo ELO',
-                                        style: TextStyle(
-                                          fontFamily: 'Space Grotesk',
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                          color: cornerColor,
-                                          fontFeatures: const [FontFeature.tabularFigures()],
-                                        ),
-                                      ),
-                                      onTap: () {
-                                        if (id.isEmpty) return;
-                                        final selfId = ref.read(athleteProfileProvider).value?['id']?.toString();
-                                        final oppositeCornerId = isRedCorner
-                                            ? (_selectedAthleteId2 ?? widget.athleteId2)
-                                            : (_selectedAthleteId1 ?? widget.athleteId1 ?? selfId);
-                                        if (oppositeCornerId != null && oppositeCornerId == id) {
-                                          HapticFeedback.heavyImpact();
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            CrystalSnackBar(
-                                              content: Text('Select a different athlete than the opposite corner contender.'),
-                                              behavior: SnackBarBehavior.floating,
-                                            ),
-                                          );
-                                          return;
-                                        }
-                                        HapticFeedback.mediumImpact();
-                                        setState(() {
-                                          if (isRedCorner) {
-                                            _selectedAthleteId1 = id;
-                                          } else {
-                                            _selectedAthleteId2 = id;
-                                          }
-                                        });
-                                        Navigator.of(ctx).pop();
-                                      },
-                                    );
-                                  },
-                                ),
-                    ),
-                  ],
-                ),
               ),
-              ),
-            );
-          },
-        );
-      },
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-// --- 15° Diagonal Clippers for Red & Blue Corner Panels ---
-
-/// Left / Red corner diagonal polygon (15° cut from top-right to bottom-center)
 class _LeftDiagonalClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final path = Path();
     path.moveTo(0, 0);
-    path.lineTo(size.width * 0.58, 0); // 15° shear angle offset
+    path.lineTo(size.width * 0.58, 0);
     path.lineTo(size.width * 0.42, size.height);
     path.lineTo(0, size.height);
     path.close();
@@ -2349,7 +2620,6 @@ class _LeftDiagonalClipper extends CustomClipper<Path> {
   bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
 
-/// Right / Blue corner diagonal polygon (15° cut)
 class _RightDiagonalClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
@@ -2366,7 +2636,6 @@ class _RightDiagonalClipper extends CustomClipper<Path> {
   bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
 }
 
-/// 15° Diagonal Laser Line Divider with Glowing Bloom
 class _LaserDividerPainter extends CustomPainter {
   final double progress;
   final Color laserColor;
@@ -2383,7 +2652,6 @@ class _LaserDividerPainter extends CustomPainter {
       start.dy + (end.dy - start.dy) * progress,
     );
 
-    // Outer bloom
     final bloomPaint = Paint()
       ..color = laserColor.withValues(alpha: 0.45)
       ..strokeWidth = 5.0
@@ -2391,7 +2659,6 @@ class _LaserDividerPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     canvas.drawLine(start, currentEnd, bloomPaint);
 
-    // Inner bright beam
     final corePaint = Paint()
       ..color = Colors.white
       ..strokeWidth = 2.0
@@ -2402,6 +2669,7 @@ class _LaserDividerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LaserDividerPainter oldDelegate) {
-    return oldDelegate.progress != progress;
+    return oldDelegate.progress != progress ||
+        oldDelegate.laserColor != laserColor;
   }
 }

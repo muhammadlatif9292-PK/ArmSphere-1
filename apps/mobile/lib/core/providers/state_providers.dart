@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/auth/providers/auth_provider.dart';
 import '../api/repositories.dart';
+import '../cache/mythic_swr_cache.dart';
 import 'dependency_providers.dart';
 
 // Repository Providers
@@ -105,9 +108,85 @@ final radarRepositoryProvider = Provider<RadarRepository>((ref) {
   return RadarRepository(dioClient: dioClient, hiveStorage: hiveStorage);
 });
 
-final athleteComparisonProvider = FutureProvider.autoDispose.family<Map<String, dynamic>, ({String athlete1Id, String athlete2Id})>((ref, args) async {
-  final repo = ref.watch(athleteRepositoryProvider);
-  return repo.compareAthletes(athlete1Id: args.athlete1Id, athlete2Id: args.athlete2Id);
+typedef AthleteComparisonArgs = ({String athlete1Id, String athlete2Id});
+
+class AthleteComparisonNotifier extends AutoDisposeFamilyAsyncNotifier<
+    Map<String, dynamic>, AthleteComparisonArgs> {
+  bool _disposed = false;
+
+  @override
+  Future<Map<String, dynamic>> build(AthleteComparisonArgs arg) async {
+    _disposed = false;
+    ref.keepAlive();
+    ref.watch(authSessionScopeProvider);
+    ref.onDispose(() {
+      _disposed = true;
+    });
+
+    final scope = resolveSwrUserScope(ref);
+    final store = ref.read(mythicSwrStoreProvider);
+    final cacheKey = MythicSwrKeys.headToHead(arg.athlete1Id, arg.athlete2Id);
+
+    final cached = store.readRaw(scope, cacheKey);
+    if (cached != null && cached.payload is Map) {
+      final cachedMap = Map<String, dynamic>.from(cached.payload as Map);
+      Future<void>.microtask(() => _revalidateInBackground(scope, cacheKey));
+      return cachedMap;
+    }
+
+    final repo = ref.watch(athleteRepositoryProvider);
+    final fresh = await repo.compareAthletes(
+      athlete1Id: arg.athlete1Id,
+      athlete2Id: arg.athlete2Id,
+    );
+    await store.writeRaw(scope, cacheKey, fresh);
+    return fresh;
+  }
+
+  Future<void> _revalidateInBackground(String scope, String cacheKey) async {
+    if (_disposed) return;
+    ref.read(headToHeadSwrMetaProvider.notifier).state = ref
+        .read(headToHeadSwrMetaProvider)
+        .copyWith(isRefreshing: true, clearError: true);
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      final store = ref.read(mythicSwrStoreProvider);
+      final fresh = await repo.compareAthletes(
+        athlete1Id: arg.athlete1Id,
+        athlete2Id: arg.athlete2Id,
+      );
+      if (_disposed) return;
+      await store.writeRaw(scope, cacheKey, fresh);
+      state = AsyncValue.data(fresh);
+      ref.read(headToHeadSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+        isRefreshing: false,
+        lastUpdatedAt: DateTime.now(),
+      );
+    } catch (e) {
+      if (_disposed) return;
+      ref.read(headToHeadSwrMetaProvider.notifier).state = ref
+          .read(headToHeadSwrMetaProvider)
+          .copyWith(isRefreshing: false, staleError: e);
+    }
+  }
+
+  /// Explicit non-destructive refresh / retry preserving cached Tale of the Tape data.
+  Future<void> refresh() async {
+    final scope = resolveSwrUserScope(ref);
+    final cacheKey = MythicSwrKeys.headToHead(arg.athlete1Id, arg.athlete2Id);
+    if (!state.hasValue) {
+      ref.invalidateSelf();
+      return;
+    }
+    await _revalidateInBackground(scope, cacheKey);
+  }
+}
+
+final athleteComparisonProvider = AsyncNotifierProvider.autoDispose.family<
+    AthleteComparisonNotifier,
+    Map<String, dynamic>,
+    AthleteComparisonArgs>(() {
+  return AthleteComparisonNotifier();
 });
 
 

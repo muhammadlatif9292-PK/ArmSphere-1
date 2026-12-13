@@ -3,13 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 
-/// WO-06: Titanium Launch SplashScreen (`/`)
+/// MYTH-02: Molten Forged Launch SplashScreen (`/`)
 ///
-/// Unified pure Obsidian (`#0A0C10`) canvas matching Android native launch window,
-/// crowned by the ArmSphere emblem with a single `<=750ms` diagonal gold sheen
-/// (`ShaderMask`) that respects `MediaQuery.disableAnimationsOf(context)`.
+/// Unified obsidian (`#090A0E`) canvas matching Android native launch styles,
+/// with one subtle warm amber/ember aura and one diagonal champagne-gold glint
+/// (`#F2CE7E -> #D4AF5A -> #9E7424`) sweeping across the real ArmSphere crest
+/// in 700ms (`<= 750ms`).
+///
+/// Runs purely alongside session initialization with zero artificial delay;
+/// warm resumes bypass `/` automatically via GoRouter state preservation.
+/// Honors [ReducedMotion.isReduced].
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,41 +25,43 @@ class SplashScreen extends ConsumerStatefulWidget {
 
 class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
+  static const Duration revealDuration = Duration(milliseconds: 700);
+
   late final AnimationController _controller;
   late final Animation<double> _fadeAnimation;
   late final Animation<double> _scaleAnimation;
-  late final Animation<double> _sheenAnimation;
+  late final Animation<double> _glintAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 720),
+      duration: revealDuration,
     );
 
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+      curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.94, end: 1.0).animate(
+    _scaleAnimation = Tween<double>(begin: 0.96, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
+        curve: const Interval(0.0, 0.55, curve: Curves.easeOutCubic),
       ),
     );
 
-    _sheenAnimation = Tween<double>(begin: -1.4, end: 1.8).animate(
+    _glintAnimation = Tween<double>(begin: -1.35, end: 1.65).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.18, 1.0, curve: Curves.easeInOutCubic),
+        curve: const Interval(0.14, 1.0, curve: Curves.easeInOutCubic),
       ),
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (MediaQuery.disableAnimationsOf(context)) {
+      if (ReducedMotion.isReduced(context)) {
         _controller.value = 1.0;
       } else {
         _controller.forward();
@@ -76,31 +84,34 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    final bool disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool disableAnimations = ReducedMotion.isReduced(context);
 
     final Widget crest = Container(
-      width: 96,
-      height: 96,
+      key: const ValueKey<String>('mythic_splash_crest'),
+      width: 104,
+      height: 104,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: const Color(0xFF14171D),
-        border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.65),
-          width: 1.8,
-        ),
-        boxShadow: const [
+        color: tokens.canvas,
+        boxShadow: [
           BoxShadow(
-            color: AppTheme.goldGlow,
-            blurRadius: 28,
-            spreadRadius: 2,
+            color: tokens.warmEmberAccent.withValues(alpha: 0.40),
+            blurRadius: 36,
+            spreadRadius: 6,
+          ),
+          BoxShadow(
+            color: tokens.primaryAccent.withValues(alpha: 0.16),
+            blurRadius: 18,
+            spreadRadius: 1,
           ),
         ],
       ),
       child: ClipOval(
         child: ArmSphereImage(
           assetPath: ArmSphereAssets.iconGold,
-          width: 96,
-          height: 96,
+          width: 104,
+          height: 104,
           fit: BoxFit.cover,
           semanticLabel: 'ArmSphere Official Federation Emblem',
           fallbackIcon: Icons.sports_kabaddi,
@@ -117,21 +128,22 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
             crest
           else
             AnimatedBuilder(
-              animation: _sheenAnimation,
+              animation: _glintAnimation,
               builder: (_, child) {
-                final s = _sheenAnimation.value;
+                final g = _glintAnimation.value;
                 return ShaderMask(
                   blendMode: BlendMode.srcATop,
                   shaderCallback: (Rect bounds) {
                     return LinearGradient(
-                      begin: Alignment(s - 0.55, -0.8),
-                      end: Alignment(s + 0.55, 0.8),
-                      colors: const [
-                        Color(0x00FDE68A),
-                        Color(0x55FDE68A),
-                        Color(0x00FDE68A),
+                      begin: Alignment(g - 0.50, -0.85),
+                      end: Alignment(g + 0.50, 0.85),
+                      colors: [
+                        tokens.primaryAccentLight.withValues(alpha: 0.0),
+                        tokens.primaryAccentLight.withValues(alpha: 0.40),
+                        tokens.primaryAccent.withValues(alpha: 0.23),
+                        tokens.primaryAccentDeep.withValues(alpha: 0.0),
                       ],
-                      stops: const [0.0, 0.5, 1.0],
+                      stops: const [0.0, 0.46, 0.62, 1.0],
                     ).createShader(bounds);
                   },
                   child: child,
@@ -139,36 +151,36 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               },
               child: crest,
             ),
-          const SizedBox(height: 26),
-          const Text(
+          const SizedBox(height: 24),
+          Text(
             'ArmSphere',
             style: TextStyle(
-              fontFamily: 'Space Grotesk',
+              fontFamily: AppTheme.fontDisplay,
               fontWeight: FontWeight.w800,
               fontSize: 34,
-              letterSpacing: -1.1,
-              color: AppTheme.goldPrimary,
+              letterSpacing: -1.0,
+              color: tokens.primaryAccentLight,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'THE COMPETITIVE ARMWRESTLING ECOSYSTEM',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontFamily: 'Space Grotesk',
+              fontFamily: AppTheme.fontDisplay,
               fontSize: 10.5,
               letterSpacing: 1.6,
               fontWeight: FontWeight.w700,
-              color: AppTheme.textMuted,
+              color: tokens.textSecondary,
             ),
           ),
-          const SizedBox(height: 44),
-          const SizedBox(
-            width: 24,
-            height: 24,
+          const SizedBox(height: 40),
+          SizedBox(
+            width: 22,
+            height: 22,
             child: CircularProgressIndicator(
               strokeWidth: 2.0,
-              valueColor: AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
+              valueColor: AlwaysStoppedAnimation<Color>(tokens.primaryAccent),
             ),
           ),
         ],
@@ -176,22 +188,25 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0C10),
+      backgroundColor: tokens.canvas,
       body: GestureDetector(
         onTap: _onSkip,
         behavior: HitTestBehavior.opaque,
         child: Container(
+          key: const ValueKey<String>('mythic_splash_canvas'),
           width: double.infinity,
           height: double.infinity,
-          decoration: const BoxDecoration(
-            color: Color(0xFF0A0C10),
+          decoration: BoxDecoration(
+            color: tokens.canvas,
             gradient: RadialGradient(
-              center: Alignment(0.0, -0.18),
-              radius: 1.15,
+              center: const Alignment(0.0, -0.14),
+              radius: 0.95,
               colors: [
-                Color(0x1AD4AF37),
-                Color(0xFF0A0C10),
+                tokens.warmEmberAccent.withValues(alpha: 0.30),
+                tokens.warmEmberAccent.withValues(alpha: 0.08),
+                tokens.canvas,
               ],
+              stops: const [0.0, 0.42, 1.0],
             ),
           ),
           child: Center(

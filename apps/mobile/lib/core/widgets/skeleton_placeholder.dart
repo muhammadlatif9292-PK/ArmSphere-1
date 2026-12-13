@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import 'mythic_shimmer_placeholder.dart';
 
-/// Shared Titanium Shimmer Surface (WO-06).
+/// Shared Titanium / Forged Mythic Shimmer Surface (WO-06 / MYTH-01).
 ///
-/// Renders a dark Titanium Slate (`#14171D`) placeholder swept by a subtle
-/// diagonal metallic highlight (`#242934`). Automatically degrades to a calm
-/// static slate surface when `MediaQuery.disableAnimationsOf(context)` is true.
-class TitaniumShimmerBox extends StatefulWidget {
+/// Delegates to [MythicShimmerPlaceholder], sharing a single coordinated
+/// [AnimationController] whenever mounted inside a [MythicShimmerScope] and
+/// degrading to a calm matte obsidian surface under reduced motion.
+class TitaniumShimmerBox extends StatelessWidget {
   final double? width;
   final double height;
   final double borderRadius;
@@ -23,87 +24,18 @@ class TitaniumShimmerBox extends StatefulWidget {
   });
 
   @override
-  State<TitaniumShimmerBox> createState() => _TitaniumShimmerBoxState();
-}
-
-class _TitaniumShimmerBoxState extends State<TitaniumShimmerBox>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    if (disableAnimations) {
-      _controller?.dispose();
-      _controller = null;
-    } else if (_controller == null) {
-      _controller = AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 1400),
-      )..repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final BorderRadius? radius = widget.shape == BoxShape.circle
-        ? null
-        : BorderRadius.circular(widget.borderRadius);
-
-    Widget buildShell(Gradient? gradient) {
-      return Semantics(
-        label: widget.semanticLabel ?? 'Loading content',
-        child: Container(
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            shape: widget.shape,
-            borderRadius: radius,
-            color: gradient == null ? const Color(0xFF14171D) : null,
-            gradient: gradient,
-            border: Border.all(
-              color: const Color(0x1EFFFFFF),
-              width: 1.0,
-            ),
-          ),
-        ),
-      );
-    }
-
-    final controller = _controller;
-    if (controller == null) {
-      return buildShell(null);
-    }
-
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (_, __) {
-        final double slide = -1.6 + (controller.value * 3.2);
-        return buildShell(
-          LinearGradient(
-            begin: Alignment(slide - 0.65, -0.35),
-            end: Alignment(slide + 0.65, 0.35),
-            colors: const [
-              Color(0xFF14171D),
-              Color(0xFF232834),
-              Color(0xFF14171D),
-            ],
-            stops: const [0.0, 0.5, 1.0],
-          ),
-        );
-      },
+    return MythicShimmerPlaceholder(
+      width: width,
+      height: height,
+      borderRadius: borderRadius,
+      shape: shape,
+      semanticLabel: semanticLabel,
     );
   }
 }
 
-/// Drop-in Titanium Skeleton Placeholder used across Arena, Passport,
+/// Drop-in Skeleton Placeholder used across Arena, Passport,
 /// Leaderboard, Discover, and Dossier surfaces.
 class SkeletonPlaceholder extends StatelessWidget {
   final double? width;
@@ -148,7 +80,7 @@ class SkeletonPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TitaniumShimmerBox(
+    return MythicShimmerPlaceholder(
       width: width,
       height: height ?? 36.0,
       borderRadius: borderRadius,
@@ -158,7 +90,11 @@ class SkeletonPlaceholder extends StatelessWidget {
   }
 }
 
-/// Structured Titanium Skeleton Loading List View (WO-06).
+/// Structured Forged Mythic Skeleton Loading List View (WO-06 / MYTH-01).
+///
+/// Wraps all placeholder cards inside a single [MythicShimmerScope] so the
+/// entire surface animates with ONE coordinated controller instead of one
+/// controller per card.
 class CrystalScreenLoadingView extends StatelessWidget {
   final String? message;
   final int itemCount;
@@ -177,18 +113,20 @@ class CrystalScreenLoadingView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: semanticLabel ?? message ?? 'Loading content',
-      child: ListView.separated(
-        physics: const NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        padding: padding ?? const EdgeInsets.all(AppTheme.space16),
-        itemCount: itemCount.clamp(1, 6),
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (_, __) => TitaniumShimmerBox(
-          width: double.infinity,
-          height: cardHeight,
-          borderRadius: AppTheme.radiusLarge,
+    return MythicShimmerScope(
+      child: Semantics(
+        label: semanticLabel ?? message ?? 'Loading content',
+        child: ListView.separated(
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          padding: padding ?? const EdgeInsets.all(AppTheme.space16),
+          itemCount: itemCount.clamp(1, 6),
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (_, __) => MythicShimmerPlaceholder(
+            width: double.infinity,
+            height: cardHeight,
+            borderRadius: AppTheme.radiusLarge,
+          ),
         ),
       ),
     );

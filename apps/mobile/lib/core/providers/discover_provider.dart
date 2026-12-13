@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/providers/auth_provider.dart';
+import '../cache/mythic_swr_cache.dart';
 import 'state_providers.dart';
 
 class DiscoverFeed {
@@ -18,24 +20,36 @@ class DiscoverFeed {
   });
 
   factory DiscoverFeed.fromMap(Map<String, dynamic> map) {
+    List<Map<String, dynamic>> parseList(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+
     return DiscoverFeed(
-      recentMatches: List<Map<String, dynamic>>.from(
-        (map['recentCompletedMatches'] ?? map['recentMatches'] as List?) ?? const [],
+      recentMatches: parseList(
+        map['recentCompletedMatches'] ?? map['recentMatches'],
       ),
-      topRankings: List<Map<String, dynamic>>.from(
-        (map['topAthletes'] ?? map['topRankings'] as List?) ?? const [],
+      topRankings: parseList(
+        map['topAthletes'] ?? map['topRankings'],
       ),
-      latestAnnouncements: List<Map<String, dynamic>>.from(
-        (map['announcements'] ?? map['latestAnnouncements'] as List?) ?? const [],
+      latestAnnouncements: parseList(
+        map['announcements'] ?? map['latestAnnouncements'],
       ),
-      liveMatches: List<Map<String, dynamic>>.from(
-        (map['liveMatches'] as List?) ?? const [],
-      ),
-      upcomingTournaments: List<Map<String, dynamic>>.from(
-        (map['upcomingTournaments'] as List?) ?? const [],
-      ),
+      liveMatches: parseList(map['liveMatches']),
+      upcomingTournaments: parseList(map['upcomingTournaments']),
     );
   }
+
+  Map<String, dynamic> toMap() => <String, dynamic>{
+        'recentMatches': recentMatches,
+        'topRankings': topRankings,
+        'latestAnnouncements': latestAnnouncements,
+        'liveMatches': liveMatches,
+        'upcomingTournaments': upcomingTournaments,
+      };
 
   dynamic operator [](String key) {
     switch (key) {
@@ -59,17 +73,38 @@ class DiscoverFeed {
 }
 
 class DiscoverFeedNotifier extends AutoDisposeAsyncNotifier<DiscoverFeed> {
+  bool _disposed = false;
+
   @override
   Future<DiscoverFeed> build() async {
+    _disposed = false;
     ref.keepAlive();
     ref.watch(authSessionScopeProvider);
-    return _fetchFeed();
+    ref.onDispose(() {
+      _disposed = true;
+    });
+
+    final scope = resolveSwrUserScope(ref);
+    final store = ref.read(mythicSwrStoreProvider);
+    final cached = store.readRaw(scope, MythicSwrKeys.discoverFeed);
+
+    if (cached != null && cached.payload is Map) {
+      final cachedFeed = DiscoverFeed.fromMap(
+        Map<String, dynamic>.from(cached.payload as Map),
+      );
+      Future<void>.microtask(() => _revalidateInBackground(scope));
+      return cachedFeed;
+    }
+
+    final fresh = await _fetchFeed();
+    await store.writeRaw(scope, MythicSwrKeys.discoverFeed, fresh.toMap());
+    return fresh;
   }
 
   Future<DiscoverFeed> _fetchFeed() async {
-    final matchRepo = ref.watch(matchRepositoryProvider);
-    final rankingsRepo = ref.watch(rankingsRepositoryProvider);
-    final messagingRepo = ref.watch(messagingRepositoryProvider);
+    final matchRepo = ref.read(matchRepositoryProvider);
+    final rankingsRepo = ref.read(rankingsRepositoryProvider);
+    final messagingRepo = ref.read(messagingRepositoryProvider);
 
     final results = await Future.wait([
       matchRepo.getRecentMatches(limit: 10, offset: 0),
@@ -89,21 +124,57 @@ class DiscoverFeedNotifier extends AutoDisposeAsyncNotifier<DiscoverFeed> {
     );
   }
 
-  Future<void> refresh() async {
-    if (!state.hasValue) {
-      state = const AsyncLoading();
-    }
+  Future<void> _revalidateInBackground(String scope) async {
+    if (_disposed) return;
+    ref.read(discoverSwrMetaProvider.notifier).state = ref
+        .read(discoverSwrMetaProvider)
+        .copyWith(isRefreshing: true, clearError: true);
     try {
       final fresh = await _fetchFeed();
+      if (_disposed) return;
+      final store = ref.read(mythicSwrStoreProvider);
+      await store.writeRaw(scope, MythicSwrKeys.discoverFeed, fresh.toMap());
       state = AsyncValue.data(fresh);
-    } catch (e, st) {
-      if (!state.hasValue) {
-        state = AsyncValue.error(e, st);
-      }
+      ref.read(discoverSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+        isRefreshing: false,
+        lastUpdatedAt: DateTime.now(),
+      );
+    } catch (e) {
+      if (_disposed) return;
+      // Non-destructive error: retain cached feed and expose retry action.
+      ref.read(discoverSwrMetaProvider.notifier).state = ref
+          .read(discoverSwrMetaProvider)
+          .copyWith(isRefreshing: false, staleError: e);
     }
+  }
+
+  Future<void> refresh() async {
+    final scope = resolveSwrUserScope(ref);
+    if (!state.hasValue) {
+      state = const AsyncLoading();
+      try {
+        final fresh = await _fetchFeed();
+        if (_disposed) return;
+        final store = ref.read(mythicSwrStoreProvider);
+        await store.writeRaw(scope, MythicSwrKeys.discoverFeed, fresh.toMap());
+        state = AsyncValue.data(fresh);
+        ref.read(discoverSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+          isRefreshing: false,
+          lastUpdatedAt: DateTime.now(),
+        );
+      } catch (e, st) {
+        if (!_disposed) {
+          state = AsyncValue.error(e, st);
+        }
+      }
+      return;
+    }
+
+    await _revalidateInBackground(scope);
   }
 }
 
-final discoverFeedProvider = AsyncNotifierProvider.autoDispose<DiscoverFeedNotifier, DiscoverFeed>(() {
+final discoverFeedProvider =
+    AsyncNotifierProvider.autoDispose<DiscoverFeedNotifier, DiscoverFeed>(() {
   return DiscoverFeedNotifier();
 });

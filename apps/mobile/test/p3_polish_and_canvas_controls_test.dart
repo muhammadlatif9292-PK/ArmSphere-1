@@ -5,6 +5,14 @@ import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/features/match/screens/head_to_head_screen.dart';
 import 'package:mobile/features/tournament/widgets/bracket_tree_widget.dart';
 
+class _FakeAthleteComparisonNotifier extends AthleteComparisonNotifier {
+  final Map<String, dynamic> _data;
+  _FakeAthleteComparisonNotifier(this._data);
+
+  @override
+  Future<Map<String, dynamic>> build(AthleteComparisonArgs arg) async => _data;
+}
+
 void main() {
   group('P3 Polish & Canvas Controls Tests', () {
     testWidgets('HeadToHeadScreen renders high-contrast dual-arm switcher and clickable avatars (ISSUE-P3-01)',
@@ -13,8 +21,9 @@ void main() {
         ProviderScope(
           overrides: [
             // Return empty/null or mock data for comparison
-            athleteComparisonProvider((athlete1Id: 'ath_1', athlete2Id: 'ath_2')).overrideWith(
-              (ref) async => {
+            athleteComparisonProvider((athlete1Id: 'ath_1', athlete2Id: 'ath_2'))
+                .overrideWith(
+              () => _FakeAthleteComparisonNotifier({
                 'athlete1': {
                   'id': 'ath_1',
                   'displayName': 'John Brzenk',
@@ -43,7 +52,7 @@ void main() {
                     'handSpan': 25.0,
                   },
                 },
-              },
+              }),
             ),
           ],
           child: const MaterialApp(

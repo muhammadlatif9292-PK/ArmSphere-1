@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -7,6 +8,7 @@ import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
 
@@ -16,32 +18,98 @@ enum NextCompetitionStateKind {
   standby,
 }
 
-/// Pure, testable view model for the Arena `Next Competition` card.
+const List<String> _kMonthsShort = <String>[
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+String? _formatEventDateLabel(DateTime? startUtc) {
+  if (startUtc == null) return null;
+  final d = startUtc.toLocal();
+  final month = _kMonthsShort[(d.month - 1).clamp(0, 11)];
+  return '$month ${d.day}, ${d.year}';
+}
+
+/// Pure, testable view model for the Arena `Next Competition` card (WO-04 + MYTH-03).
 class NextCompetitionSummary {
   final NextCompetitionStateKind kind;
   final String? eventId;
+  final String? registrationId;
   final String title;
   final String? divisionSummary;
   final String locationLabel;
   final String statusChipLabel;
+  final String? rawEventStatus;
+  final String? eventDateLabel;
   final String? countdownLabel;
   final bool isLive;
 
   const NextCompetitionSummary({
     required this.kind,
     this.eventId,
+    this.registrationId,
     required this.title,
     this.divisionSummary,
     required this.locationLabel,
     required this.statusChipLabel,
+    this.rawEventStatus,
+    this.eventDateLabel,
     this.countdownLabel,
     this.isLive = false,
   });
 }
 
-/// Resolves the athlete's real next competition from registrations and tournaments.
-/// Never hardcodes placeholder event names or raw GPS coordinates.
-NextCompetitionSummary resolveNextCompetitionSummary({
+DateTime? _parseStartDate(Map<String, dynamic> map) {
+  final raw = map['startDate'] ?? map['date'] ?? map['scheduledAt'];
+  if (raw == null) return null;
+  return DateTime.tryParse(raw.toString())?.toUtc();
+}
+
+String? _buildCountdown(DateTime? start, bool isLive, DateTime referenceNow) {
+  if (isLive) return 'LIVE NOW';
+  if (start == null) return null;
+  final diff = start.difference(referenceNow);
+  if (diff.isNegative) return 'IN PROGRESS';
+  if (diff.inDays >= 1) {
+    final hours = diff.inHours % 24;
+    return 'IN ${diff.inDays}D ${hours}H';
+  }
+  if (diff.inHours >= 1) {
+    final mins = diff.inMinutes % 60;
+    return 'IN ${diff.inHours}H ${mins}M';
+  }
+  return 'STARTS SOON';
+}
+
+bool _isInactiveRegStatus(String status) {
+  return status == 'CANCELLED' ||
+      status == 'CANCELED' ||
+      status == 'WITHDRAWN' ||
+      status == 'REJECTED' ||
+      status == 'REVOKED' ||
+      status == 'DISQUALIFIED';
+}
+
+bool _isClosedEventStatus(String status) {
+  return status == 'COMPLETED' ||
+      status == 'CANCELLED' ||
+      status == 'CANCELED' ||
+      status == 'FINISHED';
+}
+
+/// Resolves ALL active, eligible upcoming/live registrations sorted
+/// deterministically (LIVE events first, then nearest startDate — never arbitrary `[0]`).
+List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
   required List<Map<String, dynamic>> registrations,
   required List<Map<String, dynamic>> tournaments,
   DateTime? now,
@@ -53,64 +121,61 @@ NextCompetitionSummary resolveNextCompetitionSummary({
         t['id'].toString().trim(): t,
   };
 
-  DateTime? parseStart(Map<String, dynamic> map) {
-    final raw = map['startDate'] ?? map['date'] ?? map['scheduledAt'];
-    if (raw == null) return null;
-    return DateTime.tryParse(raw.toString())?.toUtc();
-  }
-
-  String? buildCountdown(DateTime? start, bool isLive) {
-    if (isLive) return 'LIVE NOW';
-    if (start == null) return null;
-    final diff = start.difference(referenceNow);
-    if (diff.isNegative) return 'IN PROGRESS';
-    if (diff.inDays >= 1) {
-      final hours = diff.inHours % 24;
-      return 'IN ${diff.inDays}D ${hours}H';
-    }
-    if (diff.inHours >= 1) {
-      final mins = diff.inMinutes % 60;
-      return 'IN ${diff.inHours}H ${mins}M';
-    }
-    return 'STARTS SOON';
-  }
-
-  // 1. Prioritize active athlete registrations (upcoming or live)
   final activeRegs = registrations.where((reg) {
-    final regStatus = (reg['status'] ?? '').toString().toUpperCase();
-    if (regStatus == 'CANCELLED' ||
-        regStatus == 'WITHDRAWN' ||
-        regStatus == 'REJECTED') {
+    final regStatus = (reg['status'] ?? '').toString().trim().toUpperCase();
+    if (_isInactiveRegStatus(regStatus)) {
       return false;
     }
-    final eventId = reg['eventId']?.toString().trim() ?? '';
+    final eventId =
+        (reg['eventId'] ?? reg['tournamentId'])?.toString().trim() ?? '';
     final evt = eventsById[eventId];
-    final evtStatus = (evt?['status'] ?? '').toString().toUpperCase();
-    if (evtStatus == 'COMPLETED' ||
-        evtStatus == 'CANCELLED' ||
-        evtStatus == 'FINISHED') {
+    final evtStatus =
+        (evt?['status'] ?? reg['eventStatus'] ?? '').toString().trim().toUpperCase();
+    if (_isClosedEventStatus(evtStatus)) {
       return false;
     }
     return true;
   }).toList();
 
-  if (activeRegs.isNotEmpty) {
-    activeRegs.sort((a, b) {
-      final evtA = eventsById[a['eventId']?.toString().trim() ?? ''];
-      final evtB = eventsById[b['eventId']?.toString().trim() ?? ''];
-      final dA = parseStart(evtA ?? a) ??
-          referenceNow.add(const Duration(days: 3650));
-      final dB = parseStart(evtB ?? b) ??
-          referenceNow.add(const Duration(days: 3650));
-      return dA.compareTo(dB);
-    });
+  bool isLiveEvent(Map<String, dynamic> reg) {
+    final eventId =
+        (reg['eventId'] ?? reg['tournamentId'])?.toString().trim() ?? '';
+    final evt = eventsById[eventId];
+    final evtStatus =
+        (evt?['status'] ?? reg['eventStatus'] ?? '').toString().trim().toUpperCase();
+    return evtStatus == 'LIVE' ||
+        evtStatus == 'ONGOING' ||
+        evtStatus == 'IN_PROGRESS';
+  }
 
-    final reg = activeRegs.first;
-    final eventId = reg['eventId']?.toString().trim();
+  activeRegs.sort((a, b) {
+    final liveA = isLiveEvent(a);
+    final liveB = isLiveEvent(b);
+    if (liveA != liveB) return liveA ? -1 : 1;
+
+    final evtA =
+        eventsById[(a['eventId'] ?? a['tournamentId'])?.toString().trim() ?? ''];
+    final evtB =
+        eventsById[(b['eventId'] ?? b['tournamentId'])?.toString().trim() ?? ''];
+    final dA =
+        _parseStartDate(evtA ?? a) ?? referenceNow.add(const Duration(days: 3650));
+    final dB =
+        _parseStartDate(evtB ?? b) ?? referenceNow.add(const Duration(days: 3650));
+    return dA.compareTo(dB);
+  });
+
+  return activeRegs.map((reg) {
+    final eventId =
+        (reg['eventId'] ?? reg['tournamentId'])?.toString().trim();
+    final registrationId =
+        (reg['id'] ?? reg['registrationId'])?.toString().trim();
     final evt = eventId != null ? eventsById[eventId] : null;
-    final evtStatus = (evt?['status'] ?? '').toString().toUpperCase();
-    final isLive =
-        evtStatus == 'LIVE' || evtStatus == 'ONGOING' || evtStatus == 'IN_PROGRESS';
+    final evtStatus =
+        (evt?['status'] ?? reg['eventStatus'] ?? '').toString().trim().toUpperCase();
+    final isLive = evtStatus == 'LIVE' ||
+        evtStatus == 'ONGOING' ||
+        evtStatus == 'IN_PROGRESS';
+    final regStatus = (reg['status'] ?? '').toString().trim().toUpperCase();
 
     final title = (reg['eventName'] ?? evt?['name'] ?? 'Sanctioned Competition')
         .toString()
@@ -139,46 +204,82 @@ NextCompetitionSummary resolveNextCompetitionSummary({
       fallback: 'Venue Announced Soon',
     );
 
+    final startUtc = _parseStartDate(evt ?? reg);
+    final String statusChipLabel = isLive
+        ? 'REGISTERED • LIVE'
+        : (regStatus == 'CHECKED_IN' || regStatus == 'WEIGHED_IN'
+            ? 'CHECKED IN'
+            : 'REGISTERED');
+
     return NextCompetitionSummary(
       kind: NextCompetitionStateKind.registered,
-      eventId: eventId,
+      eventId: (eventId != null && eventId.isNotEmpty) ? eventId : null,
+      registrationId:
+          (registrationId != null && registrationId.isNotEmpty)
+              ? registrationId
+              : null,
       title: title,
       divisionSummary: divParts.isNotEmpty ? divParts.join(' • ') : null,
       locationLabel: location,
-      statusChipLabel: isLive ? 'REGISTERED • LIVE' : 'REGISTERED',
-      countdownLabel: buildCountdown(parseStart(evt ?? reg), isLive),
+      statusChipLabel: statusChipLabel,
+      rawEventStatus: evtStatus.isNotEmpty ? evtStatus : null,
+      eventDateLabel: _formatEventDateLabel(startUtc),
+      countdownLabel: _buildCountdown(startUtc, isLive, referenceNow),
       isLive: isLive,
     );
+  }).toList();
+}
+
+/// Resolves the athlete's real next competition from registrations and tournaments.
+/// Never hardcodes placeholder event names or raw GPS coordinates.
+NextCompetitionSummary resolveNextCompetitionSummary({
+  required List<Map<String, dynamic>> registrations,
+  required List<Map<String, dynamic>> tournaments,
+  DateTime? now,
+}) {
+  final referenceNow = (now ?? DateTime.now()).toUtc();
+
+  // 1. Prioritize active athlete registrations (live first, then nearest upcoming)
+  final activeSummaries = resolveActiveRegistrationSummaries(
+    registrations: registrations,
+    tournaments: tournaments,
+    now: referenceNow,
+  );
+  if (activeSummaries.isNotEmpty) {
+    return activeSummaries.first;
   }
 
   // 2. Fallback: 1 open or upcoming sanctioned tournament spotlight
   final openEvents = tournaments.where((t) {
-    final st = (t['status'] ?? '').toString().toUpperCase();
+    final st = (t['status'] ?? '').toString().trim().toUpperCase();
     return st != 'COMPLETED' &&
         st != 'FINISHED' &&
         st != 'CANCELLED' &&
+        st != 'CANCELED' &&
         st != 'DRAFT';
   }).toList();
 
   if (openEvents.isNotEmpty) {
     openEvents.sort((a, b) {
       final dA =
-          parseStart(a) ?? referenceNow.add(const Duration(days: 3650));
+          _parseStartDate(a) ?? referenceNow.add(const Duration(days: 3650));
       final dB =
-          parseStart(b) ?? referenceNow.add(const Duration(days: 3650));
+          _parseStartDate(b) ?? referenceNow.add(const Duration(days: 3650));
       return dA.compareTo(dB);
     });
 
     final evt = openEvents.first;
-    final evtStatus = (evt['status'] ?? 'SCHEDULED').toString().toUpperCase();
-    final isLive =
-        evtStatus == 'LIVE' || evtStatus == 'ONGOING' || evtStatus == 'IN_PROGRESS';
+    final evtStatus = (evt['status'] ?? 'SCHEDULED').toString().trim().toUpperCase();
+    final isLive = evtStatus == 'LIVE' ||
+        evtStatus == 'ONGOING' ||
+        evtStatus == 'IN_PROGRESS';
     final location = ArmSphereFormatters.formatPublicLocation(
       venueName: (evt['venue'] ?? evt['venueName'])?.toString(),
       city: evt['city']?.toString(),
       province: evt['province']?.toString(),
       fallback: 'Venue Announced Soon',
     );
+    final startUtc = _parseStartDate(evt);
 
     return NextCompetitionSummary(
       kind: NextCompetitionStateKind.openSpotlight,
@@ -189,7 +290,9 @@ NextCompetitionSummary resolveNextCompetitionSummary({
       locationLabel: location,
       statusChipLabel:
           ArmSphereFormatters.formatTournamentStatus(evtStatus).toUpperCase(),
-      countdownLabel: buildCountdown(parseStart(evt), isLive),
+      rawEventStatus: evtStatus,
+      eventDateLabel: _formatEventDateLabel(startUtc),
+      countdownLabel: _buildCountdown(startUtc, isLive, referenceNow),
       isLive: isLive,
     );
   }
@@ -198,37 +301,75 @@ NextCompetitionSummary resolveNextCompetitionSummary({
   return const NextCompetitionSummary(
     kind: NextCompetitionStateKind.standby,
     title: 'No Upcoming Competitions',
-    locationLabel: 'Sanctioned tournaments will appear here as soon as announced.',
+    locationLabel:
+        'Sanctioned tournaments will appear here as soon as announced.',
     statusChipLabel: 'STANDBY',
   );
 }
 
-/// Athlete Arena `Next Competition` hub card (WO-04).
-class ArenaNextCompetitionCard extends StatelessWidget {
+/// Athlete Arena `Next Competition` hub card (WO-04 + MYTH-03).
+///
+/// Supports multiple active registrations with an explicit selector defaulting
+/// to the nearest/live eligible event, passing the exact selected `eventId`
+/// and `registrationId` into [OfficialQrPassSheet.show].
+class ArenaNextCompetitionCard extends StatefulWidget {
   final NextCompetitionSummary summary;
+  final List<NextCompetitionSummary> activeRegistrations;
+  final WidgetRef? ref;
+  final void Function(String eventId, String? registrationId)? onOpenQrPass;
+  final void Function(String eventId)? onOpenEventHub;
 
   const ArenaNextCompetitionCard({
     super.key,
     required this.summary,
+    this.activeRegistrations = const <NextCompetitionSummary>[],
+    this.ref,
+    this.onOpenQrPass,
+    this.onOpenEventHub,
   });
 
   @override
+  State<ArenaNextCompetitionCard> createState() =>
+      _ArenaNextCompetitionCardState();
+}
+
+class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
+  int _selectedIndex = 0;
+
+  @override
+  void didUpdateWidget(covariant ArenaNextCompetitionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeRegistrations.isNotEmpty &&
+        _selectedIndex >= widget.activeRegistrations.length) {
+      _selectedIndex = 0;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool hasMultipleRegistrations = widget.activeRegistrations.length > 1;
+    final NextCompetitionSummary activeSummary =
+        widget.activeRegistrations.isNotEmpty
+            ? widget.activeRegistrations[
+                _selectedIndex.clamp(0, widget.activeRegistrations.length - 1)]
+            : widget.summary;
+
     final bool isRegistered =
-        summary.kind == NextCompetitionStateKind.registered;
+        activeSummary.kind == NextCompetitionStateKind.registered;
     final bool isSpotlight =
-        summary.kind == NextCompetitionStateKind.openSpotlight;
-    final Color borderColor = summary.isLive
-        ? AppTheme.crimson.withValues(alpha: 0.65)
+        activeSummary.kind == NextCompetitionStateKind.openSpotlight;
+    final Color borderColor = activeSummary.isLive
+        ? tokens.combatCrimson.withValues(alpha: 0.72)
         : (isRegistered
-            ? AppTheme.emerald.withValues(alpha: 0.55)
-            : const Color(0x38FFFFFF));
+            ? tokens.emerald.withValues(alpha: 0.55)
+            : tokens.cardBorder);
 
     return Container(
       key: const ValueKey('arena_next_competition_card'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xE614171D),
+        color: tokens.cardSurface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor, width: 1.1),
       ),
@@ -248,9 +389,7 @@ class ArenaNextCompetitionCard extends StatelessWidget {
                         ? Icons.verified_rounded
                         : Icons.emoji_events_outlined,
                     size: 14,
-                    color: isRegistered
-                        ? AppTheme.emerald
-                        : AppTheme.goldPrimary,
+                    color: isRegistered ? tokens.emerald : tokens.primaryAccent,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -264,109 +403,165 @@ class ArenaNextCompetitionCard extends StatelessWidget {
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.9,
-                      color: isRegistered
-                          ? AppTheme.emerald
-                          : AppTheme.goldPrimary,
+                      color:
+                          isRegistered ? tokens.emerald : tokens.primaryAccent,
                     ),
                   ),
                 ],
               ),
               if (isSpotlight)
                 EventStatusBadge(
-                  status: summary.statusChipLabel,
+                  status: activeSummary.rawEventStatus ??
+                      activeSummary.statusChipLabel,
                   compact: true,
                 )
               else
                 StatusChip(
-                  label: summary.statusChipLabel,
-                  color: summary.isLive
-                      ? AppTheme.crimson
-                      : (isRegistered ? AppTheme.emerald : AppTheme.goldPrimary),
+                  label: activeSummary.statusChipLabel,
+                  color: activeSummary.isLive
+                      ? tokens.combatCrimson
+                      : (isRegistered ? tokens.emerald : tokens.primaryAccent),
                 ),
-              if (summary.countdownLabel != null)
+              if (activeSummary.countdownLabel != null)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0A0C10),
+                    color: tokens.canvas,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0x40D4AF37)),
+                    border: Border.all(
+                      color: tokens.primaryAccent.withValues(alpha: 0.35),
+                    ),
                   ),
-                  child: Text(
-                    summary.countdownLabel!,
-                    style: const TextStyle(
+                  child: TabularMetricText(
+                    activeSummary.countdownLabel!,
+                    style: TextStyle(
                       fontFamily: AppTheme.fontMono,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.goldLight,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: tokens.primaryAccentLight,
                     ),
                   ),
                 ),
             ],
           ),
+
+          // Explicit selector strip when athlete has multiple active registrations
+          if (hasMultipleRegistrations) ...[
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              key: const ValueKey('next_comp_selector_strip'),
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (int i = 0; i < widget.activeRegistrations.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    _RegistrationSelectorPill(
+                      key: ValueKey('next_comp_selector_$i'),
+                      label:
+                          '${i + 1}/${widget.activeRegistrations.length} · ${widget.activeRegistrations[i].title}',
+                      selected: i == _selectedIndex,
+                      tokens: tokens,
+                      onTap: () {
+                        if (i != _selectedIndex) {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedIndex = i);
+                        }
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
           const SizedBox(height: 10),
-          Text(
-            summary.title,
+          StaticSafeNameText(
+            activeSummary.title,
             maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPure,
+              color: tokens.textPrimary,
               height: 1.2,
             ),
           ),
-          if (summary.divisionSummary != null) ...[
+          if (activeSummary.divisionSummary != null) ...[
             const SizedBox(height: 5),
             Text(
-              summary.divisionSummary!,
-              maxLines: 1,
+              activeSummary.divisionSummary!,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
               ),
             ),
           ],
           const SizedBox(height: 5),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.location_on_outlined,
                 size: 13.5,
-                color: AppTheme.textSecondary,
+                color: tokens.textSecondary,
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  summary.locationLabel,
+                  activeSummary.locationLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
               ),
             ],
           ),
+          if (activeSummary.eventDateLabel != null) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 12.5,
+                  color: tokens.textMuted,
+                ),
+                const SizedBox(width: 5),
+                TabularMetricText(
+                  activeSummary.eventDateLabel!,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
-          if (isRegistered && summary.eventId != null)
+          if (isRegistered && activeSummary.eventId != null)
             Row(
               children: [
                 Expanded(
                   child: CrystalActionButton(
                     label: 'EVENT HUB',
                     icon: Icons.emoji_events_outlined,
-                    accentColor: AppTheme.goldPrimary,
+                    accentColor: tokens.primaryAccent,
                     expand: true,
                     onPressed: () {
                       HapticFeedback.selectionClick();
-                      context.push('/tournament/${summary.eventId}');
+                      if (widget.onOpenEventHub != null) {
+                        widget.onOpenEventHub!(activeSummary.eventId!);
+                      } else {
+                        context.push('/tournament/${activeSummary.eventId}');
+                      }
                     },
                   ),
                 ),
@@ -375,32 +570,48 @@ class ArenaNextCompetitionCard extends StatelessWidget {
                   child: CrystalActionButton(
                     label: 'WEIGH-IN QR',
                     icon: Icons.qr_code_2_rounded,
-                    accentColor: AppTheme.emerald,
+                    accentColor: tokens.emerald,
                     expand: true,
-                    onPressed: () => OfficialQrPassSheet.show(
-                      context: context,
-                      preferredEventId: summary.eventId,
-                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      if (widget.onOpenQrPass != null) {
+                        widget.onOpenQrPass!(
+                          activeSummary.eventId!,
+                          activeSummary.registrationId,
+                        );
+                      } else {
+                        OfficialQrPassSheet.show(
+                          context: context,
+                          ref: widget.ref,
+                          preferredEventId: activeSummary.eventId,
+                          preferredRegistrationId: activeSummary.registrationId,
+                        );
+                      }
+                    },
                   ),
                 ),
               ],
             )
-          else if (isSpotlight && summary.eventId != null)
+          else if (isSpotlight && activeSummary.eventId != null)
             CrystalActionButton(
               label: 'VIEW TOURNAMENT',
               icon: Icons.arrow_forward_rounded,
-              accentColor: AppTheme.goldPrimary,
+              accentColor: tokens.primaryAccent,
               expand: true,
               onPressed: () {
                 HapticFeedback.selectionClick();
-                context.push('/tournament/${summary.eventId}');
+                if (widget.onOpenEventHub != null) {
+                  widget.onOpenEventHub!(activeSummary.eventId!);
+                } else {
+                  context.push('/tournament/${activeSummary.eventId}');
+                }
               },
             )
           else
             CrystalActionButton(
               label: 'BROWSE COMPETITIONS',
               icon: Icons.emoji_events_outlined,
-              accentColor: AppTheme.goldPrimary,
+              accentColor: tokens.primaryAccent,
               expand: true,
               onPressed: () {
                 HapticFeedback.selectionClick();
@@ -408,6 +619,60 @@ class ArenaNextCompetitionCard extends StatelessWidget {
               },
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _RegistrationSelectorPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final ArmSphereThemeTokens tokens;
+  final VoidCallback onTap;
+
+  const _RegistrationSelectorPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 196),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: selected
+                ? tokens.primaryAccent.withValues(alpha: 0.18)
+                : tokens.canvas.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected
+                  ? tokens.primaryAccent.withValues(alpha: 0.75)
+                  : tokens.cardBorder,
+              width: selected ? 1.1 : 1.0,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? tokens.primaryAccentLight : tokens.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }

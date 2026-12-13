@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/repositories.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/discover_provider.dart';
 import '../../../core/providers/notification_provider.dart';
@@ -20,6 +21,7 @@ import '../../../core/widgets/championship_name_marquee.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -157,7 +159,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Future<void> _handleRefresh() async {
     HapticFeedback.lightImpact();
-    ref.invalidate(discoverFeedProvider);
     ref.invalidate(tournamentProvider);
     ref.invalidate(venueListProvider);
     await ref.read(discoverFeedProvider.notifier).refresh();
@@ -178,6 +179,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   @override
   Widget build(BuildContext context) {
     final discoverAsync = ref.watch(discoverFeedProvider);
+    final discoverSwrMeta = ref.watch(discoverSwrMetaProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
     final venuesAsync = ref.watch(venueListProvider);
     final athleteSearchResults = ref.watch(athleteSearchProvider);
@@ -219,6 +221,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         key: const PageStorageKey<String>('discover_scroll_view'),
                         physics: const AlwaysScrollableScrollPhysics(),
                         slivers: [
+                          SliverToBoxAdapter(
+                            child: MythicSwrStatusBanner(
+                              meta: discoverSwrMeta,
+                              refreshingLabel: 'Updating Discover feed…',
+                              errorLabel:
+                                  'Showing cached Discover feed · Refresh failed',
+                              onRetry: _handleRefresh,
+                            ),
+                          ),
                           SliverToBoxAdapter(
                             child: _buildFilterChips(),
                           ),

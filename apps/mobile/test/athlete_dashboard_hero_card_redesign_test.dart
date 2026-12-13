@@ -74,6 +74,7 @@ Future<void> _pumpHeroDashboard(
         'rightArmElo': 1890,
         'leftArmElo': 1810,
         'eloDelta': 28,
+        'isVerified': true,
       };
 
   await tester.pumpWidget(
@@ -107,7 +108,7 @@ Future<void> _pumpHeroDashboard(
           ),
       ],
       child: MaterialApp(
-        theme: AppTheme.darkTheme,
+        theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -162,14 +163,8 @@ void main() {
           findsOneWidget,
         );
 
-        // Verify the Sanctioned Arena Radar uses the dedicated cardArenaRadar asset
-        final radarImgFinder = find.byWidgetPredicate(
-          (w) =>
-              w is ArmSphereImage &&
-              w.assetPath == ArmSphereAssets.cardArenaRadar &&
-              w.alignment == const Alignment(0.45, 0.0),
-        );
-        expect(radarImgFinder, findsOneWidget);
+        // MYTH-03 removed the redundant Sanctioned Arena Radar banner
+        expect(find.text('SANCTIONED ARENA RADAR'), findsNothing);
 
         // Verify the full-bleed hero artwork uses ArmSphereAssets.heroAthleteDashboard (.webp)
         final heroImgFinder = find.byWidgetPredicate(

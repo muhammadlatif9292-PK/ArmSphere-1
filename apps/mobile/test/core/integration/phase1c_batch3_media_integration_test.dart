@@ -16,6 +16,14 @@ class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _FakeAthleteComparisonNotifier extends AthleteComparisonNotifier {
+  final Map<String, dynamic> _data;
+  _FakeAthleteComparisonNotifier(this._data);
+
+  @override
+  Future<Map<String, dynamic>> build(AthleteComparisonArgs arg) async => _data;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -235,7 +243,8 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(
                   AuthState(status: AuthStatus.authenticated),
                 )),
-            athleteComparisonProvider((athlete1Id: id1, athlete2Id: id2)).overrideWith((ref) async => mockComparison),
+            athleteComparisonProvider((athlete1Id: id1, athlete2Id: id2))
+                .overrideWith(() => _FakeAthleteComparisonNotifier(mockComparison)),
           ],
           child: const MaterialApp(
             home: HeadToHeadScreen(

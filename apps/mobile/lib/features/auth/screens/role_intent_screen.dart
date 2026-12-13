@@ -2,19 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/step_header.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../providers/auth_provider.dart';
 
 /// Post-registration step where the user tells ArmSphere what they came to do.
-///
-/// Grounded in:
-/// - docs/design/20_ROLE_BASED_UX.md
-/// - docs/design/22_SCREEN_BY_SCREEN_SPEC.md
-/// - docs/design/24_ANTI_SLOP_RULES.md
 ///
 /// The choice is a product preference only: every self-registered account is
 /// provisioned as an athlete profile by the backend, and verified federation
@@ -52,27 +49,27 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
 
     final option = _intents.firstWhere((o) => o.value == intent);
     if (option.requiresVerification) {
-      HapticFeedback.lightImpact();
+      HapticFeedback.selectionClick();
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          backgroundColor: AppTheme.cardSurface,
+          backgroundColor: AppTheme.forgedModalSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-            side: const BorderSide(color: AppTheme.border, width: 1.2),
+            side: const BorderSide(color: AppTheme.forgedCardBorder, width: 1.2),
           ),
           title: const Row(
             children: [
-              Icon(Icons.verified_user_outlined, color: AppTheme.goldPrimary, size: 24),
+              Icon(Icons.verified_user_outlined, color: AppTheme.mythicGold, size: 24),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Official Roles Verified',
                   style: TextStyle(
-                    fontFamily: 'Space Grotesk',
+                    fontFamily: AppTheme.fontDisplay,
                     fontWeight: FontWeight.w800,
                     fontSize: 16,
-                    color: AppTheme.textPrimary,
+                    color: AppTheme.textPure,
                   ),
                 ),
               ),
@@ -82,7 +79,7 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
             'Referees, organizers, and club leaders are certified and appointed through official federation governance.\n\n'
             'You will complete your athlete competition profile first. Once federation credentials are confirmed by directors, your official console unlocks automatically.',
             style: TextStyle(
-              fontFamily: 'Inter',
+              fontFamily: AppTheme.fontBody,
               fontSize: 13,
               color: AppTheme.textSecondary,
               height: 1.5,
@@ -91,21 +88,21 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
           actions: [
             TextButton(
               onPressed: () {
-                HapticFeedback.lightImpact();
+                HapticFeedback.selectionClick();
                 Navigator.of(context).pop(false);
               },
               child: const Text(
                 'Pick Another',
-                style: TextStyle(color: AppTheme.textMuted, fontWeight: FontWeight.w600),
+                style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
               ),
             ),
             FilledButton(
               onPressed: () {
-                HapticFeedback.mediumImpact();
+                HapticFeedback.selectionClick();
                 Navigator.of(context).pop(true);
               },
               style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.goldPrimary,
+                backgroundColor: AppTheme.mythicGold,
                 foregroundColor: Colors.black,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
@@ -113,7 +110,7 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
               ),
               child: const Text(
                 'Continue to Setup',
-                style: TextStyle(fontFamily: 'Space Grotesk', fontWeight: FontWeight.w700),
+                style: TextStyle(fontFamily: AppTheme.fontDisplay, fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -123,7 +120,7 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
     }
 
     setState(() => _isLoading = true);
-    HapticFeedback.mediumImpact();
+    HapticFeedback.selectionClick();
     try {
       await ref.read(authProvider.notifier).setRoleIntent(intent);
       if (mounted) context.go('/onboarding');
@@ -134,25 +131,21 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Set Up Your Experience',
-          style: TextStyle(
-            fontFamily: 'Space Grotesk',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
+      enableEmberVignette: true,
+      topScrimOpacity: 0.68,
+      midScrimOpacity: 0.85,
+      bottomScrimOpacity: 0.96,
+      extendBodyBehindAppBar: false,
+      appBar: MythicAppBar(
+        title: 'Set Up Your Experience',
         automaticallyImplyLeading: false,
         actions: [
           TextButton(
             onPressed: () async {
-              HapticFeedback.lightImpact();
+              HapticFeedback.selectionClick();
               await ref.read(authProvider.notifier).skipOnboarding();
             },
             child: const Row(
@@ -161,8 +154,8 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
                 Text(
                   'Skip to Tour',
                   style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    color: AppTheme.goldPrimary,
+                    fontFamily: AppTheme.fontDisplay,
+                    color: AppTheme.mythicGoldLight,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -171,7 +164,7 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
                 Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 12,
-                  color: AppTheme.goldPrimary,
+                  color: AppTheme.mythicGoldLight,
                 ),
                 SizedBox(width: 8),
               ],
@@ -179,51 +172,43 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
-          ),
-          SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const StepHeader(
-                        step: 1,
-                        totalSteps: 2,
-                        title: 'What brings you to ArmSphere?',
-                        subtitle:
-                            "Choose what you'd like to do first. You can always explore other roles later.",
-                      ),
-                      const SizedBox(height: 20),
-                      ..._intents.map((option) {
-                        final selected = _selected == option.value;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _IntentCard(
-                            option: option,
-                            selected: selected,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _selected = option.value);
-                            },
-                          ),
-                        );
-                      }),
-                    ],
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const StepHeader(
+                    step: 1,
+                    totalSteps: 2,
+                    title: 'What brings you to ArmSphere?',
+                    subtitle:
+                        "Choose what you'd like to do first. You can always explore other roles later.",
                   ),
-                ),
+                  const SizedBox(height: 20),
+                  ..._intents.map((option) {
+                    final selected = _selected == option.value;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _IntentCard(
+                        option: option,
+                        selected: selected,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selected = option.value);
+                        },
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
           ),
-        ],
+        ),
       ),
       bottomNavigationBar: StickyBottomActionBar(
         primaryActionLabel: 'Continue to Profile',
@@ -264,75 +249,94 @@ class _IntentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TactilePressWrapper(
+    return ForgedSurfaceCard(
+      backgroundColor: selected ? const Color(0xFF1A1A1E) : AppTheme.forgedCard,
+      borderColor: selected
+          ? AppTheme.forgedNavActiveBorder
+          : AppTheme.forgedCardBorder,
+      edgeAccentColor: selected ? AppTheme.mythicGold : null,
+      borderRadius: 16,
+      padding: const EdgeInsets.all(15),
+      semanticLabel: '${option.title}. ${option.subtitle}',
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppTheme.animationNormal,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? const Color(0x73D4AF37) : const Color(0x38FFFFFF),
-            width: selected ? 1.2 : 1.0,
-          ),
-          boxShadow: const [],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: Colors.transparent,
-                border: Border.all(
-                  color: selected
-                      ? const Color(0x73D4AF37)
-                      : const Color(0x38FFFFFF),
-                ),
-              ),
-              child: Icon(
-                option.icon,
-                size: 22,
-                color: selected ? AppTheme.goldPrimary : AppTheme.goldLight,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: selected
+                  ? AppTheme.forgedNavActiveFill
+                  : AppTheme.mythicCanvas,
+              border: Border.all(
+                color: selected
+                    ? AppTheme.forgedNavActiveBorder
+                    : AppTheme.forgedCardBorder,
               ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      option.title,
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: selected ? AppTheme.goldPrimary : AppTheme.textPrimary,
-                      ),
-                    ),
-                  ),
-                  if (option.requiresVerification)
-                    const Tooltip(
-                      message: 'Requires federation verification',
-                      triggerMode: TooltipTriggerMode.tap,
-                      child: Icon(
-                        Icons.workspace_premium_outlined,
-                        size: 16,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Icon(
-              selected ? Icons.check_circle_rounded : Icons.radio_button_off_rounded,
-              color: selected ? AppTheme.goldPrimary : AppTheme.border,
+            child: Icon(
+              option.icon,
               size: 22,
+              color: selected ? AppTheme.mythicGoldLight : AppTheme.textSecondary,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        option.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: selected
+                              ? AppTheme.mythicGoldLight
+                              : AppTheme.textPure,
+                        ),
+                      ),
+                    ),
+                    if (option.requiresVerification)
+                      const Tooltip(
+                        message: 'Requires federation verification',
+                        triggerMode: TooltipTriggerMode.tap,
+                        child: Icon(
+                          Icons.workspace_premium_outlined,
+                          size: 16,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  option.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontBody,
+                    fontSize: 12,
+                    height: 1.35,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Icon(
+            selected ? Icons.check_circle_rounded : Icons.radio_button_off_rounded,
+            color: selected ? AppTheme.mythicGold : AppTheme.forgedCardBorder,
+            size: 22,
+          ),
+        ],
       ),
     );
   }

@@ -100,9 +100,17 @@ void main() {
       expect(xs, orderedEquals([...xs]..sort()));
     });
 
-    testWidgets('every tab uses gold icon, crimson border, and white label when active',
+    testWidgets(
+        'every tab uses Forged Mythic Slate molten-gold icon, ember capsule, and white label when active without BackdropFilter',
         (tester) async {
       await _pumpShell(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('crystal_floating_nav_dock')),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
 
       for (var i = 0; i < _tabs.length; i++) {
         final tab = _tabs[i];
@@ -110,7 +118,8 @@ void main() {
         await tester.pumpAndSettle();
 
         final icon = _iconFor(tester, tab.activeIcon);
-        expect(icon.color, const Color(0xFFD4AF37), reason: '${tab.label} icon');
+        expect(icon.color, AppTheme.forgedNavActiveIcon,
+            reason: '${tab.label} icon');
 
         final pill = tester.widget<AnimatedContainer>(
           find.ancestor(
@@ -121,7 +130,7 @@ void main() {
         final deco = pill.decoration! as BoxDecoration;
         expect(
           deco.color,
-          const Color(0x24E23B3B),
+          AppTheme.forgedNavActiveFill,
           reason: '${tab.label} pill fill',
         );
         expect(
@@ -132,18 +141,18 @@ void main() {
         final topBorder = (deco.border! as Border).top;
         expect(
           topBorder.color,
-          const Color(0xFFE23B3B),
+          AppTheme.forgedNavActiveBorder,
           reason: '${tab.label} pill border',
         );
         expect(
           topBorder.width,
-          1.3,
+          1.2,
           reason: '${tab.label} pill border width',
         );
       }
     });
 
-    testWidgets('active label is white, inactive labels are crisp ice-slate',
+    testWidgets('active label is white, inactive labels are high-contrast ice-slate',
         (tester) async {
       await _pumpShell(tester);
       await tester.tap(find.text('Events'));
@@ -152,12 +161,15 @@ void main() {
       for (final tab in _tabs) {
         final style = _labelFor(tester, tab.label).style!;
         if (tab.label == 'Events') {
-          expect(style.color, const Color(0xFFFFFFFF));
+          expect(style.color, AppTheme.textPure);
           expect(style.fontWeight, FontWeight.w700);
         } else {
-          expect(style.color, const Color(0xFFF1F5F9));
+          expect(style.color, AppTheme.forgedNavInactiveIcon);
           expect(style.fontWeight, FontWeight.w600);
-          expect(_iconFor(tester, tab.icon).color, const Color(0xFFF1F5F9));
+          expect(
+            _iconFor(tester, tab.icon).color,
+            AppTheme.forgedNavInactiveIcon,
+          );
         }
         expect(style.fontFamily, AppTheme.fontDisplay);
       }

@@ -359,7 +359,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/',
         name: 'splash',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => SplashCrossfadePage(
           key: state.pageKey,
           child: const SplashScreen(),
         ),

@@ -67,6 +67,7 @@ flutter:
     - assets/images/textures/
     - assets/images/badges/
     - assets/images/defaults/
+    - assets/mythic/
 
   fonts:
     # Mobile fonts (used on native platforms)

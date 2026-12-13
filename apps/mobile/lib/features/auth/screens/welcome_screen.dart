@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
-import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/tactile_press_wrapper.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_asset_image.dart';
 
-/// Canary 1: Welcome & Onboarding Screen (`/welcome` & `/onboarding`)
+/// MYTH-02: Role Selection & Entry Screen (`/welcome`)
 ///
-/// Implements Canary 1 & Stage 6 Convergence Specification:
-/// - Substrate: L0 Canvas (`#070A11`) pure pitch-black obsidian.
-/// - Hero Layer: Sole visual artwork `m1_hero_welcome_grip.webp` (`ArmSphereAssets.welcomeGripHero`)
-///   fading smoothly at its bottom edge into `#070A11` obsidian with zero second background bleed.
-/// - Role Selection Cards: 4 horizontal cards (Athlete, Referee, Organizer, Spectator) with ForgedCrystalRow edge accents.
+/// - Obsidian canvas (`#090A0E`) with `hero_role_grip_forged.webp` wired via
+///   [MythicAssetImage] over the verified bundled grip hero and guaranteed
+///   obsidian-ember gradient fallback (zero double-background bleed).
+/// - Responsive vertical rhythm fits Athlete, Referee (with concise accurate
+///   descriptions), Enter Arena, Existing Account, and Organization Portal in
+///   the first viewport at 360x800 and 412x915 without clipping.
+/// - Clean Forged Mythic Slate selected/unselected cards (zero unexplained red
+///   edge on unselected Referee) and restrained selection haptics.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -21,7 +26,8 @@ class WelcomeScreen extends StatefulWidget {
   State<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProviderStateMixin {
+class _WelcomeScreenState extends State<WelcomeScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _ingressController;
   late final Animation<double> _heroFadeAnimation;
   late final Animation<double> _contentSlideAnimation;
@@ -32,13 +38,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     _RoleCardData(
       id: 'athlete',
       title: 'ATHLETE',
-      subtitle: 'Compete in sanctioned brackets & national rankings',
+      subtitle: 'Compete in sanctioned brackets & climb national rankings',
       icon: Icons.sports_kabaddi,
     ),
     _RoleCardData(
       id: 'referee',
       title: 'REFEREE',
-      subtitle: 'Table-side certified match officiating & judging',
+      subtitle: 'Officiate table-side bouts as a federation-certified judge',
       icon: Icons.gavel_outlined,
     ),
   ];
@@ -50,7 +56,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     super.initState();
     _ingressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 550),
+      duration: const Duration(milliseconds: 480),
     );
 
     _heroFadeAnimation = CurvedAnimation(
@@ -60,7 +66,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
 
     _contentSlideAnimation = CurvedAnimation(
       parent: _ingressController,
-      curve: const Interval(0.35, 1.0, curve: Curves.easeOutCubic),
+      curve: const Interval(0.30, 1.0, curve: Curves.easeOutCubic),
     );
   }
 
@@ -69,7 +75,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
     super.didChangeDependencies();
     if (_didStartIngress) return;
     _didStartIngress = true;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (ReducedMotion.isReduced(context)) {
       _ingressController.value = 1.0;
     } else {
       _ingressController.forward();
@@ -84,49 +90,81 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool reducedMotion = ReducedMotion.isReduced(context);
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    final bool isCompactViewport = viewportHeight <= 820;
+    final double heroHeight =
+        (viewportHeight * (isCompactViewport ? 0.27 : 0.30)).clamp(185.0, 275.0);
+
     return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+      backgroundColor: tokens.canvas,
       resizeToAvoidBottomInset: false,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. 100% Pure Solid Pitch-Black Obsidian Canvas (#070A11) — zero second 9:16 stage bleed
-          const Positioned.fill(
-            child: ColoredBox(color: AppTheme.voidBackground),
+          // 1. Solid theme-aware base canvas
+          Positioned.fill(
+            child: ColoredBox(color: tokens.canvas),
           ),
 
-          // 2. Sole Visual Artwork: M1-HERO-WELCOME-GRIP fading smoothly into #0A0C10 obsidian
+          // 2. Dual-theme Role Selection Hero Header via ArmSphereVisualSlot.roleHeroGrip
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 290,
+            height: heroHeight,
             child: IgnorePointer(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  const ArmSphereImage(
-                    assetPath: ArmSphereAssets.welcomeGripHero,
-                    fit: BoxFit.cover,
-                    alignment: Alignment(0.0, -0.20),
-                    width: double.infinity,
-                    height: 290,
-                    fallbackAsset: ArmSphereAssets.welcomeGripHero,
-                    excludeFromSemantics: true,
-                  ),
-                  // Smooth bottom edge fade into solid obsidian
-                  const DecoratedBox(
+                  DecoratedBox(
+                    key: const ValueKey<String>(
+                      'mythic_role_hero_gradient_fallback',
+                    ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x00070A11),
-                          Color(0x00070A11),
-                          Color(0xCC070A11),
-                          Color(0xFF070A11),
+                          tokens.warmEmberAccent,
+                          tokens.cardSurface,
+                          tokens.canvas,
                         ],
-                        stops: [0.0, 0.50, 0.80, 1.0],
+                        stops: const [0.0, 0.55, 1.0],
+                      ),
+                    ),
+                  ),
+                  ArmSphereImage(
+                    assetPath: ArmSphereAssets.heroWelcomeGrip,
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0.0, -0.22),
+                    width: double.infinity,
+                    height: heroHeight,
+                    fallbackAsset: ArmSphereAssets.heroWelcomeGrip,
+                    excludeFromSemantics: true,
+                  ),
+                  MythicAssetImage(
+                    visualSlot: ArmSphereVisualSlot.roleHeroGrip,
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0.0, -0.22),
+                    width: double.infinity,
+                    height: heroHeight,
+                    transparentFallbackOnError: true,
+                  ),
+                  // Smooth theme-calibrated edge fade into canvas
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          tokens.canvas.withValues(alpha: 0.18),
+                          tokens.canvas.withValues(alpha: 0.34),
+                          tokens.canvas.withValues(alpha: 0.85),
+                          tokens.canvas,
+                        ],
+                        stops: const [0.0, 0.45, 0.80, 1.0],
                       ),
                     ),
                   ),
@@ -138,44 +176,237 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                return SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: (constraints.maxHeight - 44).clamp(0.0, double.infinity),
+                final bool compact = constraints.maxHeight < 780;
+                final double heroSpacer = compact
+                    ? (constraints.maxHeight * 0.14).clamp(78.0, 114.0)
+                    : (constraints.maxHeight * 0.175).clamp(118.0, 152.0);
+                final double sectionGap = compact ? 10.0 : 14.0;
+
+                final Widget roleSection = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // ── Role Section Header ──────────────────────────────
+                    Row(
+                      children: [
+                        Container(
+                          width: 3.5,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: AppTheme.mythicGold,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'SELECT YOUR ROLE IN THE ARENA',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Compact Hero Showcase Spacer so Role Selection + Organization Portal fit cleanly above bottom safe area
-                            const SizedBox(height: 158),
-                            FadeTransition(
-                              opacity: _heroFadeAnimation,
-                              child: const Text(
-                                'ARMSPHERE',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Space Grotesk',
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 32,
-                                  letterSpacing: 1.5,
-                                  color: AppTheme.goldPrimary,
-                                ),
+                    SizedBox(height: compact ? 10 : 12),
+
+                    // ── Role Selection Cards (Athlete & Referee) ─────────
+                    ..._roles.map((role) {
+                      final isSelected = _selectedRole == role.id;
+                      return Padding(
+                        padding: EdgeInsets.only(bottom: compact ? 8 : 10),
+                        child: _RoleSelectCard(
+                          data: role,
+                          compact: compact,
+                          isSelected: isSelected,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _selectedRole = role.id;
+                            });
+                          },
+                        ),
+                      );
+                    }),
+
+                    SizedBox(height: compact ? 6 : 10),
+
+                    // ── Primary Action: ENTER ARENA ──────────────────────
+                    _TactileEnterArenaButton(
+                      compact: compact,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        context.go('/register', extra: {'role': _selectedRole});
+                      },
+                    ),
+
+                    SizedBox(height: compact ? 8 : 10),
+
+                    // ── Secondary Action: Existing Account ───────────────
+                    OutlinedButton(
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        context.go('/login');
+                      },
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: tokens.cardSurface,
+                        foregroundColor: tokens.textPrimary,
+                        side: BorderSide(
+                          color: tokens.cardBorder,
+                          width: 1.1,
+                        ),
+                        minimumSize: Size(double.infinity, compact ? 46 : 48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                      child: const Text('I ALREADY HAVE AN ACCOUNT'),
+                    ),
+
+                    SizedBox(height: compact ? 10 : 12),
+
+                    // ── Organization & Federation Portal Entry ───────────
+                    ForgedSurfaceCard(
+                      key: const ValueKey<String>(
+                        'welcome_organization_portal_card',
+                      ),
+                      backgroundColor: tokens.cardSurface,
+                      borderColor: tokens.primaryAccent,
+                      edgeAccentColor: tokens.primaryAccent,
+                      borderRadius: 16,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: compact ? 11 : 13,
+                      ),
+                      semanticLabel:
+                          'Organization and Federation Portal. Sanctioning bodies, promoters, and floor staff.',
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        context.push('/organization/portal');
+                      },
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: tokens.warmEmberAccent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.primaryAccent,
                               ),
                             ),
+                            child: Icon(
+                              Icons.shield_outlined,
+                              color: tokens.primaryAccentLight,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'ORGANIZATION & FEDERATION PORTAL',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    letterSpacing: 0.6,
+                                    color: AppTheme.mythicGoldLight,
+                                  ),
+                                ),
+                                SizedBox(height: 2),
+                                Text(
+                                  'Sanctioning Bodies, Promoters & Floor Staff',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontBody,
+                                    fontSize: 11.5,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppTheme.mythicGold,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
 
-                            const SizedBox(height: 18),
-
-                            // ── Content Slide Ingress (300–550ms) ──────────────────
+                return SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    compact ? 8 : 14,
+                    20,
+                    compact ? 14 : 22,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(height: heroSpacer),
+                          reducedMotion
+                              ? Text(
+                                  'ARMSPHERE',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: compact ? 30 : 32,
+                                    letterSpacing: 1.5,
+                                    color: AppTheme.mythicGoldLight,
+                                  ),
+                                )
+                              : FadeTransition(
+                                  opacity: _heroFadeAnimation,
+                                  child: Text(
+                                    'ARMSPHERE',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: compact ? 30 : 32,
+                                      letterSpacing: 1.5,
+                                      color: AppTheme.mythicGoldLight,
+                                    ),
+                                  ),
+                                ),
+                          SizedBox(height: sectionGap),
+                          if (reducedMotion)
+                            roleSection
+                          else
                             AnimatedBuilder(
                               animation: _contentSlideAnimation,
                               builder: (context, child) {
-                                final dy = (1.0 - _contentSlideAnimation.value) * 24.0;
+                                final dy =
+                                    (1.0 - _contentSlideAnimation.value) * 16.0;
                                 return Transform.translate(
                                   offset: Offset(0, dy),
                                   child: Opacity(
@@ -184,172 +415,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
                                   ),
                                 );
                               },
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // ── Choose Your Federation Role Header ────────────
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 3.5,
-                                        height: 14,
-                                        decoration: BoxDecoration(
-                                          color: AppTheme.goldPrimary,
-                                          borderRadius: BorderRadius.circular(2),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text(
-                                        'SELECT YOUR ROLE IN THE ARENA',
-                                        style: TextStyle(
-                                          fontFamily: 'Space Grotesk',
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 0.8,
-                                          color: AppTheme.textPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 14),
-
-                                  // ── 4 Role Selection Cards (TactileTap Cat A) ─────
-                                  ..._roles.asMap().entries.map((entry) {
-                                    final int index = entry.key;
-                                    final role = entry.value;
-                                    final isSelected = _selectedRole == role.id;
-                                    return Padding(
-                                      padding: const EdgeInsets.only(bottom: 10),
-                                      child: _RoleSelectCard(
-                                        rowIndex: index,
-                                        data: role,
-                                        isSelected: isSelected,
-                                        onTap: () {
-                                          HapticFeedback.lightImpact();
-                                          setState(() {
-                                            _selectedRole = role.id;
-                                          });
-                                        },
-                                      ),
-                                    );
-                                  }),
-
-                                  const SizedBox(height: 18),
-
-                                  // ── Primary Action: Fixed 52dp "ENTER ARENA" ───────
-                                  _TactileEnterArenaButton(
-                                    onTap: () {
-                                      HapticFeedback.mediumImpact();
-                                      context.go('/register', extra: {'role': _selectedRole});
-                                    },
-                                  ),
-
-                                  const SizedBox(height: 10),
-
-                                  // ── Secondary Action: Existing Account ────────────
-                                  OutlinedButton(
-                                    onPressed: () {
-                                      HapticFeedback.lightImpact();
-                                      context.go('/login');
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      backgroundColor: Colors.transparent,
-                                      foregroundColor: AppTheme.textPrimary,
-                                      side: const BorderSide(color: Color(0x38FFFFFF), width: 1.2),
-                                      minimumSize: const Size(double.infinity, 48),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                      ),
-                                      textStyle: const TextStyle(
-                                        fontFamily: 'Space Grotesk',
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.3,
-                                      ),
-                                    ),
-                                    child: const Text('I ALREADY HAVE AN ACCOUNT'),
-                                  ),
-
-                                  const SizedBox(height: 12),
-                                  TactilePressWrapper(
-                                    onTap: () {
-                                      HapticFeedback.mediumImpact();
-                                      context.push('/organization/portal');
-                                    },
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0x4704060B),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: AppTheme.goldOutline,
-                                          width: 1.2,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 3.5,
-                                            height: 38,
-                                            decoration: BoxDecoration(
-                                              color: AppTheme.goldPrimary,
-                                              borderRadius: BorderRadius.circular(2),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Container(
-                                            padding: const EdgeInsets.all(9),
-                                            decoration: BoxDecoration(
-                                              color: AppTheme.goldPrimary.withValues(alpha: 0.12),
-                                              borderRadius: BorderRadius.circular(10),
-                                              border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.4)),
-                                            ),
-                                            child: const Icon(
-                                              Icons.shield_outlined,
-                                              color: AppTheme.goldPrimary,
-                                              size: 22,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 14),
-                                          const Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  'ORGANIZATION & FEDERATION PORTAL',
-                                                  style: TextStyle(
-                                                    fontFamily: 'Space Grotesk',
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 12.5,
-                                                    letterSpacing: 0.8,
-                                                    color: AppTheme.goldPrimary,
-                                                  ),
-                                                ),
-                                                SizedBox(height: 2),
-                                                Text(
-                                                  'Sanctioning Bodies, Promoters & Floor Staff',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: AppTheme.textSecondary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const Icon(
-                                            Icons.chevron_right_rounded,
-                                            color: AppTheme.goldPrimary,
-                                            size: 20,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              child: roleSection,
                             ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -363,113 +431,142 @@ class _WelcomeScreenState extends State<WelcomeScreen> with SingleTickerProvider
   }
 }
 
-/// Tactical Role Selection Card (Canary 1 Cat A TactileTap)
+/// Forged Mythic Slate Role Selection Card.
+///
+/// Unselected cards use calm neutral obsidian borders (no red/crimson edge).
+/// Selected cards highlight with champagne-gold edge accent and warm ember tint.
 class _RoleSelectCard extends StatelessWidget {
-  final int rowIndex;
   final _RoleCardData data;
+  final bool compact;
   final bool isSelected;
   final VoidCallback onTap;
 
   const _RoleSelectCard({
-    required this.rowIndex,
     required this.data,
+    required this.compact,
     required this.isSelected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return TactilePressWrapper(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: const Color(0x4704060B),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isSelected ? AppTheme.goldOutline : const Color(0x38FFFFFF),
-            width: isSelected ? 1.2 : 1.0,
-          ),
-          boxShadow: const [],
+    final tokens = ArmSphereThemeTokens.of(context);
+
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      label: '${data.title}. ${data.subtitle}',
+      child: ForgedSurfaceCard(
+        key: ValueKey<String>('welcome_role_card_${data.id}'),
+        backgroundColor: isSelected ? tokens.modalSurface : tokens.cardSurface,
+        borderColor: isSelected ? tokens.primaryAccent : tokens.cardBorder,
+        edgeAccentColor: isSelected ? tokens.primaryAccent : null,
+        borderRadius: 16,
+        padding: EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: compact ? 10 : 12,
         ),
-        child: CrystalSlashWrapper(
-          variant: CrystalSlashVariant.sequentialRow(
-            rowIndex,
-            1.0,
-            isSelected ? AppTheme.goldPrimary : AppTheme.crimson,
-          ),
-          borderRadius: BorderRadius.circular(17),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected ? const Color(0x73D4AF37) : const Color(0x38FFFFFF),
-                      width: 1.0,
-                    ),
-                  ),
-                  child: Icon(
-                    data.icon,
-                    size: 20,
-                    color: isSelected ? AppTheme.goldPrimary : AppTheme.textSecondary,
-                  ),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Container(
+              width: compact ? 38 : 40,
+              height: compact ? 38 : 40,
+              decoration: BoxDecoration(
+                color: isSelected ? tokens.warmEmberAccent : tokens.canvas,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isSelected ? tokens.primaryAccent : tokens.cardBorder,
+                  width: 1.0,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
+              ),
+              child: Icon(
+                data.icon,
+                size: 20,
+                color: isSelected
+                    ? tokens.primaryAccentLight
+                    : tokens.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
                     data.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
                       letterSpacing: 0.5,
-                      color: isSelected ? AppTheme.goldPrimary : AppTheme.textPrimary,
-                      shadows: const [
-                        Shadow(color: Color(0xE6000000), blurRadius: 6, offset: Offset(0, 1)),
-                      ],
+                      color: isSelected
+                          ? tokens.primaryAccentLight
+                          : tokens.textPure,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.transparent,
-                    border: Border.all(
-                      color: isSelected ? AppTheme.goldPrimary : const Color(0x38FFFFFF),
-                      width: 1.5,
+                  const SizedBox(height: 2),
+                  Text(
+                    data.subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontBody,
+                      fontSize: 11.5,
+                      height: 1.3,
+                      color: tokens.textSecondary,
                     ),
                   ),
-                  child: isSelected
-                      ? const Icon(Icons.check, size: 13, color: AppTheme.goldPrimary)
-                      : null,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected
+                    ? AppTheme.mythicGold.withValues(alpha: 0.16)
+                    : Colors.transparent,
+                border: Border.all(
+                  color: isSelected
+                      ? AppTheme.mythicGold
+                      : AppTheme.forgedCardBorder,
+                  width: 1.5,
+                ),
+              ),
+              child: isSelected
+                  ? const Icon(
+                      Icons.check_rounded,
+                      size: 14,
+                      color: AppTheme.mythicGoldLight,
+                    )
+                  : null,
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Fixed 52dp "ENTER ARENA" CTA Button with Tactile 120ms Depression
+/// Primary "ENTER ARENA" CTA Button honoring [ReducedMotion].
 class _TactileEnterArenaButton extends StatefulWidget {
   final VoidCallback onTap;
+  final bool compact;
 
-  const _TactileEnterArenaButton({required this.onTap});
+  const _TactileEnterArenaButton({
+    required this.onTap,
+    this.compact = false,
+  });
 
   @override
-  State<_TactileEnterArenaButton> createState() => _TactileEnterArenaButtonState();
+  State<_TactileEnterArenaButton> createState() =>
+      _TactileEnterArenaButtonState();
 }
 
 class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
@@ -482,9 +579,9 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
     super.initState();
     _pressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 120),
+      duration: const Duration(milliseconds: 110),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.98).animate(
       CurvedAnimation(parent: _pressController, curve: Curves.easeOutCubic),
     );
   }
@@ -497,55 +594,74 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _pressController.forward(),
-      onTapUp: (_) {
-        _pressController.reverse();
-        widget.onTap();
-      },
-      onTapCancel: () => _pressController.reverse(),
-      child: AnimatedBuilder(
-        animation: _scaleAnimation,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scaleAnimation.value,
-            child: child,
-          );
-        },
-        child: Container(
-          height: 52,
-          decoration: BoxDecoration(
-            color: AppTheme.goldActionFill,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: AppTheme.goldOutline,
-              width: 1.2,
-            ),
-            boxShadow: const [],
-          ),
-          alignment: Alignment.center,
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'ENTER ARENA',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 15,
-                  fontWeight: FontWeight.w900,
-                  color: AppTheme.goldPrimary,
-                  letterSpacing: 0.8,
-                ),
-              ),
-              SizedBox(width: 8),
-              Icon(
-                Icons.arrow_forward_rounded,
-                size: 18,
-                color: AppTheme.goldPrimary,
-              ),
-            ],
-          ),
+    final reduced = ReducedMotion.isReduced(context);
+    final Widget buttonSurface = Container(
+      height: widget.compact ? 48 : 52,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.warmEmber,
+            Color(0xFF1F160E),
+          ],
         ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: AppTheme.mythicGold,
+          width: 1.25,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: const Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            'ENTER ARENA',
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w900,
+              color: AppTheme.mythicGoldLight,
+              letterSpacing: 0.8,
+            ),
+          ),
+          SizedBox(width: 8),
+          Icon(
+            Icons.arrow_forward_rounded,
+            size: 18,
+            color: AppTheme.mythicGoldLight,
+          ),
+        ],
+      ),
+    );
+
+    return Semantics(
+      button: true,
+      label: 'Enter Arena',
+      child: GestureDetector(
+        onTapDown: (_) {
+          if (!reduced) _pressController.forward();
+        },
+        onTapUp: (_) {
+          if (!reduced) _pressController.reverse();
+          widget.onTap();
+        },
+        onTapCancel: () {
+          if (!reduced) _pressController.reverse();
+        },
+        child: reduced
+            ? buttonSurface
+            : AnimatedBuilder(
+                animation: _scaleAnimation,
+                builder: (context, child) {
+                  return Transform.scale(
+                    scale: _scaleAnimation.value,
+                    child: child,
+                  );
+                },
+                child: buttonSurface,
+              ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../cache/mythic_swr_cache.dart';
 import 'state_providers.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
@@ -63,6 +64,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       );
       ref.invalidate(myRegistrationsProvider);
       ref.invalidate(eventRegistrationsProvider(eventId));
+      await MythicSwrInvalidation.afterRegistrationChange(ref);
     } catch (_) {}
     ref.invalidateSelf();
     return response;
@@ -86,6 +88,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       );
       ref.invalidate(myRegistrationsProvider);
       ref.invalidate(eventRegistrationsProvider(eventId));
+      await MythicSwrInvalidation.afterRegistrationChange(ref);
       ref.invalidateSelf();
       return true;
     } catch (_) {

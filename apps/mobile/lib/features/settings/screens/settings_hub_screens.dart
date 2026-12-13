@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../../core/widgets/profile_qr_matrix_view.dart';
+import '../widgets/arena_theme_switcher_card.dart';
 import '../widgets/biometric_settings_tile.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -41,129 +45,124 @@ class SettingsHubScreen extends ConsumerWidget {
             'Verified Athlete')
         .toString();
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBody: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.passport,
-        ),
-        leading: const CrystalBackButton(),
-        title: const Text('Settings'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Settings',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: bottomDockGap,
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  AppTheme.space16,
-                  AppTheme.space16,
-                  AppTheme.space16,
-                  insideRootShell
-                      ? 66.0
-                      : kFloatingDockTotalHeight +
-                          MediaQuery.paddingOf(context).bottom +
-                          36,
-                ),
-                children: [
-                  _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
-                  GestureDetector(
-                    onTap: () {
-                      OfficialQrPassSheet.show(context: context, ref: ref);
-                    },
-                    onLongPress: () {
-                      HapticFeedback.heavyImpact();
-                      Clipboard.setData(ClipboardData(text: userId));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        CrystalSnackBar(
-                          content: const Text('Athlete ID copied to clipboard'),
-                          backgroundColor: AppTheme.emerald,
-                          behavior: SnackBarBehavior.floating,
+      body: SafeArea(
+        bottom: false,
+        child: CrystalVaporDissolve(
+          bottomMargin: bottomDockGap,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              AppTheme.space16,
+              AppTheme.space16,
+              insideRootShell
+                  ? 66.0
+                  : kFloatingDockTotalHeight +
+                      MediaQuery.paddingOf(context).bottom +
+                      36,
+            ),
+            children: [
+              _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
+              GestureDetector(
+                onTap: () {
+                  OfficialQrPassSheet.show(context: context, ref: ref);
+                },
+                onLongPress: () {
+                  HapticFeedback.heavyImpact();
+                  Clipboard.setData(ClipboardData(text: userId));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    CrystalSnackBar(
+                      content: const Text('Athlete ID copied to clipboard'),
+                      backgroundColor: tokens.semanticEmerald,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+                child: ElevatedActionCard(
+                  key: const ValueKey('settings_athlete_identity_qr_card'),
+                  borderColor: tokens.primaryAccent.withValues(alpha: 0.55),
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                      );
-                    },
-                    child: ElevatedActionCard(
-                      key: const ValueKey('settings_athlete_identity_qr_card'),
-                      borderColor: AppTheme.goldPrimary.withValues(alpha: 0.5),
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: ArmSphereQrMatrixView(
-                            data: settingsQrPayload,
-                            size: 78,
-                          ),
+                        child: ArmSphereQrMatrixView(
+                          data: settingsQrPayload,
+                          size: 78,
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'OFFICIAL ATHLETE QR IDENTITY',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 11.5,
-                                        color: AppTheme.goldPrimary,
-                                        letterSpacing: 0.6,
-                                      ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'OFFICIAL ATHLETE QR IDENTITY',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11.5,
+                                      color: tokens.primaryAccent,
+                                      letterSpacing: 0.6,
                                     ),
                                   ),
-                                  StatusChip(
-                                    label: 'OFFLINE READY',
-                                    color: AppTheme.emerald,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '$userName • ID: $userId',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                  color: AppTheme.textPrimary,
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Tap to enlarge QR • Hold to copy ID',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: AppTheme.textMuted,
+                                StatusChip(
+                                  label: 'OFFLINE READY',
+                                  color: tokens.semanticEmerald,
                                 ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '$userName • ID: $userId',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: tokens.textPrimary,
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tap to enlarge QR • Hold to copy ID',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: AppTheme.space20),
+              ),
+              const SizedBox(height: AppTheme.space20),
 
                   _sectionHeader(context, 'ACCOUNT'),
                   ElevatedActionCard(
@@ -210,6 +209,8 @@ class SettingsHubScreen extends ConsumerWidget {
                   const SizedBox(height: AppTheme.space20),
 
                   _sectionHeader(context, 'PREFERENCES'),
+                  const ArenaThemeSwitcherCard(),
+                  const SizedBox(height: AppTheme.space12),
                   ElevatedActionCard(
                     padding: EdgeInsets.zero,
                     enableSlashes: false,
@@ -369,9 +370,7 @@ class SettingsHubScreen extends ConsumerWidget {
               ),
             ),
           ),
-        ],
-      ),
-    );
+        );
   }
 
   void _showSupportModal(BuildContext context) {
@@ -438,6 +437,7 @@ class SettingsHubScreen extends ConsumerWidget {
   }
 
   Widget _sectionHeader(BuildContext context, String label) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.space8, left: AppTheme.space4),
       child: Text(
@@ -445,136 +445,8 @@ class SettingsHubScreen extends ConsumerWidget {
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
               letterSpacing: 1.2,
               fontWeight: FontWeight.bold,
-              color: AppTheme.textSecondary,
+              color: tokens.textSecondary,
             ),
-      ),
-    );
-  }
-
-  void _showEnlargedQrDialog(
-    BuildContext context,
-    String qrPayload,
-    String userName,
-    String userId,
-  ) {
-    showDialog(
-      context: context,
-      barrierColor: const Color(0xCC030509),
-      builder: (ctx) => Dialog(
-        backgroundColor: AppTheme.obsidianGlassHeader,
-        elevation: 16,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0x4DFFFFFF), width: 1.0),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.qr_code_2_rounded, color: AppTheme.goldPrimary, size: 20),
-                      SizedBox(width: 8),
-                      Text(
-                        'OFFICIAL ATHLETE QR',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 13,
-                          color: AppTheme.goldPrimary,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ],
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppTheme.textSecondary, size: 20),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x40000000),
-                      blurRadius: 18,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-                child: ArmSphereQrMatrixView(
-                  data: qrPayload,
-                  size: 230,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                userName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Athlete ID: $userId',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontMono,
-                  fontSize: 11,
-                  color: AppTheme.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0x33D4AF37),
-                  foregroundColor: AppTheme.goldPrimary,
-                  side: const BorderSide(color: Color(0x66D4AF37), width: 1.0),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  Clipboard.setData(ClipboardData(text: userId));
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    CrystalSnackBar(
-                      content: Text('Athlete ID copied to clipboard: $userId'),
-                      backgroundColor: AppTheme.emerald,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.copy_rounded, size: 14),
-                label: const Text(
-                  'Copy ID to Clipboard',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -601,26 +473,30 @@ class _SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return CrystalSlashWrapper.sequentialRow(
       rowIndex: rowIndex,
       borderRadius: BorderRadius.zero,
       child: Material(
         color: Colors.transparent,
         child: ListTile(
-          leading: Icon(icon, color: iconColor ?? AppTheme.textPrimary, size: 22),
+          leading: Icon(icon, color: iconColor ?? tokens.textPrimary, size: 22),
           title: Text(
             title,
             style: TextStyle(
               fontWeight: FontWeight.w600,
-              color: titleColor ?? AppTheme.textPrimary,
+              color: titleColor ?? tokens.textPrimary,
               fontSize: 14,
               shadows: AppTheme.crystalTextShadows,
             ),
           ),
           subtitle: subtitle != null
-              ? Text(subtitle!, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary))
+              ? Text(
+                  subtitle!,
+                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
+                )
               : null,
-          trailing: const Icon(Icons.chevron_right, size: 20, color: AppTheme.textMuted),
+          trailing: Icon(Icons.chevron_right, size: 20, color: tokens.textMuted),
           onTap: () {
             HapticFeedback.lightImpact();
             onTap();
@@ -645,48 +521,63 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
 
   Future<void> _confirmAndDeleteAccount() async {
     HapticFeedback.mediumImpact();
+    final tokens = ArmSphereThemeTokens.of(context);
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xEB0B0F19),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: Color(0x38FFFFFF)),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: AppTheme.error, size: 24),
-            SizedBox(width: AppTheme.space8),
-            Expanded(
-              child: Text(
-                'Confirm Account Deletion',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: AppTheme.fontDisplay,
+      builder: (ctx) {
+        final dialogTokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: dialogTokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: dialogTokens.cardBorder),
+          ),
+          title: Row(
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                color: dialogTokens.combatCrimson,
+                size: 24,
+              ),
+              const SizedBox(width: AppTheme.space8),
+              Expanded(
+                child: Text(
+                  'Confirm Account Deletion',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    fontFamily: AppTheme.fontDisplay,
+                    color: dialogTokens.textPrimary,
+                  ),
                 ),
               ),
+            ],
+          ),
+          content: Text(
+            'Are you absolutely sure you want to permanently delete your ArmSphere account? '
+            'All athlete passport data, rankings, and active sessions will be permanently purged. '
+            'This action cannot be undone.',
+            style: TextStyle(
+              fontSize: 13,
+              color: dialogTokens.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Keep Account'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.combatCrimson,
+              ),
+              child: const Text('Permanently Delete'),
             ),
           ],
-        ),
-        content: const Text(
-          'Are you absolutely sure you want to permanently delete your ArmSphere account? '
-          'All athlete passport data, rankings, and active sessions will be permanently purged. '
-          'This action cannot be undone.',
-          style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Keep Account'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-            child: const Text('Permanently Delete'),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirm == true) {
@@ -704,10 +595,11 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _deleting = false);
+      final tokens = ArmSphereThemeTokens.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: Text('Could not delete account: $e'),
-          backgroundColor: AppTheme.error,
+          backgroundColor: tokens.combatCrimson,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -716,34 +608,28 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.passport,
-        ),
-        leading: const CrystalBackButton(),
-        title: const Text('Delete Account'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Delete Account',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.space16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-              AppTheme.space16,
-              MainShellScope.bottomClearance(context, additionalPadding: 24),
-            ),
-            child: Column(
+      body: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          AppTheme.space16,
+          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
+          AppTheme.space16,
+          MainShellScope.bottomClearance(context, additionalPadding: 24),
+        ),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ElevatedActionCard(
@@ -758,26 +644,36 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
                         decoration: BoxDecoration(
                           color: Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0x80E23B3B)),
+                          border: Border.all(
+                            color: tokens.combatCrimson.withValues(alpha: 0.5),
+                          ),
                         ),
-                        child: const Icon(Icons.warning_amber_rounded, color: AppTheme.error, size: 24),
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          color: tokens.combatCrimson,
+                          size: 24,
+                        ),
                       ),
                       const SizedBox(width: AppTheme.space12),
-                      const Text(
+                      Text(
                         'This action is irreversible',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppTheme.space16),
-                  const Text(
+                  Text(
                     'Deleting your account will:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppTheme.textPrimary),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: tokens.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: AppTheme.space10),
                   const _Bullet('Permanently terminate your login — you will never be able to sign in again with this email.'),
@@ -785,10 +681,14 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
                   const _Bullet('Remove your athlete profile from all public searches and leaderboards.'),
                   const _Bullet('Sign out and revoke every device session immediately.'),
                   const SizedBox(height: AppTheme.space12),
-                  const Text(
+                  Text(
                     'Your historical match outcomes remain part of official federation records '
                     'for competitive integrity but will be detached from your personal identity.',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: tokens.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -796,7 +696,7 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
             const SizedBox(height: AppTheme.space16),
             CheckboxListTile(
               value: _acknowledged,
-              activeColor: AppTheme.error,
+              activeColor: tokens.combatCrimson,
               onChanged: _deleting
                   ? null
                   : (v) {
@@ -820,8 +720,8 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
                 shadowColor: Colors.transparent,
                 side: BorderSide(
                   color: (_acknowledged && !_deleting)
-                      ? const Color(0x80E23B3B)
-                      : const Color(0x2EFFFFFF),
+                      ? tokens.combatCrimson.withValues(alpha: 0.65)
+                      : tokens.cardBorder,
                   width: (_acknowledged && !_deleting) ? 1.2 : 1.0,
                 ),
               ),
@@ -837,8 +737,6 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
           ],
         ),
       ),
-        ],
-      ),
     );
   }
 }
@@ -849,34 +747,28 @@ class TermsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.passport,
-        ),
-        leading: const CrystalBackButton(),
-        title: const Text('Terms of Service'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Terms of Service',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.space16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-              AppTheme.space16,
-              MainShellScope.bottomClearance(context, additionalPadding: 24),
-            ),
-            children: const [
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppTheme.space16,
+          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
+          AppTheme.space16,
+          MainShellScope.bottomClearance(context, additionalPadding: 24),
+        ),
+        children: const [
           ElevatedActionCard(
             padding: EdgeInsets.all(AppTheme.space20),
             child: Column(
@@ -922,8 +814,6 @@ class TermsScreen extends StatelessWidget {
           ),
         ],
       ),
-        ],
-      ),
     );
   }
 }
@@ -934,34 +824,28 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    final tokens = ArmSphereThemeTokens.of(context);
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.passport,
-        ),
-        leading: const CrystalBackButton(),
-        title: const Text('Privacy Policy'),
-        actions: const [CrystalHomeButton()],
+      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
+      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Privacy Policy',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.space16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-              AppTheme.space16,
-              MainShellScope.bottomClearance(context, additionalPadding: 24),
-            ),
-            children: const [
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          AppTheme.space16,
+          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
+          AppTheme.space16,
+          MainShellScope.bottomClearance(context, additionalPadding: 24),
+        ),
+        children: const [
           ElevatedActionCard(
             padding: EdgeInsets.all(AppTheme.space20),
             child: Column(
@@ -1009,8 +893,6 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
         ],
       ),
-        ],
-      ),
     );
   }
 }
@@ -1021,17 +903,27 @@ class _Bullet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 5),
-            child: Icon(Icons.circle, size: 6, color: AppTheme.error),
+          Padding(
+            padding: const EdgeInsets.only(top: 5),
+            child: Icon(Icons.circle, size: 6, color: tokens.combatCrimson),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.35))),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.35,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1044,13 +936,14 @@ class _LegalHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontFamily: AppTheme.fontDisplay,
         fontWeight: FontWeight.bold,
         fontSize: 15,
-        color: AppTheme.textPrimary,
+        color: tokens.textPrimary,
       ),
     );
   }
@@ -1062,11 +955,12 @@ class _LegalBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Text(
         text,
-        style: const TextStyle(fontSize: 13, height: 1.5, color: AppTheme.textSecondary),
+        style: TextStyle(fontSize: 13, height: 1.5, color: tokens.textSecondary),
       ),
     );
   }

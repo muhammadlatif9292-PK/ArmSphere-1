@@ -430,10 +430,11 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
   void _copyAthleteId(String userId) {
     HapticFeedback.heavyImpact();
     Clipboard.setData(ClipboardData(text: userId));
+    final tokens = ArmSphereThemeTokens.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       CrystalSnackBar(
         content: const Text('Athlete ID copied to clipboard'),
-        backgroundColor: AppTheme.emerald,
+        backgroundColor: tokens.semanticEmerald,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -442,6 +443,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
   @override
   Widget build(BuildContext context) {
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final tokens = ArmSphereThemeTokens.of(context);
     final auth = ref.watch(authProvider);
     final profileAsync = ref.watch(athleteProfileProvider);
     final verificationAsync = ref.watch(verificationStatusProvider);
@@ -504,8 +506,8 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
     final bool expired = credential.isExpired() || credential.revoked;
     final bool stale = !expired && credential.isStale();
     final Color statusColor = expired
-        ? AppTheme.crimson
-        : (stale ? AppTheme.warning : AppTheme.emerald);
+        ? tokens.combatCrimson
+        : (stale ? tokens.semanticAmber : tokens.semanticEmerald);
     final String statusText = expired
         ? 'EXPIRED — RECONNECT'
         : (stale ? 'CACHED • REFRESH ONLINE' : 'OFFLINE READY');
@@ -516,10 +518,10 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         decoration: BoxDecoration(
-          color: const Color(0xFF14171D),
+          color: tokens.modalSurface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+            color: tokens.primaryAccent.withValues(alpha: 0.62),
             width: 1.3,
           ),
           boxShadow: [
@@ -541,7 +543,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0x4DFFFFFF),
+                    color: tokens.textMuted.withValues(alpha: 0.45),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -555,26 +557,26 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'OFFICIAL ATHLETE PASS',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 1.1,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           credential.displayName,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.textPure,
+                            color: tokens.textPure,
                           ),
                         ),
                       ],
@@ -605,99 +607,119 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                   IconButton(
                     tooltip: 'Close QR Pass',
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       size: 20,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
 
-              // Verification Tier Row
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  AthleteVerificationBadge(
-                    info: badge,
-                    onTap: badge.isTier2Sanctioned
-                        ? null
-                        : () {
-                            Navigator.of(context).pop();
-                            context.push('/verification');
-                          },
-                  ),
-                  if (!badge.isTier2Sanctioned)
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
+              // Verification Tier Row & Amber Sanctioned Verification Banner
+              AthleteVerificationBadge(
+                info: badge,
+                onTap: badge.isTier2Sanctioned
+                    ? null
+                    : () {
                         Navigator.of(context).pop();
                         context.push('/verification');
                       },
-                      borderRadius: BorderRadius.circular(8),
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        child: Text(
-                          'Complete Verification →',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.goldPrimary,
-                          ),
-                        ),
+              ),
+              if (!badge.isTier2Sanctioned) ...[
+                const SizedBox(height: 10),
+                InkWell(
+                  key: const ValueKey<String>('qr_pass_verification_banner'),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    Navigator.of(context).pop();
+                    context.push('/verification');
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.semanticAmber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: tokens.semanticAmber.withValues(alpha: 0.48),
                       ),
                     ),
-                ],
-              ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 16,
+                          color: tokens.semanticAmber,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Complete Verification →',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: tokens.semanticAmber,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: tokens.semanticAmber,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
 
-              // High-Contrast Pure White QR Plate (blocked with explicit refresh prompt if expired/revoked)
+              // High-Contrast Pure White QR Plate inside Obsidian-Steel & Champagne-Gold Foil Frame
               Center(
                 child: expired
                     ? Container(
                         width: 230,
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0A0C10),
+                          color: tokens.canvas,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: AppTheme.crimson.withValues(alpha: 0.65),
+                            color: tokens.combatCrimson.withValues(alpha: 0.65),
                             width: 1.3,
                           ),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.gpp_maybe_rounded,
                               size: 38,
-                              color: AppTheme.crimson,
+                              color: tokens.combatCrimson,
                             ),
                             const SizedBox(height: 10),
-                            const Text(
+                            Text(
                               'OFFLINE PASS EXPIRED',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w900,
-                                color: AppTheme.textPure,
+                                color: tokens.textPure,
                               ),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'Reconnect to the internet to refresh your official weigh-in QR credential.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                                 height: 1.35,
                               ),
                             ),
@@ -710,7 +732,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                                 ref.invalidate(myRegistrationsProvider);
                               },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.goldPrimary,
+                                backgroundColor: tokens.primaryAccent,
                                 foregroundColor: Colors.black,
                               ),
                               icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -745,9 +767,9 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0A0C10),
+                  color: tokens.canvas,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0x28FFFFFF)),
+                  border: Border.all(color: tokens.cardBorder),
                 ),
                 child: Row(
                   children: [
@@ -756,7 +778,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                           ? Icons.emoji_events_rounded
                           : Icons.qr_code_scanner_rounded,
                       size: 18,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -769,11 +791,11 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                                 : 'Permanent Weigh-In & Table ID',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -784,9 +806,9 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                                 : 'Present at venue gate, official weigh-in, and assigned match table.',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -808,16 +830,16 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                     vertical: 11,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1B1F28),
+                    color: tokens.cardSurface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0x2EFFFFFF)),
+                    border: Border.all(color: tokens.cardBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.fingerprint_rounded,
                         size: 16,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -825,30 +847,30 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                           'ID: ${credential.userId}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontMono,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.textPrimary,
+                            color: tokens.textPrimary,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'COPY ID',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.7,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                       const SizedBox(width: 4),
-                      const Icon(
+                      Icon(
                         Icons.copy_rounded,
                         size: 14,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ],
                   ),
@@ -889,45 +911,72 @@ class _MetallicQrFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final outerShell = BoxDecoration(
+      color: tokens.cardSurface,
+      borderRadius: BorderRadius.circular(23),
+      border: Border.all(color: tokens.cardBorder, width: 1.0),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.45),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+
     if (disableAnimations || controller == null) {
       return Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(21),
-          gradient: const LinearGradient(
-            colors: [
-              Color(0xFFD4AF37),
-              Color(0xFFFDE68A),
-              Color(0xFFB48811),
-            ],
-          ),
-        ),
-        child: child,
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: controller!,
-      builder: (_, __) {
-        final t = controller!.value;
-        return Container(
+        key: const ValueKey<String>('qr_foil_frame_static'),
+        padding: const EdgeInsets.all(4),
+        decoration: outerShell,
+        child: Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(21),
+            borderRadius: BorderRadius.circular(20),
             gradient: LinearGradient(
-              begin: Alignment(-1.4 + t * 2.8, -1.0),
-              end: Alignment(0.4 + t * 2.8, 1.0),
-              colors: const [
-                Color(0xFF9A7B2C),
-                Color(0xFFFDE68A),
-                Color(0xFFD4AF37),
-                Color(0xFF9A7B2C),
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                tokens.primaryAccentDeep,
+                tokens.primaryAccentLight,
+                tokens.primaryAccent,
+                tokens.primaryAccentDeep,
               ],
             ),
           ),
           child: child,
-        );
-      },
+        ),
+      );
+    }
+
+    return Container(
+      key: const ValueKey<String>('qr_foil_frame_animated'),
+      padding: const EdgeInsets.all(4),
+      decoration: outerShell,
+      child: AnimatedBuilder(
+        animation: controller!,
+        builder: (_, __) {
+          final t = controller!.value;
+          return Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment(-1.4 + t * 2.8, -1.0),
+                end: Alignment(0.4 + t * 2.8, 1.0),
+                colors: [
+                  tokens.primaryAccentDeep,
+                  tokens.primaryAccentLight,
+                  tokens.primaryAccent,
+                  tokens.primaryAccentDeep,
+                ],
+              ),
+            ),
+            child: child,
+          );
+        },
+      ),
     );
   }
 }

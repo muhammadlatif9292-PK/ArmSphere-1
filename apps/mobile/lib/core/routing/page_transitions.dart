@@ -1,7 +1,7 @@
-// lib/core/routing/page_transitions.dart
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/app_theme.dart';
+import '../utils/reduced_motion.dart';
 
 /// App-wide custom page transitions builder for push/pop navigation.
 ///
@@ -10,10 +10,11 @@ import '../theme/app_theme.dart';
 ///   42% of the transition (`Interval(0.0, 0.42)`) with a subtle `-4%` horizontal shift,
 ///   ensuring the outgoing header and action buttons dissolve completely before the
 ///   incoming header settles.
-/// - Incoming screen (`primaryAnimation`): backed by a 100% opaque `#070A11` void
-///   substrate (`ColoredBox(color: AppTheme.voidBackground)`) that seals the route
+/// - Incoming screen (`primaryAnimation`): backed by a 100% opaque `#090A0E` obsidian
+///   substrate (`ColoredBox(color: AppTheme.mythicCanvas)`) that seals the route
 ///   within the first 25% of the transition while the incoming screen glides from
 ///   `+6%` x-offset to `0.0` over `220ms` (`Curves.easeOutCubic`).
+/// - Honors [ReducedMotion.isReduced] by skipping slide/fade motion cleanly.
 class AppPageTransitionsBuilder extends PageTransitionsBuilder {
   const AppPageTransitionsBuilder();
 
@@ -47,6 +48,13 @@ class AppCustomPageTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ReducedMotion.isReduced(context)) {
+      return ColoredBox(
+        color: AppTheme.mythicCanvas,
+        child: child,
+      );
+    }
+
     // Incoming content motion curve
     final CurvedAnimation primarySlideCurve = CurvedAnimation(
       parent: primaryAnimation,
@@ -61,7 +69,7 @@ class AppCustomPageTransition extends StatelessWidget {
       reverseCurve: const Interval(0.0, 0.82, curve: Curves.easeInCubic),
     );
 
-    // Fast opaque void substrate seal so underlying route never bleeds through
+    // Fast opaque obsidian substrate seal so underlying route never bleeds through
     final Animation<double> primaryBackdropFade = CurvedAnimation(
       parent: primaryAnimation,
       curve: const Interval(0.0, 0.28, curve: Curves.easeOut),
@@ -106,7 +114,7 @@ class AppCustomPageTransition extends StatelessWidget {
             FadeTransition(
               opacity: primaryBackdropFade,
               child: const ColoredBox(
-                color: AppTheme.voidBackground,
+                color: AppTheme.mythicCanvas,
                 child: SizedBox.expand(),
               ),
             ),
@@ -115,7 +123,7 @@ class AppCustomPageTransition extends StatelessWidget {
               child: FadeTransition(
                 opacity: primaryContentFade,
                 child: ColoredBox(
-                  color: AppTheme.voidBackground,
+                  color: AppTheme.mythicCanvas,
                   child: child,
                 ),
               ),
@@ -125,6 +133,34 @@ class AppCustomPageTransition extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Fast obsidian crossfade page dedicated to the Splash route (`/`) so handoff
+/// to Welcome/Home has zero slide jarring or artificial boot delay.
+class SplashCrossfadePage extends CustomTransitionPage<void> {
+  SplashCrossfadePage({
+    required super.child,
+    super.key,
+    super.name,
+    super.arguments,
+    super.restorationId,
+  }) : super(
+          opaque: true,
+          transitionDuration: const Duration(milliseconds: 180),
+          reverseTransitionDuration: const Duration(milliseconds: 160),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            if (ReducedMotion.isReduced(context)) {
+              return ColoredBox(color: AppTheme.mythicCanvas, child: child);
+            }
+            return FadeTransition(
+              opacity: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOut,
+              ),
+              child: ColoredBox(color: AppTheme.mythicCanvas, child: child),
+            );
+          },
+        );
 }
 
 /// App-wide custom GoRouter transition page.

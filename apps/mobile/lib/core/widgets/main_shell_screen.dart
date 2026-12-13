@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -793,24 +792,55 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(28),
-                            child: BackdropFilter(
-                              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                              child: Container(
-                                key: const ValueKey('crystal_floating_nav_dock'),
-                                height: kFloatingDockHeight,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xB305070C),
-                                  borderRadius: BorderRadius.circular(28),
-                                  border: Border.all(
-                                    color: const Color(0x45FFFFFF),
-                                    width: 1.0,
+                            child: Builder(
+                              builder: (dockContext) {
+                                final tokens =
+                                    ArmSphereThemeTokens.of(dockContext);
+                                return Container(
+                                  key: const ValueKey(
+                                      'crystal_floating_nav_dock'),
+                                  height: kFloatingDockHeight,
+                                  decoration: BoxDecoration(
+                                    color: tokens.navCapsuleFill,
+                                    borderRadius: BorderRadius.circular(28),
+                                    border: Border.all(
+                                      color: tokens.navCapsuleBorder,
+                                      width: 1.0,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x88000000),
+                                        blurRadius: 18,
+                                        offset: Offset(0, 8),
+                                      ),
+                                    ],
                                   ),
-                                  boxShadow: const [],
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceAround,
-                                  children: isAdminMode
+                                  child: Stack(
+                                    children: [
+                                      // Subtle top metallic hairline along the capsule crown
+                                      Positioned(
+                                        top: 0,
+                                        left: 24,
+                                        right: 24,
+                                        height: 1.0,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                tokens.navTopHairline
+                                                    .withValues(alpha: 0.0),
+                                                tokens.navTopHairline,
+                                                tokens.navTopHairline
+                                                    .withValues(alpha: 0.0),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceAround,
+                                    children: isAdminMode
                                       ? [
                                           _buildNavItem(
                                             context,
@@ -900,9 +930,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
                                             activeIcon: Icons.person_rounded,
                                             label: 'Passport',
                                           ),
-                                        ],
-                                ),
+                                    ],
+                                  ),
+                                ],
                               ),
+                            );
+                              },
                             ),
                           ),
                         ),
@@ -924,6 +957,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     required String label,
   }) {
     final isSelected = activeTabIndex == index;
+    final tokens = ArmSphereThemeTokens.of(context);
 
     return Expanded(
       child: Semantics(
@@ -941,20 +975,22 @@ class _MainShellScreenState extends State<MainShellScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(0x24E23B3B)
+                      ? tokens.navActiveFill
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: isSelected
-                        ? const Color(0xFFE23B3B)
+                        ? tokens.navActiveBorder
                         : Colors.transparent,
-                    width: 1.3,
+                    width: 1.2,
                   ),
                   boxShadow: const [],
                 ),
@@ -962,12 +998,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   isSelected ? activeIcon : icon,
                   size: 22,
                   color: isSelected
-                      ? const Color(0xFFD4AF37)
-                      : const Color(0xFFF1F5F9),
+                      ? tokens.navActiveIcon
+                      : tokens.navInactiveIcon,
                   shadows: const [
                     Shadow(
-                      color: Color(0xFF000000),
-                      blurRadius: 6,
+                      color: Color(0xB3000000),
+                      blurRadius: 4,
                       offset: Offset(0, 1),
                     ),
                   ],
@@ -987,12 +1023,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           isSelected ? FontWeight.w700 : FontWeight.w600,
                       letterSpacing: 0.3,
                       color: isSelected
-                          ? const Color(0xFFFFFFFF)
-                          : const Color(0xFFF1F5F9),
+                          ? tokens.textPure
+                          : tokens.navInactiveIcon,
                       shadows: const [
                         Shadow(
-                          color: Color(0xFF000000),
-                          blurRadius: 6,
+                          color: Color(0xB3000000),
+                          blurRadius: 4,
                           offset: Offset(0, 1),
                         ),
                       ],

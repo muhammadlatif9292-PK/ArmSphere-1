@@ -7,7 +7,6 @@ import 'package:mobile/core/providers/live_matches_provider.dart';
 import 'package:mobile/core/providers/rankings_provider.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/core/widgets/elevated_action_card.dart';
 import 'package:mobile/features/athlete/screens/athlete_screens.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 
@@ -131,6 +130,7 @@ Future<void> _pumpDashboard(
         'rightArmElo': 1500,
         'leftArmElo': 1480,
         'armDominance': 'Right Arm',
+        'isVerified': true,
       };
 
   await tester.pumpWidget(
@@ -156,7 +156,7 @@ Future<void> _pumpDashboard(
             .overrideWith((ref) async => prs ?? <Map<String, dynamic>>[]),
       ],
       child: MaterialApp(
-        theme: AppTheme.darkTheme,
+        theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -286,23 +286,18 @@ void main() {
   });
 
   group('AthleteDashboardScreen intelligence deck + arm selector', () {
-    testWidgets('deck tabs switch content and keep their labels',
+    testWidgets('deck tabs switch content and keep their labels (MYTH-03 2-tab deck)',
         (tester) async {
       await _pumpDashboard(tester);
 
       expect(find.byType(IntelligenceDeckTabBar), findsOneWidget);
-      for (final label in _labels) {
-        expect(_deckTab(label), findsOneWidget);
-      }
+      expect(_deckTab('Recent Bouts'), findsOneWidget);
+      expect(_deckTab('Global Top 3'), findsOneWidget);
+      expect(_deckTab('Tournaments'), findsNothing);
       expect(find.text('No verified bouts yet'), findsOneWidget);
 
-      await tester.ensureVisible(_deckTab('Tournaments'));
+      await tester.ensureVisible(_deckTab('Global Top 3'));
       await tester.pump();
-      await tester.tap(_deckTab('Tournaments'));
-      await tester.pump();
-      expect(find.text('No tournaments scheduled'), findsOneWidget);
-      expect(find.text('No verified bouts yet'), findsNothing);
-
       await tester.tap(_deckTab('Global Top 3'));
       await tester.pump();
       expect(find.text('Rankings data unavailable'), findsOneWidget);
@@ -325,19 +320,16 @@ void main() {
       expect(_semanticsFor(tester, 'Right arm').properties.selected, isTrue);
       expect(_semanticsFor(tester, 'Left arm').properties.selected, isFalse);
 
-      final target = find
-          .ancestor(
-              of: find.text('LEFT'), matching: find.byType(GestureDetector))
-          .first;
+      final target = find.byKey(const ValueKey<String>('arena_arm_pill_left'));
       expect(tester.getSize(target).height, greaterThanOrEqualTo(34.0));
 
-      await tester.ensureVisible(find.text('LEFT'));
+      await tester.ensureVisible(target);
       await tester.pump();
-      await tester.tap(find.text('LEFT'));
-      await tester.pump();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
 
       expect(find.text('1480'), findsOneWidget);
-      expect(find.text('1500'), findsNothing);
+      expect(find.text('1500'), findsOneWidget); // shown in alternate-arm strip
       expect(_semanticsFor(tester, 'Left arm').properties.selected, isTrue);
       expect(_semanticsFor(tester, 'Right arm').properties.selected, isFalse);
 
@@ -355,36 +347,36 @@ void main() {
     });
   });
 
-  group('Sanctioned Arena Radar header and background scaling', () {
+  group('MYTH-03 legacy redundant surfaces removed', () {
     for (final scale in [1.0, 1.4, 2.0]) {
-      testWidgets('radar renders cleanly without overflow at ${scale}x text',
+      testWidgets('no Radar banner, Quick Commands, or Referee switch at ${scale}x text',
           (tester) async {
         await _pumpDashboard(tester, textScale: scale);
         expect(tester.takeException(), isNull);
 
-        expect(find.text('SANCTIONED ARENA RADAR'), findsOneWidget);
-        expect(find.text('Championship Arena Active'), findsOneWidget);
-        expect(find.text('Explore'), findsOneWidget);
+        expect(find.text('SANCTIONED ARENA RADAR'), findsNothing);
+        expect(find.text('QUICK COMMANDS'), findsNothing);
+        expect(find.text('Switch to Referee Mode'), findsNothing);
 
         await _disposeDashboard(tester);
       });
     }
   });
 
-  group('Recovery status empty state and accessibility semantics', () {
+  group('9-lift Training & PRs empty state and accessibility semantics', () {
     testWidgets(
-        'shows compact No Data and Tap to log with semantics when empty',
+        'shows 9 Armwrestling Lifts empty state without Big 5 copy and exposes tap semantics',
         (tester) async {
       final handle = tester.ensureSemantics();
       await _pumpDashboard(tester, trainingLogs: []);
 
-      expect(find.text('Log Big 5 PRs'), findsOneWidget);
-      expect(find.text('Log & track Big 5 PRs'), findsOneWidget);
-      expect(find.text('Data Unavailable'), findsNothing);
+      expect(find.text('9 Armwrestling Lifts'), findsOneWidget);
+      expect(find.text('Log & track your 9 puller PRs'), findsOneWidget);
+      expect(find.textContaining('Big 5'), findsNothing);
 
       expect(
         find.bySemanticsLabel(
-            'Recovery data unavailable. Tap to log training.'),
+            '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -400,46 +392,17 @@ void main() {
       ]);
 
       expect(find.text('2 Logged'), findsOneWidget);
-      expect(find.text('Last: Today'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _disposeDashboard(tester);
     });
 
     for (final scale in [1.0, 1.4, 2.0]) {
-      testWidgets('recovery card renders without overflow at ${scale}x text',
+      testWidgets('training card renders without overflow at ${scale}x text',
           (tester) async {
         await _pumpDashboard(tester, textScale: scale, trainingLogs: []);
         expect(tester.takeException(), isNull);
-        expect(find.text('Log Big 5 PRs'), findsOneWidget);
-        await _disposeDashboard(tester);
-      });
-    }
-  });
-
-  group('Quick commands grid responsiveness', () {
-    for (final scale in [1.0, 1.4, 2.0, 2.5]) {
-      testWidgets('renders all commands without overflow at ${scale}x text',
-          (tester) async {
-        await _pumpDashboard(tester, textScale: scale);
-
-        final labels = [
-          'Tournaments',
-          'Training Log',
-          'Clubs & Teams',
-          'Messages',
-        ];
-
-        for (final label in labels) {
-          final finder = find.descendant(
-            of: find.byType(GridView),
-            matching: find.text(label),
-          );
-          await tester.ensureVisible(finder);
-          await tester.pump();
-          expect(finder, findsOneWidget);
-        }
-
-        expect(tester.takeException(), isNull);
+        expect(find.text('9 Armwrestling Lifts'), findsOneWidget);
         await _disposeDashboard(tester);
       });
     }
@@ -769,7 +732,7 @@ void main() {
       await _pumpDashboard(tester, width: 600);
 
       final eloNumFinder = find.text('1500');
-      final eloBadgeFinder = find.text('PROVISIONAL');
+      final eloBadgeFinder = find.text('OFFICIAL');
 
       final eloWrapFinder =
           find.ancestor(of: eloNumFinder, matching: find.byType(Wrap)).first;
@@ -782,56 +745,13 @@ void main() {
       // Verify intended ordering: rating number precedes status badge
       expect(eloNumRect.right, lessThan(eloBadgeRect.left));
 
-      // Assert meaningful minimum gap between rating and badge (Claude threshold > 8.5dp).
-      // If the Wrap shrink-wrapped, the gap would only be spacing: 8.0dp.
+      // Assert meaningful minimum gap between rating and badge.
       expect(eloBadgeRect.left - eloNumRect.right, greaterThan(8.5));
 
       // ELO number sits at the left boundary of the wrap
       expect(eloNumRect.left - eloWrapRect.left, lessThan(5.0));
-      // Provisional badge aligns with the right boundary of the wrap
+      // Official badge aligns with the right boundary of the wrap
       expect(eloWrapRect.right - eloBadgeRect.right, lessThan(5.0));
-
-      expect(tester.takeException(), isNull);
-      await _disposeDashboard(tester);
-    });
-
-    testWidgets(
-        'Arena Schedule header and STANDBY tag stay inside left 58% safe zone without overlapping',
-        (tester) async {
-      await _pumpDashboard(tester, width: 360);
-
-      final standbyFinder = find.text('STANDBY');
-      await tester.ensureVisible(standbyFinder);
-      await tester.pump();
-
-      final cardRect = tester.getRect(
-        find.ancestor(of: standbyFinder, matching: find.byType(ClipRRect)).first,
-      );
-
-      final standbyWrapFinder =
-          find.ancestor(of: standbyFinder, matching: find.byType(Wrap)).first;
-      final standbyWrapRect = tester.getRect(standbyWrapFinder);
-
-      final scheduleHeaderFinder = find
-          .ancestor(
-            of: find.text('ARENA SCHEDULE'),
-            matching: find.byType(FittedBox),
-          )
-          .first;
-      final scheduleHeaderRect = tester.getRect(scheduleHeaderFinder);
-
-      final standbyBadgeRect = tester.getRect(find
-          .ancestor(of: standbyFinder, matching: find.byType(Container))
-          .first);
-
-      // Both header and STANDBY tag stay strictly inside the left 58% dark safe zone
-      final safeZoneRightEdge = cardRect.left + cardRect.width * 0.60;
-      expect(scheduleHeaderRect.right, lessThanOrEqualTo(safeZoneRightEdge));
-      expect(standbyBadgeRect.right, lessThanOrEqualTo(safeZoneRightEdge));
-
-      // Header aligns with left edge of wrap and never overlaps STANDBY badge
-      expect(scheduleHeaderRect.left - standbyWrapRect.left, lessThan(5.0));
-      expect(scheduleHeaderRect.overlaps(standbyBadgeRect), isFalse);
 
       expect(tester.takeException(), isNull);
       await _disposeDashboard(tester);
@@ -887,7 +807,7 @@ void main() {
     }
 
     testWidgets(
-        'recovery card exposes SemanticsAction.tap and button flag in populated state',
+        'training card exposes SemanticsAction.tap and button flag in populated state',
         (tester) async {
       final handle = tester.ensureSemantics();
       await _pumpDashboard(tester, trainingLogs: [
@@ -895,7 +815,7 @@ void main() {
       ]);
 
       final cardFinder = find.bySemanticsLabel(
-        'Recovery status: 1 Logged. Last activity: Today. Tap to view training log.',
+        '1 training sessions logged. Today. Tap to view training log.',
       );
       expect(cardFinder, findsOneWidget);
 
@@ -909,7 +829,7 @@ void main() {
     });
 
     testWidgets(
-        'recovery card handles null/unparseable date without "nulld ago" in semantics',
+        'training card handles null/unparseable date without "nulld ago" in semantics',
         (tester) async {
       final handle = tester.ensureSemantics();
       await _pumpDashboard(tester, trainingLogs: [
@@ -917,7 +837,7 @@ void main() {
       ]);
 
       final cardFinder = find.bySemanticsLabel(
-        'Recovery status: 1 Logged. Last activity: Activity tracked. Tap to view training log.',
+        '1 training sessions logged. Activity tracked. Tap to view training log.',
       );
       expect(cardFinder, findsOneWidget);
 
@@ -934,13 +854,13 @@ void main() {
     });
 
     testWidgets(
-        'recovery card exposes SemanticsAction.tap and button flag in empty state',
+        'training card exposes SemanticsAction.tap and button flag in empty state',
         (tester) async {
       final handle = tester.ensureSemantics();
       await _pumpDashboard(tester, trainingLogs: []);
 
       final cardFinder = find.bySemanticsLabel(
-        'Recovery data unavailable. Tap to log training.',
+        '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.',
       );
       expect(cardFinder, findsOneWidget);
 
@@ -954,57 +874,9 @@ void main() {
     });
   });
 
-  group('Quick commands vertical spacing to Personal Records', () {
-    testWidgets(
-        'GridView padding is zero and clearance from final grid tile to PRs header remains 24dp under ambient dock padding',
-        (tester) async {
-      final prsData = [
-        {'exerciseType': 'BICEP_CURL', 'weightKg': 65},
-      ];
-      // Ambient bottom padding of 82.0dp simulates the shell navigation dock
-      await _pumpDashboard(
-        tester,
-        prs: prsData,
-        mediaQueryPadding: const EdgeInsets.only(bottom: 82.0),
-      );
-
-      final grid = tester.widget<GridView>(find.byType(GridView));
-      expect(grid.padding, EdgeInsets.zero);
-
-      final prsHeaderFinder = find.text('PERSONAL RECORDS & LIFTS');
-      await tester.ensureVisible(prsHeaderFinder);
-      await tester.pump();
-
-      // Locate the final grid tile ('Messages' ElevatedActionCard)
-      final lastTileFinder = find
-          .ancestor(
-            of: find.text('Messages'),
-            matching: find.byType(ElevatedActionCard),
-          )
-          .first;
-      expect(lastTileFinder, findsOneWidget);
-
-      final lastTileRect = tester.getRect(lastTileFinder);
-      final prsRect = tester.getRect(prsHeaderFinder);
-      final gridRect = tester.getRect(find.byType(GridView));
-
-      // Measure directly from the bottom edge of the final grid tile to the top edge of the PRs header.
-      // Confirms the actual spacing remains exactly 24dp and does not expand to 24 + 82 = 106dp
-      // which would occur if GridView inherited ambient bottom padding into its viewport.
-      expect(prsRect.top - lastTileRect.bottom, closeTo(24.0, 1.0));
-
-      // Also verify GridView boundary alignment
-      expect(prsRect.top - gridRect.bottom, closeTo(24.0, 1.0));
-      expect(gridRect.bottom - lastTileRect.bottom, closeTo(0.0, 1.0));
-
-      expect(tester.takeException(), isNull);
-      await _disposeDashboard(tester);
-    });
-  });
-
   group('Titanium Luxe Stage 1 Athlete Identity Banner Refinements', () {
     testWidgets(
-        'Athlete displayName supports up to 3 lines and renders cleanly at 2.0x text scale on 360dp width',
+        'Athlete displayName uses static non-marquee 2-line wrap cleanly at 2.0x text scale on 360dp width',
         (tester) async {
       await _pumpDashboard(
         tester,
@@ -1022,8 +894,8 @@ void main() {
       expect(nameFinder, findsOneWidget);
 
       final Text textWidget = tester.widget<Text>(nameFinder);
-      expect(textWidget.maxLines, 3,
-          reason: 'displayName must allow up to 3 lines for accessibility');
+      expect(textWidget.maxLines, 2,
+          reason: 'MYTH-03 static hero displayName wraps cleanly to 2 lines');
 
       final RenderParagraph paragraph =
           tester.renderObject<RenderParagraph>(nameFinder);
@@ -1138,148 +1010,9 @@ void main() {
   });
 
   // ---------------------------------------------------------------------------
-  // Stage 2: live fight card + dual-arm ELO rail
+  // Stage 2: dual-arm ELO rail + 9-lift Training & PRs card
   // ---------------------------------------------------------------------------
-  group('Stage 2 live fight card + dual-arm ELO rail', () {
-    const aName = 'Tariq "The Titan" Malik';
-    const bName = 'Denis Cyplenkov';
-
-    Map<String, dynamic> liveMatch({
-      String status = 'SCHEDULED',
-      Map<String, dynamic> extra = const {},
-    }) =>
-        {
-          'id': 'match_live',
-          'status': status,
-          'athleteAId': 'profile_1',
-          'athleteAName': aName,
-          'athleteBName': bName,
-          ...extra,
-        };
-
-    testWidgets('header chips spread to the edges instead of shrink-wrapping',
-        (tester) async {
-      await _pumpDashboard(tester, width: 412, matches: [
-        liveMatch(extra: {
-          'tableName': 'Table 1',
-          'tournamentName': 'East vs West 12'
-        }),
-      ]);
-
-      final headline = find.text('UPCOMING BOUT');
-      final fightCard =
-          find.ancestor(of: headline, matching: find.byType(Container));
-      final chip =
-          find.descendant(of: fightCard, matching: find.text('SCHEDULED'));
-      expect(headline, findsOneWidget);
-      expect(chip, findsOneWidget);
-      await tester.ensureVisible(headline);
-      await tester.pump();
-
-      final headlineRect = tester.getRect(
-          find.ancestor(of: headline, matching: find.byType(Row)).first);
-      final chipRect = tester.getRect(
-          find.ancestor(of: chip, matching: find.byType(Container)).first);
-      // A shrink-wrapped Wrap leaves exactly the 8dp spacing between them.
-      expect(chipRect.left - headlineRect.right, greaterThan(8.5));
-
-      expect(tester.takeException(), isNull);
-      await _disposeDashboard(tester);
-    });
-
-    testWidgets(
-        'headline follows the real status; no "LIVE" claim for scheduled bouts',
-        (tester) async {
-      const cases = <String, List<String>>{
-        'SCHEDULED': ['UPCOMING BOUT', 'SCHEDULED'],
-        'IN_PROGRESS': ['LIVE NOW', 'IN PROGRESS'],
-        'CALLED': ['CALLED TO TABLE', 'CALLED'],
-        'READY': ['READY', 'READY'],
-      };
-      for (final entry in cases.entries) {
-        await _pumpDashboard(tester, matches: [liveMatch(status: entry.key)]);
-        expect(find.text('LIVE ARENA BOUT'), findsNothing, reason: entry.key);
-        expect(find.text(entry.value[0]), findsWidgets, reason: entry.key);
-        expect(find.text(entry.value[1]), findsWidgets, reason: entry.key);
-        expect(find.text(entry.key),
-            entry.key.contains('_') ? findsNothing : findsWidgets,
-            reason: 'raw status with underscore must not be shown');
-        await _disposeDashboard(tester);
-      }
-    });
-
-    testWidgets(
-        'table line is real data only: no doubled "Table", no invented table or tournament',
-        (tester) async {
-      await _pumpDashboard(tester, matches: [
-        liveMatch(extra: {
-          'tableName': 'Table 1',
-          'tournamentName': 'East vs West 12'
-        }),
-      ]);
-      expect(find.text('Table 1 • East vs West 12'), findsOneWidget);
-      expect(find.textContaining('Table Table'), findsNothing);
-      await _disposeDashboard(tester);
-
-      await _pumpDashboard(tester, matches: [
-        liveMatch(extra: {'tableNumber': 7})
-      ]);
-      expect(find.text('Table 7'), findsOneWidget);
-      await _disposeDashboard(tester);
-
-      // No table and no tournament in the data -> nothing is invented.
-      await _pumpDashboard(tester, matches: [liveMatch()]);
-      expect(find.textContaining('Table '), findsNothing);
-      expect(find.text('Sanctioned Tournament'), findsNothing);
-      expect(find.text('VIEW BRACKET'), findsOneWidget);
-      await _disposeDashboard(tester);
-    });
-
-    testWidgets('fighter names allow two lines and stack at large text scales',
-        (tester) async {
-      await _pumpDashboard(tester, matches: [liveMatch()]);
-      expect(tester.widget<Text>(find.text(aName)).maxLines, 2);
-      expect(tester.widget<Text>(find.text(bName)).maxLines, 2);
-      await tester.ensureVisible(find.text(aName));
-      await tester.pump();
-      var a = tester.getRect(find.text(aName));
-      var b = tester.getRect(find.text(bName));
-      expect(a.bottom > b.top && b.bottom > a.top, isTrue,
-          reason: 'side by side at 1.0x (vertical ranges overlap)');
-      await _disposeDashboard(tester);
-
-      for (final scale in [1.4, 2.0]) {
-        await _pumpDashboard(tester, textScale: scale, matches: [liveMatch()]);
-        await tester.ensureVisible(find.text(aName));
-        await tester.pump();
-        a = tester.getRect(find.text(aName));
-        b = tester.getRect(find.text(bName));
-        expect(a.bottom <= b.top, isTrue, reason: 'stacked at ${scale}x');
-        expect(tester.takeException(), isNull,
-            reason: 'no overflow at ${scale}x');
-        await _disposeDashboard(tester);
-      }
-    });
-
-    testWidgets(
-        'VIEW BRACKET keeps a >=36dp target and exposes button semantics',
-        (tester) async {
-      final handle = tester.ensureSemantics();
-      await _pumpDashboard(tester, matches: [liveMatch()]);
-
-      final cta = find.text('VIEW BRACKET');
-      await tester.ensureVisible(cta);
-      await tester.pump();
-      final box =
-          find.ancestor(of: cta, matching: find.byType(Container)).first;
-      expect(tester.getSize(box).height, greaterThanOrEqualTo(36.0));
-      expect(_semanticsFor(tester, 'View bracket').properties.button, isTrue);
-      expect(tester.takeException(), isNull);
-
-      handle.dispose();
-      await _disposeDashboard(tester);
-    });
-
+  group('Stage 2 dual-arm ELO rail and training preview', () {
     testWidgets('ELO rail no longer draws a fake trend line', (tester) async {
       await _pumpDashboard(tester);
       expect(
@@ -1323,14 +1056,14 @@ void main() {
         'rightArmElo': 2150,
         'leftArmElo': 1980,
       });
-      expect(find.text('LEFT  1980', findRichText: true), findsOneWidget);
+      expect(find.text('1980'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('LEFT'));
+      final leftPill = find.byKey(const ValueKey<String>('arena_arm_pill_left'));
+      await tester.ensureVisible(leftPill);
       await tester.pump();
-      await tester.tap(find.text('LEFT'));
-      await tester.pump();
-      expect(find.text('RIGHT  2150', findRichText: true), findsOneWidget);
-      expect(find.text('LEFT  1980', findRichText: true), findsNothing);
+      await tester.tap(leftPill);
+      await tester.pumpAndSettle();
+      expect(find.text('2150'), findsOneWidget);
       await _disposeDashboard(tester);
 
       // Only the right-arm rating exists; the generic rating must not be
@@ -1340,12 +1073,11 @@ void main() {
         'rightArmElo': 2150,
         'eloRating': 1400,
       });
-      expect(find.textContaining('1400', findRichText: true), findsNothing);
-      expect(find.textContaining('LEFT  ', findRichText: true), findsNothing);
+      expect(find.text('1400'), findsNothing);
       await _disposeDashboard(tester);
     });
 
-    testWidgets('populated Recovery card stacks icon over text at large scales',
+    testWidgets('populated Training card stacks icon over text at large scales',
         (tester) async {
       final logs = [
         {'date': DateTime.now().toIso8601String(), 'exercise': 'curl'},
@@ -1353,7 +1085,7 @@ void main() {
       ];
       Finder badge() => find
           .ancestor(
-            of: find.byIcon(Icons.fitness_center),
+            of: find.byIcon(Icons.fitness_center_rounded),
             matching: find.byType(Container),
           )
           .first;
@@ -1381,17 +1113,19 @@ void main() {
     });
 
     testWidgets(
-        'fight card and ELO rail survive 1.0x / 1.4x / 2.0x on a 360dp phone',
+        'Next Competition card and ELO rail survive 1.0x / 1.4x / 2.0x on a 360dp phone',
         (tester) async {
       for (final scale in [1.0, 1.4, 2.0]) {
-        await _pumpDashboard(tester, textScale: scale, matches: [
-          liveMatch(status: 'IN_PROGRESS', extra: {
-            'tableName': 'Table 1',
-            'tournamentName': 'East vs West 12',
-          }),
+        await _pumpDashboard(tester, textScale: scale, tournaments: [
+          {
+            'id': 'evt_1',
+            'name': 'East vs West 12',
+            'status': 'REGISTRATION_OPEN',
+            'startDate': DateTime.now()
+                .add(const Duration(days: 10))
+                .toIso8601String(),
+          },
         ]);
-        await tester.ensureVisible(find.text('VIEW BRACKET'));
-        await tester.pump();
         expect(tester.takeException(), isNull, reason: '${scale}x');
         await _disposeDashboard(tester);
       }
@@ -1435,14 +1169,14 @@ void main() {
     Finder semanticsStartingWith(String prefix) => find.byWidgetPredicate(
         (w) => w is Semantics && (w.properties.label ?? '').startsWith(prefix));
 
-    testWidgets('deck tabs use the bevelled plate shape', (tester) async {
+    testWidgets('deck tabs use the bevelled plate shape (2 MYTH-03 tabs)', (tester) async {
       await _pumpDashboard(tester);
       final tabs = find.descendant(
         of: find.byType(IntelligenceDeckTabBar),
         matching: find.byType(AnimatedContainer),
       );
-      expect(tabs, findsNWidgets(3));
-      for (var i = 0; i < 3; i++) {
+      expect(tabs, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
         final decoration =
             tester.widget<AnimatedContainer>(tabs.at(i)).decoration;
         expect(decoration, isA<ShapeDecoration>());
@@ -1528,36 +1262,6 @@ void main() {
     });
 
     testWidgets(
-        'tournament rows show a date plate only when a real date exists',
-        (tester) async {
-      await _pumpDashboard(tester, tournaments: [
-        {
-          'name': 'National Armwrestling Championship 2026',
-          'startDate': '2026-11-14T00:00:00Z',
-          'city': 'Lahore',
-          'venue': 'Expo Center Hall 2',
-        },
-        {'name': 'No Date Open', 'city': 'Dubai'},
-      ]);
-      await tester.ensureVisible(_deckTab('Tournaments'));
-      await tester.pump();
-      await tester.tap(_deckTab('Tournaments'));
-      await tester.pump();
-
-      expect(find.text('NOV'), findsOneWidget);
-      expect(find.text('14'), findsOneWidget);
-      expect(find.text('Lahore • Expo Center Hall 2'), findsOneWidget);
-      expect(find.text('Dubai'), findsOneWidget);
-      expect(
-        semanticsStartingWith(
-            'National Armwrestling Championship 2026, 14 Nov 2026, Lahore'),
-        findsOneWidget,
-      );
-      expect(semanticsStartingWith('No Date Open, Dubai'), findsOneWidget);
-      await _disposeDashboard(tester);
-    });
-
-    testWidgets(
         'ranking rows show real ELO and club only; no "-- ELO" or "Independent"',
         (tester) async {
       await _pumpDashboard(tester, rankings: [
@@ -1592,22 +1296,15 @@ void main() {
       await _disposeDashboard(tester);
     });
 
-    testWidgets('all three tabs survive 1.0x / 1.4x / 2.0x on a 360dp phone',
+    testWidgets('both MYTH-03 activity tabs survive 1.0x / 1.4x / 2.0x on a 360dp phone',
         (tester) async {
+      const myth03Tabs = ['Recent Bouts', 'Global Top 3'];
       for (final scale in [1.0, 1.4, 2.0]) {
-        for (final tab in _labels) {
+        for (final tab in myth03Tabs) {
           await _pumpDashboard(
             tester,
             textScale: scale,
             matches: history,
-            tournaments: [
-              {
-                'name': 'National Armwrestling Championship 2026',
-                'startDate': '2026-11-14T00:00:00Z',
-                'city': 'Lahore',
-                'venue': 'Expo Center Hall 2',
-              },
-            ],
             rankings: [
               {
                 'athleteName': 'John Brzenk',
