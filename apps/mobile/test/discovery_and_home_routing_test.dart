@@ -335,8 +335,15 @@ void main() {
       expect(find.text('Muhammad Latif'), findsOneWidget);
       expect(find.text('1000 ELO'), findsOneWidget);
 
-      // Verify framed empty state banners render cleanly
-      expect(find.text('Tournaments'), findsWidgets);
+      // Curated sections render on the All tab only when populated, so with
+      // empty tournament data the framed empty state lives on the dedicated
+      // Tournaments category tab.
+      await tester
+          .tap(find.byKey(const ValueKey<String>('discover_category_tournaments')));
+      await tester.pumpAndSettle();
+
+      // Verify framed empty state banner renders cleanly on the Tournaments tab
+      expect(find.text('Tournaments'), findsOneWidget);
       expect(find.text('No upcoming tournaments'), findsOneWidget);
     });
   });
