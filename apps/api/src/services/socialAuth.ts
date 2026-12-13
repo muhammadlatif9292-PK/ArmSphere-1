@@ -22,11 +22,10 @@ function bufferToBase64Url(buf: Buffer): string {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-interface JwkKey extends crypto.JsonWebKey {
+// Newer @types/node exposes the WebCrypto JWK type at `crypto.webcrypto.JsonWebKey`
+// (`crypto.JsonWebKey` is not exported); `kid` is JOSE-only, so it is added here.
+interface JwkKey extends crypto.webcrypto.JsonWebKey {
   kid?: string;
-  kty?: string;
-  alg?: string;
-  use?: string;
 }
 
 interface JwksCacheEntry {

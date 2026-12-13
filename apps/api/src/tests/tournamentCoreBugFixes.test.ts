@@ -25,6 +25,7 @@ function authHeader(role: UserRole, userId: string) {
 
 describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats & Strict Division Sync", () => {
   beforeEach(() => {
+    const verifiedAt = new Date();
     testDbStore.organizations = [
       {
         id: UUID_ORG,
@@ -68,6 +69,9 @@ describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats &
         fullName: "Usman Tariq",
         role: UserRole.ATHLETE,
         city: "Lahore",
+        phoneVerificationStatus: "VERIFIED",
+        phoneVerifiedAt: verifiedAt,
+        verificationStatus: "VERIFIED",
       },
       {
         id: UUID_USER_B,
@@ -75,7 +79,17 @@ describe("Master Directive Part 1: Stage 01 Referee Persistence, Real DB Stats &
         fullName: "Saad Unaffiliated",
         role: UserRole.ATHLETE,
         city: "Islamabad",
+        phoneVerificationStatus: "VERIFIED",
+        phoneVerifiedAt: verifiedAt,
+        verificationStatus: "VERIFIED",
       },
+    ];
+
+    // Official event registration requires verified phone + admin-approved identity
+    // (IdentityVerificationService.assertOfficialEventEligibility)
+    testDbStore.athleteVerifications = [
+      { id: "iv-user-a", athleteId: UUID_USER_A, status: "VERIFIED", verifiedAt, dateOfBirth: "1996-05-10" },
+      { id: "iv-user-b", athleteId: UUID_USER_B, status: "VERIFIED", verifiedAt, dateOfBirth: "1995-03-20" },
     ];
 
     testDbStore.athleteClubs = [
