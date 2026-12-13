@@ -7,6 +7,7 @@ import '../../../core/api/offline_sync.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/dependency_providers.dart';
+import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
@@ -24,6 +25,7 @@ import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
 import '../services/tournament_offline_store.dart';
+import '../widgets/pkr_payment_widgets.dart';
 import 'tournament_screens.dart';
 
 class EventRegistrationScreen extends ConsumerStatefulWidget {
@@ -50,7 +52,9 @@ class _EventRegistrationScreenState
   String _armChoice = 'RIGHT';
   int _guestCount = 0;
   bool _isLoading = false;
+  bool _isSubmittingPayment = false;
   bool _didHydrateSelection = false;
+  String? _activePaidRegistrationId;
 
   String _currentAthleteId() {
     final profile = ref.read(athleteProfileProvider).valueOrNull;
@@ -257,14 +261,17 @@ class _EventRegistrationScreenState
         2;
   }
 
-  Future<void> _submit({required bool isUpdating}) async {
+  Future<void> _submit({
+    required bool isUpdating,
+    required int entryFeePkr,
+  }) async {
     if (_formKey.currentState != null && !_formKey.currentState!.validate()) {
       return;
     }
     if (_selectedWeightClass.trim().isEmpty) return;
 
-    // Pre-submit verification check: do not queue or falsely confirm
-    // applications for athletes who have not completed Tier 1 + Tier 2.
+    // Pre-submit verification check (WO-02 ALWAYS FIRST): do not queue or
+    // falsely confirm applications for athletes who have not completed Tier 1 + Tier 2.
     final allowed = await ensureOfficialEventVerified(
       context: context,
       ref: ref,
@@ -320,14 +327,17 @@ class _EventRegistrationScreenState
         (authProfile?['prKg'] as num?)?.toDouble();
 
     bool backendSucceeded = false;
+    Map<String, dynamic>? backendResponse;
     try {
-      await ref.read(tournamentProvider.notifier).registerAthlete(
+      backendResponse = await ref.read(tournamentProvider.notifier).registerAthlete(
             eventId: widget.tournamentId,
             athleteId: athleteId,
             division: _selectedDivision,
             divisionId: _selectedDivisionId,
             weightClass: _selectedWeightClass,
             arm: _armChoice,
+            guestCount: _guestCount,
+            paymentMethod: entryFeePkr > 0 ? 'PKR_MANUAL' : null,
           );
       backendSucceeded = true;
     } on DioException catch (e) {
@@ -386,15 +396,44 @@ class _EventRegistrationScreenState
           prKg: realPrKg,
         );
 
-    if (mounted) setState(() => _isLoading = false);
+    final createdRegId =
+        (backendResponse?['id'] ?? backendResponse?['registrationId'])
+            ?.toString()
+            .trim();
+    final backendStatus =
+        (backendResponse?['status'] ?? '').toString().trim().toUpperCase();
+    final requiresManualPaymentStep = entryFeePkr > 0 &&
+        (backendResponse?['paymentRequired'] == true ||
+            backendStatus == 'PENDING_PAYMENT');
+
+    if (mounted) {
+      setState(() {
+        _isLoading = false;
+        if (createdRegId != null && createdRegId.isNotEmpty) {
+          _activePaidRegistrationId = createdRegId;
+        }
+      });
+    }
 
     ref.invalidate(eventDetailProvider(widget.tournamentId));
     ref.invalidate(myRegistrationsProvider);
     ref.invalidate(eventRegistrationsProvider(widget.tournamentId));
+    ref.invalidate(athletePaymentOptionsProvider(widget.tournamentId));
     ref.invalidate(tournamentProvider);
 
     if (!mounted) return;
     final armDisplay = ArmSphereFormatters.formatArmLabel(_armChoice);
+
+    if (requiresManualPaymentStep && !isUpdating) {
+      showCrystalSnackBar(
+        context,
+        message:
+            'Division saved • Complete PKR payment below (${formatPkrAmount(entryFeePkr)})',
+        type: CrystalToastType.info,
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       CrystalSnackBar(
         content: Text(
@@ -408,6 +447,62 @@ class _EventRegistrationScreenState
     );
     if (context.canPop()) {
       context.pop(localEntry);
+    }
+  }
+
+  Future<void> _submitManualPkrPayment({
+    required String registrationId,
+    required PkrPaymentSubmitPayload payload,
+  }) async {
+    setState(() => _isSubmittingPayment = true);
+    try {
+      final repo = ref.read(tournamentRepositoryProvider);
+      await repo.submitManualPkrPayment(
+        eventId: widget.tournamentId,
+        registrationId: registrationId,
+        paymentMethod: payload.paymentMethod,
+        transactionReference: payload.transactionReference,
+        receiptImageBase64: payload.receiptImageBase64,
+        receiptMimeType: payload.receiptMimeType,
+        receiptFileName: payload.receiptFileName,
+      );
+      ref.invalidate(athletePaymentOptionsProvider(widget.tournamentId));
+      ref.invalidate(myRegistrationsProvider);
+      ref.invalidate(eventRegistrationsProvider(widget.tournamentId));
+      ref.invalidate(eventDetailProvider(widget.tournamentId));
+      ref.invalidate(tournamentProvider);
+      if (!mounted) return;
+      showCrystalSnackBar(
+        context,
+        message: payload.paymentMethod == 'CASH_AT_VENUE'
+            ? 'Cash at Venue selected — pay at check-in desk to finalize entry.'
+            : 'Payment proof submitted for organizer verification.',
+        type: CrystalToastType.success,
+      );
+    } on DioException catch (e) {
+      final msg = e.response?.data is Map
+          ? ((e.response!.data as Map)['error'] ??
+                  (e.response!.data as Map)['message'] ??
+                  e.message)
+              .toString()
+          : (e.message ?? 'Could not submit payment proof.');
+      if (mounted) {
+        showCrystalSnackBar(
+          context,
+          message: msg,
+          type: CrystalToastType.error,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        showCrystalSnackBar(
+          context,
+          message: e.toString().replaceFirst('Exception: ', ''),
+          type: CrystalToastType.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingPayment = false);
     }
   }
 
@@ -489,6 +584,47 @@ class _EventRegistrationScreenState
             }.contains(eventStatus));
 
     final feeLabel = _formatEntryFeeLabel(resolvedEvent);
+    final entryFeePkr = parsePkrFeeFromMaps(resolvedEvent);
+    final isPaidPkrEvent = entryFeePkr > 0;
+    final paymentOptionsAsync = isPaidPkrEvent
+        ? ref.watch(athletePaymentOptionsProvider(widget.tournamentId))
+        : null;
+    final paymentOptionsData = paymentOptionsAsync?.valueOrNull;
+    final paymentOptionReg = paymentOptionsData?['registration'] is Map
+        ? Map<String, dynamic>.from(paymentOptionsData!['registration'] as Map)
+        : null;
+    final latestSubmission = paymentOptionsData?['latestSubmission'] is Map
+        ? Map<String, dynamic>.from(
+            paymentOptionsData!['latestSubmission'] as Map,
+          )
+        : null;
+
+    final effectiveRegistrationForPayment = <String, dynamic>{
+      if (existingRegistration != null) ...existingRegistration,
+      if (paymentOptionReg != null) ...paymentOptionReg,
+      if (latestSubmission != null) ...{
+        if (latestSubmission['status'] != null)
+          'paymentStatus': latestSubmission['status'],
+        if (latestSubmission['rejectionReason'] != null)
+          'paymentRejectionReason': latestSubmission['rejectionReason'],
+      },
+    };
+    final activeRegistrationId = (_activePaidRegistrationId ??
+            paymentOptionReg?['id'] ??
+            existingRegistration?['id'] ??
+            existingRegistration?['registrationId'])
+        ?.toString()
+        .trim();
+    final hasPaidRegRecord = isPaidPkrEvent &&
+        activeRegistrationId != null &&
+        activeRegistrationId.isNotEmpty;
+    final paymentState = hasPaidRegRecord
+        ? resolveRegistrationPaymentState(
+            effectiveRegistrationForPayment,
+            event: resolvedEvent,
+          )
+        : null;
+
     final formatLabel = _formatMatchFormatLabel(resolvedEvent);
     final maxGuests = _resolveMaxGuests(resolvedEvent);
     final appliedList = (resolvedEvent?['appliedAthletes'] is List)
@@ -598,6 +734,24 @@ class _EventRegistrationScreenState
                                       color: tokens.textPure,
                                     ),
                                   ),
+                                  if (paymentState != null &&
+                                      paymentState.status !=
+                                          PkrPaymentUiStatus.free) ...[
+                                    const SizedBox(height: 6),
+                                    PkrPaymentStatusChip(
+                                      paymentState: paymentState,
+                                      compact: true,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Updating your division preserves your existing payment status safely.',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontBody,
+                                        fontSize: 11,
+                                        color: tokens.textSecondary,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -927,6 +1081,64 @@ class _EventRegistrationScreenState
                       isUpdating: isUpdating,
                       isLoading: isEventLoading,
                     ),
+
+                    // Manual PKR Tournament Payment Section (Paid events ONLY; Free 0 PKR bypasses completely)
+                    if (hasPaidRegRecord && paymentState != null) ...[
+                      const SizedBox(height: AppTheme.space16),
+                      if (paymentOptionsAsync != null &&
+                          paymentOptionsAsync.isLoading &&
+                          paymentOptionsData == null)
+                        ForgedSurfaceCard(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              child: CircularProgressIndicator(
+                                color: tokens.primaryAccent,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        PkrPaymentSubmissionPanel(
+                          entryFeePkr: entryFeePkr,
+                          paymentOptions:
+                              paymentOptionsData ?? const <String, dynamic>{},
+                          paymentState: paymentState,
+                          latestSubmission: latestSubmission,
+                          isSubmitting: _isSubmittingPayment,
+                          onSubmitPayment: (payload) => _submitManualPkrPayment(
+                            registrationId: activeRegistrationId!,
+                            payload: payload,
+                          ),
+                        ),
+                    ] else if (isPaidPkrEvent && !isUpdating) ...[
+                      const SizedBox(height: AppTheme.space16),
+                      ForgedSurfaceCard(
+                        edgeAccentColor: tokens.primaryAccent,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 18,
+                              color: tokens.primaryAccent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Paid Tournament (${formatPkrAmount(entryFeePkr)}): after locking your division below, submit your manual PKR transfer receipt (or select Cash at Venue if enabled) for organizer verification.',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontBody,
+                                  fontSize: 12,
+                                  height: 1.4,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -939,21 +1151,27 @@ class _EventRegistrationScreenState
                     ? 'Registration Closed'
                     : (isUpdating
                         ? 'Update Registration'
-                        : 'Apply to Compete — $feeLabel')),
+                        : (isPaidPkrEvent
+                            ? 'Lock Division & Continue to PKR Payment'
+                            : 'Apply to Compete — $feeLabel'))),
             primaryActionIcon: isEventClosedForNewEntry
                 ? Icons.lock_clock_outlined
                 : (isUpdating
                     ? Icons.edit_note_rounded
                     : Icons.how_to_reg_outlined),
             isLoading: _isLoading,
-            disclaimerText:
-                'Verified via your single permanent Profile QR Code at weigh-in, gate & table',
+            disclaimerText: isPaidPkrEvent
+                ? 'Manual PKR verification required before weigh-in clearance'
+                : 'Verified via your single permanent Profile QR Code at weigh-in, gate & table',
             onPrimaryAction: (_isLoading ||
                     isEventLoading ||
                     realDivisions.isEmpty ||
                     isEventClosedForNewEntry)
                 ? null
-                : () => _submit(isUpdating: isUpdating),
+                : () => _submit(
+                      isUpdating: isUpdating,
+                      entryFeePkr: entryFeePkr,
+                    ),
           ),
         ],
       ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/tournament/services/tournament_offline_store.dart';
+import '../../features/tournament/widgets/pkr_payment_widgets.dart';
 import '../../features/verification/providers/verification_provider.dart';
 import '../../features/verification/widgets/verification_status_widgets.dart';
 import '../providers/athlete_provider.dart';
@@ -25,6 +26,8 @@ class OfflineQrPassPayload {
   final bool officialEventEligible;
   final String? activeEventName;
   final String? activeDivisionLabel;
+  final String? activePaymentStatusLabel;
+  final bool activePaymentCleared;
   final int guestCount;
   final DateTime cachedAt;
   final DateTime expiresAt;
@@ -38,6 +41,8 @@ class OfflineQrPassPayload {
     required this.officialEventEligible,
     this.activeEventName,
     this.activeDivisionLabel,
+    this.activePaymentStatusLabel,
+    this.activePaymentCleared = true,
     this.guestCount = 0,
     required this.cachedAt,
     required this.expiresAt,
@@ -71,6 +76,8 @@ class OfflineQrPassPayload {
       officialEventEligible: officialEventEligible,
       activeEventName: activeEventName,
       activeDivisionLabel: activeDivisionLabel,
+      activePaymentStatusLabel: activePaymentStatusLabel,
+      activePaymentCleared: activePaymentCleared,
       guestCount: guestCount,
       cachedAt: cachedAt ?? this.cachedAt,
       expiresAt: expiresAt ?? this.expiresAt,
@@ -86,6 +93,8 @@ class OfflineQrPassPayload {
         'officialEventEligible': officialEventEligible,
         'activeEventName': activeEventName,
         'activeDivisionLabel': activeDivisionLabel,
+        'activePaymentStatusLabel': activePaymentStatusLabel,
+        'activePaymentCleared': activePaymentCleared,
         'guestCount': guestCount,
         'cachedAt': cachedAt.toUtc().toIso8601String(),
         'expiresAt': expiresAt.toUtc().toIso8601String(),
@@ -115,6 +124,8 @@ class OfflineQrPassPayload {
       officialEventEligible: map['officialEventEligible'] == true,
       activeEventName: map['activeEventName']?.toString(),
       activeDivisionLabel: map['activeDivisionLabel']?.toString(),
+      activePaymentStatusLabel: map['activePaymentStatusLabel']?.toString(),
+      activePaymentCleared: map['activePaymentCleared'] != false,
       guestCount: (map['guestCount'] as num?)?.toInt() ?? 0,
       cachedAt: cachedAt,
       expiresAt: expiresAt,
@@ -279,6 +290,8 @@ class OfflineQrPassCache {
 
   String? activeEventName;
   String? activeDivisionLabel;
+  String? activePaymentStatusLabel;
+  bool activePaymentCleared = true;
   int guestCount = 0;
 
   if (activeRegs.isNotEmpty) {
@@ -331,6 +344,15 @@ class OfflineQrPassCache {
         (selectedReg['guests'] is List
             ? (selectedReg['guests'] as List).length
             : 0);
+
+    final paymentState = resolveRegistrationPaymentState(
+      selectedReg,
+      event: matchedEvent,
+    );
+    if (paymentState.status != PkrPaymentUiStatus.free) {
+      activePaymentStatusLabel = paymentState.chipLabel;
+      activePaymentCleared = paymentState.isWeighInCleared;
+    }
   }
 
   final livePayload = OfflineQrPassPayload(
@@ -341,6 +363,8 @@ class OfflineQrPassCache {
     officialEventEligible: badge.isTier2Sanctioned,
     activeEventName: activeEventName,
     activeDivisionLabel: activeDivisionLabel,
+    activePaymentStatusLabel: activePaymentStatusLabel,
+    activePaymentCleared: activePaymentCleared,
     guestCount: guestCount,
     cachedAt: referenceNow,
     expiresAt: referenceNow.add(OfflineQrPassCache.defaultTtl),
@@ -811,6 +835,55 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                               color: tokens.textSecondary,
                             ),
                           ),
+                          if (credential.activePaymentStatusLabel != null &&
+                              credential.activePaymentStatusLabel!
+                                  .trim()
+                                  .isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (credential.activePaymentCleared
+                                        ? tokens.semanticEmerald
+                                        : (credential.activePaymentStatusLabel!
+                                                .contains('REJECTED')
+                                            ? tokens.combatCrimson
+                                            : tokens.semanticAmber))
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: (credential.activePaymentCleared
+                                          ? tokens.semanticEmerald
+                                          : (credential
+                                                  .activePaymentStatusLabel!
+                                                  .contains('REJECTED')
+                                              ? tokens.combatCrimson
+                                              : tokens.semanticAmber))
+                                      .withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Text(
+                                credential.activePaymentStatusLabel!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.5,
+                                  color: credential.activePaymentCleared
+                                      ? tokens.semanticEmerald
+                                      : (credential.activePaymentStatusLabel!
+                                              .contains('REJECTED')
+                                          ? tokens.combatCrimson
+                                          : tokens.semanticAmber),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

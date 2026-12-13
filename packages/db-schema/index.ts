@@ -356,6 +356,49 @@ export const payments = pgTable("payments", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+export const manualPaymentSubmissions = pgTable("manual_payment_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }).notNull(),
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "set null" }),
+  scopeKey: varchar("scope_key", { length: 80 }).notNull(),
+  registrationId: uuid("registration_id").references(() => eventRegistrations.id, { onDelete: "cascade" }).notNull(),
+  athleteId: uuid("athlete_id").references(() => athleteProfiles.id, { onDelete: "cascade" }).notNull(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull(),
+  paymentMethod: varchar("payment_method", { length: 32 }).notNull(),
+  amountPkr: integer("amount_pkr").notNull(),
+  currency: varchar("currency", { length: 10 }).notNull().default("PKR"),
+  rawReference: varchar("raw_reference", { length: 160 }),
+  normalizedReference: varchar("normalized_reference", { length: 160 }),
+  receiptBucket: varchar("receipt_bucket", { length: 120 }),
+  receiptFileKey: varchar("receipt_file_key", { length: 512 }),
+  receiptMimeType: varchar("receipt_mime_type", { length: 64 }),
+  receiptSizeBytes: integer("receipt_size_bytes"),
+  receiptSha256: varchar("receipt_sha256", { length: 64 }),
+  status: varchar("status", { length: 40 }).notNull().default("PENDING_VERIFICATION"),
+  rejectionReason: text("rejection_reason"),
+  reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  reviewedAt: timestamp("reviewed_at"),
+  cashCollectedByUserId: uuid("cash_collected_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  cashCollectedAt: timestamp("cash_collected_at"),
+  reviewVersion: integer("review_version").notNull().default(0),
+  submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  eventIdIdx: index("idx_manual_payment_submissions_event_id").on(table.eventId),
+  registrationIdIdx: index("idx_manual_payment_submissions_registration_id").on(table.registrationId),
+  statusIdx: index("idx_manual_payment_submissions_status").on(table.status),
+  // Blocks duplicate electronic transfer references within the same org (or event when organizationId is NULL)
+  // while another submission is PENDING_VERIFICATION or VERIFIED. Allows resubmission after REJECTED.
+  activeRefUniqueIdx: uniqueIndex("idx_manual_payment_submissions_active_ref_unique")
+    .on(table.scopeKey, table.paymentMethod, table.normalizedReference)
+    .where(sql`${table.normalizedReference} IS NOT NULL AND ${table.status} IN ('PENDING_VERIFICATION', 'VERIFIED')`),
+  // Prevents concurrent duplicate active submissions for the same registration while allowing resubmission after REJECTED.
+  activeRegUniqueIdx: uniqueIndex("idx_manual_payment_submissions_active_reg_unique")
+    .on(table.registrationId)
+    .where(sql`${table.status} IN ('PENDING_VERIFICATION', 'CASH_DUE_AT_VENUE', 'VERIFIED')`),
+}));
+
 export const eventRegistrations = pgTable("event_registrations", {
   id: uuid("id").primaryKey().defaultRandom(),
   eventId: uuid("event_id").references(() => events.id).notNull(),
@@ -368,6 +411,9 @@ export const eventRegistrations = pgTable("event_registrations", {
   approvedBy: uuid("approved_by").references(() => users.id),
   paymentConfirmedByOrganizer: boolean("payment_confirmed_by_organizer").notNull().default(false),
   paymentConfirmedAt: timestamp("payment_confirmed_at"),
+  paymentStatus: varchar("payment_status", { length: 40 }),
+  paymentAmountPkr: integer("payment_amount_pkr"),
+  guestCount: integer("guest_count").notNull().default(0),
   profileQrCode: varchar("profile_qr_code", { length: 255 }),
   athleteFullName: varchar("athlete_full_name", { length: 255 }),
   checkedInAt: timestamp("checked_in_at"),
@@ -427,6 +473,7 @@ export const organizations = pgTable("organizations", {
   sanctioningBody: varchar("sanctioning_body", { length: 255 }).default("WAF / IFA Affiliated"),
   status: varchar("status", { length: 50 }).notNull().default("APPROVED"),
   isOnboarded: boolean("is_onboarded").notNull().default(false),
+  pkrPaymentConfig: jsonb("pkr_payment_config"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -443,11 +490,13 @@ export const events = pgTable("events", {
   venue: varchar("venue", { length: 255 }).notNull(),
   capacity: integer("capacity").notNull(),
   registrationFeeCents: integer("registration_fee_cents"),
+  entryFeePkr: integer("entry_fee_pkr"),
   status: varchar("status", { length: 50 }).notNull().default("DRAFT"),
   paymentQrImageUrl: varchar("payment_qr_image_url", { length: 1024 }),
   organizerId: uuid("organizer_id").references(() => users.id),
   organizationId: uuid("organization_id").references(() => organizations.id),
   paymentMethod: varchar("payment_method", { length: 50 }).notNull().default("STRIPE"),
+  pkrPaymentConfig: jsonb("pkr_payment_config"),
   step1Config: jsonb("step1_config"),
   scheduleMilestones: jsonb("schedule_milestones"),
   latitude: real("latitude"),

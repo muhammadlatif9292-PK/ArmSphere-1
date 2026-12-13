@@ -18,6 +18,7 @@ import {
   users,
   auditLogs,
   payments,
+  manualPaymentSubmissions,
   notifications,
   ticketTypes,
   tickets
@@ -850,6 +851,22 @@ export class TournamentService {
           } catch (_) {}
         }
 
+        const latestPaymentByRegId = new Map<string, any>();
+        if (regIds.length > 0) {
+          try {
+            const subRows = await db
+              .select()
+              .from(manualPaymentSubmissions)
+              .where(inArray(manualPaymentSubmissions.registrationId, regIds))
+              .orderBy(desc(manualPaymentSubmissions.submittedAt));
+            for (const sub of subRows) {
+              if (!latestPaymentByRegId.has(sub.registrationId)) {
+                latestPaymentByRegId.set(sub.registrationId, sub);
+              }
+            }
+          } catch (_) {}
+        }
+
         const mappedRegs = regRows.map((r: any) => {
           const stats = statsByAthleteId.get(r.athleteId);
           const prof = stats?.profile ?? null;
@@ -881,6 +898,7 @@ export class TournamentService {
                 ? "OVERWEIGHT"
                 : "PENDING"
             : "PENDING";
+          const latestPayment = latestPaymentByRegId.get(r.id);
           return {
             id: r.id,
             registrationId: r.id,
@@ -907,6 +925,13 @@ export class TournamentService {
             measuredWeightKg: latestWeighIn?.weight ?? null,
             weighInStatus,
             weighedInAt: latestWeighIn?.createdAt ?? null,
+            guestCount: typeof r.guestCount === "number" ? r.guestCount : 0,
+            paymentConfirmedByOrganizer: r.paymentConfirmedByOrganizer === true,
+            paymentStatus: latestPayment?.status ?? r.paymentStatus ?? null,
+            paymentAmountPkr: latestPayment?.amountPkr ?? r.paymentAmountPkr ?? null,
+            paymentMethod: latestPayment?.paymentMethod ?? null,
+            paymentSubmissionId: latestPayment?.id ?? null,
+            paymentRejectionReason: latestPayment?.rejectionReason ?? null,
             status: r.status,
             notes: r.notes ?? null,
             createdAt: r.createdAt,
@@ -1104,6 +1129,13 @@ export class TournamentService {
     const stats = statsMap.get(reg.athleteId);
     const realElo = this.resolveArmAwareElo(stats?.profile ?? profile, canonicalArm);
 
+    const [latestSub] = await db
+      .select()
+      .from(manualPaymentSubmissions)
+      .where(eq(manualPaymentSubmissions.registrationId, reg.id))
+      .orderBy(desc(manualPaymentSubmissions.submittedAt))
+      .limit(1);
+
     return {
       eventId,
       isRegistered: true,
@@ -1128,6 +1160,13 @@ export class TournamentService {
         clubName: stats?.clubName ?? null,
         prKg: stats?.prKg ?? null,
         maxLiftKg: stats?.prKg ?? null,
+        guestCount: (reg as any).guestCount ?? 0,
+        paymentConfirmedByOrganizer: reg.paymentConfirmedByOrganizer === true,
+        paymentStatus: latestSub?.status ?? (reg as any).paymentStatus ?? null,
+        paymentAmountPkr: latestSub?.amountPkr ?? (reg as any).paymentAmountPkr ?? null,
+        paymentMethod: latestSub?.paymentMethod ?? null,
+        paymentSubmissionId: latestSub?.id ?? null,
+        paymentRejectionReason: latestSub?.rejectionReason ?? null,
         status: reg.status,
         notes: reg.notes ?? null,
         createdAt: reg.createdAt,
@@ -1233,6 +1272,22 @@ export class TournamentService {
       ...(normalizedMilestones ? { scheduleMilestones: normalizedMilestones } : {}),
     });
 
+    const resolvedEntryFeePkr =
+      typeof data.entryFeePkr === "number" && Number.isFinite(data.entryFeePkr)
+        ? Math.max(0, Math.round(data.entryFeePkr))
+        : null;
+    const resolvedFeeCents =
+      data.registrationFeeCents !== undefined
+        ? data.registrationFeeCents
+        : resolvedEntryFeePkr !== null
+          ? resolvedEntryFeePkr * 100
+          : null;
+    const resolvedPaymentMethod =
+      data.paymentMethod ||
+      ((data as any).pkrPaymentConfig || (resolvedEntryFeePkr !== null && resolvedEntryFeePkr > 0)
+        ? "PKR_MANUAL"
+        : "STRIPE");
+
     const [newEvent] = await db
       .insert(events)
       .values({
@@ -1245,11 +1300,13 @@ export class TournamentService {
         city: data.city,
         venue: data.venue,
         capacity: data.capacity,
-        registrationFeeCents: data.registrationFeeCents ?? null,
+        registrationFeeCents: resolvedFeeCents,
+        entryFeePkr: resolvedEntryFeePkr,
         status: data.status || "DRAFT",
         organizerId: finalOrganizerId,
         organizationId: finalOrganizationId,
-        paymentMethod: data.paymentMethod || "STRIPE",
+        paymentMethod: resolvedPaymentMethod,
+        pkrPaymentConfig: (data as any).pkrPaymentConfig ?? null,
         paymentQrImageUrl: data.paymentQrImageUrl || null,
         step1Config: mergedStep1 ?? null,
         scheduleMilestones: normalizedMilestones ?? null,
@@ -1513,6 +1570,14 @@ export class TournamentService {
       .update(events)
       .set({
         ...dbColumns,
+        ...(_entryFeePkr !== undefined
+          ? {
+              entryFeePkr: Math.max(0, Math.round(Number(_entryFeePkr))),
+              ...(dbColumns.registrationFeeCents === undefined
+                ? { registrationFeeCents: Math.max(0, Math.round(Number(_entryFeePkr))) * 100 }
+                : {}),
+            }
+          : {}),
         ...(mergedStep1 !== undefined ? { step1Config: mergedStep1 } : {}),
         ...(normalizedMilestones !== undefined ? { scheduleMilestones: normalizedMilestones } : {}),
         updatedAt: new Date()
@@ -1737,6 +1802,7 @@ export class TournamentService {
     divisionId?: string;
     weightClass: string;
     arm: string;
+    guestCount?: number;
     notes?: string;
     allowUpdate?: boolean;
   }, caller: { userId: string; role: string }) {
@@ -1855,21 +1921,47 @@ export class TournamentService {
           )
         )
         .limit(1);
+      const normalizedGuestCount =
+        typeof data.guestCount === "number" && Number.isFinite(data.guestCount)
+          ? Math.max(0, Math.min(2, Math.round(data.guestCount)))
+          : undefined;
+
       if (existingReg) {
+        if (
+          existingReg.status === "CHECKED_IN" ||
+          existingReg.status === "WEIGHED_IN" ||
+          existingReg.status === "CANCELLED" ||
+          existingReg.status === "WITHDRAWN"
+        ) {
+          throw new ConflictError(
+            `Cannot change division after registration is ${existingReg.status.toLowerCase().replace("_", " ")}.`
+          );
+        }
+
         const isSameSelection =
           existingReg.division === canonicalDivision &&
           existingReg.weightClass === canonicalWeightClass &&
-          existingReg.arm === canonicalArm;
+          existingReg.arm === canonicalArm &&
+          (normalizedGuestCount === undefined ||
+            normalizedGuestCount === ((existingReg as any).guestCount ?? 0));
         if (isSameSelection && !data.allowUpdate) {
           throw new BadRequestError("Athlete is already registered in this event.");
         }
 
+        // Safe Paid Division Update Guard:
+        // Never allow division updates to bypass pending payment or silently discard
+        // verified/pending manual payment submissions — preserve exact registration status
+        // and payment state atomically.
         const [updatedReg] = await tx
           .update(eventRegistrations)
           .set({
             division: canonicalDivision,
             weightClass: canonicalWeightClass,
             arm: canonicalArm,
+            guestCount:
+              normalizedGuestCount !== undefined
+                ? normalizedGuestCount
+                : ((existingReg as any).guestCount ?? 0),
             notes: data.notes !== undefined ? data.notes : existingReg.notes,
             profileQrCode: canonicalProfileQr,
             athleteFullName: athleteSnapshotName,
@@ -1884,6 +1976,7 @@ export class TournamentService {
           divisionLabel: canonicalDivisionLabel,
           categoryLabel: canonicalDivisionLabel,
           updated: true,
+          paymentPreserved: true,
         };
       }
 
@@ -1898,11 +1991,27 @@ export class TournamentService {
           )
         );
 
-      const isPaidEvent = event.registrationFeeCents !== null && event.registrationFeeCents !== undefined && event.registrationFeeCents > 0;
+      const resolvedEntryFeePkr =
+        typeof (event as any).entryFeePkr === "number"
+          ? Math.max(0, Math.round((event as any).entryFeePkr))
+          : (persistedStep1 && typeof persistedStep1.entryFeePkr === "number"
+              ? Math.max(0, Math.round(persistedStep1.entryFeePkr))
+              : (event.registrationFeeCents && event.registrationFeeCents > 0
+                  ? Math.round(event.registrationFeeCents / 100)
+                  : 0));
+      const isPaidEvent =
+        resolvedEntryFeePkr > 0 ||
+        (event.registrationFeeCents !== null &&
+          event.registrationFeeCents !== undefined &&
+          event.registrationFeeCents > 0);
       const isAtCapacity = currentActiveRegs.length >= event.capacity;
       const status = isAtCapacity
         ? "WAITLISTED"
         : (isPaidEvent ? "PENDING_PAYMENT" : "PENDING");
+
+      const initialPaymentStatus = !isPaidEvent
+        ? "FREE"
+        : (isAtCapacity ? "WAITLISTED" : "AWAITING_SUBMISSION");
 
       const [newReg] = await tx
         .insert(eventRegistrations)
@@ -1912,9 +2021,12 @@ export class TournamentService {
           division: canonicalDivision,
           weightClass: canonicalWeightClass,
           arm: canonicalArm,
+          guestCount: normalizedGuestCount ?? 0,
           notes: data.notes,
           profileQrCode: canonicalProfileQr,
           athleteFullName: athleteSnapshotName,
+          paymentStatus: initialPaymentStatus,
+          paymentAmountPkr: isPaidEvent ? resolvedEntryFeePkr : 0,
           status
         })
         .returning();
@@ -1924,11 +2036,17 @@ export class TournamentService {
         divisionId: canonicalDivisionId,
         divisionLabel: canonicalDivisionLabel,
         categoryLabel: canonicalDivisionLabel,
+        entryFeePkr: isPaidEvent ? resolvedEntryFeePkr : 0,
+        paymentRequired: isPaidEvent && !isAtCapacity,
       };
 
       let clientSecret: string | null = null;
 
-      if (status === "PENDING_PAYMENT" && event.paymentMethod !== "MANUAL_QR") {
+      if (
+        status === "PENDING_PAYMENT" &&
+        event.paymentMethod !== "MANUAL_QR" &&
+        event.paymentMethod !== "PKR_MANUAL"
+      ) {
         const stripe = getStripe();
         const paymentIntent = await stripe.paymentIntents.create({
           amount: event.registrationFeeCents!,
@@ -4274,11 +4392,27 @@ export class TournamentService {
       new Set(rows.map((r) => r.athleteId).filter((id): id is string => typeof id === "string" && id.length > 0))
     );
     const statsByAthleteId = await this.loadAthleteRealStats(athleteIds);
+    const regIds = rows.map((r) => r.id);
+    const allSubs =
+      regIds.length > 0
+        ? await db
+            .select()
+            .from(manualPaymentSubmissions)
+            .where(inArray(manualPaymentSubmissions.registrationId, regIds))
+            .orderBy(desc(manualPaymentSubmissions.submittedAt))
+        : [];
+    const latestSubByRegId = new Map<string, (typeof allSubs)[number]>();
+    for (const s of allSubs) {
+      if (!latestSubByRegId.has(s.registrationId)) {
+        latestSubByRegId.set(s.registrationId, s);
+      }
+    }
 
     return rows.map((r) => {
       const stats = statsByAthleteId.get(r.athleteId);
       const prof = stats?.profile ?? null;
       const usr = stats?.user ?? null;
+      const latestSub = latestSubByRegId.get(r.id) ?? null;
       const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
         weightClass: r.weightClass,
         arm: r.arm,
@@ -4325,6 +4459,12 @@ export class TournamentService {
         prKg: stats?.prKg ?? null,
         maxLiftKg: stats?.prKg ?? null,
         status: r.status,
+        paymentStatus: (r as any).paymentStatus ?? (r.paymentConfirmedByOrganizer ? "VERIFIED" : null),
+        paymentAmountPkr: (r as any).paymentAmountPkr ?? Number((event as any)?.entryFeePkr ?? 0),
+        guestCount: Number((r as any).guestCount ?? 0),
+        paymentMethod: latestSub?.paymentMethod ?? null,
+        paymentSubmissionId: latestSub?.id ?? null,
+        paymentRejectionReason: latestSub?.rejectionReason ?? null,
         paymentConfirmedByOrganizer: r.paymentConfirmedByOrganizer,
         paymentConfirmedAt: r.paymentConfirmedAt,
         checkedInAt: r.checkedInAt,

@@ -58,6 +58,7 @@ import {
   postComments,
   blockedUsers,
   payments,
+  manualPaymentSubmissions,
   processedStripeEvents,
   venuePartners,
   talentNominations,
@@ -152,6 +153,7 @@ export const testDbStore = {
   postComments: [] as any[],
   blockedUsers: [] as any[],
   payments: [] as any[],
+  manualPaymentSubmissions: [] as any[],
   processedStripeEvents: [] as any[],
   venuePartners: [] as any[],
   talentNominations: [] as any[],
@@ -229,6 +231,7 @@ beforeEach(() => {
   testDbStore.eventRegistrations = [];
   testDbStore.officialWeighins = [];
   testDbStore.payments = [];
+  testDbStore.manualPaymentSubmissions = [];
   testDbStore.processedStripeEvents = [];
   testDbStore.brackets = [];
   testDbStore.bracketSeeds = [];
@@ -589,6 +592,8 @@ const mockDrizzle = {
         results = testDbStore.eventRegistrations;
       } else if (table === payments) {
         results = testDbStore.payments;
+      } else if (table === manualPaymentSubmissions) {
+        results = testDbStore.manualPaymentSubmissions;
       } else if (table === processedStripeEvents) {
         results = testDbStore.processedStripeEvents;
       } else if (table === officialWeighins) {
@@ -982,6 +987,51 @@ const mockDrizzle = {
           testDbStore.eventRegistrations.push(record);
         } else if (table === payments) {
           testDbStore.payments.push(record);
+        } else if (table === manualPaymentSubmissions) {
+          // Enforce DB-level partial unique index: idx_manual_payment_submissions_active_ref_unique
+          if (
+            record.normalizedReference != null &&
+            (record.status === "PENDING_VERIFICATION" || record.status === "VERIFIED")
+          ) {
+            const refClash = testDbStore.manualPaymentSubmissions.some(
+              (row: any) =>
+                row.scopeKey === record.scopeKey &&
+                row.paymentMethod === record.paymentMethod &&
+                row.normalizedReference === record.normalizedReference &&
+                (row.status === "PENDING_VERIFICATION" || row.status === "VERIFIED")
+            );
+            if (refClash) {
+              const err: any = new Error(
+                'duplicate key value violates unique constraint "idx_manual_payment_submissions_active_ref_unique"'
+              );
+              err.code = "23505";
+              err.constraint = "idx_manual_payment_submissions_active_ref_unique";
+              throw err;
+            }
+          }
+          // Enforce DB-level partial unique index: idx_manual_payment_submissions_active_reg_unique
+          if (
+            record.status === "PENDING_VERIFICATION" ||
+            record.status === "CASH_DUE_AT_VENUE" ||
+            record.status === "VERIFIED"
+          ) {
+            const regClash = testDbStore.manualPaymentSubmissions.some(
+              (row: any) =>
+                row.registrationId === record.registrationId &&
+                (row.status === "PENDING_VERIFICATION" ||
+                  row.status === "CASH_DUE_AT_VENUE" ||
+                  row.status === "VERIFIED")
+            );
+            if (regClash) {
+              const err: any = new Error(
+                'duplicate key value violates unique constraint "idx_manual_payment_submissions_active_reg_unique"'
+              );
+              err.code = "23505";
+              err.constraint = "idx_manual_payment_submissions_active_reg_unique";
+              throw err;
+            }
+          }
+          testDbStore.manualPaymentSubmissions.push(record);
         } else if (table === processedStripeEvents) {
           testDbStore.processedStripeEvents.push(record);
         } else if (table === officialWeighins) {
@@ -1274,6 +1324,15 @@ const mockDrizzle = {
               return updated;
             }
             return p;
+          });
+        } else if (table === manualPaymentSubmissions) {
+          testDbStore.manualPaymentSubmissions = testDbStore.manualPaymentSubmissions.map((mps) => {
+            if (checkMatch(mps, expression)) {
+              const updated = { ...mps, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return mps;
           });
         } else if (table === processedStripeEvents) {
           testDbStore.processedStripeEvents = testDbStore.processedStripeEvents.map((e) => {
@@ -1745,6 +1804,8 @@ const mockDrizzle = {
         testDbStore.eventRegistrations = filterFn(testDbStore.eventRegistrations);
       } else if (table === payments) {
         testDbStore.payments = filterFn(testDbStore.payments);
+      } else if (table === manualPaymentSubmissions) {
+        testDbStore.manualPaymentSubmissions = filterFn(testDbStore.manualPaymentSubmissions);
       } else if (table === processedStripeEvents) {
         testDbStore.processedStripeEvents = filterFn(testDbStore.processedStripeEvents);
       } else if (table === officialWeighins) {

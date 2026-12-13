@@ -14,6 +14,7 @@ import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../widgets/pkr_payment_widgets.dart';
 import 'tournament_screens.dart';
 
 /// Athlete "My Competitions" Hub (`/athlete/competitions`).
@@ -190,20 +191,27 @@ class MyCompetitionsScreen extends ConsumerWidget {
                       !status.contains('COMPLETED') &&
                       !status.contains('CANCEL') &&
                       !status.contains('WITHDRAW');
-                  final bool qrEligible = eventMatch.isNotEmpty
-                      ? isEligibleForWeighInQr(eventMatch, reg)
-                      : (!status.contains('CANCEL') &&
-                          !status.contains('WITHDRAW') &&
-                          !status.contains('REJECT') &&
-                          !status.contains('COMPLETED'));
+                  final paymentState = resolveRegistrationPaymentState(
+                    reg,
+                    event: eventMatch.isNotEmpty ? eventMatch : null,
+                  );
+                  final bool qrEligible = paymentState.isWeighInCleared &&
+                      (eventMatch.isNotEmpty
+                          ? isEligibleForWeighInQr(eventMatch, reg)
+                          : (!status.contains('CANCEL') &&
+                              !status.contains('WITHDRAW') &&
+                              !status.contains('REJECT') &&
+                              !status.contains('COMPLETED')));
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: ForgedSurfaceCard(
                       borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
-                      edgeAccentColor: qrEligible
-                          ? tokens.semanticEmerald
-                          : tokens.primaryAccent,
+                      edgeAccentColor: !paymentState.isWeighInCleared
+                          ? paymentState.resolveColor(tokens)
+                          : (qrEligible
+                              ? tokens.semanticEmerald
+                              : tokens.primaryAccent),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -212,15 +220,21 @@ class MyCompetitionsScreen extends ConsumerWidget {
                             runSpacing: 6,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              StatusChip(
-                                label: status.replaceAll('_', ' '),
-                                color: status.contains('PASSED') ||
-                                        status.contains('WEIGHED') ||
-                                        status.contains('CONFIRMED')
-                                    ? tokens.semanticEmerald
-                                    : tokens.primaryAccent,
-                                icon: Icons.verified_user_rounded,
-                              ),
+                              if (paymentState.status != PkrPaymentUiStatus.free)
+                                PkrPaymentStatusChip(
+                                  paymentState: paymentState,
+                                  compact: true,
+                                )
+                              else
+                                StatusChip(
+                                  label: status.replaceAll('_', ' '),
+                                  color: status.contains('PASSED') ||
+                                          status.contains('WEIGHED') ||
+                                          status.contains('CONFIRMED')
+                                      ? tokens.semanticEmerald
+                                      : tokens.primaryAccent,
+                                  icon: Icons.verified_user_rounded,
+                                ),
                               if (eventStatus != null &&
                                   eventStatus.trim().isNotEmpty)
                                 EventStatusBadge(
@@ -251,11 +265,41 @@ class MyCompetitionsScreen extends ConsumerWidget {
                               color: tokens.textPure,
                             ),
                           ),
+                          if (paymentState.status ==
+                                  PkrPaymentUiStatus.rejected &&
+                              paymentState.rejectionReason != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Rejected: ${paymentState.rejectionReason}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontBody,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.combatCrimson,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Text(
-                            qrEligible
-                                ? 'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.'
-                                : 'Weigh-In QR activates within 14 days of event start for active registrations.',
+                            paymentState.status ==
+                                    PkrPaymentUiStatus.pendingVerification
+                                ? 'Payment proof submitted — waiting for organizer verification before weigh-in clearance.'
+                                : paymentState.status ==
+                                        PkrPaymentUiStatus.rejected
+                                    ? 'Your payment proof was rejected. Tap Resubmit Proof to upload valid transfer details.'
+                                    : paymentState.status ==
+                                            PkrPaymentUiStatus
+                                                .awaitingSubmission
+                                        ? 'Submit your manual PKR transfer receipt or choose Cash at Venue to complete entry.'
+                                        : paymentState.status ==
+                                                PkrPaymentUiStatus
+                                                    .cashDueAtVenue
+                                            ? 'Cash due at venue check-in desk. Present your Profile QR Code when paying at check-in.'
+                                            : (qrEligible
+                                                ? 'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.'
+                                                : 'Weigh-In QR activates within 14 days of event start for active registrations.'),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: tokens.textSecondary,
@@ -381,53 +425,97 @@ class MyCompetitionsScreen extends ConsumerWidget {
                                 ),
                               );
 
-                              final Widget qrBtn = ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: qrEligible
-                                      ? tokens.primaryAccent
-                                      : tokens.cardSurface,
-                                  foregroundColor: qrEligible
-                                      ? tokens.canvas
-                                      : tokens.textMuted,
-                                  disabledBackgroundColor: tokens.cardSurface,
-                                  disabledForegroundColor: tokens.textMuted,
-                                  side: qrEligible
-                                      ? null
-                                      : BorderSide(color: tokens.cardBorder),
-                                  minimumSize: const Size(0, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                onPressed: qrEligible
-                                    ? () {
-                                        OfficialQrPassSheet.show(
-                                          context: context,
-                                          ref: ref,
-                                          preferredEventId: eventId,
-                                          preferredRegistrationId: regId,
-                                        );
-                                      }
-                                    : null,
-                                icon: Icon(
-                                  qrEligible
-                                      ? Icons.qr_code_2_rounded
-                                      : Icons.lock_clock_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  qrEligible ? 'PROFILE QR' : 'QR LOCKED',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              );
+                              final bool needsPaymentAction =
+                                  !paymentState.isWeighInCleared;
+                              final Widget qrBtn = needsPaymentAction
+                                  ? ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: paymentState
+                                            .resolveColor(tokens),
+                                        foregroundColor: paymentState.tone ==
+                                                PkrPaymentStatusTone.crimson
+                                            ? Colors.white
+                                            : tokens.canvas,
+                                        minimumSize: const Size(0, 44),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 10,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () => context.push(
+                                        '/tournament/$eventId/register',
+                                      ),
+                                      icon: const Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        paymentState.shortActionLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    )
+                                  : ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: qrEligible
+                                            ? tokens.primaryAccent
+                                            : tokens.cardSurface,
+                                        foregroundColor: qrEligible
+                                            ? tokens.canvas
+                                            : tokens.textMuted,
+                                        disabledBackgroundColor:
+                                            tokens.cardSurface,
+                                        disabledForegroundColor:
+                                            tokens.textMuted,
+                                        side: qrEligible
+                                            ? null
+                                            : BorderSide(
+                                                color: tokens.cardBorder,
+                                              ),
+                                        minimumSize: const Size(0, 44),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 10,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: qrEligible
+                                          ? () {
+                                              OfficialQrPassSheet.show(
+                                                context: context,
+                                                ref: ref,
+                                                preferredEventId: eventId,
+                                                preferredRegistrationId: regId,
+                                              );
+                                            }
+                                          : null,
+                                      icon: Icon(
+                                        qrEligible
+                                            ? Icons.qr_code_2_rounded
+                                            : Icons.lock_clock_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        qrEligible
+                                            ? 'PROFILE QR'
+                                            : 'QR LOCKED',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    );
 
                               if (stackVertically) {
                                 return Column(

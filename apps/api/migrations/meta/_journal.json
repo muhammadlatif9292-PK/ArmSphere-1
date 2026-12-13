@@ -246,6 +246,13 @@
       "when": 1787432519283,
       "tag": "0034_biometrics_trust_history_and_weighins",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1787432519284,
+      "tag": "0035_pkr_manual_tournament_payments",
+      "breakpoints": true
     }
   ]
 }

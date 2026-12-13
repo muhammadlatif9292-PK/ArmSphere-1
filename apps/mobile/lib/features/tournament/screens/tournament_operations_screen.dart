@@ -19,6 +19,7 @@ import '../../../core/providers/rankings_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../widgets/pkr_payment_widgets.dart';
 import 'tournament_screens.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
@@ -1747,6 +1748,7 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
   Widget _registrationCard(Map<String, dynamic> reg) {
     final status = (reg['status']?.toString() ?? '').toUpperCase();
     final paid = reg['paymentConfirmedByOrganizer'] == true;
+    final paymentState = resolveRegistrationPaymentState(reg);
     final category =
         '${reg['division'] ?? ''} • ${reg['weightClass'] ?? ''} • ${reg['arm'] ?? ''}';
     final regId = reg['id']?.toString() ?? '';
@@ -1782,11 +1784,29 @@ class _TournamentOperationsScreenState extends ConsumerState<TournamentOperation
               '$category${paid ? '  •  payment confirmed' : ''}',
               style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
             ),
+            if (paymentState.status != PkrPaymentUiStatus.free) ...[
+              const SizedBox(height: 6),
+              PkrPaymentStatusChip(paymentState: paymentState, compact: true),
+            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
+                if (status == 'PENDING_PAYMENT' ||
+                    paymentState.status ==
+                        PkrPaymentUiStatus.pendingVerification ||
+                    paymentState.status == PkrPaymentUiStatus.cashDueAtVenue)
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => showOrganizerPkrPaymentReviewSheet(
+                              context,
+                              eventId: widget.tournamentId,
+                            ),
+                    icon: const Icon(Icons.fact_check_outlined, size: 16),
+                    label: const Text('Review PKR Payments'),
+                  ),
                 if (status == 'PENDING_PAYMENT')
                   OutlinedButton(
                     onPressed: _busy

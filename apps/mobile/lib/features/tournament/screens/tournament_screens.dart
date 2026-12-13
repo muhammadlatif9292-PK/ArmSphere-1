@@ -15,7 +15,9 @@ import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -35,6 +37,7 @@ import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../services/tournament_offline_store.dart';
+import '../widgets/pkr_payment_widgets.dart';
 import '../widgets/tournament_widgets.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../verification/models/verification_models.dart';
@@ -161,6 +164,16 @@ bool isEligibleForWeighInQr(
     return false;
   }
 
+  // Truthful PKR payment lock: never mark AWAITING_SUBMISSION,
+  // PENDING_VERIFICATION, REJECTED, or PENDING_PAYMENT registrations as weigh-in ready.
+  final paymentState = resolveRegistrationPaymentState(
+    registration,
+    event: event,
+  );
+  if (!paymentState.isWeighInCleared) {
+    return false;
+  }
+
   final eventStatus = (event['status'] ?? '').toString().trim().toUpperCase();
   const closedEventStatuses = <String>{
     'COMPLETED',
@@ -268,6 +281,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final tournamentsAsync = ref.watch(tournamentProvider);
+    final competitionsSwrMeta = ref.watch(competitionsSwrMetaProvider);
     final auth = ref.watch(authProvider);
     final athleteProf = ref.watch(athleteProfileProvider).valueOrNull;
     final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
@@ -288,8 +302,12 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
             icon: Icon(Icons.refresh, color: tokens.textSecondary),
             tooltip: 'Refresh Tournaments',
             onPressed: () {
-              ref.invalidate(tournamentProvider);
               ref.invalidate(myRegistrationsProvider);
+              if (tournamentsAsync.hasValue) {
+                ref.read(tournamentProvider.notifier).refresh();
+              } else {
+                ref.invalidate(tournamentProvider);
+              }
             },
           ),
           if (!MainShellScope.isInsideShell(context)) const CrystalHomeButton(),
@@ -324,18 +342,26 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                 return RefreshIndicator(
                   color: tokens.primaryAccent,
                   backgroundColor: tokens.modalSurface,
-                  onRefresh: () async =>
-                      ref.refresh(tournamentProvider.future),
+                  onRefresh: () async {
+                    ref.invalidate(myRegistrationsProvider);
+                    await ref.read(tournamentProvider.notifier).refresh();
+                  },
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 20, 16, 66),
                     children: [
-                      const SizedBox(height: 64),
+                      MythicSwrStatusBanner(
+                        meta: competitionsSwrMeta,
+                        onRetry: () =>
+                            ref.read(tournamentProvider.notifier).refresh(),
+                        refreshingLabel: 'Refreshing competitions…',
+                        errorLabel:
+                            'Showing cached competitions · Refresh failed',
+                      ),
+                      const SizedBox(height: 52),
                       AppEmptyState(
                         icon: Icons.emoji_events_outlined,
                         title: 'No competitions published yet',
-                        subtitle:
-                            'Check back soon for upcoming sanctioned events',
                         ctaLabel: 'Refresh Events',
                         onCtaTap: () => ref.invalidate(tournamentProvider),
                       ),
@@ -378,7 +404,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                 backgroundColor: tokens.modalSurface,
                 onRefresh: () async {
                   ref.invalidate(myRegistrationsProvider);
-                  return ref.refresh(tournamentProvider.future);
+                  await ref.read(tournamentProvider.notifier).refresh();
                 },
                 child: ListView(
                   key: const PageStorageKey<String>('tournaments_list_view'),
@@ -395,6 +421,14 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                           ),
                   ),
                   children: [
+                    MythicSwrStatusBanner(
+                      meta: competitionsSwrMeta,
+                      onRetry: () =>
+                          ref.read(tournamentProvider.notifier).refresh(),
+                      refreshingLabel: 'Refreshing competitions…',
+                      errorLabel:
+                          'Showing cached competitions · Refresh failed',
+                    ),
                     // 3-tab Upcoming / My Events / Past filter bar
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -584,12 +618,12 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
     return ForgedSurfaceCard(
       padding: const EdgeInsets.all(16),
       borderColor: registration != null
-          ? tokens.emerald.withValues(alpha: 0.55)
+          ? tokens.semanticEmerald.withValues(alpha: 0.55)
           : (isLive
               ? tokens.combatCrimson.withValues(alpha: 0.65)
               : tokens.cardBorder),
       edgeAccentColor: registration != null
-          ? tokens.emerald
+          ? tokens.semanticEmerald
           : (isLive ? tokens.combatCrimson : null),
       onTap: () {
         HapticFeedback.selectionClick();
@@ -713,10 +747,10 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: tokens.emerald.withValues(alpha: 0.14),
+                    color: tokens.semanticEmerald.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: tokens.emerald.withValues(alpha: 0.55),
+                      color: tokens.semanticEmerald.withValues(alpha: 0.55),
                     ),
                   ),
                   child: Row(
@@ -725,7 +759,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                       Icon(
                         Icons.verified_rounded,
                         size: 11,
-                        color: tokens.emerald,
+                        color: tokens.semanticEmerald,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -737,7 +771,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
-                            color: tokens.emerald,
+                            color: tokens.semanticEmerald,
                           ),
                         ),
                       ),
@@ -1329,12 +1363,12 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   padding: const EdgeInsets.symmetric(vertical: 11),
                                   decoration: BoxDecoration(
                                     color: _activeAthleteTab == 1
-                                        ? tokens.emerald.withValues(alpha: 0.14)
+                                        ? tokens.semanticEmerald.withValues(alpha: 0.14)
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: _activeAthleteTab == 1
-                                          ? tokens.emerald
+                                          ? tokens.semanticEmerald
                                           : Colors.transparent,
                                       width: 1.3,
                                     ),
@@ -1346,7 +1380,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         Icons.account_tree_rounded,
                                         size: 15,
                                         color: _activeAthleteTab == 1
-                                            ? tokens.emerald
+                                            ? tokens.semanticEmerald
                                             : tokens.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
@@ -1360,7 +1394,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                             fontWeight: FontWeight.w900,
                                             fontSize: 11.5,
                                             color: _activeAthleteTab == 1
-                                                ? tokens.emerald
+                                                ? tokens.semanticEmerald
                                                 : tokens.textSecondary,
                                           ),
                                         ),
@@ -1444,25 +1478,25 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             ),
                             padding: const EdgeInsets.all(14),
                             borderColor: weighInQrEligible
-                                ? tokens.emerald.withValues(alpha: 0.55)
+                                ? tokens.semanticEmerald.withValues(alpha: 0.55)
                                 : tokens.cardBorder,
                             edgeAccentColor: weighInQrEligible
-                                ? tokens.emerald
-                                : tokens.amber,
+                                ? tokens.semanticEmerald
+                                : tokens.semanticAmber,
                             child: Row(
                               children: [
                                 Container(
                                   padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
                                     color: (weighInQrEligible
-                                            ? tokens.emerald
-                                            : tokens.amber)
+                                            ? tokens.semanticEmerald
+                                            : tokens.semanticAmber)
                                         .withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: (weighInQrEligible
-                                              ? tokens.emerald
-                                              : tokens.amber)
+                                              ? tokens.semanticEmerald
+                                              : tokens.semanticAmber)
                                           .withValues(alpha: 0.45),
                                     ),
                                   ),
@@ -1470,8 +1504,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     Icons.qr_code_2_rounded,
                                     size: 22,
                                     color: weighInQrEligible
-                                        ? tokens.emerald
-                                        : tokens.amber,
+                                        ? tokens.semanticEmerald
+                                        : tokens.semanticAmber,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -1489,8 +1523,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: 0.6,
                                           color: weighInQrEligible
-                                              ? tokens.emerald
-                                              : tokens.amber,
+                                              ? tokens.semanticEmerald
+                                              : tokens.semanticAmber,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -1514,7 +1548,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   const SizedBox(width: 8),
                                   ElevatedButton(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: tokens.emerald,
+                                      backgroundColor: tokens.semanticEmerald,
                                       foregroundColor: Colors.black,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 12,
@@ -2558,6 +2592,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     bool isHighlighted = false,
     String? badgeAsset,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Column(
@@ -2574,30 +2609,33 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 ),
                 const SizedBox(width: 4),
               ] else ...[
-                Icon(icon, size: 13, color: AppTheme.textMuted),
+                Icon(icon, size: 13, color: tokens.textMuted),
                 const SizedBox(width: 4),
               ],
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppTheme.textMuted,
-                  fontWeight: FontWeight.w500,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: tokens.textMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(
+          TabularMetricText(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontFamily: 'Space Grotesk',
+              fontFamily: AppTheme.fontDisplay,
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              color: isHighlighted ? AppTheme.goldPrimary : AppTheme.textPrimary,
+              color: isHighlighted ? tokens.primaryAccentLight : tokens.textPrimary,
             ),
           ),
         ],

@@ -530,15 +530,102 @@ export class StorageService {
   }
 
   /**
+   * Private, access-controlled upload for manual PKR tournament payment receipts.
+   * - Strictly image/jpeg or image/png with magic-byte signature validation.
+   * - Enforces 5MB upper limit.
+   * - Strips JPEG EXIF / PNG metadata chunks before encryption at rest (SSE-AES256).
+   * - Stores only in the private compliance bucket; never returns a public URL.
+   */
+  static async uploadPrivatePaymentReceiptImage(
+    eventId: string,
+    registrationId: string,
+    mimeType: string,
+    rawBuffer: Buffer
+  ) {
+    const normalizedMime = mimeType.trim().toLowerCase();
+    const allowedMimes = ["image/jpeg", "image/jpg", "image/png"];
+    if (!allowedMimes.includes(normalizedMime)) {
+      throw new BadRequestError(
+        `Unsupported payment receipt MIME type '${mimeType}'. Only JPEG and PNG screenshots/photos are accepted.`,
+        { code: "INVALID_RECEIPT_MIME" }
+      );
+    }
+
+    const maxBytes = 5 * 1024 * 1024; // 5MB
+    if (rawBuffer.length === 0) {
+      throw new BadRequestError("Payment receipt image payload is empty.", {
+        code: "EMPTY_RECEIPT_IMAGE",
+      });
+    }
+    if (rawBuffer.length > maxBytes) {
+      throw new BadRequestError("Payment receipt image exceeds the maximum 5MB size limit.", {
+        code: "RECEIPT_IMAGE_TOO_LARGE",
+      });
+    }
+
+    if (!matchesImageMagicBytes(rawBuffer, normalizedMime)) {
+      throw new BadRequestError(
+        "Uploaded payment receipt does not match a valid JPEG or PNG file signature.",
+        { code: "INVALID_RECEIPT_SIGNATURE" }
+      );
+    }
+
+    const processedBuffer =
+      normalizedMime === "image/png" ? stripPngMetadata(rawBuffer) : stripExif(rawBuffer);
+
+    const sha256Hash = crypto.createHash("sha256").update(processedBuffer).digest("hex");
+    const ext = normalizedMime === "image/png" ? "png" : "jpg";
+    const safeEvent = eventId.replace(/[^a-zA-Z0-9-]/g, "");
+    const safeReg = registrationId.replace(/[^a-zA-Z0-9-]/g, "");
+    const fileKey = `payment-receipts/${safeEvent}/${safeReg}/${crypto.randomUUID()}.${ext}`;
+    const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
+
+    const provider = this.getProvider();
+    await provider.putObject(bucketName, fileKey, processedBuffer, normalizedMime, sha256Hash);
+
+    logger.info(
+      { eventId: safeEvent, registrationId: safeReg, bucket: bucketName, sizeBytes: processedBuffer.length, sha256Prefix: sha256Hash.slice(0, 12) },
+      "Stored private payment receipt image securely with metadata stripped"
+    );
+
+    return {
+      fileKey,
+      bucketName,
+      sha256Hash,
+      mimeType: normalizedMime,
+      sizeBytes: processedBuffer.length,
+    };
+  }
+
+  /**
+   * Generates a strictly short-lived (default 180s, max 300s) signed retrieval URL
+   * for authorized payment receipt inspection (event organizer/admin or submitting athlete only).
+   */
+  static async generateShortLivedPaymentReceiptUrl(
+    bucketName: string,
+    fileKey: string,
+    expirySeconds = 180
+  ): Promise<{ signedUrl: string; expiresInSeconds: number; expiresAt: string }> {
+    const safeExpiry = Math.max(30, Math.min(expirySeconds, 300));
+    const provider = this.getProvider();
+    const signedUrl = await provider.generatePresignedDownloadUrl(bucketName, fileKey, safeExpiry);
+    return {
+      signedUrl,
+      expiresInSeconds: safeExpiry,
+      expiresAt: new Date(Date.now() + safeExpiry * 1000).toISOString(),
+    };
+  }
+
+  /**
    * Permanently deletes a private object from storage (used for automatic
-   * CNIC/selfie retention purge once an Admin completes a review decision).
+   * CNIC/selfie retention purge or payment receipt cleanup on DB failure).
    */
   static async deletePrivateObject(bucketName: string, fileKey: string): Promise<void> {
     const provider = this.getProvider();
     await provider.deleteObject(bucketName, fileKey);
     logger.info(
       { bucket: bucketName, keyPrefix: fileKey.split("/").slice(0, 2).join("/") },
-      "Purged private identity object from storage"
+      "Purged private object from storage"
     );
   }
 }

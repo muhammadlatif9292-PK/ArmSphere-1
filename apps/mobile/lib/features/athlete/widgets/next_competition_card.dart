@@ -11,6 +11,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../tournament/widgets/pkr_payment_widgets.dart';
 
 enum NextCompetitionStateKind {
   registered,
@@ -53,6 +54,9 @@ class NextCompetitionSummary {
   final String? eventDateLabel;
   final String? countdownLabel;
   final bool isLive;
+  final PkrRegistrationPaymentState? paymentState;
+  final String? paymentStatusChipLabel;
+  final bool isPaymentCleared;
 
   const NextCompetitionSummary({
     required this.kind,
@@ -66,6 +70,9 @@ class NextCompetitionSummary {
     this.eventDateLabel,
     this.countdownLabel,
     this.isLive = false,
+    this.paymentState,
+    this.paymentStatusChipLabel,
+    this.isPaymentCleared = true,
   });
 }
 
@@ -205,11 +212,15 @@ List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
     );
 
     final startUtc = _parseStartDate(evt ?? reg);
-    final String statusChipLabel = isLive
-        ? 'REGISTERED • LIVE'
-        : (regStatus == 'CHECKED_IN' || regStatus == 'WEIGHED_IN'
-            ? 'CHECKED IN'
-            : 'REGISTERED');
+    final resolvedPayment = resolveRegistrationPaymentState(reg, event: evt);
+    final showPaymentChip = resolvedPayment.status != PkrPaymentUiStatus.free;
+    final String statusChipLabel = !resolvedPayment.isWeighInCleared
+        ? resolvedPayment.chipLabel
+        : (isLive
+            ? 'REGISTERED • LIVE'
+            : (regStatus == 'CHECKED_IN' || regStatus == 'WEIGHED_IN'
+                ? 'CHECKED IN'
+                : 'REGISTERED'));
 
     return NextCompetitionSummary(
       kind: NextCompetitionStateKind.registered,
@@ -226,6 +237,9 @@ List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
       eventDateLabel: _formatEventDateLabel(startUtc),
       countdownLabel: _buildCountdown(startUtc, isLive, referenceNow),
       isLive: isLive,
+      paymentState: showPaymentChip ? resolvedPayment : null,
+      paymentStatusChipLabel: showPaymentChip ? resolvedPayment.chipLabel : null,
+      isPaymentCleared: resolvedPayment.isWeighInCleared,
     );
   }).toList();
 }
@@ -545,6 +559,14 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
               ],
             ),
           ],
+          if (activeSummary.paymentState != null &&
+              activeSummary.paymentState!.status != PkrPaymentUiStatus.free) ...[
+            const SizedBox(height: 8),
+            PkrPaymentStatusChip(
+              paymentState: activeSummary.paymentState!,
+              compact: true,
+            ),
+          ],
           const SizedBox(height: 14),
           if (isRegistered && activeSummary.eventId != null)
             Row(
@@ -567,28 +589,45 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: CrystalActionButton(
-                    label: 'WEIGH-IN QR',
-                    icon: Icons.qr_code_2_rounded,
-                    accentColor: tokens.emerald,
-                    expand: true,
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      if (widget.onOpenQrPass != null) {
-                        widget.onOpenQrPass!(
-                          activeSummary.eventId!,
-                          activeSummary.registrationId,
-                        );
-                      } else {
-                        OfficialQrPassSheet.show(
-                          context: context,
-                          ref: widget.ref,
-                          preferredEventId: activeSummary.eventId,
-                          preferredRegistrationId: activeSummary.registrationId,
-                        );
-                      }
-                    },
-                  ),
+                  child: activeSummary.isPaymentCleared
+                      ? CrystalActionButton(
+                          label: 'WEIGH-IN QR',
+                          icon: Icons.qr_code_2_rounded,
+                          accentColor: tokens.emerald,
+                          expand: true,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            if (widget.onOpenQrPass != null) {
+                              widget.onOpenQrPass!(
+                                activeSummary.eventId!,
+                                activeSummary.registrationId,
+                              );
+                            } else {
+                              OfficialQrPassSheet.show(
+                                context: context,
+                                ref: widget.ref,
+                                preferredEventId: activeSummary.eventId,
+                                preferredRegistrationId:
+                                    activeSummary.registrationId,
+                              );
+                            }
+                          },
+                        )
+                      : CrystalActionButton(
+                          label: activeSummary.paymentState?.shortActionLabel ??
+                              'SUBMIT PAYMENT',
+                          icon: Icons.account_balance_wallet_outlined,
+                          accentColor: activeSummary.paymentState
+                                  ?.resolveColor(tokens) ??
+                              tokens.semanticAmber,
+                          expand: true,
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            context.push(
+                              '/tournament/${activeSummary.eventId}/register',
+                            );
+                          },
+                        ),
                 ),
               ],
             )

@@ -26,6 +26,7 @@ import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../services/tournament_offline_store.dart';
+import '../widgets/pkr_payment_widgets.dart';
 import 'tournament_operator_card3_matchups_view.dart';
 import 'tournament_operator_hub_cards_views.dart';
 
@@ -5218,6 +5219,39 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           }
                         },
                       ),
+                      if (((t['entryFeePkr'] as num?)?.toInt() ?? 0) > 0) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            final eventId =
+                                (t['serverId'] ?? t['id'] ?? '').toString().trim();
+                            if (eventId.isEmpty || eventId.startsWith('draft_')) {
+                              showCrystalSnackBar(
+                                context,
+                                message:
+                                    'Save/create the tournament first to configure event-specific PKR accounts, or set Organization Defaults.',
+                                type: CrystalToastType.info,
+                              );
+                              return;
+                            }
+                            showOrganizerPkrPaymentSetupSheet(
+                              context,
+                              eventId: eventId,
+                              organizationId:
+                                  t['organizationId']?.toString(),
+                              initialEntryFeePkr:
+                                  (t['entryFeePkr'] as num?)?.toInt() ?? 0,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.account_balance_rounded,
+                            size: 16,
+                          ),
+                          label: const Text(
+                            'Configure PKR Receiving Accounts',
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

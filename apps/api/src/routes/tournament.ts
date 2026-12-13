@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { TournamentController } from "../controllers/tournament.js";
+import { PkrTournamentPaymentController } from "../controllers/pkrTournamentPayment.js";
 import { authenticate, optionalAuthenticate, requireRole } from "../middlewares/auth.js";
 import { UserRole } from "@armsphere/types";
 import { rateLimiter } from "../middlewares/security.js";
@@ -111,6 +112,62 @@ tournamentRouter.post(
   "/registrations/:id/confirm-manual-payment",
   authenticate,
   TournamentController.confirmManualPayment
+);
+
+// --- Manual PKR Tournament Payments (v1: Raast, Easypaisa, JazzCash, Bank IBFT, Cash at Venue) ---
+tournamentRouter.get(
+  "/events/:id/payment-config",
+  authenticate,
+  PkrTournamentPaymentController.getOrganizerPaymentConfig
+);
+
+tournamentRouter.put(
+  "/events/:id/payment-config",
+  authenticate,
+  PkrTournamentPaymentController.updateOrganizerPaymentConfig
+);
+
+tournamentRouter.put(
+  "/organizations/:orgId/payment-config",
+  authenticate,
+  PkrTournamentPaymentController.updateOrganizationPaymentConfig
+);
+
+tournamentRouter.get(
+  "/events/:id/payment-options",
+  authenticate,
+  PkrTournamentPaymentController.getAthletePaymentOptions
+);
+
+tournamentRouter.post(
+  "/events/:id/payments/submit",
+  authenticate,
+  rateLimiter(60 * 1000, 15),
+  PkrTournamentPaymentController.submitManualPayment
+);
+
+tournamentRouter.get(
+  "/events/:id/payments",
+  authenticate,
+  PkrTournamentPaymentController.listEventPayments
+);
+
+tournamentRouter.get(
+  "/payments/:submissionId/receipt-url",
+  authenticate,
+  PkrTournamentPaymentController.getReceiptPreviewUrl
+);
+
+tournamentRouter.post(
+  "/payments/:submissionId/review",
+  authenticate,
+  PkrTournamentPaymentController.reviewPaymentSubmission
+);
+
+tournamentRouter.post(
+  "/payments/:submissionId/confirm-cash",
+  authenticate,
+  PkrTournamentPaymentController.confirmCashAtVenue
 );
 
 // --- Weigh-In System ---

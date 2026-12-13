@@ -4,12 +4,93 @@ import 'state_providers.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
 class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynamic>>> {
+  bool _disposed = false;
+  bool _builtViaSwr = false;
+
   @override
   Future<List<Map<String, dynamic>>> build() async {
+    _disposed = false;
+    _builtViaSwr = true;
     ref.keepAlive();
     ref.watch(authSessionScopeProvider);
+    ref.onDispose(() {
+      _disposed = true;
+    });
+
+    final scope = resolveSwrUserScope(ref);
+    final store = ref.read(mythicSwrStoreProvider);
+    final cached = store.readRaw(scope, MythicSwrKeys.competitionsList);
+    if (cached != null && cached.payload is List) {
+      final decoded = (cached.payload as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      Future<void>.microtask(() => _revalidateInBackground(scope));
+      return decoded;
+    }
+
     final repo = ref.watch(tournamentRepositoryProvider);
-    return repo.getTournaments();
+    final fresh = await repo.getTournaments();
+    await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
+    return fresh;
+  }
+
+  Future<void> _revalidateInBackground(String scope) async {
+    if (_disposed) return;
+    ref.read(competitionsSwrMetaProvider.notifier).state = ref
+        .read(competitionsSwrMetaProvider)
+        .copyWith(isRefreshing: true, clearError: true);
+    try {
+      final repo = ref.read(tournamentRepositoryProvider);
+      final fresh = await repo.getTournaments();
+      if (_disposed) return;
+      final store = ref.read(mythicSwrStoreProvider);
+      await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
+      state = AsyncValue.data(fresh);
+      ref.read(competitionsSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+        isRefreshing: false,
+        lastUpdatedAt: DateTime.now(),
+      );
+    } catch (e) {
+      if (_disposed) return;
+      ref.read(competitionsSwrMetaProvider.notifier).state = ref
+          .read(competitionsSwrMetaProvider)
+          .copyWith(isRefreshing: false, staleError: e);
+    }
+  }
+
+  /// Cache-First / SWR pull-to-refresh preserving visible competitions on error.
+  Future<void> refresh() async {
+    if (!_builtViaSwr) {
+      ref.invalidateSelf();
+      try {
+        await future;
+      } catch (_) {}
+      return;
+    }
+    final scope = resolveSwrUserScope(ref);
+    if (!state.hasValue) {
+      state = const AsyncLoading();
+      try {
+        final repo = ref.read(tournamentRepositoryProvider);
+        final fresh = await repo.getTournaments();
+        if (_disposed) return;
+        final store = ref.read(mythicSwrStoreProvider);
+        await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
+        state = AsyncValue.data(fresh);
+        ref.read(competitionsSwrMetaProvider.notifier).state = SwrSurfaceMeta(
+          isRefreshing: false,
+          lastUpdatedAt: DateTime.now(),
+        );
+      } catch (e, st) {
+        if (!_disposed) {
+          state = AsyncValue.error(e, st);
+        }
+      }
+      return;
+    }
+
+    await _revalidateInBackground(scope);
   }
 
   Future<Map<String, dynamic>?> registerAthlete({
@@ -20,6 +101,8 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
   }) async {
     final repo = ref.read(tournamentRepositoryProvider);
     final response = await repo.registerAthlete(
@@ -30,12 +113,17 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       arm: arm,
       divisionId: divisionId,
       notes: notes,
+      guestCount: guestCount,
+      paymentMethod: paymentMethod,
     );
     try {
       final regId = (response['id'] ??
               response['registrationId'] ??
               'reg_${eventId}_${athleteId}_${DateTime.now().millisecondsSinceEpoch}')
           .toString();
+      final regStatus = (response['status'] ?? 'PENDING_WEIGH_IN').toString().toUpperCase();
+      final isPendingPayment = regStatus == 'PENDING_PAYMENT' ||
+          response['paymentRequired'] == true;
       await repo.cacheLocalRegistration({
         'id': regId,
         'registrationId': regId,
@@ -46,24 +134,36 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
           'divisionId': divisionId.trim(),
         'weightClass': weightClass,
         'arm': arm,
+        if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
         'status': response['status'] ?? 'PENDING_WEIGH_IN',
         'registeredAt': DateTime.now().toUtc().toIso8601String(),
         ...response,
       });
-      await repo.emitLifecycleNotification(
-        title: "You're locked in for Competition!",
-        body: 'Registration confirmed for $division · $weightClass · $arm Arm. Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-        type: 'REGISTRATION_CONFIRMED',
-        eventId: eventId,
-      );
-      await repo.emitLifecycleNotification(
-        title: '24-Hour Weigh-In Reminder',
-        body: 'Present your Profile QR Code at the official digital scale window (08:00–10:00).',
-        type: 'WEIGH_IN_REMINDER',
-        eventId: eventId,
-      );
+      if (isPendingPayment) {
+        await repo.emitLifecycleNotification(
+          title: 'Registration Created — Payment Required',
+          body: 'Submit your PKR transfer receipt or choose Cash at Venue (if enabled) for $division · $weightClass · $arm Arm.',
+          type: 'PAYMENT_REQUIRED',
+          eventId: eventId,
+        );
+      } else {
+        await repo.emitLifecycleNotification(
+          title: "You're locked in for Competition!",
+          body: 'Registration confirmed for $division · $weightClass · $arm Arm. Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
+          type: 'REGISTRATION_CONFIRMED',
+          eventId: eventId,
+        );
+        await repo.emitLifecycleNotification(
+          title: '24-Hour Weigh-In Reminder',
+          body: 'Present your Profile QR Code at the official digital scale window (08:00–10:00).',
+          type: 'WEIGH_IN_REMINDER',
+          eventId: eventId,
+        );
+      }
       ref.invalidate(myRegistrationsProvider);
       ref.invalidate(eventRegistrationsProvider(eventId));
+      ref.invalidate(athletePaymentOptionsProvider(eventId));
+      ref.invalidate(eventPkrPaymentsProvider(eventId));
       await MythicSwrInvalidation.afterRegistrationChange(ref);
     } catch (_) {}
     ref.invalidateSelf();
@@ -141,6 +241,12 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
         'organizerId': currentUserId,
       };
     }
+    try {
+      final scope = resolveSwrUserScope(ref);
+      await ref
+          .read(mythicSwrStoreProvider)
+          .invalidateKey(scope, MythicSwrKeys.competitionsList);
+    } catch (_) {}
     ref.invalidateSelf();
     return created;
   }
@@ -152,6 +258,12 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
     try {
       final repo = ref.read(tournamentRepositoryProvider);
       await repo.patchEvent(eventId: eventId, data: data);
+      try {
+        final scope = resolveSwrUserScope(ref);
+        await ref
+            .read(mythicSwrStoreProvider)
+            .invalidateKey(scope, MythicSwrKeys.competitionsList);
+      } catch (_) {}
       ref.invalidateSelf();
       return true;
     } catch (_) {
@@ -195,6 +307,9 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
     ref.invalidate(eventMatchesProvider(eventId));
     ref.invalidate(eventLiveArenaTablesProvider(eventId));
     ref.invalidate(eventMatchTablesProvider(eventId));
+    ref.invalidate(athletePaymentOptionsProvider(eventId));
+    ref.invalidate(organizerPaymentConfigProvider(eventId));
+    ref.invalidate(eventPkrPaymentsProvider(eventId));
     ref.invalidate(matchTablesProvider);
     ref.invalidate(refereeDirectoryProvider);
   }
@@ -504,4 +619,29 @@ final myRegistrationsProvider = FutureProvider.autoDispose<List<Map<String, dyna
   final auth = ref.watch(authProvider);
   final athleteId = auth.userProfile?['id']?.toString();
   return repo.getMyRegistrations(athleteId: athleteId);
+});
+
+// =============================================================================
+// MANUAL PKR TOURNAMENT PAYMENT PROVIDERS (v1)
+// =============================================================================
+
+final athletePaymentOptionsProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, eventId) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(tournamentRepositoryProvider);
+  return repo.getAthletePaymentOptions(eventId: eventId);
+});
+
+final organizerPaymentConfigProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, eventId) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(tournamentRepositoryProvider);
+  return repo.getEventPaymentConfig(eventId: eventId);
+});
+
+final eventPkrPaymentsProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, eventId) async {
+  ref.watch(authSessionScopeProvider);
+  final repo = ref.watch(tournamentRepositoryProvider);
+  return repo.listEventPkrPayments(eventId: eventId);
 });

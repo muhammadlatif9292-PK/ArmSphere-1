@@ -521,11 +521,42 @@ class AthleteRepository extends BaseRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> searchAthletes(String query, {CancelToken? cancelToken}) async {
+  Future<List<Map<String, dynamic>>> searchAthletes(
+    String query, {
+    String? province,
+    String? weightClass,
+    String? verificationStatus,
+    int? limit,
+    int? offset,
+    CancelToken? cancelToken,
+  }) async {
+    final trimmedQuery = query.trim();
+    final trimmedProvince = province?.trim();
+    final trimmedWeight = weightClass?.trim();
+    final trimmedVerification = verificationStatus?.trim().toUpperCase();
+    final queryParams = <String, dynamic>{
+      if (trimmedQuery.isNotEmpty) 'displayName': trimmedQuery,
+      if (trimmedProvince != null && trimmedProvince.isNotEmpty)
+        'province': trimmedProvince,
+      if (trimmedWeight != null &&
+          trimmedWeight.isNotEmpty &&
+          trimmedWeight.toUpperCase() != 'ALL')
+        'weightClass': trimmedWeight,
+      if (trimmedVerification != null && trimmedVerification.isNotEmpty)
+        'verificationStatus': trimmedVerification,
+      if (limit != null) 'limit': limit,
+      if (offset != null) 'offset': offset,
+    };
+
     return executeRequest(
-      cacheKey: 'athlete_search_$query',
+      cacheKey:
+          'athlete_search_${trimmedQuery}_${trimmedProvince ?? 'all'}_${trimmedWeight ?? 'all'}_${trimmedVerification ?? 'all'}_${limit ?? 50}_${offset ?? 0}',
       cancelToken: cancelToken,
-      request: (token) => dioClient.dio.get('/athletes/search', queryParameters: {'displayName': query}, cancelToken: token),
+      request: (token) => dioClient.dio.get(
+        '/athletes/search',
+        queryParameters: queryParams,
+        cancelToken: token,
+      ),
       parse: (data) {
         final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
         if (payload is List) {
@@ -1000,6 +1031,8 @@ class TournamentRepository extends BaseRepository {
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
     bool allowUpdate = true,
     CancelToken? cancelToken,
   }) async {
@@ -1013,6 +1046,9 @@ class TournamentRepository extends BaseRepository {
         'divisionId': divisionId.trim(),
       'allowUpdate': allowUpdate,
       if (notes != null) 'notes': notes,
+      if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+      if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+        'paymentMethod': paymentMethod.trim(),
     };
     try {
       final result = await executeRequest(
@@ -1234,6 +1270,201 @@ class TournamentRepository extends BaseRepository {
       cancelToken: cancelToken,
       isMutation: true,
       request: (token) => dioClient.dio.post('/tournaments/registrations/$registrationId/confirm-manual-payment', cancelToken: token),
+      parse: _unwrapMap,
+    );
+  }
+
+  // ===========================================================================
+  // MANUAL PKR TOURNAMENT PAYMENTS (v1)
+  // ===========================================================================
+
+  Future<Map<String, dynamic>> getEventPaymentConfig({
+    required String eventId,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'event_pkr_payment_config_$eventId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/tournaments/events/$eventId/payment-config',
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateEventPaymentConfig({
+    required String eventId,
+    required Map<String, dynamic> data,
+    CancelToken? cancelToken,
+  }) async {
+    final result = await executeRequest(
+      cacheKey: 'update_event_pkr_payment_config_$eventId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.put(
+        '/tournaments/events/$eventId/payment-config',
+        data: data,
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+    await hiveStorage.evictCache('event_pkr_payment_config_$eventId');
+    await hiveStorage.evictCache('event_pkr_payment_options_$eventId');
+    await hiveStorage.evictCache('event_detail_$eventId');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> updateOrganizationPaymentConfig({
+    required String orgId,
+    required Map<String, dynamic> data,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'update_org_pkr_payment_config_$orgId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.put(
+        '/tournaments/organizations/$orgId/payment-config',
+        data: data,
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> getAthletePaymentOptions({
+    required String eventId,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'event_pkr_payment_options_$eventId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/tournaments/events/$eventId/payment-options',
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> submitManualPkrPayment({
+    required String eventId,
+    required String registrationId,
+    required String paymentMethod,
+    String? transactionReference,
+    String? receiptImageBase64,
+    String? receiptMimeType,
+    String? receiptFileName,
+    String? athleteNote,
+    CancelToken? cancelToken,
+  }) async {
+    final payload = <String, dynamic>{
+      'registrationId': registrationId,
+      'paymentMethod': paymentMethod,
+      if (transactionReference != null && transactionReference.trim().isNotEmpty)
+        'transactionReference': transactionReference.trim(),
+      if (receiptImageBase64 != null && receiptImageBase64.trim().isNotEmpty)
+        'receiptImageBase64': receiptImageBase64.trim(),
+      if (receiptMimeType != null && receiptMimeType.trim().isNotEmpty)
+        'receiptMimeType': receiptMimeType.trim(),
+      if (receiptFileName != null && receiptFileName.trim().isNotEmpty)
+        'receiptFileName': receiptFileName.trim(),
+      if (athleteNote != null && athleteNote.trim().isNotEmpty)
+        'athleteNote': athleteNote.trim(),
+    };
+    final result = await executeRequest(
+      cacheKey: 'submit_pkr_payment_${eventId}_$registrationId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/tournaments/events/$eventId/payments/submit',
+        data: payload,
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+    await hiveStorage.evictCache('event_pkr_payment_options_$eventId');
+    await hiveStorage.evictCache('event_regs_$eventId');
+    await hiveStorage.evictCache('event_detail_$eventId');
+    return result;
+  }
+
+  Future<Map<String, dynamic>> listEventPkrPayments({
+    required String eventId,
+    String? status,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'event_pkr_payments_${eventId}_${status ?? "ALL"}',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/tournaments/events/$eventId/payments',
+        queryParameters: {
+          if (status != null && status.trim().isNotEmpty) 'status': status.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> getPkrReceiptPreviewUrl({
+    required String submissionId,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'pkr_receipt_url_$submissionId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/tournaments/payments/$submissionId/receipt-url',
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> reviewPkrPaymentSubmission({
+    required String submissionId,
+    required String decision,
+    String? rejectionReason,
+    int? expectedVersion,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'review_pkr_payment_$submissionId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/tournaments/payments/$submissionId/review',
+        data: {
+          'decision': decision,
+          if (rejectionReason != null && rejectionReason.trim().isNotEmpty)
+            'rejectionReason': rejectionReason.trim(),
+          if (expectedVersion != null) 'expectedVersion': expectedVersion,
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> confirmCashAtVenuePayment({
+    required String submissionId,
+    int? expectedVersion,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'confirm_cash_pkr_payment_$submissionId',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/tournaments/payments/$submissionId/confirm-cash',
+        data: {
+          if (expectedVersion != null) 'expectedVersion': expectedVersion,
+        },
+        cancelToken: token,
+      ),
       parse: _unwrapMap,
     );
   }
