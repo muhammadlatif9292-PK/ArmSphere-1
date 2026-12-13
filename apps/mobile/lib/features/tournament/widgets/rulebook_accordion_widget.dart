@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import '../../../core/widgets/tactile_press_wrapper.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+
 class RulebookAccordionWidget extends StatefulWidget {
   final Map<String, dynamic> tournament;
 
@@ -12,7 +14,8 @@ class RulebookAccordionWidget extends StatefulWidget {
   });
 
   @override
-  State<RulebookAccordionWidget> createState() => _RulebookAccordionWidgetState();
+  State<RulebookAccordionWidget> createState() =>
+      _RulebookAccordionWidgetState();
 }
 
 class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
@@ -44,7 +47,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Equipment Specifications',
       'icon': Icons.straighten_rounded,
       'badge': 'PRO SPEC',
-      'accentColor': const Color(0xFF00E5FF),
+      'accentColor': const Color(0xFF38BDF8),
       'content': [
         '• Official Competition Tables: 28-inch pin lines, 7x7 inch elbow pads.',
         '• Touch pad height 4 inches above table level; standard 1-inch diameter hand pegs.',
@@ -56,7 +59,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Scoring System',
       'icon': Icons.scoreboard_rounded,
       'badge': 'PIN LINE VALIDATION',
-      'accentColor': const Color(0xFF00E676),
+      'accentColor': AppTheme.emerald,
       'content': [
         '• A pin occurs when any part of competitor\'s wrist or fingers breaks the pin pad plane.',
         '• Referee call is final; instant video replay panel available for contested finals.',
@@ -68,7 +71,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Fouls & Penalties',
       'icon': Icons.warning_amber_rounded,
       'badge': 'PENALTY CODES',
-      'accentColor': const Color(0xFFFF2A6D),
+      'accentColor': AppTheme.crimson,
       'content': [
         '• Elbow Foul: Lifting elbow completely off pad during match progression.',
         '• Intentional Slip: Deliberately breaking grip when in losing position.',
@@ -80,7 +83,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Athlete Conduct',
       'icon': Icons.verified_user_rounded,
       'badge': 'SPORTSMANSHIP CODE',
-      'accentColor': Colors.purpleAccent,
+      'accentColor': AppTheme.highlightPurple,
       'content': [
         '• Respect for referees, table marshals, and opposing competitors is mandatory.',
         '• Unsportsmanlike conduct or aggressive verbal abuse leads to instant disqualification.',
@@ -91,7 +94,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       'title': 'Anti-Doping Policy',
       'icon': Icons.health_and_safety_rounded,
       'badge': 'WADA COMPLIANT',
-      'accentColor': Colors.lightBlueAccent,
+      'accentColor': AppTheme.cyanLight,
       'content': [
         '• Strict compliance with WADA Prohibited List for competitive armwrestling.',
         '• Random urine sample testing conducted on podium medalists post-event.',
@@ -111,267 +114,325 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
     },
   ];
 
+  String? _resolveRulebookPdfUrl() {
+    final raw = (widget.tournament['rulebookPdfUrl'] ??
+            widget.tournament['rulebookUrl'] ??
+            widget.tournament['pdfUrl'])
+        ?.toString()
+        .trim();
+    if (raw == null || raw.isEmpty) return null;
+    final lower = raw.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      return raw;
+    }
+    return null;
+  }
+
+  bool get _allExpanded =>
+      _expandedState.values.isNotEmpty && _expandedState.values.every((v) => v);
+
+  void _toggleExpandAll() {
+    final target = !_allExpanded;
+    setState(() {
+      for (int i = 0; i < _ruleSections.length; i++) {
+        _expandedState[i] = target;
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.6),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header Title
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(7),
-                  decoration: BoxDecoration(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
-                  ),
-                  child: const Icon(
-                    Icons.menu_book_rounded,
-                    color: AppTheme.goldPrimary,
-                    size: 18,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'OFFICIAL RULEBOOK & GOVERNANCE',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                          letterSpacing: 0.6,
-                          height: 1.2,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        '7 Interactive Regulations & Standards',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppTheme.goldSubtleFill,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.goldOutline),
-                  ),
-                  child: const Text(
-                    '2026 RULES',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w900,
-                      color: AppTheme.goldPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    final tokens = ArmSphereThemeTokens.of(context);
+    final animDuration = ReducedMotion.duration(
+      context,
+      const Duration(milliseconds: 220),
+    );
+    final rulebookUrl = _resolveRulebookPdfUrl();
+    final hasRulebookUrl = rulebookUrl != null;
 
-            const SizedBox(height: 16),
-
-            // Accordion Cards List
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _ruleSections.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final section = _ruleSections[index];
-                final bool isExpanded = _expandedState[index] ?? false;
-                final Color accent = section['accentColor'] as Color;
-
-                return Container(
-                  decoration: BoxDecoration(
-                    color: AppTheme.obsidianGlassWell,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isExpanded ? accent : AppTheme.obsidianGlassBorder,
-                      width: isExpanded ? 1.2 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      // Tile Header Clickable Bar
-                      InkWell(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            _expandedState[index] = !isExpanded;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(14),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: Row(
-                            children: [
-                              Icon(section['icon'] as IconData, size: 18, color: accent),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  section['title'] as String,
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: accent.withValues(alpha: 0.4)),
-                                ),
-                                child: Text(
-                                  section['badge'] as String,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 7.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: accent,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              AnimatedRotation(
-                                turns: isExpanded ? 0.5 : 0.0,
-                                duration: const Duration(milliseconds: 250),
-                                child: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70, size: 20),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // Expandable Smooth Animated Content
-                      AnimatedCrossFade(
-                        firstChild: const SizedBox(width: double.infinity),
-                        secondChild: Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Divider(color: Colors.white10),
-                              const SizedBox(height: 6),
-                              ...(section['content'] as List<String>).map((line) => Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: Text(
-                                      line,
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.white70,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  )),
-                            ],
-                          ),
-                        ),
-                        crossFadeState: isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-                        duration: const Duration(milliseconds: 250),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 18),
-
-            // Download Rulebook Button
-            TactilePressWrapper(
-              onTap: () {
-                HapticFeedback.mediumImpact();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  CrystalSnackBar(
-                    content: Text('✓ Downloading Official Tournament Rulebook 2026 (PDF - 2.4 MB)...'),
-                    backgroundColor: AppTheme.goldPrimary,
-                  ),
-                );
-              },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
+    return ForgedSurfaceCard(
+      padding: const EdgeInsets.all(16.0),
+      borderRadius: 20,
+      borderColor: tokens.primaryAccent.withValues(alpha: 0.35),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header Title
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: AppTheme.goldActionFill,
-                  borderRadius: BorderRadius.circular(14),
+                  color: tokens.primaryAccent.withValues(alpha: 0.16),
+                  shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.72),
-                    width: 1.2,
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
                   ),
                 ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Icon(
+                  Icons.menu_book_rounded,
+                  color: tokens.primaryAccent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.file_download_rounded, size: 18, color: AppTheme.goldLight),
-                    SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'DOWNLOAD COMPLETE RULEBOOK (PDF)',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPure,
-                          letterSpacing: 0.5,
-                        ),
+                    Text(
+                      'OFFICIAL RULEBOOK & GOVERNANCE',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        color: tokens.textPure,
+                        letterSpacing: 0.6,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '7 Interactive Regulations & Standards',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontBody,
+                        fontSize: 11,
+                        color: tokens.textSecondary,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: tokens.primaryAccent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Text(
+                  '2026 RULES',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                    color: tokens.primaryAccent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // Accordion Cards List
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _ruleSections.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final section = _ruleSections[index];
+              final bool isExpanded = _expandedState[index] ?? false;
+              final Color accent = section['accentColor'] as Color;
+
+              return Container(
+                decoration: BoxDecoration(
+                  color: tokens.canvas.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isExpanded ? accent : tokens.cardBorder,
+                    width: isExpanded ? 1.2 : 1.0,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          _expandedState[index] = !isExpanded;
+                        });
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              section['icon'] as IconData,
+                              size: 18,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                section['title'] as String,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.textPure,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: Text(
+                                section['badge'] as String,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            AnimatedRotation(
+                              turns: isExpanded ? 0.5 : 0.0,
+                              duration: animDuration,
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: tokens.textSecondary,
+                                size: 20,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    AnimatedCrossFade(
+                      firstChild: const SizedBox(width: double.infinity),
+                      secondChild: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Divider(color: tokens.cardBorder, height: 1),
+                            const SizedBox(height: 8),
+                            ...(section['content'] as List<String>).map(
+                              (line) => Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(
+                                  line,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontBody,
+                                    fontSize: 12,
+                                    color: tokens.textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      crossFadeState: isExpanded
+                          ? CrossFadeState.showSecond
+                          : CrossFadeState.showFirst,
+                      duration: animDuration,
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          const SizedBox(height: 16),
+
+          // Truthful Action: copy verified Rulebook URL if provided, else toggle expand/collapse all
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: ValueKey<String>(
+                hasRulebookUrl
+                    ? 'rulebook_copy_url_btn'
+                    : 'rulebook_expand_all_btn',
+              ),
+              onPressed: hasRulebookUrl
+                  ? () async {
+                      HapticFeedback.selectionClick();
+                      await Clipboard.setData(ClipboardData(text: rulebookUrl));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        CrystalSnackBar(
+                          content: Text(
+                            'Official rulebook link copied to clipboard.',
+                          ),
+                          backgroundColor: tokens.semanticEmerald,
+                        ),
+                      );
+                    }
+                  : () {
+                      HapticFeedback.selectionClick();
+                      _toggleExpandAll();
+                    },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: tokens.primaryAccentLight,
+                backgroundColor: tokens.primaryAccent.withValues(alpha: 0.12),
+                side: BorderSide(
+                  color: tokens.primaryAccent.withValues(alpha: 0.5),
+                ),
+                minimumSize: const Size(double.infinity, 46),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 14,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: Icon(
+                hasRulebookUrl
+                    ? Icons.link_rounded
+                    : (_allExpanded
+                        ? Icons.unfold_less_rounded
+                        : Icons.unfold_more_rounded),
+                size: 18,
+                color: tokens.primaryAccentLight,
+              ),
+              label: Text(
+                hasRulebookUrl
+                    ? 'COPY OFFICIAL RULEBOOK PDF LINK'
+                    : (_allExpanded
+                        ? 'COLLAPSE ALL SECTIONS'
+                        : 'EXPAND ALL 7 SECTIONS'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.textPure,
+                  letterSpacing: 0.5,
+                ),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
-
-
-// ============================================================================
-// PART 13 — DOCUMENTS (Premium Download Section with Material Animation)
-// ============================================================================
-

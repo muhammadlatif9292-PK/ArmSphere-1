@@ -4,15 +4,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/offline_sync.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
-import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/event_status_badge.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
 import '../../../features/auth/providers/auth_provider.dart';
@@ -409,6 +413,7 @@ class _EventRegistrationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final hive = ref.watch(hiveStorageProvider);
     final eventAsync = ref.watch(eventDetailProvider(widget.tournamentId));
     final tournamentState = ref.watch(tournamentProvider);
@@ -466,6 +471,23 @@ class _EventRegistrationScreenState
       existingRegistration: existingRegistration,
     );
 
+    final eventStatus =
+        (resolvedEvent?['status'] ?? '').toString().trim().toUpperCase();
+    final isEventClosedForNewEntry = !isUpdating &&
+        resolvedEvent != null &&
+        (resolvedEvent['registrationOpen'] == false ||
+            const <String>{
+              'COMPLETED',
+              'FINISHED',
+              'CANCELLED',
+              'CANCELED',
+              'REGISTRATION_CLOSED',
+              'ENTRIES_CLOSED',
+              'CLOSED',
+              'DRAFT',
+              'UNRELEASED',
+            }.contains(eventStatus));
+
     final feeLabel = _formatEntryFeeLabel(resolvedEvent);
     final formatLabel = _formatMatchFormatLabel(resolvedEvent);
     final maxGuests = _resolveMaxGuests(resolvedEvent);
@@ -494,12 +516,16 @@ class _EventRegistrationScreenState
       fallback: '',
     );
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.events,
-        ),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.championshipBelt,
+      enableEmberVignette: true,
+      extendBodyBehindAppBar: true,
+      safeAreaTop: true,
+      safeAreaBottom: true,
+      topScrimOpacity: 0.56,
+      midScrimOpacity: 0.78,
+      bottomScrimOpacity: 0.94,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
         title: FittedBox(
           fit: BoxFit.scaleDown,
@@ -508,443 +534,426 @@ class _EventRegistrationScreenState
             isUpdating
                 ? 'Update Tournament Division'
                 : 'Official Event Registration',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimary,
+              color: tokens.textPure,
             ),
           ),
         ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
       ),
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
         children: [
-          const CrystalStageBackdrop(domain: ArmSphereStageDomain.events),
-          SafeArea(
-            child: Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppTheme.space16,
-                      AppTheme.space16,
-                      AppTheme.space16,
-                      AppTheme.space24,
-                    ),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (isUpdating) ...[
-                            Container(
-                              padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(
-                                color: AppTheme.overlayG6Surface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AppTheme.emerald.withValues(
-                                    alpha: 0.65,
-                                  ),
-                                  width: 1.3,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.verified_rounded,
-                                    color: AppTheme.emerald,
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'ACTIVE REGISTRATION • UPDATE MODE',
-                                          style: TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 11,
-                                            letterSpacing: 0.6,
-                                            color: AppTheme.emerald,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          'Currently registered in ${(existingRegistration['registeredWeightLabel'] ?? existingRegistration['weightCategory'] ?? existingRegistration['weightClass'] ?? _selectedWeightClass)} • ${ArmSphereFormatters.formatArmLabel((existingRegistration['registeredArm'] ?? existingRegistration['arm'] ?? _armChoice).toString())}',
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 12.5,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.space16,
+                AppTheme.space16,
+                AppTheme.space16,
+                AppTheme.space24,
+              ),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isUpdating) ...[
+                      ForgedSurfaceCard(
+                        padding: const EdgeInsets.all(14),
+                        borderRadius: 14,
+                        borderColor: tokens.semanticEmerald.withValues(
+                          alpha: 0.65,
+                        ),
+                        edgeAccentColor: tokens.semanticEmerald,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              color: tokens.semanticEmerald,
+                              size: 20,
                             ),
-                            const SizedBox(height: AppTheme.space16),
-                          ],
-
-                          // Tournament Overview & Real Metadata Card
-                          if (resolvedEvent != null) ...[
-                            ElevatedActionCard(
-                              padding: const EdgeInsets.all(AppTheme.space16),
-                              borderColor: AppTheme.overlayG6Border,
+                            const SizedBox(width: 10),
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          resolvedEvent['name']?.toString() ??
-                                              'Sanctioned Tournament',
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 16,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      StatusChip(
-                                        label: feeLabel,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                    ],
-                                  ),
-                                  if (venueSummary.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 13,
-                                          color: AppTheme.textMuted,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            venueSummary,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontBody,
-                                              color: AppTheme.textSecondary,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                                  Text(
+                                    'ACTIVE REGISTRATION • UPDATE MODE',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11,
+                                      letterSpacing: 0.6,
+                                      color: tokens.semanticEmerald,
                                     ),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      StatusChip(
-                                        label:
-                                            '$registeredCount / $capacity Athletes • $remainingSlots Slots Open',
-                                        color: AppTheme.emerald,
-                                      ),
-                                      StatusChip(
-                                        label: formatLabel,
-                                        color: AppTheme.cyan,
-                                      ),
-                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Currently registered in ${(existingRegistration['registeredWeightLabel'] ?? existingRegistration['weightCategory'] ?? existingRegistration['weightClass'] ?? _selectedWeightClass)} • ${ArmSphereFormatters.formatArmLabel((existingRegistration['registeredArm'] ?? existingRegistration['arm'] ?? _armChoice).toString())}',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                      color: tokens.textPure,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: AppTheme.space16),
                           ],
+                        ),
+                      ),
+                      const SizedBox(height: AppTheme.space16),
+                    ],
 
-                          // Created Bracket Categories Matrix (ONLY Real Created Divisions)
-                          ElevatedActionCard(
-                            padding: const EdgeInsets.all(AppTheme.space16),
-                            borderColor: AppTheme.goldPrimary.withValues(
-                              alpha: 0.4,
-                            ),
-                            child: Column(
+                    // Tournament Overview & Real Metadata Card
+                    if (resolvedEvent != null) ...[
+                      ForgedSurfaceCard(
+                        padding: const EdgeInsets.all(AppTheme.space16),
+                        borderColor: tokens.cardBorder,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'CREATED TOURNAMENT DIVISIONS',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 11.5,
-                                          letterSpacing: 0.8,
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
+                                Expanded(
+                                  child: StaticSafeNameText(
+                                    resolvedEvent['name']?.toString() ??
+                                        'Sanctioned Tournament',
+                                    maxLines: 2,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: tokens.textPure,
                                     ),
-                                    StatusChip(
-                                      label: '${realDivisions.length} ACTIVE',
-                                      color: AppTheme.emerald,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                const Text(
-                                  'Select from the official divisions created by the host organization for this tournament.',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppTheme.textSecondary,
                                   ),
                                 ),
-                                const SizedBox(height: 12),
-                                if (realDivisions.isEmpty)
-                                  Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.overlayG6Surface,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: AppTheme.overlayG6Border,
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'No active divisions have been published for this tournament yet.',
+                                const SizedBox(width: 8),
+                                StatusChip(
+                                  label: feeLabel,
+                                  color: tokens.primaryAccent,
+                                ),
+                              ],
+                            ),
+                            if (venueSummary.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.location_on_outlined,
+                                    size: 13,
+                                    color: tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      venueSummary,
                                       style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: AppTheme.textSecondary,
+                                        fontFamily: AppTheme.fontBody,
+                                        color: tokens.textSecondary,
+                                        fontSize: 12,
                                       ),
                                     ),
-                                  )
-                                else
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      for (final div in realDivisions)
-                                        Builder(
-                                          builder: (context) {
-                                            final divId =
-                                                (div['divisionId'] ?? '')
-                                                    .toString();
-                                            final divWeight =
-                                                (div['weightClass'] ?? '')
-                                                    .toString();
-                                            final divArm = _normalizeArmCode(
-                                              (div['armCode'] ??
-                                                      div['arm'] ??
-                                                      'RIGHT')
-                                                  .toString(),
-                                            );
-                                            final isSelected =
-                                                _selectedDivisionId == divId ||
-                                                (_selectedWeightClass ==
-                                                        divWeight &&
-                                                    _armChoice == divArm);
-                                            return GestureDetector(
-                                              onTap: () =>
-                                                  _selectDivisionItem(div),
-                                              child: AnimatedContainer(
-                                                duration: const Duration(
-                                                  milliseconds: 140,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 10,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: isSelected
-                                                      ? AppTheme.goldPrimary
-                                                            .withValues(
-                                                              alpha: 0.16,
-                                                            )
-                                                      : AppTheme
-                                                            .overlayG6Surface,
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                  border: Border.all(
-                                                    color: isSelected
-                                                        ? AppTheme.goldPrimary
-                                                        : AppTheme
-                                                              .overlayG6Border,
-                                                    width: isSelected
-                                                        ? 1.5
-                                                        : 1.0,
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (eventStatus.isNotEmpty)
+                                  EventStatusBadge(
+                                    status: eventStatus,
+                                    registrationOpen:
+                                        resolvedEvent['registrationOpen']
+                                            as bool?,
+                                    compact: true,
+                                  ),
+                                StatusChip(
+                                  label:
+                                      '$registeredCount / $capacity Athletes • $remainingSlots Slots Open',
+                                  color: tokens.semanticEmerald,
+                                ),
+                                StatusChip(
+                                  label: formatLabel,
+                                  color: tokens.combatSteelBlue,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppTheme.space16),
+                    ],
+
+                    // Created Bracket Categories Matrix (ONLY Real Created Divisions)
+                    ForgedSurfaceCard(
+                      padding: const EdgeInsets.all(AppTheme.space16),
+                      borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
+                      edgeAccentColor: tokens.primaryAccent,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'CREATED TOURNAMENT DIVISIONS',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11.5,
+                                    letterSpacing: 0.8,
+                                    color: tokens.primaryAccent,
+                                  ),
+                                ),
+                              ),
+                              StatusChip(
+                                label: '${realDivisions.length} ACTIVE',
+                                color: tokens.semanticEmerald,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Select from the official divisions created by the host organization for this tournament.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          if (realDivisions.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: tokens.canvas.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: tokens.cardBorder),
+                              ),
+                              child: Text(
+                                'No active divisions have been published for this tournament yet.',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            )
+                          else
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final div in realDivisions)
+                                  Builder(
+                                    builder: (context) {
+                                      final divId = (div['divisionId'] ?? '')
+                                          .toString();
+                                      final divWeight =
+                                          (div['weightClass'] ?? '').toString();
+                                      final divArm = _normalizeArmCode(
+                                        (div['armCode'] ??
+                                                div['arm'] ??
+                                                'RIGHT')
+                                            .toString(),
+                                      );
+                                      final isSelected =
+                                          _selectedDivisionId == divId ||
+                                              (_selectedWeightClass ==
+                                                      divWeight &&
+                                                  _armChoice == divArm);
+                                      return GestureDetector(
+                                        key: ValueKey<String>(
+                                          'division_tile_${divId.isNotEmpty ? divId : '${divWeight}_$divArm'}',
+                                        ),
+                                        onTap: () => _selectDivisionItem(div),
+                                        child: AnimatedContainer(
+                                          duration: ReducedMotion.duration(
+                                            context,
+                                            const Duration(milliseconds: 140),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isSelected
+                                                ? tokens.primaryAccent
+                                                    .withValues(alpha: 0.16)
+                                                : tokens.canvas.withValues(
+                                                    alpha: 0.72,
                                                   ),
-                                                ),
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Text(
-                                                      (div['label'] ??
-                                                              '$divWeight • ${ArmSphereFormatters.formatArmLabel(divArm)}')
-                                                          .toString(),
-                                                      style: TextStyle(
-                                                        fontFamily: AppTheme
-                                                            .fontDisplay,
-                                                        fontSize: 12,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        color: isSelected
-                                                            ? AppTheme
-                                                                  .goldPrimary
-                                                            : AppTheme
-                                                                  .textPrimary,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    Text(
-                                                      isSelected
-                                                          ? 'Selected Division ✓'
-                                                          : 'Sanctioned Bracket',
-                                                      style: TextStyle(
-                                                        fontSize: 10,
-                                                        fontWeight: isSelected
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                        color: isSelected
-                                                            ? AppTheme.emerald
-                                                            : AppTheme
-                                                                  .textSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: isSelected
+                                                  ? tokens.primaryAccent
+                                                  : tokens.cardBorder,
+                                              width: isSelected ? 1.5 : 1.0,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                (div['label'] ??
+                                                        '$divWeight • ${ArmSphereFormatters.formatArmLabel(divArm)}')
+                                                    .toString(),
+                                                style: TextStyle(
+                                                  fontFamily:
+                                                      AppTheme.fontDisplay,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: isSelected
+                                                      ? tokens.primaryAccentLight
+                                                      : tokens.textPure,
                                                 ),
                                               ),
-                                            );
-                                          },
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                isSelected
+                                                    ? 'Selected Division ✓'
+                                                    : 'Sanctioned Bracket',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: isSelected
+                                                      ? tokens.semanticEmerald
+                                                      : tokens.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                    ],
+                                      );
+                                    },
                                   ),
                               ],
                             ),
-                          ),
-                          const SizedBox(height: AppTheme.space16),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space16),
 
-                          // WO-08: Visual division tile selection above is the single source
-                          // of truth (no redundant Division/Weight/Arm dropdown triplication).
-                          if (realDivisions.isNotEmpty && maxGuests > 0) ...[
-                            ElevatedActionCard(
-                              padding: const EdgeInsets.all(AppTheme.space16),
-                              borderColor: AppTheme.overlayG6Border,
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                    // WO-08: Visual division tile selection above is the single source
+                    // of truth (no redundant Division/Weight/Arm dropdown triplication).
+                    if (realDivisions.isNotEmpty && maxGuests > 0) ...[
+                      ForgedSurfaceCard(
+                        padding: const EdgeInsets.all(AppTheme.space16),
+                        borderColor: tokens.cardBorder,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'Spectator Guests Allowance',
-                                          style: TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Up to $maxGuests accompanied guests verified via your Profile QR',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppTheme.textSecondary,
-                                          ),
-                                        ),
-                                      ],
+                                  Text(
+                                    'Spectator Guests Allowance',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: tokens.textPure,
                                     ),
                                   ),
-                                  Row(
-                                    children: [
-                                      IconButton(
-                                        onPressed: _guestCount > 0
-                                            ? () => setState(
-                                                  () => _guestCount--,
-                                                )
-                                            : null,
-                                        icon: const Icon(
-                                          Icons.remove_circle_outline,
-                                        ),
-                                      ),
-                                      Text(
-                                        '$_guestCount',
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 15,
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        onPressed: _guestCount < maxGuests
-                                            ? () => setState(
-                                                  () => _guestCount++,
-                                                )
-                                            : null,
-                                        icon: const Icon(
-                                          Icons.add_circle_outline,
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    'Up to $maxGuests accompanied guests verified via your Profile QR',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: tokens.textSecondary,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: AppTheme.space16),
+                            Row(
+                              children: [
+                                IconButton(
+                                  onPressed: _guestCount > 0
+                                      ? () => setState(() => _guestCount--)
+                                      : null,
+                                  icon: Icon(
+                                    Icons.remove_circle_outline,
+                                    color: _guestCount > 0
+                                        ? tokens.textPure
+                                        : tokens.textMuted,
+                                  ),
+                                ),
+                                TabularMetricText(
+                                  '$_guestCount',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 15,
+                                    color: tokens.primaryAccentLight,
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: _guestCount < maxGuests
+                                      ? () => setState(() => _guestCount++)
+                                      : null,
+                                  icon: Icon(
+                                    Icons.add_circle_outline,
+                                    color: _guestCount < maxGuests
+                                        ? tokens.textPure
+                                        : tokens.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
-
-                          // Registration Summary & Permanent Profile QR Notice Card
-                          _RegistrationSummaryCard(
-                            selectedDivisionLabel: selectedDivisionLabel,
-                            feeLabel: feeLabel,
-                            formatLabel: formatLabel,
-                            guestCount: _guestCount,
-                            isUpdating: isUpdating,
-                            isLoading: isEventLoading,
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                ),
+                      const SizedBox(height: AppTheme.space16),
+                    ],
 
-                StickyBottomActionBar(
-                  primaryActionLabel: isEventLoading
-                      ? 'Loading Event Details...'
-                      : (isUpdating
-                            ? 'Update Registration'
-                            : 'Apply to Compete — $feeLabel'),
-                  primaryActionIcon: isUpdating
-                      ? Icons.edit_note_rounded
-                      : Icons.how_to_reg_outlined,
-                  isLoading: _isLoading,
-                  disclaimerText:
-                      'Verified via your single permanent Profile QR Code at weigh-in, gate & table',
-                  onPrimaryAction:
-                      (_isLoading || isEventLoading || realDivisions.isEmpty)
-                      ? null
-                      : () => _submit(isUpdating: isUpdating),
+                    // Registration Summary & Permanent Profile QR Notice Card
+                    _RegistrationSummaryCard(
+                      selectedDivisionLabel: selectedDivisionLabel,
+                      feeLabel: feeLabel,
+                      formatLabel: formatLabel,
+                      guestCount: _guestCount,
+                      isUpdating: isUpdating,
+                      isLoading: isEventLoading,
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
+          ),
+          StickyBottomActionBar(
+            primaryActionLabel: isEventLoading
+                ? 'Loading Event Details...'
+                : (isEventClosedForNewEntry
+                    ? 'Registration Closed'
+                    : (isUpdating
+                        ? 'Update Registration'
+                        : 'Apply to Compete — $feeLabel')),
+            primaryActionIcon: isEventClosedForNewEntry
+                ? Icons.lock_clock_outlined
+                : (isUpdating
+                    ? Icons.edit_note_rounded
+                    : Icons.how_to_reg_outlined),
+            isLoading: _isLoading,
+            disclaimerText:
+                'Verified via your single permanent Profile QR Code at weigh-in, gate & table',
+            onPrimaryAction: (_isLoading ||
+                    isEventLoading ||
+                    realDivisions.isEmpty ||
+                    isEventClosedForNewEntry)
+                ? null
+                : () => _submit(isUpdating: isUpdating),
           ),
         ],
       ),
@@ -971,17 +980,12 @@ class _RegistrationSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final tokens = ArmSphereThemeTokens.of(context);
+    return ForgedSurfaceCard(
       key: const ValueKey('registration_summary_card'),
       padding: const EdgeInsets.all(AppTheme.space16),
-      decoration: BoxDecoration(
-        color: AppTheme.overlayG6Surface,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.4),
-          width: 1.0,
-        ),
-      ),
+      borderRadius: AppTheme.radiusMedium,
+      borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -993,24 +997,24 @@ class _RegistrationSummaryCard extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.15),
+                      color: tokens.primaryAccent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.receipt_long_outlined,
                       size: 16,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
+                  Text(
                     'REGISTRATION SUMMARY',
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w800,
                       fontSize: 12,
                       letterSpacing: 0.8,
-                      color: AppTheme.textPrimary,
+                      color: tokens.textPure,
                     ),
                   ),
                 ],
@@ -1025,26 +1029,26 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: AppTheme.obsidian,
+              color: tokens.canvas.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-              border: Border.all(color: AppTheme.overlayG6Border, width: 0.9),
+              border: Border.all(color: tokens.cardBorder, width: 0.9),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.sports_kabaddi,
                   size: 16,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '$selectedDivisionLabel • $formatLabel',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.bold,
                       fontSize: 12.5,
-                      color: AppTheme.textPrimary,
+                      color: tokens.textPure,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1056,21 +1060,21 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Accompanied Spectator Guests',
                 style: TextStyle(
                   fontFamily: AppTheme.fontBody,
                   fontSize: 12.5,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                 ),
               ),
-              Text(
+              TabularMetricText(
                 '$guestCount Guests',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textPrimary,
+                  color: tokens.textPure,
                 ),
               ),
             ],
@@ -1079,24 +1083,24 @@ class _RegistrationSummaryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
+              Text(
                 'Total Entry Fee Due',
                 style: TextStyle(
-                  fontFamily: 'Space Grotesk',
+                  fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
                   letterSpacing: 0.5,
-                  color: AppTheme.textPrimary,
+                  color: tokens.textPure,
                 ),
               ),
               Text(
                 isLoading ? 'Loading...' : feeLabel,
                 key: const ValueKey('registration_total_fee_text'),
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccentLight,
                 ),
               ),
             ],

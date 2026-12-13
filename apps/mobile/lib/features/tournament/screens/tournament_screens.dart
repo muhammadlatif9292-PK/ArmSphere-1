@@ -4,13 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/event_status_badge.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
+import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
@@ -33,6 +40,13 @@ import '../../../core/widgets/crystal_toast.dart';
 import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
+
+/// Filter tabs for [TournamentsListScreen] (MYTH-06A).
+enum TournamentsFilterTab {
+  upcoming,
+  myEvents,
+  past,
+}
 
 /// Shared formatting helpers for event data (used by list, detail and
 /// registration screens so every surface renders the same real values).
@@ -67,228 +81,670 @@ Color eventStatusColor(String status) {
   }
 }
 
-Widget _buildStatusChip(String status) {
-  switch (status.toUpperCase()) {
-    case 'ONGOING':
-    case 'LIVE':
-    case 'IN_PROGRESS':
-      return const StatusChip.live(label: 'Live Now');
-    case 'PUBLISHED':
-    case 'REGISTRATION_OPEN':
-    case 'OPEN':
-      return const StatusChip.success(label: 'Registration Open');
-    case 'COMPLETED':
-    case 'FINISHED':
-      return const StatusChip.neutral(label: 'Completed');
-    case 'CANCELLED':
-      return const StatusChip.error(label: 'Cancelled');
-    default:
-      return StatusChip.info(
-        label: ArmSphereFormatters.formatTournamentStatus(status),
-      );
+/// Pure classifier determining whether [event] belongs in Past Events.
+bool isTournamentPastEvent(Map<String, dynamic> event, {DateTime? now}) {
+  final status = (event['status'] ?? '').toString().trim().toUpperCase();
+  if (status == 'COMPLETED' ||
+      status == 'FINISHED' ||
+      status == 'CANCELLED' ||
+      status == 'CANCELED' ||
+      status == 'CLOSED') {
+    return true;
   }
+  if (status == 'ONGOING' ||
+      status == 'LIVE' ||
+      status == 'IN_PROGRESS' ||
+      status == 'WEIGH_IN' ||
+      status == 'WEIGH_IN_OPEN' ||
+      status == 'REGISTRATION_OPEN') {
+    return false;
+  }
+  final referenceNow = (now ?? DateTime.now()).toUtc();
+  final endRaw = (event['endDate'] ?? event['startDate'] ?? event['date'])?.toString();
+  if (endRaw != null && endRaw.trim().isNotEmpty) {
+    final parsed = DateTime.tryParse(endRaw.trim())?.toUtc();
+    if (parsed != null && parsed.isBefore(referenceNow.subtract(const Duration(hours: 12)))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Pure eligibility guard determining whether registration CTA is open for [event].
+bool canRegisterForEvent(Map<String, dynamic> event) {
+  final status = (event['status'] ?? '').toString().trim().toUpperCase();
+  if (status == 'COMPLETED' ||
+      status == 'FINISHED' ||
+      status == 'CANCELLED' ||
+      status == 'CANCELED' ||
+      status == 'REGISTRATION_CLOSED' ||
+      status == 'ENTRIES_CLOSED' ||
+      status == 'CLOSED' ||
+      status == 'DRAFT' ||
+      status == 'UNRELEASED' ||
+      status == 'ONGOING' ||
+      status == 'LIVE' ||
+      status == 'IN_PROGRESS') {
+    return false;
+  }
+  if (event['registrationOpen'] == false) {
+    return false;
+  }
+  return status == 'REGISTRATION_OPEN' ||
+      status == 'OPEN' ||
+      status == 'ACCEPTING_ENTRIES' ||
+      status == 'PUBLISHED' ||
+      status == 'RELEASED' ||
+      status == 'UPCOMING' ||
+      status == 'SCHEDULED' ||
+      event['isReleased'] == true;
+}
+
+/// Pure 14-day window + active-registration Weigh-In QR eligibility check (MYTH-06A).
+bool isEligibleForWeighInQr(
+  Map<String, dynamic> event,
+  Map<String, dynamic>? registration, {
+  DateTime? now,
+}) {
+  if (registration == null) return false;
+
+  final regStatus = (registration['status'] ?? '').toString().trim().toUpperCase();
+  const inactiveRegStatuses = <String>{
+    'CANCELLED',
+    'CANCELED',
+    'WITHDRAWN',
+    'REJECTED',
+    'REVOKED',
+    'DISQUALIFIED',
+  };
+  if (inactiveRegStatuses.contains(regStatus)) {
+    return false;
+  }
+
+  final eventStatus = (event['status'] ?? '').toString().trim().toUpperCase();
+  const closedEventStatuses = <String>{
+    'COMPLETED',
+    'FINISHED',
+    'CANCELLED',
+    'CANCELED',
+    'CLOSED',
+    'DRAFT',
+    'UNRELEASED',
+  };
+  if (closedEventStatuses.contains(eventStatus)) {
+    return false;
+  }
+
+  if (eventStatus == 'LIVE' ||
+      eventStatus == 'ONGOING' ||
+      eventStatus == 'IN_PROGRESS' ||
+      eventStatus == 'WEIGH_IN' ||
+      eventStatus == 'WEIGH_IN_OPEN' ||
+      eventStatus == 'CHECK_IN' ||
+      eventStatus == 'CHECK_IN_OPEN') {
+    return true;
+  }
+
+  final startRaw = (event['startDate'] ?? event['date'] ?? event['scheduledAt'])?.toString().trim();
+  if (startRaw == null || startRaw.isEmpty) return false;
+  final startUtc = DateTime.tryParse(startRaw)?.toUtc();
+  if (startUtc == null) return false;
+
+  final referenceNow = (now ?? DateTime.now()).toUtc();
+  final endRaw = event['endDate']?.toString().trim();
+  final endUtc = (endRaw != null && endRaw.isNotEmpty)
+      ? DateTime.tryParse(endRaw)?.toUtc()
+      : null;
+  if (endUtc != null && referenceNow.isAfter(endUtc.add(const Duration(days: 1)))) {
+    return false;
+  }
+
+  final diff = startUtc.difference(referenceNow);
+  return diff <= const Duration(days: 14) && diff >= const Duration(days: -7);
+}
+
+/// Extracts strictly finite, non-zero lat/lng coordinates or returns `null`.
+({double lat, double lng})? extractValidEventCoordinates(Map<String, dynamic> event) {
+  double? parseCoord(dynamic raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw.trim());
+    return null;
+  }
+
+  final lat = parseCoord(event['latitude'] ?? event['lat'] ?? event['venueLat']);
+  final lng = parseCoord(event['longitude'] ?? event['lng'] ?? event['venueLng']);
+  if (lat == null || lng == null || !lat.isFinite || !lng.isFinite) {
+    return null;
+  }
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+  if (lat.abs() < 0.0001 && lng.abs() < 0.0001) {
+    return null;
+  }
+  return (lat: lat, lng: lng);
 }
 
 /// Tournaments List Screen — real data from GET /tournaments/events.
-class TournamentsListScreen extends ConsumerWidget {
+class TournamentsListScreen extends ConsumerStatefulWidget {
   const TournamentsListScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TournamentsListScreen> createState() =>
+      _TournamentsListScreenState();
+}
+
+class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
+  TournamentsFilterTab _selectedTab = TournamentsFilterTab.upcoming;
+
+  String _formatListFee(Map<String, dynamic> event) {
+    final feePkr = (event['entryFeePkr'] as num?)?.toInt();
+    if (feePkr != null) {
+      return feePkr <= 0 ? 'Free entry' : 'PKR $feePkr';
+    }
+    return formatEventFee(event['registrationFeeCents']);
+  }
+
+  String _formatCompactRegSummary(Map<String, dynamic> reg) {
+    final w = (reg['registeredWeightLabel'] ??
+            reg['weightClass'] ??
+            reg['weightCategory'] ??
+            reg['division'] ??
+            '')
+        .toString()
+        .trim();
+    final armRaw = (reg['registeredArm'] ?? reg['arm'] ?? '').toString().trim();
+    final arm = armRaw.isNotEmpty
+        ? ArmSphereFormatters.formatArmLabel(armRaw)
+        : '';
+    final parts = <String>[
+      if (w.isNotEmpty) w,
+      if (arm.isNotEmpty) arm,
+    ];
+    return parts.isEmpty ? 'Registered' : 'Registered • ${parts.join(' • ')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final tournamentsAsync = ref.watch(tournamentProvider);
+    final auth = ref.watch(authProvider);
+    final athleteProf = ref.watch(athleteProfileProvider).valueOrNull;
+    final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
 
     final bool insideRootShell = MainShellScope.isInsideShell(context);
     final double bottomDockGap = insideRootShell
         ? (kFloatingDockTotalHeight - 34.0)
         : 0.0;
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(
-          domain: ArmSphereStageDomain.events,
-        ),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.championshipBelt,
+      enableEmberVignette: true,
+      appBar: MythicAppBar(
         leading: CrystalBackButton.maybeForInnerScreen(context),
-        title: const Text(
-          'Competitions',
-          style: TextStyle(
-            fontFamily: 'Space Grotesk',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        title: 'Competitions',
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: AppTheme.textSecondary),
+            icon: Icon(Icons.refresh, color: tokens.textSecondary),
             tooltip: 'Refresh Tournaments',
-            onPressed: () => ref.invalidate(tournamentProvider),
+            onPressed: () {
+              ref.invalidate(tournamentProvider);
+              ref.invalidate(myRegistrationsProvider);
+            },
           ),
           if (!MainShellScope.isInsideShell(context)) const CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.events),
-          ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: bottomDockGap,
-              child: tournamentsAsync.when(
-                loading: () => const TournamentSkeletonLoadingWidget(),
-                error: (error, _) => AppErrorView(
-                  error: error,
-                  title: 'Could not load competitions',
-                  onRetry: () => ref.invalidate(tournamentProvider),
-                  showSecondaryAction: false,
-                  onSessionExpired: () =>
-                      ref.read(authProvider.notifier).logout(),
-                ),
-                data: (events) {
-                  final hive = ref.watch(hiveStorageProvider);
-                  // Merge released local & server tournaments; strictly exclude unreleased drafts.
-                  final visible = TournamentOfflineStore
-                      .getAllReleasedTournaments(
-                        hive: hive,
-                        serverEvents: events,
-                      )
-                      .where(TournamentOfflineStore.isReleasedTournament)
-                      .toList();
+      body: SafeArea(
+        bottom: false,
+        child: CrystalVaporDissolve(
+          bottomMargin: bottomDockGap,
+          child: tournamentsAsync.when(
+            loading: () => const TournamentSkeletonLoadingWidget(),
+            error: (error, _) => AppErrorView(
+              error: error,
+              title: 'Could not load competitions',
+              onRetry: () => ref.invalidate(tournamentProvider),
+              showSecondaryAction: false,
+              onSessionExpired: () =>
+                  ref.read(authProvider.notifier).logout(),
+            ),
+            data: (events) {
+              final hive = ref.watch(hiveStorageProvider);
+              // Merge released local & server tournaments; strictly exclude unreleased drafts.
+              final visible = TournamentOfflineStore
+                  .getAllReleasedTournaments(
+                    hive: hive,
+                    serverEvents: events,
+                  )
+                  .where(TournamentOfflineStore.isReleasedTournament)
+                  .toList();
 
-                  if (visible.isEmpty) {
-                    return RefreshIndicator(
-                      onRefresh: () async =>
-                          ref.refresh(tournamentProvider.future),
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 66),
-                        children: [
-                          const SizedBox(height: 64),
-                          AppEmptyState(
-                            icon: Icons.emoji_events_outlined,
-                            title: 'No competitions published yet',
-                            subtitle:
-                                'Check back soon for upcoming sanctioned events',
-                            ctaLabel: 'Refresh Events',
-                            onCtaTap: () => ref.invalidate(tournamentProvider),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-
-                  return RefreshIndicator(
-                    onRefresh: () async =>
-                        ref.refresh(tournamentProvider.future),
-                    child: ListView.separated(
-                      key: const PageStorageKey<String>('tournaments_list_view'),
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        AppTheme.space16,
-                        16,
-                        insideRootShell
-                            ? 66.0
-                            : MainShellScope.bottomClearance(
-                                context,
-                                additionalPadding: 44,
-                              ),
-                      ),
-                      itemCount: visible.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 14),
-              itemBuilder: (context, index) {
-                final t = visible[index];
-                final status = (t['status']?.toString() ?? 'SCHEDULED').toUpperCase();
-                final location = ArmSphereFormatters.formatCleanAddress([
-                  t['city']?.toString(),
-                  t['province']?.toString(),
-                ]);
-
-                return ElevatedActionCard(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    context.push('/tournament/${t['id']}');
-                  },
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              if (visible.isEmpty) {
+                return RefreshIndicator(
+                  color: tokens.primaryAccent,
+                  backgroundColor: tokens.modalSurface,
+                  onRefresh: () async =>
+                      ref.refresh(tournamentProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 66),
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          _buildStatusChip(status),
-                          if (t['startDate'] != null)
-                            Row(
-                              children: [
-                                const Icon(Icons.calendar_today_outlined, size: 12, color: AppTheme.textMuted),
-                                const SizedBox(width: 4),
-                                Text(
-                                  formatEventDate(t['startDate']),
-                                  style: const TextStyle(
-                                    fontFamily: 'Space Grotesk',
-                                    fontSize: 12,
-                                    color: AppTheme.textMuted,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        t['name']?.toString() ?? t['title']?.toString() ?? 'Untitled competition',
-                        style: const TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.goldPrimary),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              location.isEmpty ? 'Location TBA' : location,
-                              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                              border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
-                            ),
-                            child: Text(
-                              formatEventFee(t['registrationFeeCents']),
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.goldPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 64),
+                      AppEmptyState(
+                        icon: Icons.emoji_events_outlined,
+                        title: 'No competitions published yet',
+                        subtitle:
+                            'Check back soon for upcoming sanctioned events',
+                        ctaLabel: 'Refresh Events',
+                        onCtaTap: () => ref.invalidate(tournamentProvider),
                       ),
                     ],
                   ),
                 );
-              },
+              }
+
+              final Map<String, Map<String, dynamic>?> regsByEventId =
+                  <String, Map<String, dynamic>?>{
+                for (final t in visible)
+                  if ((t['id']?.toString() ?? '').isNotEmpty)
+                    t['id'].toString():
+                        TournamentOfflineStore.findAthleteRegistrationForTournament(
+                      tournament: t,
+                      tournamentIdOverride: t['id'].toString(),
+                      userProfile: auth.userProfile,
+                      athleteProfile: athleteProf,
+                      myRegistrations: myRegs,
+                      hive: hive,
                     ),
-                  );
+              };
+
+              final upcomingEvents =
+                  visible.where((t) => !isTournamentPastEvent(t)).toList();
+              final myEvents = visible
+                  .where((t) => regsByEventId[t['id']?.toString() ?? ''] != null)
+                  .toList();
+              final pastEvents =
+                  visible.where((t) => isTournamentPastEvent(t)).toList();
+
+              final List<Map<String, dynamic>> filtered = switch (_selectedTab) {
+                TournamentsFilterTab.upcoming => upcomingEvents,
+                TournamentsFilterTab.myEvents => myEvents,
+                TournamentsFilterTab.past => pastEvents,
+              };
+
+              return RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.modalSurface,
+                onRefresh: () async {
+                  ref.invalidate(myRegistrationsProvider);
+                  return ref.refresh(tournamentProvider.future);
                 },
-              ),
+                child: ListView(
+                  key: const PageStorageKey<String>('tournaments_list_view'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    AppTheme.space12,
+                    16,
+                    insideRootShell
+                        ? 66.0
+                        : MainShellScope.bottomClearance(
+                            context,
+                            additionalPadding: 44,
+                          ),
+                  ),
+                  children: [
+                    // 3-tab Upcoming / My Events / Past filter bar
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildFilterPill(
+                            key: const ValueKey('tournaments_tab_upcoming'),
+                            label: 'Upcoming (${upcomingEvents.length})',
+                            selected:
+                                _selectedTab == TournamentsFilterTab.upcoming,
+                            tokens: tokens,
+                            onTap: () => setState(
+                              () => _selectedTab = TournamentsFilterTab.upcoming,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildFilterPill(
+                            key: const ValueKey('tournaments_tab_my_events'),
+                            label: 'My Events (${myEvents.length})',
+                            selected:
+                                _selectedTab == TournamentsFilterTab.myEvents,
+                            tokens: tokens,
+                            onTap: () => setState(
+                              () => _selectedTab = TournamentsFilterTab.myEvents,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildFilterPill(
+                            key: const ValueKey('tournaments_tab_past'),
+                            label: 'Past (${pastEvents.length})',
+                            selected: _selectedTab == TournamentsFilterTab.past,
+                            tokens: tokens,
+                            onTap: () => setState(
+                              () => _selectedTab = TournamentsFilterTab.past,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (filtered.isEmpty)
+                      ForgedSurfaceCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          children: [
+                            Icon(
+                              _selectedTab == TournamentsFilterTab.myEvents
+                                  ? Icons.how_to_reg_outlined
+                                  : Icons.emoji_events_outlined,
+                              size: 36,
+                              color: tokens.primaryAccent,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              _selectedTab == TournamentsFilterTab.myEvents
+                                  ? 'No Registered Competitions Yet'
+                                  : (_selectedTab == TournamentsFilterTab.past
+                                      ? 'No Past Competitions Archived'
+                                      : 'No Upcoming Competitions'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                color: tokens.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _selectedTab == TournamentsFilterTab.myEvents
+                                  ? 'Apply to a sanctioned tournament under Upcoming to track weigh-ins, divisions, and Weigh-In QR access here.'
+                                  : 'Check other tabs or pull down to refresh competitions.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                            if (_selectedTab != TournamentsFilterTab.upcoming &&
+                                upcomingEvents.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: tokens.primaryAccent,
+                                  side: BorderSide(color: tokens.primaryAccent),
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(
+                                    () => _selectedTab =
+                                        TournamentsFilterTab.upcoming,
+                                  );
+                                },
+                                child: const Text('Browse Upcoming Events'),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )
+                    else
+                      for (int index = 0; index < filtered.length; index++) ...[
+                        if (index > 0) const SizedBox(height: 14),
+                        _buildTournamentCard(
+                          context: context,
+                          tokens: tokens,
+                          tournament: filtered[index],
+                          registration:
+                              regsByEventId[filtered[index]['id']?.toString() ?? ''],
+                        ),
+                      ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterPill({
+    required Key key,
+    required String label,
+    required bool selected,
+    required ArmSphereThemeTokens tokens,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: TactilePressWrapper(
+        key: key,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? tokens.primaryAccent.withValues(alpha: 0.16)
+                : tokens.cardSurface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? tokens.primaryAccent : tokens.cardBorder,
+              width: selected ? 1.25 : 1.0,
             ),
+          ),
+          child: TabularMetricText(
+            label,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? tokens.primaryAccentLight : tokens.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTournamentCard({
+    required BuildContext context,
+    required ArmSphereThemeTokens tokens,
+    required Map<String, dynamic> tournament,
+    required Map<String, dynamic>? registration,
+  }) {
+    final status =
+        (tournament['status']?.toString() ?? 'SCHEDULED').toUpperCase();
+    final isLive =
+        status == 'LIVE' || status == 'ONGOING' || status == 'IN_PROGRESS';
+    final location = ArmSphereFormatters.formatPublicLocation(
+      venueName: (tournament['venue'] ?? tournament['venueName'])?.toString(),
+      city: tournament['city']?.toString(),
+      province: tournament['province']?.toString(),
+      fallback: 'Location TBA',
+    );
+    final appliedList = (tournament['appliedAthletes'] is List)
+        ? (tournament['appliedAthletes'] as List)
+        : const [];
+    final registeredCount = (tournament['registeredCount'] as num?)?.toInt() ??
+        appliedList.length;
+    final capacity = (tournament['capacity'] as num?)?.toInt() ?? 64;
+
+    return ForgedSurfaceCard(
+      padding: const EdgeInsets.all(16),
+      borderColor: registration != null
+          ? tokens.emerald.withValues(alpha: 0.55)
+          : (isLive
+              ? tokens.combatCrimson.withValues(alpha: 0.65)
+              : tokens.cardBorder),
+      edgeAccentColor: registration != null
+          ? tokens.emerald
+          : (isLive ? tokens.combatCrimson : null),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        context.push('/tournament/${tournament['id']}');
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            runAlignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              EventStatusBadge(
+                status: status,
+                registrationOpen: tournament['registrationOpen'] as bool?,
+                compact: true,
+              ),
+              if (tournament['startDate'] != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 12,
+                      color: tokens.textMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    TabularMetricText(
+                      formatEventDate(tournament['startDate']),
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          StaticSafeNameText(
+            tournament['name']?.toString() ??
+                tournament['title']?.toString() ??
+                'Untitled competition',
+            maxLines: 2,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              color: tokens.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.location_on_outlined,
+                size: 14,
+                color: tokens.primaryAccent,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  location,
+                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: tokens.canvas.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                  border: Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
+                    width: 1.0,
+                  ),
+                ),
+                child: TabularMetricText(
+                  _formatListFee(tournament),
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.primaryAccent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.groups_outlined, size: 13, color: tokens.textMuted),
+                  const SizedBox(width: 4),
+                  TabularMetricText(
+                    '$registeredCount / $capacity Athletes',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+              if (registration != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: tokens.emerald.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: tokens.emerald.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 11,
+                        color: tokens.emerald,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          _formatCompactRegSummary(registration),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: tokens.emerald,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -425,18 +881,20 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return eventAsync.when(
       loading: () => offlineFallback != null
           ? buildWithResolvedEvent(offlineFallback)
-          : const Scaffold(
-              backgroundColor: AppTheme.background,
-              body: TournamentSkeletonLoadingWidget(),
+          : const MythicBackdropScaffold(
+              visualSlot: ArmSphereVisualSlot.championshipBelt,
+              enableEmberVignette: true,
+              body: SafeArea(child: TournamentSkeletonLoadingWidget()),
             ),
       error: (error, _) => offlineFallback != null
           ? buildWithResolvedEvent(offlineFallback)
-          : Scaffold(
-              backgroundColor: AppTheme.background,
-              appBar: AppBar(
-                leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
-                title: const Text('Tournament Details'),
-                actions: const [CrystalHomeButton()],
+          : MythicBackdropScaffold(
+              visualSlot: ArmSphereVisualSlot.championshipBelt,
+              enableEmberVignette: true,
+              appBar: const MythicAppBar(
+                leading: CrystalBackButton(fallbackRoute: '/tournaments'),
+                title: 'Tournament Details',
+                actions: [CrystalHomeButton()],
               ),
               body: AppErrorView(
                 error: error,
@@ -457,11 +915,12 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   }
 
   Widget _buildTournamentDetailScaffold(BuildContext context, Map<String, dynamic> event) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final status = (event['status']?.toString() ?? 'REGISTRATION_OPEN').toUpperCase();
-    final canRegister = status == 'PUBLISHED' ||
-        status == 'REGISTRATION_OPEN' ||
-        status == 'UPCOMING' ||
-        event['isReleased'] == true;
+    final canRegister = canRegisterForEvent(event);
+    final bool isCancelled = status == 'CANCELLED' || status == 'CANCELED';
+    final bool isLive =
+        status == 'ONGOING' || status == 'LIVE' || status == 'IN_PROGRESS';
     final auth = ref.watch(authProvider);
     final hive = ref.watch(hiveStorageProvider);
     final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
@@ -482,283 +941,302 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       userProfile: auth.userProfile,
       event: event,
     );
-        final rawOrgName = (event['organizationName'] ??
-                (event['organization'] is Map
-                    ? (event['organization'] as Map)['name']
-                    : null) ??
-                '')
-            .toString()
-            .trim();
-        final sanctioningOrgLabel = rawOrgName.isNotEmpty
-            ? ArmSphereFormatters.formatOrganizationName(rawOrgName)
-            : 'ArmSphere Verified';
-        final location = ArmSphereFormatters.formatCleanAddress([
-          event['venueName']?.toString(),
-          event['city']?.toString(),
-          event['province']?.toString(),
-        ]);
-        final dates = {
-          formatEventDate(event['startDate']),
-          formatEventDate(event['endDate']),
-        }.join(' → ');
+    final rawOrgName = (event['organizationName'] ??
+            (event['organization'] is Map
+                ? (event['organization'] as Map)['name']
+                : null) ??
+            '')
+        .toString()
+        .trim();
+    final sanctioningOrgLabel = rawOrgName.isNotEmpty
+        ? ArmSphereFormatters.formatOrganizationName(rawOrgName)
+        : 'ArmSphere Verified';
+    final location = ArmSphereFormatters.formatCleanAddress([
+      event['venueName']?.toString(),
+      event['city']?.toString(),
+      event['province']?.toString(),
+    ]);
+    final dates = {
+      formatEventDate(event['startDate']),
+      formatEventDate(event['endDate']),
+    }.join(' → ');
 
-        final countdownText = _calculateCountdown(event['startDate']);
+    final countdownText = _calculateCountdown(event['startDate']);
+    final weighInQrEligible = isEligibleForWeighInQr(event, activeRegistration);
+    final validCoords = extractValidEventCoordinates(event);
+    final venueId = (event['venueId'] ?? '').toString().trim();
 
-        return Scaffold(
-          backgroundColor: AppTheme.voidBackground,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              const Positioned.fill(
-                child: CrystalStageBackdrop(domain: ArmSphereStageDomain.events),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.championshipBelt,
+      extendBodyBehindAppBar: true,
+      enableEmberVignette: true,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 260.0,
+            pinned: true,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            forceMaterialTransparency: true,
+            leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
+            actions: [
+              IconButton(
+                icon: Icon(Icons.share_outlined, color: tokens.textPure, size: 18),
+                tooltip: 'Share Tournament',
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  Clipboard.setData(
+                    ClipboardData(text: 'https://armsphere.app/tournament/${widget.tournamentId}'),
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    CrystalSnackBar(
+                      content: const Text('Tournament link copied to clipboard'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
               ),
-              CustomScrollView(
-                slivers: [
-                  SliverAppBar(
-                    expandedHeight: 260.0,
-                    pinned: true,
-                    backgroundColor: Colors.transparent,
-                    surfaceTintColor: Colors.transparent,
-                    elevation: 0,
-                    scrolledUnderElevation: 0,
-                    forceMaterialTransparency: true,
-                    leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
-                    actions: [
-                      IconButton(
-                        icon: const Icon(Icons.share_outlined, color: Colors.white, size: 18),
-                        tooltip: 'Share Tournament',
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          Clipboard.setData(ClipboardData(text: 'https://armsphere.app/tournament/${widget.tournamentId}'));
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            CrystalSnackBar(
-                              content: Text('Tournament link copied to clipboard'),
-                              duration: Duration(seconds: 2),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    flexibleSpace: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final topPadding = MediaQuery.paddingOf(context).top;
-                        final collapsedHeight = topPadding + kToolbarHeight;
-                        final expandedTotalHeight = topPadding + 260.0;
-                        final currentHeight = constraints.biggest.height;
-                        final delta = (expandedTotalHeight - collapsedHeight)
-                            .clamp(1.0, double.infinity);
-                        final collapseProgress =
-                            ((expandedTotalHeight - currentHeight) / delta)
-                                .clamp(0.0, 1.0);
-                        final heroOpacity =
-                            (1.0 - (collapseProgress * 1.25)).clamp(0.0, 1.0);
-                        final barOpacity =
-                            ((collapseProgress - 0.55) / 0.45).clamp(0.0, 1.0);
-                        final rawTitle = event['name']?.toString().trim() ?? '';
-                        final eventTitle = rawTitle.isNotEmpty
-                            ? rawTitle
-                            : 'Untitled Competition';
+              const SizedBox(width: 4),
+            ],
+            flexibleSpace: LayoutBuilder(
+              builder: (context, constraints) {
+                final topPadding = MediaQuery.paddingOf(context).top;
+                final collapsedHeight = topPadding + kToolbarHeight;
+                final expandedTotalHeight = topPadding + 260.0;
+                final currentHeight = constraints.biggest.height;
+                final delta = (expandedTotalHeight - collapsedHeight)
+                    .clamp(1.0, double.infinity);
+                final collapseProgress =
+                    ((expandedTotalHeight - currentHeight) / delta)
+                        .clamp(0.0, 1.0);
+                final heroOpacity =
+                    (1.0 - (collapseProgress * 1.25)).clamp(0.0, 1.0);
+                final barOpacity =
+                    ((collapseProgress - 0.55) / 0.45).clamp(0.0, 1.0);
+                final rawTitle = event['name']?.toString().trim() ?? '';
+                final eventTitle = rawTitle.isNotEmpty
+                    ? rawTitle
+                    : 'Untitled Competition';
 
-                        final heroHeight = currentHeight > expandedTotalHeight
-                            ? currentHeight
-                            : expandedTotalHeight;
+                final heroHeight = currentHeight > expandedTotalHeight
+                    ? currentHeight
+                    : expandedTotalHeight;
 
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // 1. Hero banner smoothly collapses & dissolves straight into the live CrystalStageBackdrop (no solid black void)
-                            if (heroOpacity > 0.01)
-                              Positioned.fill(
-                                child: ClipRect(
-                                  child: Opacity(
-                                    opacity: heroOpacity,
-                                    child: OverflowBox(
-                                      alignment: Alignment.bottomCenter,
-                                      minWidth: constraints.maxWidth,
-                                      maxWidth: constraints.maxWidth,
-                                      minHeight: heroHeight,
-                                      maxHeight: heroHeight,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          // Background Image or Dynamic Arena Fallback
-                                          ArmSphereImage(
-                                            imageUrl: event['imageUrl']?.toString(),
-                                            assetPath: (event['imageUrl'] == null ||
-                                                    event['imageUrl'].toString().isEmpty)
-                                                ? ArmSphereAssets.tournamentPoster
-                                                : null,
-                                            fallbackAsset: ArmSphereAssets.tournamentPoster,
-                                            fit: BoxFit.cover,
-                                            alignment: const Alignment(0.0, -0.20),
-                                            semanticLabel: event['name'] != null
-                                                ? 'Tournament banner for ${event['name']}'
-                                                : 'Tournament banner',
-                                          ),
-
-                                          // Bottom-Only Gradient Scrim preserving clarity of the 3D stage
-                                          const Positioned.fill(
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment.topCenter,
-                                                  end: Alignment.bottomCenter,
-                                                  stops: [0.0, 0.55, 1.0],
-                                                  colors: [
-                                                    Color(0x00000000),
-                                                    Color(0x00000000),
-                                                    Color(0x99000000),
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // 1. Hero banner smoothly collapses into live dual-theme backdrop
+                    if (heroOpacity > 0.01)
+                      Positioned.fill(
+                        child: ClipRect(
+                          child: Opacity(
+                            opacity: heroOpacity,
+                            child: OverflowBox(
+                              alignment: Alignment.bottomCenter,
+                              minWidth: constraints.maxWidth,
+                              maxWidth: constraints.maxWidth,
+                              minHeight: heroHeight,
+                              maxHeight: heroHeight,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ArmSphereImage(
+                                    imageUrl: event['imageUrl']?.toString(),
+                                    assetPath: (event['imageUrl'] == null ||
+                                            event['imageUrl'].toString().isEmpty)
+                                        ? ArmSphereAssets.tournamentPoster
+                                        : null,
+                                    fallbackAsset: ArmSphereAssets.tournamentPoster,
+                                    fit: BoxFit.cover,
+                                    alignment: const Alignment(0.0, -0.20),
+                                    semanticLabel: event['name'] != null
+                                        ? 'Tournament banner for ${event['name']}'
+                                        : 'Tournament banner',
+                                  ),
+                                  Positioned.fill(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          stops: const [0.0, 0.48, 1.0],
+                                          colors: [
+                                            tokens.scrimBase.withValues(alpha: 0.16),
+                                            tokens.scrimBase.withValues(alpha: 0.36),
+                                            tokens.scrimBase.withValues(alpha: 0.90),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 20,
+                                    right: 20,
+                                    bottom: 16,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Wrap(
+                                          spacing: 8,
+                                          runSpacing: 6,
+                                          crossAxisAlignment: WrapCrossAlignment.center,
+                                          children: [
+                                            EventStatusBadge(
+                                              status: status,
+                                              registrationOpen:
+                                                  event['registrationOpen'] as bool?,
+                                            ),
+                                            if (countdownText.isNotEmpty &&
+                                                !isTournamentPastEvent(event) &&
+                                                !isLive)
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: tokens.canvas.withValues(alpha: 0.72),
+                                                  borderRadius: BorderRadius.circular(
+                                                    AppTheme.radiusSmall,
+                                                  ),
+                                                  border: Border.all(
+                                                    color: tokens.primaryAccent
+                                                        .withValues(alpha: 0.50),
+                                                    width: 1.0,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.timer_outlined,
+                                                      size: 12,
+                                                      color: tokens.primaryAccent,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    TabularMetricText(
+                                                      countdownText,
+                                                      style: TextStyle(
+                                                        fontFamily: 'Space Grotesk',
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: tokens.primaryAccentLight,
+                                                      ),
+                                                    ),
                                                   ],
                                                 ),
                                               ),
-                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        StaticSafeNameText(
+                                          eventTitle,
+                                          maxLines: 2,
+                                          style: TextStyle(
+                                            fontFamily: 'Space Grotesk',
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800,
+                                            color: tokens.textPure,
+                                            letterSpacing: -0.4,
+                                            shadows: const [
+                                              Shadow(
+                                                color: Colors.black,
+                                                blurRadius: 8,
+                                                offset: Offset(0, 2),
+                                              ),
+                                            ],
                                           ),
-
-                                          // Bottom pinned Information Overlay
-                                          Positioned(
-                                            left: 20,
-                                            right: 20,
-                                            bottom: 16,
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    _buildStatusChip(status),
-                                                    if (countdownText.isNotEmpty && status == 'PUBLISHED') ...[
-                                                      const SizedBox(width: 8),
-                                                      Container(
-                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                        decoration: BoxDecoration(
-                                                          color: Colors.transparent,
-                                                          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                                          border: Border.all(
-                                                            color: const Color(0x73D4AF37),
-                                                            width: 1.0,
-                                                          ),
-                                                        ),
-                                                        child: Row(
-                                                          mainAxisSize: MainAxisSize.min,
-                                                          children: [
-                                                            const Icon(Icons.timer_outlined, size: 12, color: AppTheme.goldPrimary),
-                                                            const SizedBox(width: 4),
-                                                            Text(
-                                                              countdownText,
-                                                              style: const TextStyle(
-                                                                fontFamily: 'Space Grotesk',
-                                                                fontSize: 11,
-                                                                fontWeight: FontWeight.w700,
-                                                                fontFeatures: [FontFeature.tabularFigures()],
-                                                                color: AppTheme.goldPrimary,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 8),
-                                                Text(
-                                                  eventTitle,
-                                                  maxLines: 2,
+                                        ),
+                                        if (location.isNotEmpty) ...[
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.location_on,
+                                                size: 14,
+                                                color: tokens.primaryAccent,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Expanded(
+                                                child: Text(
+                                                  location,
+                                                  maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontFamily: 'Space Grotesk',
-                                                    fontSize: 22,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: Colors.white,
-                                                    letterSpacing: -0.5,
-                                                    shadows: [
-                                                      Shadow(color: Colors.black, blurRadius: 8, offset: Offset(0, 2)),
-                                                    ],
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: tokens.textSecondary,
+                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
-                                                if (location.isNotEmpty) ...[
-                                                  const SizedBox(height: 4),
-                                                  Row(
-                                                    children: [
-                                                      const Icon(Icons.location_on, size: 14, color: AppTheme.goldPrimary),
-                                                      const SizedBox(width: 4),
-                                                      Expanded(
-                                                        child: Text(
-                                                          location,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          style: const TextStyle(
-                                                            fontSize: 13,
-                                                            color: AppTheme.textSecondary,
-                                                            fontWeight: FontWeight.w500,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
+                                              ),
+                                            ],
                                           ),
                                         ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    // 2. Opaque header & title when collapsed (zero BackdropFilter inside scrollable)
+                    if (barOpacity > 0.01)
+                      Positioned.fill(
+                        child: ClipRect(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tokens.appBarSurface
+                                  .withValues(alpha: 0.96 * barOpacity),
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: tokens.cardBorder
+                                      .withValues(alpha: barOpacity),
+                                  width: 1.0,
+                                ),
+                              ),
+                            ),
+                            child: SafeArea(
+                              bottom: false,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 56,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.center,
+                                  child: Opacity(
+                                    opacity: barOpacity,
+                                    child: Text(
+                                      eventTitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: 'Space Grotesk',
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: tokens.textPure,
+                                        letterSpacing: -0.2,
+                                        shadows: AppTheme.crystalTextShadows,
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-
-                            // 2. Forged obsidian header & title when collapsed (zero BackdropFilter inside scrollable)
-                            if (barOpacity > 0.01)
-                              Positioned.fill(
-                                child: ClipRect(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.mythicCanvas
-                                          .withValues(alpha: 0.92 * barOpacity),
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.14 * barOpacity),
-                                          width: 1.0,
-                                        ),
-                                      ),
-                                    ),
-                                    child: SafeArea(
-                                        bottom: false,
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 56,
-                                          ),
-                                          child: Align(
-                                            alignment: Alignment.center,
-                                            child: Opacity(
-                                              opacity: barOpacity,
-                                              child: Text(
-                                                eventTitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  fontFamily: 'Space Grotesk',
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Colors.white,
-                                                  letterSpacing: -0.2,
-                                                  shadows: AppTheme.crystalTextShadows,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
 
               // Body Content with 2 Clean Athlete-Adapted Tabs (1: Details Tab, 2: Matchups Tab)
               SliverToBoxAdapter(
@@ -767,14 +1245,14 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Two Clean Forged-Crystal Tabs: 1) Event Overview & Purse, 2) Live Brackets & Podium
+                      // Two Clean Dual-Theme Tabs: 1) Event Overview & Purse, 2) Live Brackets & Podium
                       Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: AppTheme.obsidianGlassCard,
+                          color: tokens.cardSurface,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                            color: tokens.primaryAccent.withValues(alpha: 0.4),
                           ),
                         ),
                         child: Row(
@@ -787,18 +1265,19 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   setState(() => _activeAthleteTab = 0);
                                 },
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
+                                  duration: ReducedMotion.duration(
+                                    context,
+                                    const Duration(milliseconds: 180),
+                                  ),
                                   padding: const EdgeInsets.symmetric(vertical: 11),
                                   decoration: BoxDecoration(
-                                    gradient: _activeAthleteTab == 0
-                                        ? const LinearGradient(
-                                            colors: [Color(0xB82B2210), Color(0x8A141008)],
-                                          )
-                                        : null,
+                                    color: _activeAthleteTab == 0
+                                        ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                        : Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: _activeAthleteTab == 0
-                                          ? AppTheme.goldPrimary
+                                          ? tokens.primaryAccent
                                           : Colors.transparent,
                                       width: 1.3,
                                     ),
@@ -810,8 +1289,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         Icons.emoji_events_outlined,
                                         size: 15,
                                         color: _activeAthleteTab == 0
-                                            ? AppTheme.goldPrimary
-                                            : AppTheme.textSecondary,
+                                            ? tokens.primaryAccent
+                                            : tokens.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
                                       Flexible(
@@ -824,8 +1303,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                             fontWeight: FontWeight.w900,
                                             fontSize: 11.5,
                                             color: _activeAthleteTab == 0
-                                                ? AppTheme.goldPrimary
-                                                : AppTheme.textSecondary,
+                                                ? tokens.primaryAccent
+                                                : tokens.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -843,18 +1322,19 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   setState(() => _activeAthleteTab = 1);
                                 },
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
+                                  duration: ReducedMotion.duration(
+                                    context,
+                                    const Duration(milliseconds: 180),
+                                  ),
                                   padding: const EdgeInsets.symmetric(vertical: 11),
                                   decoration: BoxDecoration(
-                                    gradient: _activeAthleteTab == 1
-                                        ? const LinearGradient(
-                                            colors: [Color(0xB80E3224), Color(0x8A071A12)],
-                                          )
-                                        : null,
+                                    color: _activeAthleteTab == 1
+                                        ? tokens.emerald.withValues(alpha: 0.14)
+                                        : Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: _activeAthleteTab == 1
-                                          ? AppTheme.emerald
+                                          ? tokens.emerald
                                           : Colors.transparent,
                                       width: 1.3,
                                     ),
@@ -866,8 +1346,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         Icons.account_tree_rounded,
                                         size: 15,
                                         color: _activeAthleteTab == 1
-                                            ? AppTheme.emerald
-                                            : AppTheme.textSecondary,
+                                            ? tokens.emerald
+                                            : tokens.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
                                       Flexible(
@@ -880,8 +1360,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                             fontWeight: FontWeight.w900,
                                             fontSize: 11.5,
                                             color: _activeAthleteTab == 1
-                                                ? AppTheme.emerald
-                                                : AppTheme.textSecondary,
+                                                ? tokens.emerald
+                                                : tokens.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -903,17 +1383,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         _buildCategoryFilterTray(event),
                         const SizedBox(height: 16),
 
-                        // 1. Overview Metrics Strip (Schedule, Entry Fee, Capacity, Sanctioning)
-                        Container(
+                        // 1. Overview Metrics Strip (2x2 ForgedSurfaceCard: Schedule, Entry Fee, Capacity, Sanctioning)
+                        ForgedSurfaceCard(
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xE614171D),
-                            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-                            border: Border.all(
-                              color: const Color(0x28FFFFFF),
-                              width: 1.0,
-                            ),
-                          ),
                           child: Column(
                             children: [
                               Row(
@@ -925,7 +1397,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                       value: dates.isEmpty ? 'TBA' : dates,
                                     ),
                                   ),
-                                  Container(height: 36, width: 1, color: AppTheme.borderSubtle),
+                                  Container(height: 36, width: 1, color: tokens.cardBorder),
                                   Expanded(
                                     child: _metricColumn(
                                       icon: Icons.payments_outlined,
@@ -936,7 +1408,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   ),
                                 ],
                               ),
-                              const Divider(height: 24, thickness: 1, color: Color(0x22FFFFFF)),
+                              Divider(height: 24, thickness: 1, color: tokens.cardBorder),
                               Row(
                                 children: [
                                   Expanded(
@@ -946,7 +1418,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                       value: '${event['registeredCount'] ?? ((event['appliedAthletes'] is List && (event['appliedAthletes'] as List).isNotEmpty) ? (event['appliedAthletes'] as List).length : 0)} / ${event['capacity'] ?? '64'} Athletes',
                                     ),
                                   ),
-                                  Container(height: 36, width: 1, color: AppTheme.borderSubtle),
+                                  Container(height: 36, width: 1, color: tokens.cardBorder),
                                   Expanded(
                                     child: _metricColumn(
                                       icon: Icons.verified_outlined,
@@ -961,6 +1433,124 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           ),
                         ),
                         const SizedBox(height: 16),
+
+                        // Gated Weigh-In QR Quick Card (active within 14 days / live when registered)
+                        if (activeRegistration != null) ...[
+                          ForgedSurfaceCard(
+                            key: ValueKey(
+                              weighInQrEligible
+                                  ? 'event_detail_weigh_in_qr_card'
+                                  : 'event_detail_weigh_in_qr_locked_card',
+                            ),
+                            padding: const EdgeInsets.all(14),
+                            borderColor: weighInQrEligible
+                                ? tokens.emerald.withValues(alpha: 0.55)
+                                : tokens.cardBorder,
+                            edgeAccentColor: weighInQrEligible
+                                ? tokens.emerald
+                                : tokens.amber,
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(9),
+                                  decoration: BoxDecoration(
+                                    color: (weighInQrEligible
+                                            ? tokens.emerald
+                                            : tokens.amber)
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: (weighInQrEligible
+                                              ? tokens.emerald
+                                              : tokens.amber)
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.qr_code_2_rounded,
+                                    size: 22,
+                                    color: weighInQrEligible
+                                        ? tokens.emerald
+                                        : tokens.amber,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        weighInQrEligible
+                                            ? 'WEIGH-IN QR PASS READY'
+                                            : 'WEIGH-IN QR WINDOW',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                          color: weighInQrEligible
+                                              ? tokens.emerald
+                                              : tokens.amber,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        weighInQrEligible
+                                            ? (_formatActiveRegistrationSummary(activeRegistration) ?? 'Active competitor entry')
+                                            : (isTournamentPastEvent(event)
+                                                ? 'Event completed — active weigh-in QR window closed.'
+                                                : 'Weigh-In QR opens 14 days before event start.'),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: tokens.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (weighInQrEligible) ...[
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: tokens.emerald,
+                                      foregroundColor: Colors.black,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      OfficialQrPassSheet.show(
+                                        context: context,
+                                        ref: ref,
+                                        preferredEventId: widget.tournamentId,
+                                        preferredRegistrationId:
+                                            (activeRegistration['id'] ??
+                                                    activeRegistration['registrationId'])
+                                                ?.toString(),
+                                      );
+                                    },
+                                    child: const Text(
+                                      'WEIGH-IN QR',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         // 3. Multi-Table Live Arena Status Grid (SIG-1)
                         _buildLiveArenaTables(context),
@@ -1114,24 +1704,25 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         RulebookAccordionWidget(tournament: event),
                         const SizedBox(height: 16),
 
-                        // 6. Venue & Location Details
+                        // 6. Venue & Location Details (sanitized + coordinate-gated Radar CTA)
                         if (location.isNotEmpty) ...[
-                          ElevatedActionCard(
+                          ForgedSurfaceCard(
+                            key: const ValueKey('event_detail_venue_card'),
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
-                                    Icon(Icons.stadium_outlined, size: 16, color: AppTheme.goldPrimary),
-                                    SizedBox(width: 8),
+                                    Icon(Icons.stadium_outlined, size: 16, color: tokens.primaryAccent),
+                                    const SizedBox(width: 8),
                                     Text(
                                       'Venue & Arena Information',
                                       style: TextStyle(
                                         fontFamily: 'Space Grotesk',
                                         fontWeight: FontWeight.w700,
                                         fontSize: 14,
-                                        color: AppTheme.textPrimary,
+                                        color: tokens.textPrimary,
                                       ),
                                     ),
                                   ],
@@ -1142,16 +1733,16 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     venueName: (event['venue'] ?? event['venueName'])?.toString(),
                                     fallback: 'Sanctioned Competition Facility',
                                   ),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 13,
-                                    color: AppTheme.textPrimary,
+                                    color: tokens.textPrimary,
                                   ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   location,
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                                 ),
                                 if (event['venueAddress'] != null &&
                                     ArmSphereFormatters.formatCleanAddress([
@@ -1162,7 +1753,68 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     ArmSphereFormatters.formatCleanAddress([
                                       event['venueAddress'].toString(),
                                     ]),
-                                    style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                                    style: TextStyle(fontSize: 11, color: tokens.textMuted),
+                                  ),
+                                ],
+                                if (validCoords != null || venueId.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      if (validCoords != null)
+                                        OutlinedButton.icon(
+                                          key: const ValueKey('event_detail_open_radar_btn'),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: tokens.primaryAccent,
+                                            side: BorderSide(
+                                              color: tokens.primaryAccent.withValues(alpha: 0.65),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                          ),
+                                          onPressed: () {
+                                            HapticFeedback.selectionClick();
+                                            context.go('/radar');
+                                          },
+                                          icon: const Icon(Icons.radar_rounded, size: 15),
+                                          label: const Text(
+                                            'Open on Radar',
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      if (venueId.isNotEmpty)
+                                        OutlinedButton.icon(
+                                          key: const ValueKey('event_detail_view_venue_btn'),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: tokens.textPrimary,
+                                            side: BorderSide(color: tokens.cardBorder),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                          ),
+                                          onPressed: () {
+                                            HapticFeedback.selectionClick();
+                                            context.push('/venues/$venueId');
+                                          },
+                                          icon: const Icon(Icons.storefront_outlined, size: 15),
+                                          label: const Text(
+                                            'View Venue',
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ],
@@ -1179,39 +1831,43 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 ),
               ),
             ],
-          ),
-            ],
-          ),
-          bottomNavigationBar: StickyBottomActionBar(
-            disclaimerText: _formatActiveRegistrationSummary(activeRegistration),
-            primaryActionLabel: canRegister
-                ? (activeRegistration != null
-                    ? 'Update Division'
-                    : 'Apply to Compete')
-                : (status == 'ONGOING'
-                    ? 'Track Live Matches'
-                    : (status == 'COMPLETED'
-                        ? 'View Awards & Ceremony'
-                        : (activeRegistration != null
-                            ? 'Update Division'
-                            : 'Apply to Compete'))),
-            primaryActionIcon: activeRegistration != null
-                ? Icons.edit_note_rounded
-                : Icons.bolt_rounded,
-            onPrimaryAction: () {
-              HapticFeedback.selectionClick();
-              if (!canRegister && status == 'COMPLETED') {
-                context.push('/tournament/${widget.tournamentId}/awards');
-                return;
-              }
-              if (!canRegister && status == 'ONGOING') {
-                setState(() => _activeAthleteTab = 1);
-                return;
-              }
-              _openDedicatedApplyScreen(context, event);
-            },
-          ),
-        );
+      ),
+      bottomNavigationBar: StickyBottomActionBar(
+        disclaimerText: _formatActiveRegistrationSummary(activeRegistration),
+        primaryActionLabel: canRegister
+            ? (activeRegistration != null
+                ? 'Update Division'
+                : 'Apply to Compete')
+            : (isLive
+                ? 'Track Live Matches'
+                : (status == 'COMPLETED'
+                    ? 'View Awards & Ceremony'
+                    : (isCancelled
+                        ? 'Event Cancelled'
+                        : 'Registration Closed'))),
+        primaryActionIcon: isCancelled
+            ? Icons.cancel_outlined
+            : (!canRegister && !isLive && status != 'COMPLETED')
+                ? Icons.lock_clock_outlined
+                : (activeRegistration != null && canRegister
+                    ? Icons.edit_note_rounded
+                    : Icons.bolt_rounded),
+        onPrimaryAction: (!canRegister && !isLive && status != 'COMPLETED')
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                if (!canRegister && status == 'COMPLETED') {
+                  context.push('/tournament/${widget.tournamentId}/awards');
+                  return;
+                }
+                if (!canRegister && isLive) {
+                  setState(() => _activeAthleteTab = 1);
+                  return;
+                }
+                _openDedicatedApplyScreen(context, event);
+              },
+      ),
+    );
   }
 
   String _formatPkrEntryFee(Map<String, dynamic> event) {

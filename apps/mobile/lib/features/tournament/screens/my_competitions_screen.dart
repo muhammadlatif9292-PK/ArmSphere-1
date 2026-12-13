@@ -3,14 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
-import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/event_status_badge.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/status_chip.dart';
+import 'tournament_screens.dart';
 
 /// Athlete "My Competitions" Hub (`/athlete/competitions`).
 ///
@@ -23,391 +27,481 @@ class MyCompetitionsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final regsAsync = ref.watch(myRegistrationsProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.championshipBelt,
+      enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text(
-          'My Competitions',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        actions: const [
+      safeAreaTop: true,
+      topScrimOpacity: 0.56,
+      midScrimOpacity: 0.78,
+      bottomScrimOpacity: 0.94,
+      appBar: const MythicAppBar(
+        title: 'My Competitions',
+        subtitle: 'Registered Brackets & Weigh-In Passes',
+        leading: CrystalBackButton(),
+        actions: [
           CrystalHomeButton(),
           SizedBox(width: 8),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
+          ForgedSurfaceCard(
+            borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
+            edgeAccentColor: tokens.primaryAccent,
+            onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+            child: Row(
               children: [
-                ElevatedActionCard(
-                  borderColor: AppTheme.goldPrimary.withValues(alpha: 0.45),
-                  onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
-                  child: const Row(
+                Icon(
+                  Icons.qr_code_2_rounded,
+                  color: tokens.primaryAccent,
+                  size: 28,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.qr_code_2_rounded,
-                        color: AppTheme.goldPrimary,
-                        size: 28,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'PERMANENT PROFILE QR VERIFICATION',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.goldPrimary,
-                              ),
-                            ),
-                            SizedBox(height: 3),
-                            Text(
-                              'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        'PERMANENT PROFILE QR VERIFICATION',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.primaryAccent,
                         ),
                       ),
-                      SizedBox(width: 8),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTheme.goldPrimary,
+                      const SizedBox(height: 3),
+                      Text(
+                        'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.textSecondary,
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-
-                regsAsync.when(
-                  loading: () => const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: CircularProgressIndicator(color: AppTheme.goldPrimary),
-                    ),
-                  ),
-                  error: (e, _) => Text(
-                    'Could not load registrations: $e',
-                    style: const TextStyle(color: AppTheme.textSecondary),
-                  ),
-                  data: (regs) {
-                    final allEvents =
-                        tournamentsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-
-                    final items = regs;
-
-                    if (items.isEmpty) {
-                      return Container(
-                        padding: const EdgeInsets.all(24),
-                        decoration:
-                            AppTheme.recessedObsidianWellDecoration(radius: 16),
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.emoji_events_outlined,
-                              size: 36,
-                              color: AppTheme.textMuted,
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'No Active Tournament Registrations',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Browse upcoming sanctioned tournaments to register your division. Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.goldPrimary,
-                                foregroundColor: Colors.black,
-                              ),
-                              onPressed: () => context.go('/tournaments'),
-                              icon: const Icon(Icons.explore_outlined, size: 16),
-                              label: const Text(
-                                'EXPLORE UPCOMING TOURNAMENTS',
-                                style: TextStyle(fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-
-                    return Column(
-                      children: items.map((reg) {
-                        final regId = (reg['id'] ?? reg['registrationId'] ?? 'reg_1').toString();
-                        final eventId =
-                            (reg['eventId'] ?? 'tourney_1').toString();
-                        final eventMatch = allEvents.firstWhere(
-                          (e) => e['id']?.toString() == eventId,
-                          orElse: () => <String, dynamic>{},
-                        );
-                        final eventName = (reg['eventName'] ??
-                                eventMatch['name'] ??
-                                'Sanctioned Tournament #$eventId')
-                            .toString();
-                        final div = (reg['division'] ?? 'SENIOR').toString();
-                        final wt = (reg['weightClass'] ??
-                                reg['weightCategory'] ??
-                                reg['registeredWeightLabel'] ??
-                                '')
-                            .toString();
-                        final arm = (reg['arm'] ?? 'RIGHT').toString();
-                        final status = (reg['status'] ?? 'CONFIRMED')
-                            .toString()
-                            .toUpperCase();
-                        final canWithdraw = !status.contains('WEIGHED') &&
-                            !status.contains('PASSED') &&
-                            !status.contains('COMPLETED');
-
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ElevatedActionCard(
-                            borderColor:
-                                AppTheme.goldPrimary.withValues(alpha: 0.4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    StatusChip(
-                                      label: status.replaceAll('_', ' '),
-                                      color: status.contains('PASSED') ||
-                                              status.contains('WEIGHED') ||
-                                              status.contains('CONFIRMED')
-                                          ? AppTheme.emerald
-                                          : AppTheme.goldPrimary,
-                                      icon: Icons.verified_user_rounded,
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      '$div • $wt • $arm',
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontMono,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppTheme.cyan,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  eventName,
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 8,
-                                  ),
-                                  decoration:
-                                      AppTheme.recessedObsidianWellDecoration(
-                                          radius: 10),
-                                  child: const Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        '1. REGISTERED',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.emerald,
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 12,
-                                        color: AppTheme.textMuted,
-                                      ),
-                                      Text(
-                                        '2. PROFILE QR',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 12,
-                                        color: AppTheme.textMuted,
-                                      ),
-                                      Text(
-                                        '3. IN BRACKET',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 12,
-                                        color: AppTheme.textMuted,
-                                      ),
-                                      Text(
-                                        '4. PODIUM',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () =>
-                                            context.push('/tournament/$eventId'),
-                                        icon: const Icon(
-                                          Icons.visibility_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('EVENT DOSSIER'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: ElevatedButton.icon(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppTheme.goldPrimary,
-                                          foregroundColor: Colors.black,
-                                        ),
-                                        onPressed: () {
-                                          OfficialQrPassSheet.show(
-                                            context: context,
-                                            ref: ref,
-                                            preferredEventId: eventId,
-                                            preferredRegistrationId: regId,
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.qr_code_2_rounded,
-                                          size: 18,
-                                        ),
-                                        label: const Text(
-                                          'PROFILE QR',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (canWithdraw) ...[
-                                  const SizedBox(height: 6),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: TextButton.icon(
-                                      onPressed: () async {
-                                        HapticFeedback.selectionClick();
-                                        final ok = await ref
-                                            .read(tournamentProvider.notifier)
-                                            .withdrawRegistration(
-                                              eventId: eventId,
-                                              registrationId: regId,
-                                            );
-                                        if (context.mounted && ok) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            CrystalSnackBar(
-                                              content: Text(
-                                                'Entry withdrawn for $eventName ($div · $wt · $arm).',
-                                              ),
-                                              backgroundColor: AppTheme.warning,
-                                            ),
-                                          );
-                                        }
-                                      },
-                                      icon: const Icon(
-                                        Icons.cancel_outlined,
-                                        size: 14,
-                                        color: AppTheme.crimson,
-                                      ),
-                                      label: const Text(
-                                        'WITHDRAW ENTRY',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 10.5,
-                                          color: AppTheme.crimson,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    );
-                  },
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: tokens.primaryAccent,
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+
+          regsAsync.when(
+            loading: () => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: CircularProgressIndicator(color: tokens.primaryAccent),
+              ),
+            ),
+            error: (e, _) => Text(
+              'Could not load registrations: $e',
+              style: TextStyle(color: tokens.textSecondary),
+            ),
+            data: (regs) {
+              final allEvents = tournamentsAsync.valueOrNull ??
+                  const <Map<String, dynamic>>[];
+
+              final items = regs;
+
+              if (items.isEmpty) {
+                return ForgedSurfaceCard(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.emoji_events_outlined,
+                        size: 36,
+                        color: tokens.textMuted,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'No Active Tournament Registrations',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.textPure,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Browse upcoming sanctioned tournaments to register your division. Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.primaryAccent,
+                          foregroundColor: tokens.canvas,
+                        ),
+                        onPressed: () => context.go('/tournaments'),
+                        icon: const Icon(Icons.explore_outlined, size: 16),
+                        label: const Text(
+                          'EXPLORE UPCOMING TOURNAMENTS',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return Column(
+                children: items.map((reg) {
+                  final regId = (reg['id'] ?? reg['registrationId'] ?? 'reg_1')
+                      .toString();
+                  final eventId = (reg['eventId'] ?? 'tourney_1').toString();
+                  final eventMatch = allEvents.firstWhere(
+                    (e) => e['id']?.toString() == eventId,
+                    orElse: () => <String, dynamic>{},
+                  );
+                  final eventName = (reg['eventName'] ??
+                          eventMatch['name'] ??
+                          'Sanctioned Tournament #$eventId')
+                      .toString();
+                  final eventStatus =
+                      (eventMatch['status'] ?? reg['eventStatus'])?.toString();
+                  final div = (reg['division'] ?? 'SENIOR').toString();
+                  final wt = (reg['weightClass'] ??
+                          reg['weightCategory'] ??
+                          reg['registeredWeightLabel'] ??
+                          '')
+                      .toString();
+                  final arm = (reg['arm'] ?? 'RIGHT').toString();
+                  final status =
+                      (reg['status'] ?? 'CONFIRMED').toString().toUpperCase();
+                  final canWithdraw = !status.contains('WEIGHED') &&
+                      !status.contains('PASSED') &&
+                      !status.contains('COMPLETED') &&
+                      !status.contains('CANCEL') &&
+                      !status.contains('WITHDRAW');
+                  final bool qrEligible = eventMatch.isNotEmpty
+                      ? isEligibleForWeighInQr(eventMatch, reg)
+                      : (!status.contains('CANCEL') &&
+                          !status.contains('WITHDRAW') &&
+                          !status.contains('REJECT') &&
+                          !status.contains('COMPLETED'));
+
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: ForgedSurfaceCard(
+                      borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
+                      edgeAccentColor: qrEligible
+                          ? tokens.semanticEmerald
+                          : tokens.primaryAccent,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              StatusChip(
+                                label: status.replaceAll('_', ' '),
+                                color: status.contains('PASSED') ||
+                                        status.contains('WEIGHED') ||
+                                        status.contains('CONFIRMED')
+                                    ? tokens.semanticEmerald
+                                    : tokens.primaryAccent,
+                                icon: Icons.verified_user_rounded,
+                              ),
+                              if (eventStatus != null &&
+                                  eventStatus.trim().isNotEmpty)
+                                EventStatusBadge(
+                                  status: eventStatus,
+                                  registrationOpen:
+                                      eventMatch['registrationOpen'] as bool?,
+                                  compact: true,
+                                ),
+                              TabularMetricText(
+                                '$div • $wt • $arm',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontMono,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.combatSteelBlue,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          StaticSafeNameText(
+                            eventName,
+                            maxLines: 2,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              color: tokens.textPure,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            qrEligible
+                                ? 'Present your Profile QR Code at weigh-in, venue entrance, and your assigned table.'
+                                : 'Weigh-In QR activates within 14 days of event start for active registrations.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.canvas.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: tokens.cardBorder),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    '1. REGISTERED',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: tokens.semanticEmerald,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 12,
+                                  color: tokens.textMuted,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    '2. PROFILE QR',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: qrEligible
+                                          ? tokens.primaryAccentLight
+                                          : tokens.textMuted,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 12,
+                                  color: tokens.textMuted,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    '3. IN BRACKET',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 12,
+                                  color: tokens.textMuted,
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    '4. PODIUM',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final bool stackVertically =
+                                  constraints.maxWidth < 310 ||
+                                      MediaQuery.textScalerOf(context).scale(13) >
+                                          16.5;
+
+                              final Widget dossierBtn = OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: tokens.textPure,
+                                  side: BorderSide(color: tokens.cardBorder),
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: () =>
+                                    context.push('/tournament/$eventId'),
+                                icon: const Icon(
+                                  Icons.visibility_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text(
+                                  'EVENT DOSSIER',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+
+                              final Widget qrBtn = ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: qrEligible
+                                      ? tokens.primaryAccent
+                                      : tokens.cardSurface,
+                                  foregroundColor: qrEligible
+                                      ? tokens.canvas
+                                      : tokens.textMuted,
+                                  disabledBackgroundColor: tokens.cardSurface,
+                                  disabledForegroundColor: tokens.textMuted,
+                                  side: qrEligible
+                                      ? null
+                                      : BorderSide(color: tokens.cardBorder),
+                                  minimumSize: const Size(0, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: qrEligible
+                                    ? () {
+                                        OfficialQrPassSheet.show(
+                                          context: context,
+                                          ref: ref,
+                                          preferredEventId: eventId,
+                                          preferredRegistrationId: regId,
+                                        );
+                                      }
+                                    : null,
+                                icon: Icon(
+                                  qrEligible
+                                      ? Icons.qr_code_2_rounded
+                                      : Icons.lock_clock_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  qrEligible ? 'PROFILE QR' : 'QR LOCKED',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              );
+
+                              if (stackVertically) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    dossierBtn,
+                                    const SizedBox(height: 8),
+                                    qrBtn,
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                children: [
+                                  Expanded(child: dossierBtn),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: qrBtn),
+                                ],
+                              );
+                            },
+                          ),
+                          if (canWithdraw) ...[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () async {
+                                  HapticFeedback.selectionClick();
+                                  final ok = await ref
+                                      .read(tournamentProvider.notifier)
+                                      .withdrawRegistration(
+                                        eventId: eventId,
+                                        registrationId: regId,
+                                      );
+                                  if (context.mounted && ok) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      CrystalSnackBar(
+                                        content: Text(
+                                          'Entry withdrawn for $eventName ($div · $wt · $arm).',
+                                        ),
+                                        backgroundColor: tokens.semanticAmber,
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: Icon(
+                                  Icons.cancel_outlined,
+                                  size: 14,
+                                  color: tokens.combatCrimson,
+                                ),
+                                label: Text(
+                                  'WITHDRAW ENTRY',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 10.5,
+                                    color: tokens.combatCrimson,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
           ),
         ],
       ),
     );
   }
 }
+
