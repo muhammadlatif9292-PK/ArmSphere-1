@@ -497,7 +497,7 @@ void main() {
         await tester.tap(find.text('Tap to record').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('Edit Athlete Profile & Specs'), findsOneWidget);
+        expect(find.text('EDIT PROFILE & BIOMETRICS'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

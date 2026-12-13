@@ -5245,7 +5245,13 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  // Wrap instead of Row: the two unit chips overflow narrow
+                  // sheet widths (297px at 412dp test font) when forced onto
+                  // one line.
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       const Text(
                         'Input Units:',
@@ -5255,7 +5261,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                           color: AppTheme.textSecondary,
                         ),
                       ),
-                      const SizedBox(width: 8),
                       ChoiceChip(
                         label: const Text('Metric (cm / kg)'),
                         selected: activeUnit == MeasurementUnitSystem.metric,
@@ -5264,7 +5269,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                           setSheetState,
                         ),
                       ),
-                      const SizedBox(width: 6),
                       ChoiceChip(
                         label: const Text('Imperial (in / lbs)'),
                         selected: activeUnit == MeasurementUnitSystem.imperial,
