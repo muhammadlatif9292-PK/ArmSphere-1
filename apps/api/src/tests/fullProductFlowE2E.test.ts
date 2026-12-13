@@ -234,6 +234,34 @@ describe("Task 23: Full Product Flow End-to-End Audit", () => {
     expect(profileRes2.status).toBe(201);
     const profile2Id = profileRes2.body.data.id;
 
+    // Official event registration requires a verified Pakistani WhatsApp phone and an
+    // admin-approved identity (IdentityVerificationService.assertOfficialEventEligibility).
+    // Mark both athletes' phone numbers verified; athlete 1 additionally completes the
+    // document + review API journey below, while athlete 2's auto-inserted UNVERIFIED
+    // identity row is marked verified in place as an admin review would.
+    const verifiedAt = new Date();
+    for (const athleteUserId of [athlete1Id, athlete2Id]) {
+      const user = testDbStore.users.find((u) => u.id === athleteUserId);
+      user.phoneVerificationStatus = "VERIFIED";
+      user.phoneVerifiedAt = verifiedAt;
+      user.verificationStatus = "VERIFIED";
+    }
+
+    const athlete2IdentityRow = testDbStore.athleteVerifications.find((av) => av.athleteId === athlete2Id);
+    if (athlete2IdentityRow) {
+      athlete2IdentityRow.status = "VERIFIED";
+      athlete2IdentityRow.verifiedAt = verifiedAt;
+      athlete2IdentityRow.dateOfBirth = "1996-08-20";
+    } else {
+      testDbStore.athleteVerifications.push({
+        id: `iv-${athlete2Id}`,
+        athleteId: athlete2Id,
+        status: "VERIFIED",
+        verifiedAt,
+        dateOfBirth: "1996-08-20",
+      });
+    }
+
     // Athlete 1 submits biometrics
     const bioRes = await request(app)
       .post("/athletes/biometrics")

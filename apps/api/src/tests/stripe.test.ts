@@ -22,9 +22,27 @@ describe("Stripe Payment & Event Registration Test Suite", () => {
     testDbStore.payments = [];
     testDbStore.processedStripeEvents = [];
 
-    // Seed mock user records
+    // Seed mock user records.
+    // Official event registration requires a verified Pakistani WhatsApp phone and
+    // an admin-approved identity (IdentityVerificationService.assertOfficialEventEligibility).
+    const verifiedAt = new Date();
     testDbStore.users = [
-      { id: "user-athlete", role: UserRole.ATHLETE }
+      {
+        id: "user-athlete",
+        role: UserRole.ATHLETE,
+        phoneVerificationStatus: "VERIFIED",
+        phoneVerifiedAt: verifiedAt,
+        verificationStatus: "VERIFIED"
+      }
+    ];
+    testDbStore.athleteVerifications = [
+      {
+        id: "iv-stripe-athlete",
+        athleteId: "user-athlete",
+        status: "VERIFIED",
+        verifiedAt,
+        dateOfBirth: "1996-05-10"
+      }
     ];
 
     // Seed mock athlete profile
@@ -334,6 +352,49 @@ describe("Stripe Payment & Event Registration Test Suite", () => {
 
     // Exactly one PaymentIntent (payment record) should be created
     expect(testDbStore.payments.length).toBe(1);
+  });
+
+  it("should reject registration with 403 PHONE_VERIFICATION_REQUIRED when the athlete's phone is not verified", async () => {
+    testDbStore.users[0].phoneVerificationStatus = "UNVERIFIED";
+
+    const res = await request(app)
+      .post("/tournaments/registrations")
+      .set("Authorization", authHeader())
+      .send({
+        eventId: UUID_FREE_EVENT,
+        athleteId: UUID_ATHLETE,
+        division: "MENS_OPEN",
+        weightClass: "80kg",
+        arm: "LEFT"
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("PHONE_VERIFICATION_REQUIRED");
+    expect(res.body.details.requiredStep).toBe("VERIFY_PHONE");
+    // The gate must fire before any registration or payment record is created
+    expect(testDbStore.eventRegistrations.length).toBe(0);
+    expect(testDbStore.payments.length).toBe(0);
+  });
+
+  it("should reject registration with 403 IDENTITY_VERIFICATION_REQUIRED when the athlete's identity is not approved", async () => {
+    testDbStore.athleteVerifications[0].status = "UNVERIFIED";
+
+    const res = await request(app)
+      .post("/tournaments/registrations")
+      .set("Authorization", authHeader())
+      .send({
+        eventId: UUID_FREE_EVENT,
+        athleteId: UUID_ATHLETE,
+        division: "MENS_OPEN",
+        weightClass: "80kg",
+        arm: "LEFT"
+      });
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("IDENTITY_VERIFICATION_REQUIRED");
+    expect(res.body.details.requiredStep).toBe("SUBMIT_IDENTITY");
+    expect(testDbStore.eventRegistrations.length).toBe(0);
+    expect(testDbStore.payments.length).toBe(0);
   });
 
   it("should ensure the webhook handler is idempotent by event.id and skips duplicate updates/logs", async () => {
