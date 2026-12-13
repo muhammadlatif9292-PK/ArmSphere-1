@@ -234,12 +234,12 @@ class RadarCarouselCard extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
+        // The carousel slot has a fixed height; hard-clip as a last resort so
+        // extreme text scales can never throw a RenderFlex overflow.
+        child: ClipRect(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          // The carousel slot has a fixed height; hard-clip as a last resort so
-          // extreme text scales can never throw a RenderFlex overflow.
-          clipBehavior: Clip.hardEdge,
           children: [
             // Top Row: Accessible Signal Type Badge (color + icon + text) + Distance
             Row(
@@ -352,6 +352,7 @@ class RadarCarouselCard extends StatelessWidget {
               children: _buildActions(context, tokens),
             ),
           ],
+          ),
         ),
       ),
     );
