@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/tournament/screens/event_registration_screen.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
   _FakeAuthNotifier(super.state);
@@ -145,19 +147,17 @@ void main() {
       // Initial state is Right Arm ($50)
       expect(find.text('Apply to Compete — CAD \$50'), findsOneWidget);
 
-      // Select 'LEFT' (Left Arm Bracket)
-      final armDropdown = find.byWidgetPredicate(
-        (w) => w is DropdownButtonFormField<String> && w.initialValue == 'RIGHT',
-      );
-      expect(armDropdown, findsOneWidget);
+      // MYTH-06A: Redundant Division/Weight/Arm dropdowns are removed when
+      // canonical division tiles are present.
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
 
-      await tester.ensureVisible(armDropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(armDropdown);
-      await tester.pumpAndSettle();
+      // Select Left Arm tile from the canonical visual division grid
+      final leftArmTile = find.textContaining('Left Arm').first;
+      expect(leftArmTile, findsOneWidget);
 
-      final leftArmItem = find.text('Left Arm Bracket').last;
-      await tester.tap(leftArmItem);
+      await tester.ensureVisible(leftArmTile);
+      await tester.pumpAndSettle();
+      await tester.tap(leftArmTile);
       await tester.pumpAndSettle();
 
       // Verify summary card configuration updated
@@ -362,6 +362,13 @@ void main() {
             authProvider.overrideWith((ref) => _FakeAuthNotifier(authenticatedAuth)),
             tournamentProvider.overrideWith(() => fakeTournament),
             eventDetailProvider(testTournamentId).overrideWith((ref) async => standardEvent),
+            verificationStatusProvider.overrideWith(
+              (ref) async => const VerificationStatusSummary(
+                phoneVerificationStatus: PhoneVerificationStatus.verified,
+                identityVerificationStatus: IdentityVerificationStatus.verified,
+                officialEventEligible: true,
+              ),
+            ),
           ],
           child: MaterialApp.router(
             routerConfig: router,
@@ -371,15 +378,12 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Select 'LEFT' (Left Arm Bracket)
-      final armDropdown = find.byWidgetPredicate(
-        (w) => w is DropdownButtonFormField<String> && w.initialValue == 'RIGHT',
-      );
-      await tester.ensureVisible(armDropdown);
+      // MYTH-06A: Select Left Arm directly from visual division grid (no redundant dropdowns)
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      final leftArmTile = find.textContaining('Left Arm').first;
+      await tester.ensureVisible(leftArmTile);
       await tester.pumpAndSettle();
-      await tester.tap(armDropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Left Arm Bracket').last);
+      await tester.tap(leftArmTile);
       await tester.pumpAndSettle();
 
       // Tap submit CTA

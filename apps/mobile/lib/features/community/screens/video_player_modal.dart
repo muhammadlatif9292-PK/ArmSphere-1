@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +8,25 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/embed_url_builder.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_toast.dart';
+
+/// Validates whether a video clip URL is well-formed and from a supported
+/// embedded provider so malformed or unsupported URLs fail cleanly with retry
+/// instead of crashing or spinning forever.
+bool isValidPlayableClipUrl({
+  required String rawUrl,
+  required String embedUrl,
+  required String platform,
+}) {
+  final candidate = rawUrl.trim().isNotEmpty ? rawUrl.trim() : embedUrl.trim();
+  if (candidate.isEmpty) return false;
+  final uri = Uri.tryParse(candidate);
+  if (uri == null || !(uri.scheme == 'http' || uri.scheme == 'https')) {
+    return false;
+  }
+  final host = uri.host.trim().toLowerCase();
+  if (host.isEmpty || !host.contains('.')) return false;
+  return _isAllowedEmbedDomain(candidate);
+}
 
 const String _kMobileChromeUserAgent =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36';
@@ -435,7 +454,7 @@ class InlineCombatVideoPlayer extends StatefulWidget {
   final String platform;
   final String caption;
   final String? thumbnailUrl;
-  final String fallbackAsset;
+  final String? fallbackAsset;
   final ValueNotifier<String?> activePostIdNotifier;
   final bool isVerticalReel;
   final bool? isPortraitOverride;
@@ -448,7 +467,7 @@ class InlineCombatVideoPlayer extends StatefulWidget {
     required this.platform,
     required this.caption,
     required this.thumbnailUrl,
-    required this.fallbackAsset,
+    this.fallbackAsset,
     required this.activePostIdNotifier,
     this.isVerticalReel = false,
     this.isPortraitOverride,
@@ -460,6 +479,7 @@ class InlineCombatVideoPlayer extends StatefulWidget {
 
 class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
   WebViewController? _webViewController;
+  Timer? _initTimeoutTimer;
   bool _isLoading = true;
   bool _hasError = false;
   String _errorMessage = '';
@@ -537,6 +557,8 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
   }
 
   void _disposeWebView() {
+    _initTimeoutTimer?.cancel();
+    _initTimeoutTimer = null;
     final controller = _webViewController;
     _webViewController = null;
     _hardTeardownWebViewController(controller);
@@ -544,6 +566,19 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
     _hasError = false;
     _errorMessage = '';
     _usingCleanTheaterWatchFallback = false;
+  }
+
+  void _startInitTimeoutGuard() {
+    _initTimeoutTimer?.cancel();
+    _initTimeoutTimer = Timer(const Duration(seconds: 8), () {
+      if (!mounted || !_isLoading || _hasError) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage =
+            'Video player timed out while initializing. Retry or open the direct clip link.';
+      });
+    });
   }
 
   void _switchToCleanYouTubeTheaterWatch() {
@@ -611,6 +646,20 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
     _errorMessage = '';
     _usingCleanTheaterWatchFallback = false;
 
+    if (!isValidPlayableClipUrl(
+      rawUrl: widget.rawUrl,
+      embedUrl: widget.embedUrl,
+      platform: widget.platform,
+    )) {
+      _isLoading = false;
+      _hasError = true;
+      _errorMessage =
+          'This video URL is malformed or from an unsupported provider.';
+      return;
+    }
+
+    _startInitTimeoutGuard();
+
     try {
       late final WebViewController controller;
       controller = WebViewController()
@@ -646,6 +695,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
               }
             },
             onPageFinished: (String url) {
+              _initTimeoutTimer?.cancel();
               if (_usingCleanTheaterWatchFallback || _isDirectYouTubeWatchOrShortsUrl(url)) {
                 controller.runJavaScript(_kYouTubeCleanTheaterScript).catchError((_) {});
               }
@@ -802,7 +852,95 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
     );
   }
 
+  bool get _hasRealThumbnail =>
+      widget.thumbnailUrl != null && widget.thumbnailUrl!.trim().isNotEmpty;
+
+  /// Branded neutral placeholder rendered whenever a clip has no validated
+  /// provider poster/thumbnail (never shows unrelated stock match photography).
+  Widget _buildBrandedNeutralPlaceholder(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final platformLabel = widget.platform.trim().isEmpty
+        ? 'VIDEO'
+        : widget.platform.trim().toUpperCase();
+    return Container(
+      key: ValueKey<String>('branded_clip_placeholder_${widget.postId}'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            tokens.cardSurface,
+            tokens.canvas,
+            const Color(0xFF07090F),
+          ],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment.center,
+                  radius: 0.9,
+                  colors: [
+                    tokens.primaryAccent.withValues(alpha: 0.10),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 68),
+                Text(
+                  '$platformLabel CLIP',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: tokens.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPosterMedia(
+    BuildContext context, {
+    required int cacheHeight,
+    bool excludeFromSemantics = false,
+  }) {
+    if (!_hasRealThumbnail) {
+      return _buildBrandedNeutralPlaceholder(context);
+    }
+    return ArmSphereImage(
+      imageUrl: widget.thumbnailUrl,
+      fallbackAsset: widget.fallbackAsset,
+      fallbackIcon: Icons.play_circle_outline_rounded,
+      fit: BoxFit.cover,
+      cacheWidth: 720,
+      cacheHeight: cacheHeight,
+      excludeFromSemantics: excludeFromSemantics,
+      semanticLabel: excludeFromSemantics
+          ? null
+          : (widget.caption.isNotEmpty
+              ? 'Combat clip: ${widget.caption}'
+              : 'Combat video preview'),
+    );
+  }
+
   Widget _buildVerticalReelContent(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     if (_isActive) {
       return Container(
         width: double.infinity,
@@ -818,19 +956,12 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
       child: Container(
         width: double.infinity,
         height: double.infinity,
-        color: const Color(0xFF060910),
+        color: tokens.canvas,
         child: Stack(
           alignment: Alignment.center,
           children: [
             Positioned.fill(
-              child: ArmSphereImage(
-                imageUrl: widget.thumbnailUrl,
-                fallbackAsset: widget.fallbackAsset,
-                fit: BoxFit.cover,
-                semanticLabel: widget.caption.isNotEmpty
-                    ? 'Combat clip: ${widget.caption}'
-                    : 'Combat video background',
-              ),
+              child: _buildPosterMedia(context, cacheHeight: 960),
             ),
             Positioned.fill(
               child: DecoratedBox(
@@ -839,9 +970,9 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.5),
-                      Colors.black.withValues(alpha: 0.2),
-                      Colors.black.withValues(alpha: 0.85),
+                      Colors.black.withValues(alpha: 0.45),
+                      Colors.black.withValues(alpha: 0.18),
+                      Colors.black.withValues(alpha: 0.84),
                     ],
                   ),
                 ),
@@ -852,34 +983,14 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
               height: 68,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFF070A11).withValues(alpha: 0.85),
-                border: Border.all(color: AppTheme.goldPrimary, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.4),
-                    blurRadius: 18,
-                    spreadRadius: 2,
-                  ),
-                ],
+                color: const Color(0xD9070A11),
+                border: Border.all(color: tokens.primaryAccent, width: 2),
               ),
-              child: const Center(
+              child: Center(
                 child: Icon(
                   Icons.play_arrow_rounded,
-                  size: 44,
-                  color: AppTheme.goldPrimary,
-                ),
-              ),
-            ),
-            const Positioned(
-              bottom: 120,
-              child: Text(
-                'TAP TO PLAY INLINE COMBAT CLIP',
-                style: TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textMuted,
-                  letterSpacing: 0.8,
+                  size: 42,
+                  color: tokens.primaryAccent,
                 ),
               ),
             ),
@@ -890,9 +1001,11 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
   }
 
   Widget _buildThumbnailPreviewStage(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final platform = widget.platform.toUpperCase();
     final platformColor = _platformBadgeColor(platform);
-    final formatBadgeText = _isPortrait ? '$platform SHORT • 9:16' : '$platform • 16:9 HD';
+    final formatBadgeText =
+        _isPortrait ? '$platform • 9:16' : '$platform • 16:9';
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -900,45 +1013,27 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Background Layer: For Portrait Shorts, ambient blurred fill + sharp centered frame
           Positioned.fill(
-            child: ArmSphereImage(
-              imageUrl: widget.thumbnailUrl,
-              fallbackAsset: widget.fallbackAsset,
-              fit: BoxFit.cover,
-              cacheWidth: 720,
-              cacheHeight: _isPortrait ? 960 : 405,
-              semanticLabel: widget.caption.isNotEmpty
-                  ? 'Combat clip: ${widget.caption}'
-                  : 'Combat video preview',
-            ),
+            child: ColoredBox(color: tokens.canvas),
           ),
-          if (_isPortrait)
-            Positioned.fill(
-              child: ClipRect(
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.45),
-                  ),
-                ),
-              ),
-            ),
-          if (_isPortrait)
+          if (_isPortrait && _hasRealThumbnail)
             Positioned.fill(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: ArmSphereImage(
-                    imageUrl: widget.thumbnailUrl,
-                    fallbackAsset: widget.fallbackAsset,
-                    fit: BoxFit.cover,
-                    cacheWidth: 720,
+                  child: _buildPosterMedia(
+                    context,
                     cacheHeight: 960,
-                    excludeFromSemantics: true,
                   ),
                 ),
+              ),
+            )
+          else
+            Positioned.fill(
+              child: _buildPosterMedia(
+                context,
+                cacheHeight: _isPortrait ? 960 : 405,
               ),
             ),
 
@@ -951,17 +1046,17 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                   end: Alignment.bottomCenter,
                   stops: const [0.0, 0.28, 0.72, 1.0],
                   colors: [
-                    Colors.black.withValues(alpha: 0.62),
+                    Colors.black.withValues(alpha: 0.56),
                     Colors.transparent,
                     Colors.transparent,
-                    Colors.black.withValues(alpha: 0.82),
+                    Colors.black.withValues(alpha: 0.72),
                   ],
                 ),
               ),
             ),
           ),
 
-          // Top-Left Platform + Orientation Badge
+          // Top-Left Platform + Aspect Badge (single non-redundant indicator)
           Positioned(
             top: 10,
             left: 10,
@@ -989,7 +1084,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                   Text(
                     formatBadgeText,
                     style: TextStyle(
-                      fontFamily: 'Space Grotesk',
+                      fontFamily: AppTheme.fontDisplay,
                       fontSize: 9.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.5,
@@ -1001,7 +1096,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
             ),
           ),
 
-          // Top-Right Format Toggle (9:16 <-> 16:9) & Fullscreen Theater Button
+          // Top-Right Format Toggle (9:16 <-> 16:9) & Fullscreen Button
           Positioned(
             top: 10,
             right: 10,
@@ -1011,7 +1106,10 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                 GestureDetector(
                   onTap: _toggleOrientationMode,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4.5,
+                    ),
                     decoration: BoxDecoration(
                       color: const Color(0xCC04060B),
                       borderRadius: BorderRadius.circular(6),
@@ -1023,13 +1121,13 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                         Icon(
                           _isPortrait ? Icons.crop_portrait : Icons.crop_16_9,
                           size: 12,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           _isPortrait ? '9:16' : '16:9',
                           style: const TextStyle(
-                            fontFamily: 'Space Grotesk',
+                            fontFamily: AppTheme.fontDisplay,
                             fontSize: 9.5,
                             fontWeight: FontWeight.w800,
                             color: Colors.white,
@@ -1060,85 +1158,24 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
             ),
           ),
 
-          // Tactical Center Play Medallion
-          Container(
-            width: _isPortrait ? 62 : 56,
-            height: _isPortrait ? 62 : 56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xB304060B),
-              border: Border.all(color: AppTheme.goldPrimary, width: 1.8),
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.32),
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: Center(
-              child: Icon(
-                Icons.play_arrow_rounded,
-                size: _isPortrait ? 38 : 34,
-                color: AppTheme.goldPrimary,
-              ),
-            ),
-          ),
-
-          // Bottom Video Telemetry Scrim Bar
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
+          // Single Centered Play Medallion (no duplicate bottom labels)
+          Semantics(
+            button: true,
+            label: 'Play video clip',
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.play_circle_outline_rounded,
-                        size: 13,
-                        color: AppTheme.goldPrimary,
-                      ),
-                      const SizedBox(width: 5),
-                      const Text(
-                        'TAP TO PLAY',
-                        style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC14171D),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: _isPortrait
-                            ? const Color(0x80D4AF37)
-                            : const Color(0x6638BDF8),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Text(
-                      _isPortrait ? '9:16 SHORT' : 'HD',
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.w800,
-                        color: _isPortrait ? AppTheme.goldPrimary : AppTheme.info,
-                      ),
-                    ),
-                  ),
-                ],
+              width: _isPortrait ? 62 : 56,
+              height: _isPortrait ? 62 : 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xCC04060B),
+                border: Border.all(color: tokens.primaryAccent, width: 1.8),
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: _isPortrait ? 38 : 34,
+                  color: tokens.primaryAccent,
+                ),
               ),
             ),
           ),
@@ -1433,7 +1470,8 @@ class VideoPlayerModal extends StatefulWidget {
 }
 
 class _VideoPlayerModalState extends State<VideoPlayerModal> {
-  late final WebViewController _webViewController;
+  WebViewController? _webViewController;
+  Timer? _initTimeoutTimer;
   bool _isLoading = true;
   bool _hasError = false;
   String _errorMessage = '';
@@ -1456,6 +1494,8 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
 
   @override
   void dispose() {
+    _initTimeoutTimer?.cancel();
+    _initTimeoutTimer = null;
     _hardTeardownWebViewController(_webViewController);
     super.dispose();
   }
@@ -1469,7 +1509,7 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
   }
 
   void _switchToCleanYouTubeTheaterWatch() {
-    if (_usingCleanTheaterWatchFallback) return;
+    if (_usingCleanTheaterWatchFallback || _webViewController == null) return;
     final watchUrl = EmbedUrlBuilder.getYouTubeMobileWatchUrl(
       (widget.rawUrl != null && widget.rawUrl!.isNotEmpty)
           ? widget.rawUrl!
@@ -1483,7 +1523,7 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
         _hasError = false;
       });
     }
-    _webViewController.loadRequest(Uri.parse(watchUrl));
+    _webViewController!.loadRequest(Uri.parse(watchUrl));
   }
 
   void _handleBridgeMessage(JavaScriptMessage message) {
@@ -1491,6 +1531,7 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
     if (msg == 'FALLBACK_WATCH') {
       _switchToCleanYouTubeTheaterWatch();
     } else if (msg == 'PLAYER_READY') {
+      _initTimeoutTimer?.cancel();
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -1504,119 +1545,177 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
     }
   }
 
+  void _startModalInitTimeoutGuard() {
+    _initTimeoutTimer?.cancel();
+    _initTimeoutTimer = Timer(const Duration(seconds: 8), () {
+      if (!mounted || !_isLoading || _hasError) return;
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage =
+            'Video player timed out while initializing. Retry or copy the direct clip link.';
+      });
+    });
+  }
+
   void _initController() {
-    _webViewController = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFF04060B))
-      ..setUserAgent(_kMobileChromeUserAgent)
-      ..addJavaScriptChannel(
-        'ArmSphereVideoBridge',
-        onMessageReceived: _handleBridgeMessage,
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (int progress) {
-            if (_usingCleanTheaterWatchFallback) {
-              _webViewController
-                  .runJavaScript(_kYouTubeCleanTheaterScript)
-                  .catchError((_) {});
-            }
-            if (progress > 85 && mounted) {
-              setState(() {
-                _isLoading = false;
-              });
-            }
-          },
-          onPageStarted: (String url) {
-            if (_isDirectYouTubeWatchOrShortsUrl(url)) {
-              _usingCleanTheaterWatchFallback = true;
-              _webViewController
-                  .runJavaScript(_kYouTubeCleanTheaterScript)
-                  .catchError((_) {});
-            }
-            if (mounted && url != 'about:blank') {
-              setState(() {
-                _isLoading = true;
-                _hasError = false;
-              });
-            }
-          },
-          onPageFinished: (String url) {
-            if (_usingCleanTheaterWatchFallback || _isDirectYouTubeWatchOrShortsUrl(url)) {
-              _webViewController
-                  .runJavaScript(_kYouTubeCleanTheaterScript)
-                  .catchError((_) {});
-            }
-            if (mounted) {
-              setState(() {
-                _isLoading = false;
-              });
-            }
-          },
-          onWebResourceError: (WebResourceError error) {
-            if (error.isForMainFrame == false) return;
-            if (!_usingCleanTheaterWatchFallback &&
-                (widget.platform.toUpperCase() == 'YOUTUBE' ||
-                    widget.embedUrl.contains('youtube'))) {
-              _switchToCleanYouTubeTheaterWatch();
-              return;
-            }
-            if (mounted) {
-              setState(() {
-                _isLoading = false;
-                _hasError = true;
-                _errorMessage = error.description;
-              });
-            }
-          },
-          onNavigationRequest: (NavigationRequest request) {
-            final reqUrl = request.url;
-            if (_isDirectYouTubeWatchOrShortsUrl(reqUrl)) {
-              _usingCleanTheaterWatchFallback = true;
-              Future.delayed(const Duration(milliseconds: 250), () {
-                _webViewController
+    if (!isValidPlayableClipUrl(
+      rawUrl: widget.rawUrl ?? '',
+      embedUrl: widget.embedUrl,
+      platform: widget.platform,
+    )) {
+      _isLoading = false;
+      _hasError = true;
+      _errorMessage =
+          'This video URL is malformed or from an unsupported provider.';
+      return;
+    }
+
+    _startModalInitTimeoutGuard();
+
+    try {
+      late final WebViewController controller;
+      controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFF04060B))
+        ..setUserAgent(_kMobileChromeUserAgent)
+        ..addJavaScriptChannel(
+          'ArmSphereVideoBridge',
+          onMessageReceived: _handleBridgeMessage,
+        )
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onProgress: (int progress) {
+              if (_usingCleanTheaterWatchFallback) {
+                controller
                     .runJavaScript(_kYouTubeCleanTheaterScript)
                     .catchError((_) {});
-              });
-              return NavigationDecision.navigate;
-            }
-            if (_isAllowedEmbedDomain(reqUrl)) {
-              return NavigationDecision.navigate;
-            }
-            return NavigationDecision.prevent;
-          },
-        ),
-      );
+              }
+              if (progress > 85 && mounted) {
+                _initTimeoutTimer?.cancel();
+                setState(() {
+                  _isLoading = false;
+                });
+              }
+            },
+            onPageStarted: (String url) {
+              if (_isDirectYouTubeWatchOrShortsUrl(url)) {
+                _usingCleanTheaterWatchFallback = true;
+                controller
+                    .runJavaScript(_kYouTubeCleanTheaterScript)
+                    .catchError((_) {});
+              }
+              if (mounted && url != 'about:blank') {
+                setState(() {
+                  _isLoading = true;
+                  _hasError = false;
+                });
+              }
+            },
+            onPageFinished: (String url) {
+              _initTimeoutTimer?.cancel();
+              if (_usingCleanTheaterWatchFallback ||
+                  _isDirectYouTubeWatchOrShortsUrl(url)) {
+                controller
+                    .runJavaScript(_kYouTubeCleanTheaterScript)
+                    .catchError((_) {});
+              }
+              if (mounted) {
+                setState(() {
+                  _isLoading = false;
+                });
+              }
+            },
+            onWebResourceError: (WebResourceError error) {
+              if (error.isForMainFrame == false) return;
+              if (!_usingCleanTheaterWatchFallback &&
+                  (widget.platform.toUpperCase() == 'YOUTUBE' ||
+                      widget.embedUrl.contains('youtube'))) {
+                _switchToCleanYouTubeTheaterWatch();
+                return;
+              }
+              _initTimeoutTimer?.cancel();
+              if (mounted) {
+                setState(() {
+                  _isLoading = false;
+                  _hasError = true;
+                  _errorMessage = error.description;
+                });
+              }
+            },
+            onNavigationRequest: (NavigationRequest request) {
+              final reqUrl = request.url;
+              if (_isDirectYouTubeWatchOrShortsUrl(reqUrl)) {
+                _usingCleanTheaterWatchFallback = true;
+                Future.delayed(const Duration(milliseconds: 250), () {
+                  controller
+                      .runJavaScript(_kYouTubeCleanTheaterScript)
+                      .catchError((_) {});
+                });
+                return NavigationDecision.navigate;
+              }
+              if (_isAllowedEmbedDomain(reqUrl)) {
+                return NavigationDecision.navigate;
+              }
+              return NavigationDecision.prevent;
+            },
+          ),
+        );
 
-    _configureAndroidGestureFreePlayback(_webViewController);
-    final isTikTok = widget.platform.toUpperCase() == 'TIKTOK' ||
-        widget.embedUrl.toLowerCase().contains('tiktok.com') ||
-        (widget.rawUrl ?? '').toLowerCase().contains('tiktok.com');
-    final tikTokTarget = EmbedUrlBuilder.getTikTokEmbedOrWatchUrl(
-      widget.rawUrl,
-      embedUrl: widget.embedUrl,
-    );
-    if (isTikTok && tikTokTarget != null) {
-      _webViewController.loadRequest(Uri.parse(tikTokTarget));
-    } else {
-      _webViewController.loadHtmlString(
-        _buildResponsivePlayerHtml(
-          rawEmbedUrl: widget.embedUrl,
-          rawUrl: widget.rawUrl ?? '',
-          platform: widget.platform,
-        ),
-        baseUrl: 'https://armsphere.app',
+      _configureAndroidGestureFreePlayback(controller);
+      final isTikTok = widget.platform.toUpperCase() == 'TIKTOK' ||
+          widget.embedUrl.toLowerCase().contains('tiktok.com') ||
+          (widget.rawUrl ?? '').toLowerCase().contains('tiktok.com');
+      final tikTokTarget = EmbedUrlBuilder.getTikTokEmbedOrWatchUrl(
+        widget.rawUrl,
+        embedUrl: widget.embedUrl,
       );
+      if (isTikTok && tikTokTarget != null) {
+        controller.loadRequest(Uri.parse(tikTokTarget));
+      } else {
+        controller.loadHtmlString(
+          _buildResponsivePlayerHtml(
+            rawEmbedUrl: widget.embedUrl,
+            rawUrl: widget.rawUrl ?? '',
+            platform: widget.platform,
+          ),
+          baseUrl: 'https://armsphere.app',
+        );
+      }
+      _webViewController = controller;
+    } catch (e) {
+      _initTimeoutTimer?.cancel();
+      _isLoading = false;
+      _hasError = true;
+      _errorMessage = e.toString();
     }
   }
 
   void _retry() {
+    if (!isValidPlayableClipUrl(
+      rawUrl: widget.rawUrl ?? '',
+      embedUrl: widget.embedUrl,
+      platform: widget.platform,
+    )) {
+      setState(() {
+        _isLoading = false;
+        _hasError = true;
+        _errorMessage =
+            'This video URL is malformed or from an unsupported provider.';
+      });
+      return;
+    }
     setState(() {
       _isLoading = true;
       _hasError = false;
       _errorMessage = '';
       _usingCleanTheaterWatchFallback = false;
     });
+    if (_webViewController == null) {
+      _initController();
+      return;
+    }
+    _startModalInitTimeoutGuard();
     final isTikTok = widget.platform.toUpperCase() == 'TIKTOK' ||
         widget.embedUrl.toLowerCase().contains('tiktok.com') ||
         (widget.rawUrl ?? '').toLowerCase().contains('tiktok.com');
@@ -1625,9 +1724,9 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
       embedUrl: widget.embedUrl,
     );
     if (isTikTok && tikTokTarget != null) {
-      _webViewController.loadRequest(Uri.parse(tikTokTarget));
+      _webViewController!.loadRequest(Uri.parse(tikTokTarget));
     } else {
-      _webViewController.loadHtmlString(
+      _webViewController!.loadHtmlString(
         _buildResponsivePlayerHtml(
           rawEmbedUrl: widget.embedUrl,
           rawUrl: widget.rawUrl ?? '',
@@ -1780,8 +1879,8 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (!_hasError)
-                          WebViewWidget(controller: _webViewController),
+                        if (!_hasError && _webViewController != null)
+                          WebViewWidget(controller: _webViewController!),
 
                         if (_isLoading)
                           Container(

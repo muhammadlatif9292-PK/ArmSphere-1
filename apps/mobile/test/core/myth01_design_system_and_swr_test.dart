@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/cache/mythic_swr_cache.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/reduced_motion.dart';
-import 'package:mobile/core/widgets/crystal_stage_scaffold.dart';
 import 'package:mobile/core/widgets/event_status_badge.dart';
 import 'package:mobile/core/widgets/forged_surface_card.dart';
 import 'package:mobile/core/widgets/mythic_asset_image.dart';
@@ -147,12 +146,12 @@ void main() {
       expect(find.byType(BackdropFilter), findsNothing);
     });
 
-    testWidgets('CrystalHeaderStageBar renders harmonized matte AppBar with zero BackdropFilter',
+    testWidgets('MythicAppBar renders harmonized matte AppBar with zero BackdropFilter',
         (tester) async {
       await tester.pumpWidget(
         _wrapWithTheme(
           const Scaffold(
-            appBar: CrystalHeaderStageBar(
+            appBar: MythicAppBar(
               title: 'Discover',
               subtitle: 'Verified Events',
             ),

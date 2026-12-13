@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
@@ -441,19 +440,18 @@ class _AchievementsSectionState extends State<AchievementsSection> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (context) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: const Color(0xB8070A11),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.3),
-                width: 1.0,
-              ),
+        final tokens = ArmSphereThemeTokens.of(context);
+        return Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: tokens.modalSurface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(
+              color: tokens.cardBorder,
+              width: 1.0,
             ),
-            child: Column(
+          ),
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Top Handle Bar
@@ -616,8 +614,7 @@ class _AchievementsSectionState extends State<AchievementsSection> {
                 ),
               ],
             ),
-          ),
-        );
+          );
       },
     );
   }

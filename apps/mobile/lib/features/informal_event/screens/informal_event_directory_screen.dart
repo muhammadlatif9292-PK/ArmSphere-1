@@ -1,34 +1,48 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/informal_event_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
-import '../../../core/widgets/elevated_action_card.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
 
-/// Domain 9 / Stage 6 Convergence: Informal Event Directory Screen
+/// MYTH-06B: Pickup Meetups (Informal Practice Sessions) Directory Screen.
 ///
-/// Implements Grassroots Sparring & Practice Meetups Discovery:
-/// - Fetches local practice sessions from GET /informal-events.
-/// - Unbundled meetup card with scheduled date/time, city badge, and attendee tallies.
-/// - Eradication of nested `GlassCard` inside `ListView` in compliance with Audit Rule Item 2.2.
-/// - Full `RepaintBoundary` raster isolation for smooth 60fps scrolling.
+/// - Backed by `GET /informal-events` via [informalEventListProvider].
+/// - Uses [MythicBackdropScaffold] with [ArmSphereVisualSlot.arenaBackdrop]
+///   (`bg_arena_mythic_obsidian.webp` in Forged Mythic with guaranteed gradient
+///   fallback; `ArmSphereAssets.stageVenues9x16` in Classic Arena).
+/// - Renders opaque [ForgedSurfaceCard] tiles, sanitized city/region text
+///   (zero raw lat/lng), tabular date/attendee counts, and accurate states.
 class InformalEventDirectoryScreen extends ConsumerWidget {
   const InformalEventDirectoryScreen({super.key});
 
   String _formatDate(String iso) {
-    final dt = DateTime.tryParse(iso);
-    if (dt == null) return '';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return 'Schedule TBA';
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
     final amPm = dt.hour >= 12 ? 'PM' : 'AM';
@@ -37,29 +51,16 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final eventsAsync = ref.watch(informalEventListProvider);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.venues),
-        leading: const CrystalBackButton(),
-        titleSpacing: 4,
-        title: const FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Pickup Meetups',
-            maxLines: 1,
-            style: TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimary,
-            ),
-          ),
-        ),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageVenues9x16,
+      enableEmberVignette: true,
+      appBar: MythicAppBar(
+        leading: const CrystalBackButton(fallbackRoute: '/discover'),
+        title: 'Pickup Meetups',
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -74,36 +75,39 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.venues),
-          ),
-          RefreshIndicator(
-            color: AppTheme.goldPrimary,
-            backgroundColor: AppTheme.cardSurface,
-            onRefresh: () async => ref.invalidate(informalEventListProvider),
-            child: eventsAsync.when(
+      body: RefreshIndicator(
+        color: tokens.primaryAccent,
+        backgroundColor: tokens.cardSurface,
+        onRefresh: () async => ref.invalidate(informalEventListProvider),
+        child: eventsAsync.when(
           loading: () => ListView.separated(
             padding: const EdgeInsets.all(AppTheme.space16),
             itemCount: 4,
-            separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
+            separatorBuilder: (_, __) =>
+                const SizedBox(height: AppTheme.space12),
             itemBuilder: (_, __) => const SkeletonPlaceholder(
               height: 104,
               borderRadius: AppTheme.radiusMedium,
             ),
           ),
-          error: (e, _) => AppEmptyState(
-            icon: Icons.error_outline,
-            title: 'Could not load practice meetups',
-            subtitle: e.toString(),
-            ctaLabel: 'Retry',
-            onCtaTap: () => ref.invalidate(informalEventListProvider),
+          error: (e, _) => ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              const SizedBox(height: AppTheme.space32),
+              AppEmptyState(
+                icon: Icons.error_outline,
+                title: 'Could not load practice meetups',
+                subtitle:
+                    'Check your connection and retry to load local sparring sessions.',
+                ctaLabel: 'Retry',
+                onCtaTap: () => ref.invalidate(informalEventListProvider),
+              ),
+            ],
           ),
           data: (events) {
             if (events.isEmpty) {
               return ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   const SizedBox(height: AppTheme.space32),
                   AppEmptyState(
@@ -122,7 +126,10 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
             }
 
             return ListView.separated(
-              key: const PageStorageKey<String>('informal_event_directory_list_view'),
+              key: const PageStorageKey<String>(
+                'informal_event_directory_list_view',
+              ),
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.fromLTRB(
                 AppTheme.space16,
                 AppTheme.space16,
@@ -130,12 +137,19 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
                 MainShellScope.bottomClearance(context, additionalPadding: 44),
               ),
               itemCount: events.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
+              separatorBuilder: (_, __) =>
+                  const SizedBox(height: AppTheme.space12),
               itemBuilder: (context, index) {
                 final e = events[index];
                 final id = e['id']?.toString() ?? '';
-                final title = e['title']?.toString() ?? 'Meetup';
-                final city = e['city']?.toString() ?? '';
+                final title = e['title']?.toString() ?? 'Pickup Meetup';
+                final city = ArmSphereFormatters.formatCleanAddress([
+                  e['city']?.toString(),
+                ]);
+                final locationLine = ArmSphereFormatters.formatCleanAddress([
+                  e['city']?.toString(),
+                  e['province']?.toString(),
+                ]);
                 final date = _formatDate(e['scheduledAt']?.toString() ?? '');
                 final participantCount =
                     (e['participantCount'] as num?)?.toInt() ?? 0;
@@ -144,76 +158,86 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
                     participantCount >= maxParticipants.toInt();
 
                 return RepaintBoundary(
-                  child: ElevatedActionCard(
+                  child: ForgedSurfaceCard(
                     padding: const EdgeInsets.all(AppTheme.space16),
-                    onTap: () => context.push('/informal-events/$id'),
+                    edgeAccentColor: isFull
+                        ? tokens.combatCrimson
+                        : tokens.primaryAccent,
+                    onTap: id.isEmpty
+                        ? null
+                        : () => context.push('/informal-events/$id'),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Sparring Emblem
                         Container(
                           width: 44,
                           height: 44,
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: tokens.surfaceElevated,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                            border: Border.all(
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.55),
+                              width: 1.0,
+                            ),
                           ),
-                          child: const Center(
+                          child: Center(
                             child: Icon(
                               Icons.sports_martial_arts,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               size: 22,
                             ),
                           ),
                         ),
                         const SizedBox(width: AppTheme.space12),
-                        // Meetup Meta
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              StaticSafeNameText(
                                 title,
-                                style: const TextStyle(
+                                maxLines: 2,
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 16,
-                                  color: AppTheme.textPrimary,
+                                  color: tokens.textPure,
                                 ),
-                                maxLines: 2,
                               ),
                               const SizedBox(height: 6),
                               Row(
                                 children: [
-                                  const Icon(Icons.schedule, size: 13, color: AppTheme.textMuted),
+                                  Icon(
+                                    Icons.schedule,
+                                    size: 13,
+                                    color: tokens.textMuted,
+                                  ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    date,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppTheme.textSecondary,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                                  Flexible(
+                                    child: TabularMetricText(
+                                      locationLine.isNotEmpty
+                                          ? '$date • $locationLine'
+                                          : date,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: tokens.textSecondary,
+                                      ),
                                     ),
                                   ),
-                                  if (city.isNotEmpty) ...[
-                                    const Text(' • ', style: TextStyle(color: AppTheme.textMuted)),
-                                    Text(
-                                      city,
-                                      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                    ),
-                                  ],
                                 ],
                               ),
                               const SizedBox(height: AppTheme.space8),
                               Wrap(
                                 spacing: AppTheme.space6,
+                                runSpacing: 4,
                                 children: [
                                   StatusChip(
                                     label: isFull
                                         ? 'TABLE FULL ($participantCount)'
                                         : '$participantCount PULLERS JOINED',
-                                    type: isFull ? StatusType.error : StatusType.success,
+                                    type: isFull
+                                        ? StatusType.error
+                                        : StatusType.success,
                                   ),
                                   if (city.isNotEmpty)
                                     StatusChip(
@@ -226,10 +250,10 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        const Icon(
+                        Icon(
                           Icons.arrow_forward_ios_rounded,
                           size: 14,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ],
                     ),
@@ -239,8 +263,6 @@ class InformalEventDirectoryScreen extends ConsumerWidget {
             );
           },
         ),
-      ),
-        ],
       ),
     );
   }

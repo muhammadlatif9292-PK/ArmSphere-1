@@ -733,6 +733,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/team/:teamId',
+        redirect: (context, state) {
+          final teamId = state.pathParameters['teamId'] ?? '';
+          return '/teams/$teamId';
+        },
+      ),
+      GoRoute(
         path: '/team-challenges/create',
         name: 'create_team_challenge',
         pageBuilder: (context, state) {

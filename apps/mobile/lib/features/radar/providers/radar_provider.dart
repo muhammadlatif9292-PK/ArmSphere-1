@@ -64,6 +64,7 @@ class RadarPin {
   final String? athleteName;
   final int? rightArmElo;
   final int? leftArmElo;
+  final int? tableCount;
   final bool isVerified;
   final bool isFuzzed;
   final bool isPendingOffline;
@@ -90,6 +91,7 @@ class RadarPin {
     this.athleteName,
     this.rightArmElo,
     this.leftArmElo,
+    this.tableCount,
     this.isVerified = false,
     this.isFuzzed = false,
     this.isPendingOffline = false,
@@ -174,6 +176,7 @@ class RadarPin {
       athleteName: map['athleteName']?.toString(),
       rightArmElo: (map['rightArmElo'] as num?)?.toInt(),
       leftArmElo: (map['leftArmElo'] as num?)?.toInt(),
+      tableCount: ((map['tableCount'] ?? map['tablesCount']) as num?)?.toInt(),
       isVerified: map['isVerified'] == true,
       isFuzzed: map['isFuzzed'] == true,
       isPendingOffline: map['isPendingOffline'] == true,
@@ -203,6 +206,7 @@ class RadarPin {
       if (athleteName != null) 'athleteName': athleteName,
       if (rightArmElo != null) 'rightArmElo': rightArmElo,
       if (leftArmElo != null) 'leftArmElo': leftArmElo,
+      if (tableCount != null) 'tableCount': tableCount,
       'isVerified': isVerified,
       'isFuzzed': isFuzzed,
       'isPendingOffline': isPendingOffline,

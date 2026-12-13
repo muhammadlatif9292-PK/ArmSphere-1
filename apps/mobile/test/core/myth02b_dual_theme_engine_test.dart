@@ -128,9 +128,9 @@ void main() {
         ArmSphereVisualSlot.defaultFighterAvatar:
             'assets/mythic/avatar_forged_silhouette_default.webp',
         ArmSphereVisualSlot.landmarkIslamabad:
-            'assets/mythic/landmark_islamabad_faisal_forged.webp',
+            'assets/mythic/landmark_islamabad_faisal.webp',
         ArmSphereVisualSlot.landmarkLahore:
-            'assets/mythic/landmark_lahore_minar_forged.webp',
+            'assets/mythic/landmark_lahore_minar.webp',
       };
 
       for (final slot in ArmSphereVisualSlot.values) {

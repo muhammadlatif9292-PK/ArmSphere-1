@@ -28,109 +28,118 @@ class EventStatusStyle {
 EventStatusStyle resolveEventStatusStyle(
   String? rawStatus, {
   bool? registrationOpen,
+  ArmSphereThemeTokens? tokens,
 }) {
   final normalized = (rawStatus ?? '').trim().toUpperCase();
+  final liveColor = tokens?.combatCrimson ?? AppTheme.combatEmberCrimson;
+  final openColor = tokens?.semanticEmerald ?? AppTheme.emerald;
+  final closedColor = tokens?.semanticAmber ?? AppTheme.amber;
+  final publishedColor = tokens?.primaryAccent ?? AppTheme.mythicGold;
+  final weighInColor = tokens?.combatSteelBlue ?? AppTheme.glacialSteelBlue;
+  final completedColor = tokens?.textMuted ?? AppTheme.textMuted;
+  final scheduledColor = tokens?.primaryAccent ?? AppTheme.goldPrimary;
+
   switch (normalized) {
     case 'LIVE':
     case 'IN_PROGRESS':
     case 'ONGOING':
     case 'ACTIVE':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'LIVE',
         label: 'LIVE NOW',
-        color: AppTheme.combatEmberCrimson,
+        color: liveColor,
         icon: Icons.sensors_rounded,
         isLive: true,
       );
     case 'REGISTRATION_OPEN':
     case 'OPEN':
     case 'ACCEPTING_ENTRIES':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'REGISTRATION_OPEN',
         label: 'REGISTRATION OPEN',
-        color: AppTheme.emerald,
+        color: openColor,
         icon: Icons.how_to_reg_rounded,
       );
     case 'REGISTRATION_CLOSED':
     case 'ENTRIES_CLOSED':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'REGISTRATION_CLOSED',
         label: 'REGISTRATION CLOSED',
-        color: AppTheme.amber,
+        color: closedColor,
         icon: Icons.lock_clock_outlined,
       );
     case 'PUBLISHED':
     case 'APPROVED':
     case 'RELEASED':
       if (registrationOpen == true) {
-        return const EventStatusStyle(
+        return EventStatusStyle(
           canonicalKey: 'REGISTRATION_OPEN',
           label: 'REGISTRATION OPEN',
-          color: AppTheme.emerald,
+          color: openColor,
           icon: Icons.how_to_reg_rounded,
         );
       }
       if (registrationOpen == false) {
-        return const EventStatusStyle(
+        return EventStatusStyle(
           canonicalKey: 'REGISTRATION_CLOSED',
           label: 'REGISTRATION CLOSED',
-          color: AppTheme.amber,
+          color: closedColor,
           icon: Icons.lock_clock_outlined,
         );
       }
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'PUBLISHED',
         label: 'PUBLISHED',
-        color: AppTheme.mythicGold,
+        color: publishedColor,
         icon: Icons.campaign_outlined,
       );
     case 'WEIGH_IN':
     case 'WEIGH_IN_OPEN':
     case 'CHECK_IN':
     case 'CHECK_IN_OPEN':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'WEIGH_IN',
         label: 'WEIGH-IN OPEN',
-        color: AppTheme.glacialSteelBlue,
+        color: weighInColor,
         icon: Icons.monitor_weight_outlined,
       );
     case 'COMPLETED':
     case 'FINISHED':
     case 'CLOSED':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'COMPLETED',
         label: 'COMPLETED',
-        color: AppTheme.textMuted,
+        color: completedColor,
         icon: Icons.verified_outlined,
       );
     case 'CANCELLED':
     case 'CANCELED':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'CANCELLED',
         label: 'CANCELLED',
-        color: AppTheme.error,
+        color: liveColor,
         icon: Icons.cancel_outlined,
       );
     case 'DRAFT':
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'DRAFT',
         label: 'DRAFT',
-        color: AppTheme.amber,
+        color: closedColor,
         icon: Icons.edit_note_rounded,
       );
     case 'UPCOMING':
     case 'SCHEDULED':
     default:
-      return const EventStatusStyle(
+      return EventStatusStyle(
         canonicalKey: 'SCHEDULED',
         label: 'SCHEDULED',
-        color: AppTheme.goldPrimary,
+        color: scheduledColor,
         icon: Icons.event_available_outlined,
       );
   }
 }
 
-/// Unified, WCAG-AA readable Event Status Badge (WO-08 / MYTH-01).
+/// Unified, WCAG-AA readable Event Status Badge (WO-08 / MYTH-01 / MYTH-06A).
 class EventStatusBadge extends StatelessWidget {
   final String? status;
   final bool compact;
@@ -145,9 +154,11 @@ class EventStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final spec = resolveEventStatusStyle(
       status,
       registrationOpen: registrationOpen,
+      tokens: tokens,
     );
     return Semantics(
       label: 'Event status: ${spec.label}',

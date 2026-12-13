@@ -4,7 +4,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../providers/radar_provider.dart';
 
 /// Safe turn-by-turn Google Maps navigation launcher with browser fallback.
@@ -48,7 +50,8 @@ class RadarDirectionsHelper {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: const Text('Unable to launch maps or browser on this device.'),
+            content:
+                const Text('Unable to launch maps or browser on this device.'),
             backgroundColor: AppTheme.error,
           ),
         );
@@ -57,7 +60,16 @@ class RadarDirectionsHelper {
   }
 }
 
-/// Compact Forged-Crystal Obsidian card docked in the bottom Radar carousel.
+/// Compact opaque dual-theme signal card docked in the bottom Radar carousel.
+///
+/// Color + icon + label semantics:
+/// - **Gold** (`tokens.primaryAccent`) — Sanctioned Event / Tournament
+/// - **Steel Blue** (`tokens.combatSteelBlue`) — Verified Venue / Club
+/// - **Crimson** (`tokens.combatCrimson`) — Live Sparring / Travel Beacon
+///
+/// Displays sanitized venue/signal name, city, region, date, table count (only
+/// when present), distance (only when real origin exists), and action buttons —
+/// never raw latitude/longitude strings.
 class RadarCarouselCard extends StatelessWidget {
   final RadarPin pin;
   final bool isSelected;
@@ -80,19 +92,19 @@ class RadarCarouselCard extends StatelessWidget {
     this.onDeleteBeacon,
   });
 
-  Color get _accentColor {
+  Color _accentColor(ArmSphereThemeTokens tokens) {
     switch (pin.pinType) {
       case RadarPinType.event:
-        return AppTheme.goldPrimary;
+        return tokens.primaryAccent;
       case RadarPinType.venue:
       case RadarPinType.club:
-        return AppTheme.textSecondary;
+        return tokens.combatSteelBlue;
       case RadarPinType.informalEvent:
         return AppTheme.highlightPurple;
       case RadarPinType.athlete:
         return AppTheme.cyan;
       case RadarPinType.beacon:
-        return AppTheme.crimson;
+        return tokens.combatCrimson;
     }
   }
 
@@ -118,27 +130,37 @@ class RadarCarouselCard extends StatelessWidget {
   String get _typeBadgeLabel {
     switch (pin.pinType) {
       case RadarPinType.event:
-        return 'TOURNAMENT';
+        return 'SANCTIONED EVENT';
       case RadarPinType.venue:
-        return pin.isVerified ? 'VERIFIED VENUE' : 'VENUE';
+        return pin.isVerified ? 'VERIFIED VENUE' : 'TRAINING VENUE';
       case RadarPinType.club:
         return 'CLUB / GYM';
       case RadarPinType.informalEvent:
-        return 'SPARRING MEETUP';
+        return 'PICKUP MEETUP';
       case RadarPinType.athlete:
         return 'ATHLETE • ~1 KM AREA';
       case RadarPinType.beacon:
         return (pin.beaconType ?? '').toUpperCase().contains('TRAVEL')
             ? 'TRAVELING PULLER'
-            : 'PICKUP SPARRING';
+            : 'LIVE SPARRING BEACON';
     }
   }
 
   String _formatDate(DateTime dt) {
     final local = dt.toLocal();
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     final m = months[(local.month - 1).clamp(0, 11)];
     return '$m ${local.day}, ${local.year}';
@@ -146,7 +168,8 @@ class RadarCarouselCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accentColor;
+    final tokens = ArmSphereThemeTokens.of(context);
+    final accent = _accentColor(tokens);
     final distanceLabel = referenceCenter != null
         ? '${pin.distanceKmFrom(referenceCenter!).toStringAsFixed(1)} km'
         : null;
@@ -158,10 +181,13 @@ class RadarCarouselCard extends StatelessWidget {
     if (pin.pinType == RadarPinType.informalEvent && pin.scheduledAt != null) {
       metaChips.add(_formatDate(pin.scheduledAt!));
     }
-    if (pin.weightClass != null && pin.weightClass!.isNotEmpty) {
-      metaChips.add(pin.weightClass!);
+    if (pin.tableCount != null && pin.tableCount! > 0) {
+      metaChips.add(ArmSphereFormatters.formatProTables(pin.tableCount!));
     }
-    if (pin.armPreference != null && pin.armPreference!.isNotEmpty) {
+    if (pin.weightClass != null && pin.weightClass!.trim().isNotEmpty) {
+      metaChips.add(pin.weightClass!.trim());
+    }
+    if (pin.armPreference != null && pin.armPreference!.trim().isNotEmpty) {
       metaChips.add(ArmSphereFormatters.formatArmLabel(pin.armPreference));
     }
     if (pin.pinType == RadarPinType.beacon && pin.expiryRemainingLabel != null) {
@@ -171,26 +197,40 @@ class RadarCarouselCard extends StatelessWidget {
       metaChips.add('SYNCING');
     }
 
+    final locationLine = ArmSphereFormatters.formatPublicLocation(
+      venueName: pin.subtitle.isNotEmpty ? pin.subtitle : pin.venue,
+      address: pin.address,
+      city: pin.city,
+      province: pin.province,
+      fallback: pin.pinType == RadarPinType.athlete
+          ? 'Approximate ~1 km area'
+          : 'Pinned on ArmSphere Radar',
+    );
+
     return GestureDetector(
+      key: ValueKey<String>('radar_carousel_card_${pin.id}'),
       onTap: onTapCard,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: ReducedMotion.duration(
+          context,
+          const Duration(milliseconds: 180),
+        ),
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xC8070A11),
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
           border: Border.all(
             color: isSelected
-                ? accent.withValues(alpha: 0.85)
-                : AppTheme.border,
-            width: isSelected ? 1.5 : 1.0,
+                ? accent.withValues(alpha: 0.90)
+                : tokens.cardBorder,
+            width: isSelected ? 1.6 : 1.0,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.58),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
+              color: Colors.black.withValues(alpha: 0.54),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -198,80 +238,80 @@ class RadarCarouselCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Row: Type Badge + Distance
+            // Top Row: Accessible Signal Type Badge (color + icon + text) + Distance
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.5),
-                      width: 0.9,
+                Flexible(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: accent.withValues(alpha: 0.55),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_typeIcon, size: 12, color: accent),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            _typeBadgeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.65,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(_typeIcon, size: 12, color: accent),
-                      const SizedBox(width: 5),
-                      Text(
-                        _typeBadgeLabel,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: accent == AppTheme.textSecondary
-                              ? AppTheme.textPrimary
-                              : accent,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-                const Spacer(),
-                if (distanceLabel != null)
-                  Text(
+                if (distanceLabel != null) ...[
+                  const SizedBox(width: 8),
+                  TabularMetricText(
                     distanceLabel,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontMono,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 8),
 
-            // Title & Subtitle
-            Text(
+            // Title & Sanitized Location Line (zero raw lat/lng)
+            StaticSafeNameText(
               pin.title,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 15.5,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
               ),
             ),
             const SizedBox(height: 2),
             Text(
-              ArmSphereFormatters.formatPublicLocation(
-                venueName: pin.subtitle.isNotEmpty ? pin.subtitle : pin.venue,
-                address: pin.address,
-                city: pin.city,
-                fallback: 'Pinned on ArmSphere Radar',
-              ),
+              locationLine,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontBody,
                 fontSize: 12,
-                color: AppTheme.textSecondary,
+                color: tokens.textSecondary,
               ),
             ),
 
@@ -280,21 +320,22 @@ class RadarCarouselCard extends StatelessWidget {
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
-                children: metaChips.take(3).map((chip) {
+                children: metaChips.take(4).map((chip) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                     decoration: BoxDecoration(
-                      color: const Color(0x4D04060B),
+                      color: tokens.surfaceElevated,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: AppTheme.borderSubtle),
+                      border: Border.all(color: tokens.borderSubtle),
                     ),
-                    child: Text(
+                    child: TabularMetricText(
                       chip,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontMono,
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   );
@@ -305,7 +346,7 @@ class RadarCarouselCard extends StatelessWidget {
 
             // Context Action Row
             Row(
-              children: _buildActions(context),
+              children: _buildActions(context, tokens),
             ),
           ],
         ),
@@ -313,7 +354,10 @@ class RadarCarouselCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildActions(BuildContext context) {
+  List<Widget> _buildActions(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+  ) {
     switch (pin.pinType) {
       case RadarPinType.event:
         return [
@@ -321,8 +365,8 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'View Details',
               icon: Icons.open_in_new_rounded,
-              color: AppTheme.goldPrimary,
-              textColor: AppTheme.voidBackground,
+              color: tokens.primaryAccent,
+              textColor: tokens.canvas,
               onPressed: onPrimaryAction,
             ),
           ),
@@ -340,15 +384,15 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'Get Directions',
               icon: Icons.directions_rounded,
-              color: AppTheme.goldPrimary,
-              textColor: AppTheme.voidBackground,
+              color: tokens.primaryAccent,
+              textColor: tokens.canvas,
               onPressed: onDirections,
             ),
           ),
           if (onPrimaryAction != null) ...[
             const SizedBox(width: 8),
             _SecondaryMiniButton(
-              label: 'Details',
+              label: 'View Details',
               icon: Icons.info_outline_rounded,
               onPressed: onPrimaryAction,
             ),
@@ -361,8 +405,8 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'Get Directions',
               icon: Icons.directions_rounded,
-              color: AppTheme.goldPrimary,
-              textColor: AppTheme.voidBackground,
+              color: tokens.primaryAccent,
+              textColor: tokens.canvas,
               onPressed: onDirections,
             ),
           ),
@@ -374,8 +418,8 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'View Meetup',
               icon: Icons.sports_martial_arts_rounded,
-              color: AppTheme.goldPrimary,
-              textColor: AppTheme.voidBackground,
+              color: tokens.primaryAccent,
+              textColor: tokens.canvas,
               onPressed: onPrimaryAction,
             ),
           ),
@@ -393,8 +437,8 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'View Profile',
               icon: Icons.person_outline_rounded,
-              color: AppTheme.goldPrimary,
-              textColor: AppTheme.voidBackground,
+              color: tokens.primaryAccent,
+              textColor: tokens.canvas,
               onPressed: onPrimaryAction,
             ),
           ),
@@ -407,8 +451,8 @@ class RadarCarouselCard extends StatelessWidget {
               child: _PrimaryMiniButton(
                 label: 'Delete Beacon',
                 icon: Icons.delete_outline_rounded,
-                color: AppTheme.crimson,
-                textColor: AppTheme.textPure,
+                color: tokens.combatCrimson,
+                textColor: tokens.textPure,
                 onPressed: onDeleteBeacon,
               ),
             ),
@@ -425,8 +469,8 @@ class RadarCarouselCard extends StatelessWidget {
             child: _PrimaryMiniButton(
               label: 'Message',
               icon: Icons.chat_bubble_outline_rounded,
-              color: AppTheme.crimson,
-              textColor: AppTheme.textPure,
+              color: tokens.combatCrimson,
+              textColor: tokens.textPure,
               onPressed: onPrimaryAction,
             ),
           ),
@@ -499,23 +543,24 @@ class _SecondaryMiniButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return SizedBox(
       height: 36,
       child: OutlinedButton.icon(
         onPressed: onPressed,
-        icon: Icon(icon, size: 15, color: AppTheme.goldPrimary),
+        icon: Icon(icon, size: 15, color: tokens.primaryAccent),
         label: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 11.5,
             fontWeight: FontWeight.w700,
-            color: AppTheme.textPrimary,
+            color: tokens.textPrimary,
           ),
         ),
         style: OutlinedButton.styleFrom(
-          side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.45)),
-          backgroundColor: const Color(0x4D04060B),
+          side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.45)),
+          backgroundColor: tokens.surfaceElevated,
           padding: const EdgeInsets.symmetric(horizontal: 11),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
@@ -526,8 +571,7 @@ class _SecondaryMiniButton extends StatelessWidget {
   }
 }
 
-/// Subtle empty-beacon prompt card displayed in the carousel when the user
-/// has no active beacon yet.
+/// Subtle empty-beacon prompt card displayed when the user has no active beacon.
 class RadarEmptyBeaconPromptCard extends StatelessWidget {
   final VoidCallback onDropBeacon;
 
@@ -538,14 +582,17 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final crimson = tokens.combatCrimson;
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xC8070A11),
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
         border: Border.all(
-          color: AppTheme.crimson.withValues(alpha: 0.48),
+          color: crimson.withValues(alpha: 0.50),
           width: 1.1,
         ),
       ),
@@ -556,19 +603,19 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
             height: 42,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppTheme.crimson.withValues(alpha: 0.16),
+              color: crimson.withValues(alpha: 0.16),
               border: Border.all(
-                color: AppTheme.crimson.withValues(alpha: 0.55),
+                color: crimson.withValues(alpha: 0.55),
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.podcasts_rounded,
-              color: AppTheme.crimson,
+              color: crimson,
               size: 20,
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,10 +627,10 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.8,
-                    color: AppTheme.crimson,
+                    color: crimson,
                   ),
                 ),
-                SizedBox(height: 3),
+                const SizedBox(height: 3),
                 Text(
                   "Drop a Beacon to let nearby athletes know you're looking for a match.",
                   maxLines: 2,
@@ -592,7 +639,7 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
                     fontFamily: AppTheme.fontBody,
                     fontSize: 12.2,
                     height: 1.3,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
               ],
@@ -605,8 +652,8 @@ class RadarEmptyBeaconPromptCard extends StatelessWidget {
               onDropBeacon();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.crimson,
-              foregroundColor: AppTheme.textPure,
+              backgroundColor: crimson,
+              foregroundColor: tokens.textPure,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTheme.radiusSmall),

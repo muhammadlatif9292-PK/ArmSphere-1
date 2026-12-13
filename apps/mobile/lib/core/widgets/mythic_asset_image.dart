@@ -30,12 +30,12 @@ class MythicAssetSlots {
   static const String avatarForgedSilhouetteDefault =
       'assets/mythic/avatar_forged_silhouette_default.webp';
   static const String landmarkIslamabadForged =
-      'assets/mythic/landmark_islamabad_faisal_forged.webp';
+      'assets/mythic/landmark_islamabad_faisal.webp';
   static const String landmarkLahoreForged =
-      'assets/mythic/landmark_lahore_minar_forged.webp';
+      'assets/mythic/landmark_lahore_minar.webp';
 
   // Core mythic backdrop slot aliases (preserved for backward compatibility)
-  static const String splashHero = 'assets/mythic/splash_hero.webp';
+  static const String splashHero = bgArenaMythicObsidian;
   static const String authBackdrop = bgArenaMythicObsidian;
   static const String arenaBackdrop = bgArenaMythicObsidian;
   static const String discoverBackdrop = landmarkIslamabadForged;

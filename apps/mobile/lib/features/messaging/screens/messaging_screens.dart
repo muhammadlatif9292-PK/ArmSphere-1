@@ -1,64 +1,56 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/providers/messaging_provider.dart';
-import '../../auth/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/elevated_action_card.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/widgets/mythic_swr_banner.dart';
-import '../../../core/widgets/skeleton_placeholder.dart';
-import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
+import '../../../core/widgets/mythic_swr_banner.dart';
+import '../../../core/widgets/mythic_typography.dart';
+import '../../../core/widgets/skeleton_placeholder.dart';
+import '../../auth/providers/auth_provider.dart';
 
-/// Domain 8 / Stage 6 Convergence: Conversations List Screen (Inbox)
+/// MYTH-06C: Athlete Inbox (Conversations List Screen)
 ///
-/// Implements Athlete Direct Messaging & Coordination Hub:
-/// - Real conversations from GET /communication/conversations with 10s background polling.
-/// - Unbundled conversation card with participant avatar, snippet, unread counter pill, and Space Grotesk typography.
-/// - Eradication of nested `GlassCard` inside `ListView` in compliance with Audit Rule Item 2.2.
-/// - Full `RepaintBoundary` raster isolation for smooth 60fps scrolling.
+/// - Backed by `MythicBackdropScaffold(visualSlot: ArmSphereVisualSlot.arenaBackdrop)`
+///   with calm dark scrim and guaranteed gradient fallback when mythic assets are absent.
+/// - Cache-First / SWR via `conversationsProvider` + `inboxSwrMetaProvider`:
+///   revisits display cached threads immediately without loading freeze, while
+///   background refresh failures surface a non-destructive retry banner.
 class ConversationsListScreen extends ConsumerWidget {
   const ConversationsListScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final conversationsAsync = ref.watch(conversationsProvider);
     final inboxSwrMeta = ref.watch(inboxSwrMetaProvider);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: AppTheme.voidBackground,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.community),
-        elevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text(
-          'Athlete Inbox',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        actions: const [
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageCommunity9x16,
+      enableEmberVignette: true,
+      topScrimOpacity: 0.64,
+      midScrimOpacity: 0.84,
+      bottomScrimOpacity: 0.96,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Athlete Inbox',
+        actions: [
           CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.community),
-          ),
-          conversationsAsync.when(
+      body: conversationsAsync.when(
         loading: () => const CrystalScreenLoadingView(
           itemCount: 5,
           cardHeight: 76,
@@ -96,6 +88,7 @@ class ConversationsListScreen extends ConsumerWidget {
               ],
             );
           }
+
           return Column(
             children: [
               MythicSwrStatusBanner(
@@ -107,145 +100,154 @@ class ConversationsListScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: RefreshIndicator(
-                  color: AppTheme.mythicGold,
-                  backgroundColor: AppTheme.forgedCard,
+                  color: tokens.primaryAccent,
+                  backgroundColor: tokens.cardSurface,
                   onRefresh: () =>
                       ref.read(conversationsProvider.notifier).refresh(),
                   child: ListView.separated(
                     key: const ValueKey<String>('conversations_list_view'),
                     padding: const EdgeInsets.all(AppTheme.space16),
                     itemCount: conversations.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
-              itemBuilder: (context, index) {
-                final c = conversations[index];
-                final other =
-                    c['otherParticipant'] is Map ? c['otherParticipant'] as Map : null;
-                final name = other?['displayName']?.toString() ?? 'Athlete';
-                final photo = other?['profilePhoto']?.toString() ?? '';
-                final lastMessage =
-                    c['lastMessage'] is Map ? c['lastMessage'] as Map : null;
-                final snippet = lastMessage?['content']?.toString() ?? '';
-                final unread = (c['unreadCount'] as num?)?.toInt() ?? 0;
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: AppTheme.space12),
+                    itemBuilder: (context, index) {
+                      final c = conversations[index];
+                      final other = c['otherParticipant'] is Map
+                          ? c['otherParticipant'] as Map
+                          : null;
+                      final name =
+                          other?['displayName']?.toString() ?? 'Athlete';
+                      final photo = other?['profilePhoto']?.toString() ?? '';
+                      final lastMessage = c['lastMessage'] is Map
+                          ? c['lastMessage'] as Map
+                          : null;
+                      final snippet =
+                          lastMessage?['content']?.toString() ?? '';
+                      final unread = (c['unreadCount'] as num?)?.toInt() ?? 0;
 
-                return RepaintBoundary(
-                  child: ElevatedActionCard(
-                    padding: const EdgeInsets.all(AppTheme.space14),
-                    onTap: () => context.push(
-                      '/messages/${c['id']}',
-                      extra: {'recipientName': name},
-                    ),
-                    child: Row(
-                      children: [
-                        // Avatar with 2px Ring
-                        Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: unread > 0 ? AppTheme.goldPrimary : AppTheme.border,
-                              width: unread > 0 ? 2.0 : 1.0,
-                            ),
+                      return RepaintBoundary(
+                        child: ForgedSurfaceCard(
+                          padding: const EdgeInsets.all(AppTheme.space14),
+                          borderColor: unread > 0
+                              ? tokens.primaryAccent.withValues(alpha: 0.48)
+                              : tokens.cardBorder,
+                          onTap: () => context.push(
+                            '/messages/${c['id']}',
+                            extra: {'recipientName': name},
                           ),
-                          child: CircleAvatar(
-                            radius: 22,
-                            backgroundColor: AppTheme.elevatedSurface,
-                            backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
-                            child: photo.isEmpty
-                                ? Text(
-                                    name.isNotEmpty ? name[0].toUpperCase() : '?',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.textPrimary,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(width: AppTheme.space12),
-                        // Snippet Column
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      name,
+                              MythicFighterAvatar(
+                                imageUrl: photo.isNotEmpty ? photo : null,
+                                initial: name,
+                                size: 44,
+                                borderColor: unread > 0
+                                    ? tokens.primaryAccent
+                                    : tokens.cardBorder,
+                                borderWidth: unread > 0 ? 2.0 : 1.0,
+                                semanticLabel: 'Profile photo for $name',
+                              ),
+                              const SizedBox(width: AppTheme.space12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: StaticSafeNameText(
+                                            name,
+                                            maxLines: 1,
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontWeight: unread > 0
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                              fontSize: 15,
+                                              color: tokens.textPure,
+                                            ),
+                                          ),
+                                        ),
+                                        if (unread > 0)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: tokens.primaryAccent
+                                                  .withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: tokens.primaryAccent
+                                                    .withValues(alpha: 0.55),
+                                                width: 1.0,
+                                              ),
+                                            ),
+                                            child: TabularMetricText(
+                                              unread > 99 ? '99+' : '$unread',
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    AppTheme.fontDisplay,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                                color: tokens.primaryAccent,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      snippet.isEmpty
+                                          ? 'No messages yet'
+                                          : snippet,
                                       style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: unread > 0 ? FontWeight.bold : FontWeight.w600,
-                                        fontSize: 15,
-                                        color: AppTheme.textPrimary,
+                                        fontSize: 13,
+                                        color: unread > 0
+                                            ? tokens.textPrimary
+                                            : tokens.textSecondary,
+                                        fontWeight: unread > 0
+                                            ? FontWeight.w500
+                                            : FontWeight.normal,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
-                                  if (unread > 0)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.transparent,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
-                                      ),
-                                      child: Text(
-                                        unread > 99 ? '99+' : '$unread',
-                                        style: const TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTheme.goldPrimary,
-                                          fontFeatures: [FontFeature.tabularFigures()],
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                snippet.isEmpty ? 'No messages yet' : snippet,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: unread > 0 ? AppTheme.textPrimary : AppTheme.textSecondary,
-                                  fontWeight: unread > 0 ? FontWeight.w500 : FontWeight.normal,
+                                  ],
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(width: 6),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: tokens.textMuted,
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: AppTheme.textMuted,
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          ),
+                ),
               ),
             ],
           );
         },
       ),
-        ],
-      ),
     );
   }
 }
 
-/// Domain 8 / Stage 6 Convergence: Chat Screen
+/// MYTH-06C: Athlete Direct Chat Screen
 ///
-/// Implements Real-time Athlete Match & Sparring Chat:
-/// - Real messages from GET /communication/conversations/:id/messages with 10s polling.
-/// - Unbundled tactical message bubbles with distinct red/blue/gold and cardSurface styles.
-/// - Dark input composer adhering to InputDecorationTheme with tactile haptic impulse.
+/// - Backed by `MythicBackdropScaffold(visualSlot: ArmSphereVisualSlot.arenaBackdrop)`
+///   with opaque matte bubbles & composer bar for WCAG-AA legibility.
+/// - Cache-First / SWR via `messageThreadProvider(conversationId)` +
+///   `chatThreadSwrMetaProvider(conversationId)`: revisits render cached messages
+///   immediately while silently revalidating; refresh failures keep cached
+///   messages visible with a non-destructive retry banner.
 class ChatScreen extends ConsumerStatefulWidget {
   final String conversationId;
   final String? recipientName;
@@ -281,11 +283,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           .read(messageThreadProvider(widget.conversationId).notifier)
           .sendMessage(text);
       if (!ok && mounted) {
+        final tokens = ArmSphereThemeTokens.of(context);
         HapticFeedback.heavyImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text('Could not send message. Please verify connection.'),
-            backgroundColor: AppTheme.error,
+            content: const Text(
+                'Could not send message. Please verify connection.'),
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       } else if (mounted) {
@@ -293,11 +297,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final tokens = ArmSphereThemeTokens.of(context);
         HapticFeedback.heavyImpact();
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(AppErrorFormatter.format(e)),
-            backgroundColor: AppTheme.error,
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       }
@@ -360,8 +365,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final messagesAsync =
         ref.watch(messageThreadProvider(widget.conversationId));
+    final chatSwrMeta =
+        ref.watch(chatThreadSwrMetaProvider(widget.conversationId));
     final conversationsAsync = ref.watch(conversationsProvider);
     final myUserId =
         ref.watch(authProvider).userProfile?['id']?.toString();
@@ -372,35 +380,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       myUserId: myUserId,
     );
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: AppTheme.voidBackground,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.community),
-        elevation: 0,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageCommunity9x16,
+      enableEmberVignette: true,
+      topScrimOpacity: 0.64,
+      midScrimOpacity: 0.84,
+      bottomScrimOpacity: 0.96,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(),
-        title: Text(
-          headerTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
+        title: headerTitle,
         actions: const [
           CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.community),
+          MythicSwrStatusBanner(
+            meta: chatSwrMeta,
+            refreshingLabel: 'Syncing messages…',
+            errorLabel: 'Showing cached messages · Refresh failed',
+            onRetry: () => ref
+                .read(messageThreadProvider(widget.conversationId).notifier)
+                .refresh(),
           ),
-          Column(
-            children: [
           Expanded(
             child: messagesAsync.when(
               loading: () => const CrystalScreenLoadingView(
@@ -410,8 +413,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               error: (error, _) => AppErrorView(
                 error: error,
                 title: 'Could not load messages',
-                onRetry: () =>
-                    ref.invalidate(messageThreadProvider(widget.conversationId)),
+                onRetry: () => ref.invalidate(
+                    messageThreadProvider(widget.conversationId)),
                 onSecondaryAction: () => context.pop(),
                 secondaryActionLabel: 'Leave Chat',
               ),
@@ -420,11 +423,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   return const AppEmptyState(
                     icon: Icons.chat_bubble_outline,
                     title: 'No messages yet',
-                    subtitle: 'Initiate match discussion or table arrangements below.',
+                    subtitle:
+                        'Initiate match discussion or table arrangements below.',
                   );
                 }
                 // Newest at the bottom; list is ordered by sequence ascending.
                 return ListView.builder(
+                  key: PageStorageKey<String>(
+                      'chat_thread_${widget.conversationId}'),
                   reverse: true,
                   padding: const EdgeInsets.all(AppTheme.space16),
                   itemCount: messages.length,
@@ -436,9 +442,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ? 'Message deleted by author'
                         : m['content']?.toString() ?? '';
                     final rawDate = m['createdAt']?.toString() ?? '';
-                    final timeStr = rawDate.contains('T')
+                    final timeStr = rawDate.contains('T') &&
+                            rawDate.split('T').last.length >= 5
                         ? rawDate.split('T').last.substring(0, 5)
                         : '';
+
+                    final bubbleFill = isMine
+                        ? Color.alphaBlend(
+                            tokens.primaryAccent.withValues(alpha: 0.14),
+                            tokens.cardSurface,
+                          )
+                        : tokens.cardSurface;
 
                     return Align(
                       alignment: isMine
@@ -447,25 +461,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       child: Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         constraints: BoxConstraints(
                           maxWidth: MediaQuery.of(context).size.width * 0.78,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.transparent,
+                          color: bubbleFill,
                           borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(AppTheme.radiusMedium),
-                            topRight: const Radius.circular(AppTheme.radiusMedium),
-                            bottomLeft: Radius.circular(isMine ? AppTheme.radiusMedium : 4),
-                            bottomRight: Radius.circular(isMine ? 4 : AppTheme.radiusMedium),
+                            topLeft:
+                                const Radius.circular(AppTheme.radiusMedium),
+                            topRight:
+                                const Radius.circular(AppTheme.radiusMedium),
+                            bottomLeft: Radius.circular(
+                                isMine ? AppTheme.radiusMedium : 4),
+                            bottomRight: Radius.circular(
+                                isMine ? 4 : AppTheme.radiusMedium),
                           ),
                           border: Border.all(
                             color: isMine
-                                ? const Color(0x73D4AF37)
-                                : const Color(0x38FFFFFF),
+                                ? tokens.primaryAccent.withValues(alpha: 0.50)
+                                : tokens.cardBorder,
                             width: 1.0,
                           ),
-                          boxShadow: const [],
                         ),
                         child: Column(
                           crossAxisAlignment: isMine
@@ -478,8 +497,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 fontSize: 14,
                                 height: 1.4,
                                 color: isDeleted
-                                    ? AppTheme.textMuted
-                                    : AppTheme.textPrimary,
+                                    ? tokens.textMuted
+                                    : tokens.textPure,
                                 fontStyle: isDeleted
                                     ? FontStyle.italic
                                     : FontStyle.normal,
@@ -487,12 +506,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             ),
                             if (timeStr.isNotEmpty && !isDeleted) ...[
                               const SizedBox(height: 4),
-                              Text(
+                              TabularMetricText(
                                 timeStr,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 10,
-                                  color: AppTheme.textMuted,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  color: tokens.textMuted,
                                 ),
                               ),
                             ],
@@ -505,42 +523,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               },
             ),
           ),
-          // Composer Bar
+          // Matte Composer Bar
           Container(
             padding: const EdgeInsets.all(AppTheme.space12),
-            decoration: const BoxDecoration(
-              color: Colors.transparent,
-              border: Border(top: BorderSide(color: Color(0x38FFFFFF), width: 1.0)),
-              boxShadow: [],
+            decoration: BoxDecoration(
+              color: tokens.appBarSurface,
+              border: Border(
+                top: BorderSide(color: tokens.cardBorder, width: 1.0),
+              ),
             ),
             child: SafeArea(
+              top: false,
               child: Row(
                 children: [
                   Expanded(
                     child: TextField(
                       controller: _messageController,
                       enabled: !isDisconnected && !_sending,
-                      style: const TextStyle(color: AppTheme.textPrimary),
+                      style: TextStyle(color: tokens.textPure),
                       decoration: InputDecoration(
                         hintText: isDisconnected
                             ? 'Messaging unavailable while disconnected'
                             : 'Type your message...',
-                        hintStyle: const TextStyle(color: AppTheme.textMuted),
+                        hintStyle: TextStyle(color: tokens.textMuted),
                         filled: true,
-                        fillColor: Colors.transparent,
+                        fillColor: tokens.cardSurface,
                         contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                          borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                          borderSide: BorderSide(color: tokens.cardBorder),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                          borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                          borderSide: BorderSide(color: tokens.cardBorder),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                          borderSide: const BorderSide(color: AppTheme.goldPrimary),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                          borderSide: BorderSide(color: tokens.primaryAccent),
                         ),
                       ),
                       onSubmitted: isDisconnected ? null : (_) => _send(),
@@ -549,30 +574,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   const SizedBox(width: 8),
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      color: isDisconnected
+                          ? tokens.cardSurface
+                          : tokens.primaryAccent.withValues(alpha: 0.14),
+                      borderRadius:
+                          BorderRadius.circular(AppTheme.radiusSmall),
                       border: Border.all(
                         color: isDisconnected
-                            ? const Color(0x38FFFFFF)
-                            : const Color(0x73D4AF37),
+                            ? tokens.cardBorder
+                            : tokens.primaryAccent.withValues(alpha: 0.55),
                         width: 1.0,
                       ),
                     ),
                     child: IconButton(
                       icon: _sending
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             )
                           : Icon(
-                              Icons.send,
+                              Icons.send_rounded,
                               color: isDisconnected
-                                  ? AppTheme.textMuted
-                                  : AppTheme.goldPrimary,
+                                  ? tokens.textMuted
+                                  : tokens.primaryAccent,
                               size: 20,
                             ),
                       onPressed: (isDisconnected || _sending) ? null : _send,
@@ -582,8 +610,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
             ),
           ),
-        ],
-      ),
         ],
       ),
     );

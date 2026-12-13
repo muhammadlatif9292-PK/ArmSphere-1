@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
@@ -179,6 +178,7 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
     final durations =
@@ -186,26 +186,25 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xB8070A11),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(
-              top: BorderSide(
-                color: AppTheme.crimson.withValues(alpha: 0.65),
-                width: 1.4,
-              ),
+      child: Container(
+        key: const ValueKey<String>('drop_beacon_sheet_surface'),
+        decoration: BoxDecoration(
+          color: tokens.modalSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(
+            top: BorderSide(
+              color: tokens.combatCrimson.withValues(alpha: 0.65),
+              width: 1.4,
             ),
           ),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        12,
-        20,
-        bottomInset + safeBottom + 20,
-      ),
-      child: SingleChildScrollView(
+        ),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          bottomInset + safeBottom + 20,
+        ),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -457,7 +456,43 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
                           : 'Pinned on Radar • Tap to adjust location',
                       onPickLocation: _pickLocation,
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 10),
+                    Container(
+                      key: const ValueKey<String>('drop_beacon_privacy_note'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.surfaceElevated,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        border: Border.all(color: tokens.cardBorder),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.shield_outlined,
+                            size: 14,
+                            color: tokens.primaryAccent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Your home base stays ~1 km fuzzed in Area mode. This beacon pins only to the map spot you choose and expires automatically.',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontBody,
+                                fontSize: 11.5,
+                                height: 1.35,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     Row(
                       children: [
                         OutlinedButton(
@@ -510,7 +545,6 @@ class _DropBeaconSheetState extends State<DropBeaconSheet> {
           ],
         ),
       ),
-        ),
       ),
     );
   }

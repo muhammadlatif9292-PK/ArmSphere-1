@@ -25,6 +25,9 @@ import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../athlete/models/physical_biometrics.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../sharing/models/share_card_models.dart';
+import '../../sharing/widgets/share_card_preview_sheet.dart';
+import '../../sharing/widgets/shareable_matchup_card_widget.dart';
 import '../models/match_dossier_models.dart';
 
 /// Pure descriptor for a single Tale of the Tape bilateral biometric metric (WO-08).
@@ -485,6 +488,115 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'biometricsVerified': false,
       'pullStyle': 'UNSPECIFIED',
     };
+  }
+
+  void _openShareMatchupCard({
+    required Map<String, dynamic> red,
+    required Map<String, dynamic> blue,
+    required int redElo,
+    required int blueElo,
+    required double redWinRate,
+    required double blueWinRate,
+    required TapeComparisonFavorability favorability,
+  }) {
+    HapticFeedback.selectionClick();
+    final unitSystem = ref.read(measurementUnitProvider);
+    final lenUnit = PhysicalUnitConverter.lengthUnitLabel(unitSystem);
+    final wtUnit = PhysicalUnitConverter.weightUnitLabel(unitSystem);
+
+    String fmtMeasure(dynamic raw, {required bool isWeight}) {
+      final numVal = (raw as num?)?.toDouble();
+      if (numVal == null || numVal <= 0) return '—';
+      final converted = isWeight
+          ? PhysicalUnitConverter.kgToDisplay(numVal, unitSystem)
+          : PhysicalUnitConverter.cmToDisplay(numVal, unitSystem);
+      if (converted == null || converted <= 0) return '—';
+      return '${converted.toStringAsFixed(1)} ${isWeight ? wtUnit : lenUnit}';
+    }
+
+    final metrics = <MatchupCardMetricRow>[];
+    if (redWinRate > 0 || blueWinRate > 0) {
+      metrics.add(
+        MatchupCardMetricRow(
+          label: 'WIN RATE',
+          redValue: '${redWinRate.toStringAsFixed(0)}%',
+          blueValue: '${blueWinRate.toStringAsFixed(0)}%',
+        ),
+      );
+    }
+
+    void addPhysicalIfPresent(
+      String label,
+      String key, {
+      bool isWeight = false,
+    }) {
+      final r = (red[key] as num?)?.toDouble();
+      final b = (blue[key] as num?)?.toDouble();
+      if ((r != null && r > 0) || (b != null && b > 0)) {
+        metrics.add(
+          MatchupCardMetricRow(
+            label: label,
+            redValue: fmtMeasure(r, isWeight: isWeight),
+            blueValue: fmtMeasure(b, isWeight: isWeight),
+          ),
+        );
+      }
+    }
+
+    addPhysicalIfPresent('FOREARM', 'forearmCm');
+    addPhysicalIfPresent('BICEP', 'bicepCm');
+    addPhysicalIfPresent('HAND LENGTH', 'handLengthCm');
+    addPhysicalIfPresent('BODY WEIGHT', 'weightKg', isWeight: true);
+
+    final redName = red['name']?.toString().trim() ?? 'Red Corner';
+    final blueName = blue['name']?.toString().trim() ?? 'Blue Corner';
+    final redId = red['id']?.toString().trim();
+    final blueId = blue['id']?.toString().trim();
+    final armLabel = _isRightArm ? 'RIGHT ARM' : 'LEFT ARM';
+    final divisionLabel =
+        (red['weightClass']?.toString().trim().isNotEmpty == true)
+            ? red['weightClass'].toString().trim().toUpperCase()
+            : 'OPEN';
+
+    final cardData = ShareableMatchupCardData(
+      matchId: widget.matchId,
+      redAthleteId: (redId != null && redId.isNotEmpty) ? redId : null,
+      blueAthleteId: (blueId != null && blueId.isNotEmpty) ? blueId : null,
+      redName: redName,
+      blueName: blueName,
+      redPhotoUrl: red['avatarUrl']?.toString().trim(),
+      bluePhotoUrl: blue['avatarUrl']?.toString().trim(),
+      redClubOrRegion: red['province']?.toString().trim(),
+      blueClubOrRegion: blue['province']?.toString().trim(),
+      armLabel: armLabel,
+      divisionLabel: divisionLabel,
+      redElo: redElo,
+      blueElo: blueElo,
+      favorabilityHeadline: favorability.headline,
+      metrics: metrics.take(4).toList(),
+    );
+
+    final publicUrl = PublicShareLinkConfig.active.buildMatchupUrl(
+      matchId: cardData.matchId,
+      athleteId1: cardData.redAthleteId,
+      athleteId2: cardData.blueAthleteId,
+    );
+    final caption =
+        '$redName vs $blueName • $divisionLabel $armLabel Tale of the Tape on ArmSphere';
+
+    ShareCardPreviewSheet.show(
+      context: context,
+      sheetTitle: 'SHARE MATCHUP CARD',
+      fileBaseName: 'armsphere_matchup_${redName}_vs_$blueName',
+      shareCaption: caption,
+      copyableUrl: publicUrl,
+      fallbackCopyLabel: 'Copy Matchup',
+      fallbackCopyText: caption,
+      cardBuilder: (style) => ShareableMatchupCardWidget(
+        data: cardData,
+        style: style,
+      ),
+    );
   }
 
   Future<void> _messageOpponent(Map<String, dynamic> opponent) async {
@@ -977,6 +1089,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                           blue: blue,
                           headToHead: headToHead,
                           selfUserId: selfUserId,
+                          redElo: redElo,
+                          blueElo: blueElo,
+                          redWinRate: redWinRate,
+                          blueWinRate: blueWinRate,
+                          favorability: favorability,
+                          hasPairedAthletes: effectiveId1 != null &&
+                              effectiveId1.isNotEmpty &&
+                              effectiveId2 != null &&
+                              effectiveId2.isNotEmpty,
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -2108,6 +2229,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required Map<String, dynamic> blue,
     required Map<String, dynamic>? headToHead,
     required String? selfUserId,
+    required int redElo,
+    required int blueElo,
+    required double redWinRate,
+    required double blueWinRate,
+    required TapeComparisonFavorability favorability,
+    required bool hasPairedAthletes,
   }) {
     final totalEncounters =
         (headToHead?['totalEncounters'] as num?)?.toInt() ?? 0;
@@ -2329,6 +2456,38 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ),
             ],
           ),
+          if (hasPairedAthletes) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey<String>('tape_share_matchup_card_btn'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: tokens.primaryAccent,
+                side: BorderSide(
+                  color: tokens.primaryAccent.withValues(alpha: 0.55),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+              ),
+              onPressed: () => _openShareMatchupCard(
+                red: red,
+                blue: blue,
+                redElo: redElo,
+                blueElo: blueElo,
+                redWinRate: redWinRate,
+                blueWinRate: blueWinRate,
+                favorability: favorability,
+              ),
+              icon: const Icon(Icons.ios_share_rounded, size: 16),
+              label: const Text(
+                'SHARE MATCHUP CARD',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+          ],
           if (canMessageOpponent) ...[
             const SizedBox(height: 10),
             CrystalActionButton(

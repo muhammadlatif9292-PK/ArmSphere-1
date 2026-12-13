@@ -427,6 +427,12 @@ class MythicSwrKeys {
   static const String matchDetailPrefix = 'match_detail::';
 
   static const String inboxConversations = 'inbox_conversations';
+
+  static String inboxThread(String conversationId) =>
+      'inbox_thread::$conversationId';
+  static const String inboxThreadPrefix = 'inbox_thread::';
+
+  static const String competitionsList = 'competitions_list';
 }
 
 /// Shared Riverpod provider for the Hive-backed [MythicSwrStore].
@@ -464,6 +470,11 @@ final matchDetailSwrMetaProvider = StateProvider.autoDispose
     .family<SwrSurfaceMeta, String>((ref, matchId) => const SwrSurfaceMeta());
 final inboxSwrMetaProvider =
     StateProvider<SwrSurfaceMeta>((ref) => const SwrSurfaceMeta());
+final chatThreadSwrMetaProvider = StateProvider.autoDispose
+    .family<SwrSurfaceMeta, String>(
+        (ref, conversationId) => const SwrSurfaceMeta());
+final competitionsSwrMetaProvider =
+    StateProvider<SwrSurfaceMeta>((ref) => const SwrSurfaceMeta());
 
 /// Centralized mutation invalidation helpers for registration, PR saves,
 /// profile/biometrics updates, and match/notification updates.
@@ -475,6 +486,7 @@ class MythicSwrInvalidation {
     final scope = resolveSwrUserScope(ref);
     await store.invalidatePrefix(scope, MythicSwrKeys.arenaProfilePrefix);
     await store.invalidateKey(scope, MythicSwrKeys.discoverFeed);
+    await store.invalidateKey(scope, MythicSwrKeys.competitionsList);
   }
 
   static Future<void> afterProfileOrBiometricsUpdate(Ref ref) async {
@@ -503,5 +515,7 @@ class MythicSwrInvalidation {
     await store.invalidatePrefix(scope, MythicSwrKeys.headToHeadPrefix);
     await store.invalidatePrefix(scope, MythicSwrKeys.matchDetailPrefix);
     await store.invalidateKey(scope, MythicSwrKeys.inboxConversations);
+    await store.invalidatePrefix(scope, MythicSwrKeys.inboxThreadPrefix);
+    await store.invalidateKey(scope, MythicSwrKeys.competitionsList);
   }
 }

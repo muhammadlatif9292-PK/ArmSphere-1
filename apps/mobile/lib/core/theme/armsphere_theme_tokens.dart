@@ -238,6 +238,13 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   /// Whether the active theme family is [ArmSphereVisualTheme.classicArena].
   bool get isClassicArena => visualTheme == ArmSphereVisualTheme.classicArena;
 
+  /// Semantic shorthand aliases for MYTH-03..06A surface compatibility.
+  Color get emerald => semanticEmerald;
+  Color get amber => semanticAmber;
+  Color get cardTopHighlight => cardTopHairline;
+  Color get surfaceElevated => cardSurface;
+  Color get borderSubtle => cardBorder;
+
   @override
   ArmSphereThemeTokens copyWith({
     ArmSphereVisualTheme? visualTheme,

@@ -355,7 +355,7 @@ class ActiveSessionControlScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: AppTheme.voidBackground,
         flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.passport),
-        leading: const CrystalBackButton(fallbackRoute: '/athlete/sessions'),
+        leading: const CrystalBackButton(fallbackRoute: '/session'),
         title: const Text('Session Details'),
       ),
       body: Stack(

@@ -25,6 +25,9 @@ import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../community/screens/video_player_modal.dart';
+import '../../sharing/models/share_card_models.dart';
+import '../../sharing/widgets/share_card_preview_sheet.dart';
+import '../../sharing/widgets/shareable_official_result_card_widget.dart';
 import '../models/match_dossier_models.dart';
 
 class MatchDetailScreen extends ConsumerStatefulWidget {
@@ -268,6 +271,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
 
     final BoutDossierPresentation? presentation =
         matchData.isNotEmpty ? resolveBoutDossierPresentation(matchData) : null;
+    final ShareableOfficialResultCardData? resultCardData = matchData.isNotEmpty
+        ? ShareableOfficialResultCardData.fromMatch(
+            matchId: widget.matchId,
+            matchData: matchData,
+          )
+        : null;
     final bool animateEloReveal = presentation != null &&
         _resolveAnimateEloReveal(
           context: context,
@@ -283,6 +292,15 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         title: 'OFFICIAL BOUT DOSSIER',
         subtitle: 'REF #$shortRef',
         actions: [
+          if (resultCardData != null && resultCardData.canShareVerifiedResult)
+            CrystalIconPillButton(
+              key: const ValueKey<String>('bout_appbar_share_result_btn'),
+              tooltip: 'Share Official Result Card',
+              onPressed: () => _openShareOfficialResultSheet(resultCardData),
+              icon: Icons.ios_share_rounded,
+              iconColor: tokens.primaryAccent,
+              borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
+            ),
           CrystalIconPillButton(
             tooltip: 'Refresh Bout Telemetry',
             onPressed: _refreshMatch,
@@ -347,6 +365,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         matchData,
                         tokens,
                         canVerifyOrOfficiate: canVerifyOrOfficiate,
+                        resultCardData: resultCardData,
                       ),
                     ],
                   ),
@@ -1718,10 +1737,34 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     );
   }
 
+  void _openShareOfficialResultSheet(ShareableOfficialResultCardData cardData) {
+    if (!cardData.canShareVerifiedResult) return;
+    HapticFeedback.selectionClick();
+    final publicUrl =
+        PublicShareLinkConfig.active.buildOfficialResultUrl(cardData.matchId);
+    final summaryLine = cardData.winnerDisplayName != null
+        ? '${cardData.winnerDisplayName} won (${cardData.scoreDisplay}) — ${cardData.eventName} on ArmSphere'
+        : '${cardData.redCornerName} vs ${cardData.blueCornerName} (${cardData.scoreDisplay}) — ArmSphere Official Result';
+    ShareCardPreviewSheet.show(
+      context: context,
+      sheetTitle: 'SHARE OFFICIAL RESULT',
+      fileBaseName: 'armsphere_result_${cardData.matchId}',
+      shareCaption: summaryLine,
+      copyableUrl: publicUrl,
+      fallbackCopyLabel: 'Copy Result',
+      fallbackCopyText: summaryLine,
+      cardBuilder: (style) => ShareableOfficialResultCardWidget(
+        data: cardData,
+        style: style,
+      ),
+    );
+  }
+
   Widget _buildConnectedActionsSection(
     Map<String, dynamic> data,
     ArmSphereThemeTokens tokens, {
     required bool canVerifyOrOfficiate,
+    ShareableOfficialResultCardData? resultCardData,
   }) {
     final athleteAId =
         (data['athleteAId'] ?? data['challengerId'] ?? '').toString();
@@ -1730,6 +1773,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final status = (data['status'] ?? 'VERIFIED').toString().toUpperCase();
     final isPending = status == 'PENDING_VERIFICATION';
     final canDispute = status == 'VERIFIED' || status == 'PENDING_VERIFICATION';
+    final canShareOfficialResult =
+        resultCardData != null && resultCardData.canShareVerifiedResult;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1767,6 +1812,36 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
           ),
         ),
+
+        if (canShareOfficialResult) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 46,
+            child: OutlinedButton.icon(
+              key: const ValueKey<String>('bout_share_official_result_btn'),
+              onPressed: () => _openShareOfficialResultSheet(resultCardData),
+              icon: const Icon(Icons.ios_share_rounded, size: 17),
+              label: Text(
+                'SHARE OFFICIAL RESULT CARD',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  letterSpacing: 0.7,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: tokens.semanticEmerald,
+                side: BorderSide(
+                  color: tokens.semanticEmerald.withValues(alpha: 0.55),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ],
 
         if (isPending && canVerifyOrOfficiate) ...[
           const SizedBox(height: 10),

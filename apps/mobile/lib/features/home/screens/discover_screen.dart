@@ -1,11 +1,10 @@
 // lib/features/home/screens/discover_screen.dart
 import 'dart:async';
-import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../core/api/repositories.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/athlete_provider.dart';
@@ -16,23 +15,46 @@ import '../../../core/providers/venue_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
-import '../../../core/widgets/championship_name_marquee.dart';
-import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/crystal_modal_sheet.dart';
+import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
-import '../../../core/providers/visual_preferences_provider.dart';
-import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../radar/widgets/radar_entry_card.dart';
 
-/// Federation Discovery Segment Categories
+/// Canonical Pakistan provinces / regions supported by backend `/athletes/search`,
+/// `/rankings/leaderboard`, `/venues`, and `/organizations` query params.
+const List<String> kDiscoverRegions = <String>[
+  'Punjab',
+  'Sindh',
+  'KPK',
+  'Balochistan',
+  'Islamabad',
+  'AJK',
+  'Gilgit-Baltistan',
+];
+
+/// Canonical weight classes supported by backend `/athletes/search` & `/rankings/leaderboard`.
+/// Strictly restricted to athlete scopes — never applied to venues or federations.
+const List<String> kDiscoverWeightClasses = <String>[
+  '65kg',
+  '75kg',
+  '85kg',
+  '95kg',
+  '105kg',
+  '105kg+',
+];
+
+/// Federation Discovery Segment Categories (MYTH-06B consolidated scope bar).
 enum DiscoverCategory {
   all('ALL', Icons.grid_view_rounded, 'Complete Federation Overview'),
   tournaments('TOURNAMENTS', Icons.emoji_events_outlined, 'Sanctioned Brackets & Events'),
@@ -45,18 +67,32 @@ enum DiscoverCategory {
   final String description;
   const DiscoverCategory(this.label, this.icon, this.description);
 
-  Color get accentColor {
+  /// Whether this category supports genuine server-backed Region (`province`) filtering.
+  bool get supportsRegion =>
+      this == DiscoverCategory.all ||
+      this == DiscoverCategory.athletes ||
+      this == DiscoverCategory.clubsAndVenues;
+
+  /// Whether this category supports genuine server-backed Weight Class filtering.
+  /// Strictly athlete-only — NEVER applied to venues, federations, or bulletins.
+  bool get supportsWeightClass => this == DiscoverCategory.athletes;
+
+  /// Whether this category supports genuine server-backed Verification filtering
+  /// (`verificationStatus=VERIFIED` on `/athletes/search`).
+  bool get supportsVerification => this == DiscoverCategory.athletes;
+
+  Color resolveAccent(ArmSphereThemeTokens tokens) {
     switch (this) {
       case DiscoverCategory.all:
-        return AppTheme.goldPrimary; // Gold
+        return tokens.primaryAccent;
       case DiscoverCategory.tournaments:
-        return const Color(0xFFEF4444); // Crimson
+        return tokens.combatCrimson;
       case DiscoverCategory.athletes:
-        return const Color(0xFF38BDF8); // Cyan
+        return tokens.combatSteelBlue;
       case DiscoverCategory.clubsAndVenues:
-        return const Color(0xFF10B981); // Emerald
+        return tokens.semanticEmerald;
       case DiscoverCategory.announcements:
-        return AppTheme.goldLight; // Soft Gold
+        return tokens.primaryAccentLight;
     }
   }
 }
@@ -90,8 +126,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     if (_lastDiscoverResetEpoch != null &&
         currentEpoch != null &&
         currentEpoch != _lastDiscoverResetEpoch) {
-      // User switched to another bottom-nav tab (e.g., Arena) and re-entered
-      // Discover: reset category filter to ALL and clear any stale search query.
+      // User switched to another bottom-nav tab and re-entered Discover:
+      // reset category chip to ALL and clear transient search input while
+      // preserving persisted Region/Weight/Verification filter preferences.
       _debounceTimer?.cancel();
       if (_searchController.text.isNotEmpty) {
         _searchController.clear();
@@ -148,6 +185,45 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     });
   }
 
+  void _setRegionFilter(String region) {
+    HapticFeedback.selectionClick();
+    final normalized = region.trim();
+    final current = ref.read(discoverFilterProvider);
+    ref.read(discoverFilterProvider.notifier).state =
+        current.copyWith(region: normalized);
+    // Sync server-side GET /venues?province=... filter with Discover region.
+    final currentVenueFilter = ref.read(venueFilterProvider);
+    if (currentVenueFilter.province != normalized) {
+      ref.read(venueFilterProvider.notifier).state =
+          currentVenueFilter.copyWith(province: normalized);
+    }
+  }
+
+  void _setWeightClassFilter(String weightClass) {
+    HapticFeedback.selectionClick();
+    final current = ref.read(discoverFilterProvider);
+    ref.read(discoverFilterProvider.notifier).state =
+        current.copyWith(weightClass: weightClass.trim());
+  }
+
+  void _toggleVerifiedOnlyFilter() {
+    HapticFeedback.selectionClick();
+    final current = ref.read(discoverFilterProvider);
+    ref.read(discoverFilterProvider.notifier).state =
+        current.copyWith(verifiedOnly: !current.verifiedOnly);
+  }
+
+  void _clearAttributeFilters() {
+    HapticFeedback.selectionClick();
+    ref.read(discoverFilterProvider.notifier).state =
+        const DiscoverFilterState();
+    final currentVenueFilter = ref.read(venueFilterProvider);
+    if (currentVenueFilter.province.isNotEmpty) {
+      ref.read(venueFilterProvider.notifier).state =
+          currentVenueFilter.copyWith(province: '');
+    }
+  }
+
   @override
   void dispose() {
     _debounceTimer?.cancel();
@@ -161,6 +237,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     HapticFeedback.lightImpact();
     ref.invalidate(tournamentProvider);
     ref.invalidate(venueListProvider);
+    ref.invalidate(allOrganizationsProvider);
+    if (ref.read(discoverFilterProvider).hasAnyAthleteFilter) {
+      ref.invalidate(discoverFilteredAthletesProvider);
+    }
     await ref.read(discoverFeedProvider.notifier).refresh();
   }
 
@@ -178,113 +258,135 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final discoverAsync = ref.watch(discoverFeedProvider);
     final discoverSwrMeta = ref.watch(discoverSwrMetaProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
     final venuesAsync = ref.watch(venueListProvider);
-    final athleteSearchResults = ref.watch(athleteSearchProvider);
+    final filterState = ref.watch(discoverFilterProvider);
+    final athleteSearchResults = _activeQuery.isNotEmpty &&
+            filterState.hasAnyAthleteFilter
+        ? ref.watch(discoverSearchAthletesProvider(_activeQuery))
+        : ref.watch(athleteSearchProvider);
+    final filteredAthletesAsync =
+        filterState.hasAnyAthleteFilter && _selectedCategory == DiscoverCategory.athletes
+            ? ref.watch(discoverFilteredAthletesProvider)
+            : null;
 
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomClearance = MainShellScope.bottomClearance(
+      context,
+      additionalPadding: 28.0,
+    );
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
-      extendBodyBehindAppBar: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageDiscover9x16,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      topScrimOpacity: 0.62,
+      midScrimOpacity: 0.80,
+      bottomScrimOpacity: 0.94,
+      body: Column(
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.discover),
+          // Fixed Unified Top Search & Notification Bell Bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: _buildTopSearchAndActionBar(context, tokens),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                // Fixed Unified Top Search & Action Bar (48px height, padded 12px from top, 16px horizontal)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                  child: _buildTopSearchAndActionBar(context),
-                ),
-                // Scrollable Body wrapped in 3D Vapor Dissolve & bounded 10px above Floating Bottom Nav Pill
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.primaryAccent,
-                      backgroundColor: AppTheme.elevatedSurface,
-                      onRefresh: _handleRefresh,
-                      child: CustomScrollView(
-                        key: const PageStorageKey<String>('discover_scroll_view'),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: MythicSwrStatusBanner(
-                              meta: discoverSwrMeta,
-                              refreshingLabel: 'Updating Discover feed…',
-                              errorLabel:
-                                  'Showing cached Discover feed · Refresh failed',
-                              onRetry: _handleRefresh,
-                            ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: _buildFilterChips(),
-                          ),
-                          if (_activeQuery.isEmpty)
-                            const SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  AppTheme.space16,
-                                  14.0,
-                                  AppTheme.space16,
-                                  0.0,
-                                ),
-                                child: RadarDiscoverEntryCard(),
-                              ),
-                            ),
-                          // Balanced vertical gap between Radar entry / Filter Chips and Federation Hub
-                          SliverToBoxAdapter(
-                            child: SizedBox(
-                              height: _activeQuery.isEmpty ? 18.0 : 14.0,
-                            ),
-                          ),
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppTheme.space16,
-                              0.0,
-                              AppTheme.space16,
-                              66.0,
-                            ),
-                            sliver: SliverToBoxAdapter(
-                              child: _activeQuery.isNotEmpty
-                                  ? _buildSearchResults(
-                                      context,
-                                      athleteSearchResults,
-                                      tournamentsAsync,
-                                      venuesAsync,
-                                    )
-                                  : discoverAsync.when(
-                                      data: (feed) => _buildFeedContent(
-                                        context,
-                                        feed,
-                                        tournamentsAsync,
-                                        venuesAsync,
-                                      ),
-                                      loading: () => _buildLoadingState(),
-                                      error: (err, stack) =>
-                                          _buildErrorState(err, _handleRefresh),
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
+          // Scrollable Discover Hub Body
+          Expanded(
+            child: RefreshIndicator(
+              color: tokens.primaryAccent,
+              backgroundColor: tokens.cardSurface,
+              onRefresh: _handleRefresh,
+              child: CustomScrollView(
+                key: const PageStorageKey<String>('discover_scroll_view'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: MythicSwrStatusBanner(
+                      meta: discoverSwrMeta,
+                      refreshingLabel: 'Updating Discover feed…',
+                      errorLabel:
+                          'Showing cached Discover feed · Refresh failed',
+                      onRetry: _handleRefresh,
                     ),
                   ),
-                ),
-              ],
+                  // Compact Scope / Category Filter Row
+                  SliverToBoxAdapter(
+                    child: _buildFilterChips(context, tokens),
+                  ),
+                  // Type-Aware Server Filter Row (Region / Weight / Verified)
+                  if (_selectedCategory.supportsRegion ||
+                      _selectedCategory.supportsWeightClass ||
+                      _selectedCategory.supportsVerification)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: _buildAttributeFilterRow(
+                          context,
+                          tokens,
+                          filterState,
+                        ),
+                      ),
+                    ),
+                  // Pinned Open Radar Entry Card
+                  if (_activeQuery.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          AppTheme.space16,
+                          14.0,
+                          AppTheme.space16,
+                          0.0,
+                        ),
+                        child: RadarDiscoverEntryCard(),
+                      ),
+                    ),
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: _activeQuery.isEmpty ? 16.0 : 12.0,
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppTheme.space16,
+                      0.0,
+                      AppTheme.space16,
+                      bottomClearance,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: _activeQuery.isNotEmpty
+                          ? _buildSearchResults(
+                              context,
+                              tokens,
+                              athleteSearchResults,
+                              tournamentsAsync,
+                              venuesAsync,
+                            )
+                          : discoverAsync.when(
+                              data: (feed) => _buildFeedContent(
+                                context,
+                                tokens,
+                                feed,
+                                tournamentsAsync,
+                                venuesAsync,
+                                filterState,
+                                filteredAthletesAsync,
+                              ),
+                              loading: () => _buildLoadingState(),
+                              error: (err, stack) => _buildErrorState(
+                                tokens,
+                                err,
+                                _handleRefresh,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -292,59 +394,60 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
-  Widget _buildTopSearchAndActionBar(BuildContext context) {
+  Widget _buildTopSearchAndActionBar(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+  ) {
     final BorderRadius searchRadius = BorderRadius.circular(24);
     return SizedBox(
       height: 48,
       child: Row(
         children: [
-          // 1. Expanded Crystal Search Bar (height: 48px, radius: 24, whisper-dark optical crystal lens)
           Expanded(
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: const Color(0x4704060B),
+                color: tokens.cardSurface.withValues(alpha: 0.92),
                 borderRadius: searchRadius,
                 border: Border.all(
                   color: _activeQuery.isNotEmpty
-                      ? const Color(0x99E23B3B)
-                      : const Color(0x45FFFFFF),
+                      ? tokens.primaryAccent.withValues(alpha: 0.72)
+                      : tokens.cardBorder,
                   width: 1.0,
                 ),
-                boxShadow: const [],
               ),
               child: TextField(
+                key: const ValueKey('discover_search_field'),
                 controller: _searchController,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontBody,
-                  color: AppTheme.textPrimary,
-                  fontSize: 13,
-                  shadows: AppTheme.crystalTextShadows,
+                  color: tokens.textPrimary,
+                  fontSize: 13.5,
                 ),
                 decoration: InputDecoration(
                   hintText: 'Search athletes, clubs, events',
-                  hintStyle: const TextStyle(
+                  hintStyle: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: Color(0xFFCBD5E1),
+                    color: tokens.textSecondary,
                     fontSize: 13,
-                    shadows: AppTheme.crystalTextShadows,
                   ),
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: Color(0xFFF1F5F9),
+                    color: tokens.primaryAccent,
                     size: 18,
                   ),
                   prefixIconConstraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
+                    minWidth: 38,
+                    minHeight: 38,
                   ),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.close_rounded,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                             size: 16,
                           ),
+                          tooltip: 'Clear search',
                           onPressed: _clearSearch,
                         )
                       : null,
@@ -361,7 +464,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          // 2. Circular Notification Bell Icon Button (truthful unread indicator)
           Builder(
             builder: (context) {
               final notifications =
@@ -370,6 +472,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 (n) => n['isRead'] != true && n['read'] != true,
               );
               return _buildTopCircleActionButton(
+                tokens: tokens,
                 icon: Icons.notifications_outlined,
                 tooltip: 'Notifications',
                 showCrimsonDot: hasUnread,
@@ -383,6 +486,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   }
 
   Widget _buildTopCircleActionButton({
+    required ArmSphereThemeTokens tokens,
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
@@ -394,16 +498,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         onTap: onTap,
         semanticLabel: tooltip,
         child: Container(
-          width: 42,
-          height: 42,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: const Color(0x4704060B),
+            color: tokens.cardSurface.withValues(alpha: 0.92),
             shape: BoxShape.circle,
             border: Border.all(
-              color: const Color(0x45FFFFFF),
+              color: tokens.cardBorder,
               width: 1.0,
             ),
-            boxShadow: const [],
           ),
           child: Stack(
             alignment: Alignment.center,
@@ -411,27 +514,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               Icon(
                 icon,
                 size: 19,
-                color: const Color(0xFFF1F5F9),
-                shadows: const [
-                  Shadow(
-                    color: Color(0xFF000000),
-                    blurRadius: 6,
-                    offset: Offset(0, 1),
-                  ),
-                ],
+                color: tokens.textPrimary,
               ),
               if (showCrimsonDot)
                 Positioned(
                   top: 10,
                   right: 10,
                   child: Container(
-                    width: 7.5,
-                    height: 7.5,
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE23B3B),
+                      color: tokens.combatCrimson,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: const Color(0xFF05070C),
+                        color: tokens.canvas,
                         width: 1.2,
                       ),
                     ),
@@ -444,7 +540,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
-  Widget _buildFilterChips() {
+  Widget _buildFilterChips(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+  ) {
     return SizedBox(
       height: 36,
       child: ListView.separated(
@@ -456,27 +555,30 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         itemBuilder: (context, index) {
           final category = DiscoverCategory.values[index];
           final isSelected = _selectedCategory == category;
+          final accent = category.resolveAccent(tokens);
           final chipRadius = BorderRadius.circular(AppTheme.radiusSmall);
 
           return InkWell(
+            key: ValueKey<String>('discover_category_${category.name}'),
             onTap: () => _selectCategory(category),
             borderRadius: chipRadius,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
+              duration: ReducedMotion.duration(
+                context,
+                const Duration(milliseconds: 150),
+              ),
               padding: const EdgeInsets.symmetric(
                 horizontal: 12.0,
                 vertical: 5.0,
               ),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? const Color(0x33E23B3B)
-                    : const Color(0x4704060B),
+                    ? accent.withValues(alpha: 0.18)
+                    : tokens.cardSurface.withValues(alpha: 0.88),
                 borderRadius: chipRadius,
                 border: Border.all(
-                  color: isSelected
-                      ? const Color(0xFFE23B3B)
-                      : const Color(0x38FFFFFF),
-                  width: isSelected ? 1.2 : 1.0,
+                  color: isSelected ? accent : tokens.cardBorder,
+                  width: isSelected ? 1.25 : 1.0,
                 ),
               ),
               child: Row(
@@ -485,9 +587,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   Icon(
                     category.icon,
                     size: 13,
-                    color: isSelected
-                        ? const Color(0xFFD4AF37)
-                        : const Color(0xFFF1F5F9),
+                    color: isSelected ? accent : tokens.textSecondary,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -495,13 +595,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.w600,
+                          isSelected ? FontWeight.w800 : FontWeight.w600,
                       fontSize: 11,
-                      color: isSelected
-                          ? AppTheme.textPure
-                          : const Color(0xFFF1F5F9),
+                      color: isSelected ? tokens.textPure : tokens.textPrimary,
                       letterSpacing: 0.3,
-                      shadows: AppTheme.crystalTextShadows,
                     ),
                   ),
                 ],
@@ -513,8 +610,263 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
+  /// Type-aware secondary filter strip exposing ONLY backend-supported filters
+  /// for the active category:
+  /// - Region (`province`): ALL, ATHLETES, CLUBS & VENUES
+  /// - Weight (`weightClass`): ATHLETES ONLY (never venues/federations)
+  /// - Verified (`verificationStatus=VERIFIED`): ATHLETES ONLY
+  Widget _buildAttributeFilterRow(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    DiscoverFilterState filter,
+  ) {
+    final bool showRegion = _selectedCategory.supportsRegion;
+    final bool showWeight = _selectedCategory.supportsWeightClass;
+    final bool showVerified = _selectedCategory.supportsVerification;
+
+    final bool hasRelevantActiveFilter = (showRegion && filter.hasRegion) ||
+        (showWeight && filter.hasWeightClass) ||
+        (showVerified && filter.verifiedOnly);
+
+    return SizedBox(
+      height: 34,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
+        children: [
+          if (showRegion)
+            _DiscoverAttributePill(
+              key: const ValueKey<String>('discover_filter_region'),
+              icon: Icons.public_rounded,
+              label: filter.hasRegion ? 'Region: ${filter.region}' : 'Region',
+              isActive: filter.hasRegion,
+              accentColor: tokens.primaryAccent,
+              onTap: () => _showRegionPickerSheet(context, tokens, filter.region),
+            ),
+          if (showWeight) ...[
+            const SizedBox(width: 8),
+            _DiscoverAttributePill(
+              key: const ValueKey<String>('discover_filter_weight'),
+              icon: Icons.fitness_center_rounded,
+              label: filter.hasWeightClass
+                  ? 'Weight: ${filter.weightClass}'
+                  : 'Weight Class',
+              isActive: filter.hasWeightClass,
+              accentColor: tokens.combatSteelBlue,
+              onTap: () =>
+                  _showWeightPickerSheet(context, tokens, filter.weightClass),
+            ),
+          ],
+          if (showVerified) ...[
+            const SizedBox(width: 8),
+            _DiscoverAttributePill(
+              key: const ValueKey<String>('discover_filter_verified'),
+              icon: Icons.verified_rounded,
+              label: 'Verified Only',
+              isActive: filter.verifiedOnly,
+              accentColor: tokens.semanticEmerald,
+              onTap: _toggleVerifiedOnlyFilter,
+            ),
+          ],
+          if (hasRelevantActiveFilter) ...[
+            const SizedBox(width: 8),
+            _DiscoverAttributePill(
+              key: const ValueKey<String>('discover_filter_reset'),
+              icon: Icons.close_rounded,
+              label: 'Reset',
+              isActive: false,
+              accentColor: tokens.combatCrimson,
+              onTap: _clearAttributeFilters,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRegionPickerSheet(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    String currentRegion,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: tokens.modalSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(
+            top: BorderSide(color: tokens.cardBorder, width: 1.0),
+          ),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.paddingOf(ctx).bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: tokens.cardBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'FILTER BY REGION',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+                color: tokens.textPure,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Uses server-side province filtering across athletes and venues.',
+              style: TextStyle(
+                fontFamily: AppTheme.fontBody,
+                fontSize: 12,
+                color: tokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _SheetOptionChip(
+                  label: 'All Regions',
+                  selected: currentRegion.isEmpty,
+                  accentColor: tokens.primaryAccent,
+                  onTap: () {
+                    _setRegionFilter('');
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                ...kDiscoverRegions.map(
+                  (region) => _SheetOptionChip(
+                    label: region,
+                    selected: currentRegion == region,
+                    accentColor: tokens.primaryAccent,
+                    onTap: () {
+                      _setRegionFilter(region);
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showWeightPickerSheet(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    String currentWeight,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: tokens.modalSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(
+            top: BorderSide(color: tokens.cardBorder, width: 1.0),
+          ),
+        ),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.paddingOf(ctx).bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: tokens.cardBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'FILTER BY WEIGHT CLASS',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+                color: tokens.textPure,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Applied strictly to athlete rosters via server query.',
+              style: TextStyle(
+                fontFamily: AppTheme.fontBody,
+                fontSize: 12,
+                color: tokens.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _SheetOptionChip(
+                  label: 'All Weights',
+                  selected: currentWeight.isEmpty,
+                  accentColor: tokens.combatSteelBlue,
+                  onTap: () {
+                    _setWeightClassFilter('');
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+                ...kDiscoverWeightClasses.map(
+                  (weight) => _SheetOptionChip(
+                    label: weight,
+                    selected: currentWeight == weight,
+                    accentColor: tokens.combatSteelBlue,
+                    onTap: () {
+                      _setWeightClassFilter(weight);
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchResults(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     AsyncValue<List<Map<String, dynamic>>> athleteSearchResults,
     AsyncValue<List<Map<String, dynamic>>> tournamentsAsync,
     AsyncValue<List<Map<String, dynamic>>> venuesAsync,
@@ -531,7 +883,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       final name = (t['name'] ?? '').toString().toLowerCase();
       final location = (t['location'] ?? '').toString().toLowerCase();
       final city = (t['city'] ?? '').toString().toLowerCase();
-      return name.contains(query) || location.contains(query) || city.contains(query);
+      return name.contains(query) ||
+          location.contains(query) ||
+          city.contains(query);
     }).toList();
 
     final allVenues = venuesAsync.value ?? [];
@@ -539,7 +893,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       final name = (v['name'] ?? '').toString().toLowerCase();
       final city = (v['city'] ?? '').toString().toLowerCase();
       final address = (v['address'] ?? '').toString().toLowerCase();
-      return name.contains(query) || city.contains(query) || address.contains(query);
+      return name.contains(query) ||
+          city.contains(query) ||
+          address.contains(query);
     }).toList();
 
     return athleteSearchResults.when(
@@ -550,16 +906,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         if (totalResults == 0) {
           return _FramedDirectorySection(
             title: 'Search Directory',
-            subtitle: 'Query: "$_activeQuery"',
             icon: Icons.search_off_outlined,
-            accentColor: AppTheme.primaryAccent,
+            accentColor: tokens.combatCrimson,
             actionLabel: 'Clear Search',
             onActionTap: _clearSearch,
             child: _CompactEmptyBanner(
               icon: Icons.search_off_outlined,
-              accentColor: AppTheme.primaryAccent,
+              accentColor: tokens.combatCrimson,
               title: 'No matches for "$_activeQuery"',
-              subtitle: 'Try searching by athlete name, city, or tournament title.',
               actionLabel: 'Reset',
               onAction: _clearSearch,
             ),
@@ -569,42 +923,38 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
+            ForgedSurfaceCard(
               margin: const EdgeInsets.only(bottom: AppTheme.space16),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
-              ),
+              borderRadius: AppTheme.radiusMedium,
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.manage_search_rounded,
-                    color: AppTheme.primaryAccent,
+                    color: tokens.primaryAccent,
                     size: 18,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Found $totalResults result${totalResults == 1 ? '' : 's'} for "$_activeQuery"',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
                   InkWell(
                     onTap: _clearSearch,
-                    child: const Text(
+                    child: Text(
                       'Clear',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryAccent,
+                        color: tokens.combatCrimson,
                       ),
                     ),
                   ),
@@ -614,12 +964,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             if (athletes.isNotEmpty) ...[
               _FramedDirectorySection(
                 title: 'Matching Athletes',
-                subtitle: '${athletes.length} registered competitor${athletes.length == 1 ? '' : 's'}',
                 icon: Icons.person_outline,
-                accentColor: AppTheme.secondaryAccent,
+                accentColor: tokens.primaryAccent,
                 child: Column(
                   children: athletes
-                      .map((athlete) => _buildAthleteSearchCard(context, athlete))
+                      .map((athlete) =>
+                          _buildAthleteSearchCard(context, tokens, athlete))
                       .toList(),
                 ),
               ),
@@ -628,12 +978,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             if (matchingTournaments.isNotEmpty) ...[
               _FramedDirectorySection(
                 title: 'Matching Tournaments',
-                subtitle: '${matchingTournaments.length} sanctioned event${matchingTournaments.length == 1 ? '' : 's'}',
                 icon: Icons.emoji_events_outlined,
-                accentColor: AppTheme.primaryAccent,
+                accentColor: tokens.combatCrimson,
                 child: Column(
                   children: matchingTournaments
-                      .map((t) => _buildTournamentCard(context, t))
+                      .map((t) => _buildTournamentCard(context, tokens, t))
                       .toList(),
                 ),
               ),
@@ -642,12 +991,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             if (matchingVenues.isNotEmpty) ...[
               _FramedDirectorySection(
                 title: 'Matching Venues & Gyms',
-                subtitle: '${matchingVenues.length} verified table location${matchingVenues.length == 1 ? '' : 's'}',
                 icon: Icons.storefront_outlined,
-                accentColor: AppTheme.success,
+                accentColor: tokens.semanticEmerald,
                 child: Column(
                   children: matchingVenues
-                      .map((v) => _buildVenueCard(context, v))
+                      .map((v) => _buildVenueCard(context, tokens, v))
                       .toList(),
                 ),
               ),
@@ -656,25 +1004,50 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         );
       },
       loading: () => _buildLoadingState(),
-      error: (err, _) => Center(
-        child: Text(
-          'Search error: $err',
-          style: const TextStyle(color: AppTheme.error),
+      error: (err, _) => _FramedDirectorySection(
+        title: 'Search Unavailable',
+        icon: Icons.error_outline,
+        accentColor: tokens.combatCrimson,
+        actionLabel: 'Retry',
+        onActionTap: () {
+          ref.invalidate(athleteSearchProvider);
+          ref.invalidate(discoverSearchAthletesProvider(_activeQuery));
+        },
+        child: _CompactEmptyBanner(
+          icon: Icons.wifi_off_rounded,
+          accentColor: tokens.combatCrimson,
+          title: 'Could not complete search right now',
+          actionLabel: 'Clear',
+          onAction: _clearSearch,
         ),
       ),
     );
   }
 
-  Widget _buildAthleteSearchCard(BuildContext context, Map<String, dynamic> athlete) {
+  Widget _buildAthleteSearchCard(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> athlete,
+  ) {
     final id = athlete['id'] ?? athlete['athleteId'];
     final name = athlete['displayName'] ?? athlete['fullName'] ?? 'Athlete';
-    final elo = athlete['eloRating'] ?? athlete['rating'];
+    final elo =
+        athlete['eloRating'] ?? athlete['rightArmElo'] ?? athlete['rating'];
     final division = athlete['division'] ?? athlete['weightClass'];
+    final province = athlete['province']?.toString().trim();
     final club = athlete['clubName'] ?? athlete['club'];
+    final isVerified =
+        (athlete['verificationStatus'] ?? '').toString().toUpperCase() ==
+                'VERIFIED' ||
+            athlete['isVerified'] == true;
+    final metaParts = [division, province, club]
+        .where((e) => e != null && e.toString().trim().isNotEmpty)
+        .map((e) => e.toString().trim())
+        .toList();
 
-    return ElevatedActionCard(
+    return ForgedSurfaceCard(
       margin: const EdgeInsets.only(bottom: 8),
-      slashVariant: const CrystalSlashVariant.sequentialRow(0),
+      borderRadius: AppTheme.radiusMedium,
       onTap: () {
         if (id != null) context.push('/athlete/$id');
       },
@@ -686,32 +1059,56 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+              border: Border.all(
+                color: isVerified
+                    ? tokens.semanticEmerald.withValues(alpha: 0.6)
+                    : tokens.cardBorder,
+                width: 1.0,
+              ),
             ),
-            child: const Icon(Icons.person, color: AppTheme.textSecondary, size: 19),
+            child: Icon(
+              isVerified ? Icons.verified_user_outlined : Icons.person,
+              color: isVerified ? tokens.semanticEmerald : tokens.textSecondary,
+              size: 18,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ChampionshipNameMarquee(
-                  text: name.toString(),
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontBody,
-                    color: AppTheme.textPrimary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: StaticSafeNameText(
+                        name.toString(),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                    if (isVerified) ...[
+                      const SizedBox(width: 5),
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 14,
+                        color: tokens.semanticEmerald,
+                      ),
+                    ],
+                  ],
                 ),
-                if (division != null || club != null)
+                if (metaParts.isNotEmpty)
                   Text(
-                    [division, club].where((e) => e != null).join(' • '),
-                    style: const TextStyle(
+                    metaParts.join(' • '),
+                    style: TextStyle(
                       fontFamily: AppTheme.fontBody,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                       fontSize: 11.5,
                     ),
                     maxLines: 1,
@@ -722,13 +1119,28 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
           if (elo != null) ...[
             const SizedBox(width: 8),
-            StatusChip(
-              label: '$elo ELO',
-              type: StatusType.info,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: tokens.canvas,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: tokens.combatSteelBlue.withValues(alpha: 0.5),
+                ),
+              ),
+              child: TabularMetricText(
+                '$elo ELO',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  color: tokens.combatSteelBlue,
+                ),
+              ),
             ),
           ],
           const SizedBox(width: 6),
-          const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 18),
+          Icon(Icons.chevron_right, color: tokens.textMuted, size: 18),
         ],
       ),
     );
@@ -736,9 +1148,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Widget _buildFeedContent(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     dynamic feed,
     AsyncValue<List<Map<String, dynamic>>> tournamentsAsync,
     AsyncValue<List<Map<String, dynamic>>> venuesAsync,
+    DiscoverFilterState filterState,
+    AsyncValue<List<Map<String, dynamic>>>? filteredAthletesAsync,
   ) {
     final liveMatches = (feed['liveMatches'] as List?) ?? [];
     final announcements = (feed['announcements'] as List?) ?? [];
@@ -758,6 +1173,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     }).toList();
 
     final venues = venuesAsync.value ?? [];
+    final verifiedVenuesFirst = <Map<String, dynamic>>[
+      ...venues.where((v) =>
+          v['isVerified'] == true ||
+          (v['verificationStatus'] ?? '').toString().toUpperCase() ==
+              'VERIFIED'),
+      ...venues.where((v) =>
+          v['isVerified'] != true &&
+          (v['verificationStatus'] ?? '').toString().toUpperCase() !=
+              'VERIFIED'),
+    ];
 
     switch (_selectedCategory) {
       case DiscoverCategory.tournaments:
@@ -765,26 +1190,53 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (liveMatches.isNotEmpty) ...[
-              _buildLiveMatchesSection(context, liveMatches),
+              _buildLiveMatchesSection(context, tokens, liveMatches),
               const SizedBox(height: AppTheme.space16),
             ],
             _buildUpcomingTournamentsSection(
               context,
+              tokens,
               tournaments,
               showAll: true,
             ),
-            const SizedBox(height: AppTheme.space16),
-            _buildRecentMatchesSection(context, recentMatches),
+            if (recentMatches.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildRecentMatchesSection(context, tokens, recentMatches),
+            ],
           ],
         );
 
       case DiscoverCategory.athletes:
+        if (filterState.hasAnyAthleteFilter && filteredAthletesAsync != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildFilteredAthletesSection(
+                context,
+                tokens,
+                filterState,
+                filteredAthletesAsync,
+              ),
+              if (recentMatches.isNotEmpty) ...[
+                const SizedBox(height: AppTheme.space16),
+                _buildRecentMatchesSection(context, tokens, recentMatches),
+              ],
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildTopAthletesSection(context, topAthletes, showAll: true),
-            const SizedBox(height: AppTheme.space16),
-            _buildRecentMatchesSection(context, recentMatches),
+            _buildTopAthletesSection(
+              context,
+              tokens,
+              topAthletes,
+              showAll: true,
+            ),
+            if (recentMatches.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildRecentMatchesSection(context, tokens, recentMatches),
+            ],
           ],
         );
 
@@ -792,7 +1244,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildVenuesSection(context, venues, showAll: true),
+            _buildVenuesSection(
+              context,
+              tokens,
+              verifiedVenuesFirst,
+              showAll: true,
+              regionLabel: filterState.hasRegion ? filterState.region : null,
+            ),
           ],
         );
 
@@ -800,237 +1258,344 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildAnnouncementsSection(context, announcements, showAll: true),
+            _buildAnnouncementsSection(
+              context,
+              tokens,
+              announcements,
+              showAll: true,
+            ),
           ],
         );
 
       case DiscoverCategory.all:
+        final orgs = ref.watch(allOrganizationsProvider).valueOrNull ?? const [];
+        final filteredOrgs = filterState.hasRegion
+            ? orgs.where((o) {
+                final prov = (o['province'] ?? o['region'] ?? '')
+                    .toString()
+                    .trim()
+                    .toLowerCase();
+                return prov.isEmpty ||
+                    prov == filterState.region.toLowerCase();
+              }).toList()
+            : orgs;
+
+        final hasAnyCuratedSection = filteredOrgs.isNotEmpty ||
+            liveMatches.isNotEmpty ||
+            topAthletes.isNotEmpty ||
+            verifiedVenuesFirst.isNotEmpty ||
+            tournaments.isNotEmpty ||
+            announcements.isNotEmpty ||
+            recentMatches.isNotEmpty;
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. Fixed 2x2 Bento Grid (all 4 federation portals visible simultaneously)
-            _buildFederationHubSection(context),
-            const SizedBox(height: AppTheme.space16),
+            // 1. Fixed 2x2 Federation Directory Bento Grid (distinct destinations only)
+            _buildFederationHubSection(context, tokens),
 
-            // 1B. Sanctioning Organizations & Leagues Carousel
-            _buildOrganizationsSection(context),
-            const SizedBox(height: AppTheme.space16),
-
-            // 2. Live Sanctioned Matches (only when live tables are active)
-            if (liveMatches.isNotEmpty) ...[
-              _buildLiveMatchesSection(context, liveMatches),
+            // 2. Sanctioning Organizations & Leagues Carousel (hide when empty)
+            if (filteredOrgs.isNotEmpty) ...[
               const SizedBox(height: AppTheme.space16),
+              _buildOrganizationsSection(context, tokens, filteredOrgs),
             ],
 
-            // 3. Top Rankings Leaderboard (active populated data)
-            _buildTopAthletesSection(context, topAthletes, showAll: false),
-            const SizedBox(height: AppTheme.space16),
+            // 3. Live Sanctioned Matches (only when live tables are active)
+            if (liveMatches.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildLiveMatchesSection(context, tokens, liveMatches),
+            ],
 
-            // 4. Federation Bulletins
-            _buildAnnouncementsSection(context, announcements, showAll: false),
+            // 4. Curated Top Ranked Athletes (only when populated)
+            if (topAthletes.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildTopAthletesSection(
+                context,
+                tokens,
+                topAthletes,
+                showAll: false,
+              ),
+            ],
 
-            // 5. Recent Completed Matches (shown when match history exists)
+            // 5. Curated Verified Venues Near You (only when populated)
+            if (verifiedVenuesFirst.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildVenuesSection(
+                context,
+                tokens,
+                verifiedVenuesFirst,
+                showAll: false,
+                regionLabel: filterState.hasRegion ? filterState.region : null,
+              ),
+            ],
+
+            // 6. Curated Upcoming Tournaments (only when populated)
+            if (tournaments.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildUpcomingTournamentsSection(
+                context,
+                tokens,
+                tournaments,
+                showAll: false,
+              ),
+            ],
+
+            // 7. Federation Bulletins (only when populated)
+            if (announcements.isNotEmpty) ...[
+              const SizedBox(height: AppTheme.space16),
+              _buildAnnouncementsSection(
+                context,
+                tokens,
+                announcements,
+                showAll: false,
+              ),
+            ],
+
+            // 8. Recent Sanctioned Bouts (only when match history exists)
             if (recentMatches.isNotEmpty) ...[
               const SizedBox(height: AppTheme.space16),
-              _buildRecentMatchesSection(context, recentMatches),
+              _buildRecentMatchesSection(context, tokens, recentMatches),
+            ],
+
+            // Accurate empty state when no curated content exists
+            if (!hasAnyCuratedSection) ...[
+              const SizedBox(height: AppTheme.space16),
+              _FramedDirectorySection(
+                title: 'Federation Activity',
+                icon: Icons.explore_outlined,
+                accentColor: tokens.primaryAccent,
+                actionLabel: filterState.hasRegion ? 'Reset' : 'Refresh',
+                onActionTap: filterState.hasRegion
+                    ? _clearAttributeFilters
+                    : _handleRefresh,
+                child: _CompactEmptyBanner(
+                  icon: Icons.explore_outlined,
+                  accentColor: tokens.primaryAccent,
+                  title: filterState.hasRegion
+                      ? 'No directory activity in ${filterState.region} yet'
+                      : 'No federation activity published yet',
+                  actionLabel: filterState.hasRegion ? 'All Regions' : 'Refresh',
+                  onAction: filterState.hasRegion
+                      ? _clearAttributeFilters
+                      : _handleRefresh,
+                ),
+              ),
             ],
           ],
         );
     }
   }
 
-  /// Sanctioning Organizations & Leagues Carousel Section
-  Widget _buildOrganizationsSection(BuildContext context) {
-    final orgsAsync = ref.watch(allOrganizationsProvider);
-    final orgs = orgsAsync.valueOrNull ?? const [];
-    if (orgs.isEmpty) {
-      return _FramedDirectorySection(
-        title: 'Federations & Leagues',
-        subtitle: 'Official sanctioning organizations & championship bodies',
-        icon: Icons.shield_outlined,
-        accentColor: AppTheme.goldPrimary,
-        child: ElevatedActionCard(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.4)),
-                ),
-                child: const Icon(Icons.shield_outlined, color: AppTheme.goldPrimary, size: 24),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'No Sanctioned Federations Yet',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    const Text(
-                      'Official sanctioning bodies and regional leagues recognized across Pakistan.',
-                      style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+  Widget _buildFilteredAthletesSection(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    DiscoverFilterState filter,
+    AsyncValue<List<Map<String, dynamic>>> filteredAthletesAsync,
+  ) {
+    final activeLabels = <String>[
+      if (filter.hasRegion) filter.region,
+      if (filter.hasWeightClass) filter.weightClass,
+      if (filter.verifiedOnly) 'Verified',
+    ];
+    final heading = activeLabels.isEmpty
+        ? 'Filtered Athletes'
+        : 'Athletes · ${activeLabels.join(' · ')}';
+
+    return _FramedDirectorySection(
+      title: heading,
+      icon: Icons.filter_list_rounded,
+      accentColor: tokens.combatSteelBlue,
+      actionLabel: 'Full Rankings',
+      onActionTap: () => context.push('/rankings'),
+      child: filteredAthletesAsync.when(
+        loading: () => Column(
+          children: List.generate(
+            3,
+            (_) => const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: SkeletonPlaceholder(height: 64),
+            ),
           ),
         ),
-      );
-    }
+        error: (_, __) => _CompactEmptyBanner(
+          icon: Icons.error_outline,
+          accentColor: tokens.combatCrimson,
+          title: 'Could not load filtered athletes',
+          actionLabel: 'Retry',
+          onAction: () => ref.invalidate(discoverFilteredAthletesProvider),
+        ),
+        data: (athletes) {
+          if (athletes.isEmpty) {
+            return _CompactEmptyBanner(
+              icon: Icons.person_search_outlined,
+              accentColor: tokens.combatSteelBlue,
+              title: 'No athletes match active filters',
+              actionLabel: 'Reset',
+              onAction: _clearAttributeFilters,
+            );
+          }
+          return Column(
+            children: athletes
+                .map((athlete) =>
+                    _buildAthleteSearchCard(context, tokens, athlete))
+                .toList(),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Sanctioning Organizations & Leagues Carousel Section
+  Widget _buildOrganizationsSection(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    List<Map<String, dynamic>> orgs,
+  ) {
     return _FramedDirectorySection(
       title: 'Federations & Leagues',
-      subtitle: 'Official sanctioning organizations & championship bodies',
       icon: Icons.shield_outlined,
-      accentColor: AppTheme.goldPrimary,
+      accentColor: tokens.primaryAccent,
       actionLabel: 'View All',
       onActionTap: () {
         HapticFeedback.selectionClick();
         context.push('/organizations');
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 154,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: orgs.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final org = orgs[index];
-                final id = (org['id'] ?? '').toString();
-                final name = ArmSphereFormatters.formatOrganizationName(
-                  org['name']?.toString(),
-                  fallback: 'Organization',
-                );
-                final country = (org['country'] ?? 'PK').toString();
-                final city = (org['city'] ?? '').toString();
-                final activeCount =
-                    (org['activeEventsCount'] as num?)?.toInt() ?? 0;
+      child: SizedBox(
+        height: 146,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: orgs.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final org = orgs[index];
+            final id = (org['id'] ?? '').toString();
+            final name = ArmSphereFormatters.formatOrganizationName(
+              org['name']?.toString(),
+              fallback: 'Organization',
+            );
+            final country = (org['country'] ?? 'PK').toString();
+            final city = (org['city'] ?? '').toString();
+            final locationMeta = [city, country]
+                .where((p) => p.trim().isNotEmpty)
+                .join(' • ');
+            final activeCount =
+                (org['activeEventsCount'] as num?)?.toInt() ?? 0;
 
-                return SizedBox(
-                  width: 248,
-                  child: ElevatedActionCard(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      context.push('/organizations/$id');
-                    },
-                    borderColor: AppTheme.goldPrimary.withValues(alpha: 0.42),
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            return SizedBox(
+              width: 244,
+              child: ForgedSurfaceCard(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push('/organizations/$id');
+                },
+                borderColor: tokens.primaryAccent.withValues(alpha: 0.42),
+                borderRadius: AppTheme.radiusMedium,
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color:
-                                      AppTheme.goldPrimary.withValues(alpha: 0.7),
-                                ),
-                              ),
-                              child: const ArmSphereImage(
-                                assetPath: ArmSphereAssets.sealFed,
-                                fit: BoxFit.contain,
-                                semanticLabel: 'Organization Crest',
-                              ),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: tokens.canvas,
+                            border: Border.all(
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.65),
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          ),
+                          child: const ArmSphereImage(
+                            assetPath: ArmSphereAssets.sealFed,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'Organization Crest',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          name,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 12.5,
-                                            color: AppTheme.textPrimary,
-                                          ),
-                                        ),
+                                  Expanded(
+                                    child: StaticSafeNameText(
+                                      name,
+                                      maxLines: 2,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.5,
+                                        color: tokens.textPrimary,
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.verified_rounded,
-                                        color: AppTheme.goldPrimary,
-                                        size: 15,
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '$city • $country',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppTheme.textSecondary,
                                     ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    color: tokens.primaryAccent,
+                                    size: 14,
                                   ),
                                 ],
                               ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            StatusChip(
-                              label: '$activeCount ACTIVE EVENTS',
-                              color: AppTheme.emerald,
-                              icon: Icons.emoji_events_outlined,
-                            ),
-                            const Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 13,
-                              color: AppTheme.goldPrimary,
-                            ),
-                          ],
+                              if (locationMeta.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  locationMeta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        StatusChip(
+                          label: '$activeCount ACTIVE EVENTS',
+                          color: tokens.semanticEmerald,
+                          icon: Icons.emoji_events_outlined,
+                        ),
+                        Icon(
+                          Icons.arrow_forward_ios_rounded,
+                          size: 12,
+                          color: tokens.primaryAccent,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       ),
     );
   }
 
-  /// Fixed 2x2 Bento Grid replacing the horizontally clipped carousel
-  Widget _buildFederationHubSection(BuildContext context) {
+  /// Fixed 2x2 Bento Grid exposing distinct network destinations.
+  /// Community and Events remain bottom navigation tabs, not duplicate tiles.
+  Widget _buildFederationHubSection(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+  ) {
     final hubItems = [
       _HubItem(
         title: 'Training Venues',
         subtitle: 'Verified clubs & tables',
-        tag: 'DIRECTORY',
         icon: Icons.storefront_outlined,
-        color: AppTheme.secondaryAccent,
+        color: tokens.combatSteelBlue,
         route: '/venues',
         bgAsset: ArmSphereAssets.resolveSemanticAsset(
           ArmSphereAssets.semanticDiscoverHubVenuesTile,
@@ -1040,9 +1605,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _HubItem(
         title: 'Pickup Meetups',
         subtitle: 'Sparring & roll calls',
-        tag: 'SPARRING',
         icon: Icons.handshake_outlined,
-        color: AppTheme.success,
+        color: tokens.semanticEmerald,
         route: '/informal-events',
         bgAsset: ArmSphereAssets.resolveSemanticAsset(
           ArmSphereAssets.semanticDiscoverHubPickupMeetupsTile,
@@ -1052,9 +1616,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _HubItem(
         title: 'Federations',
         subtitle: 'Sanctioning bodies & leagues',
-        tag: 'OFFICIAL',
         icon: Icons.shield_outlined,
-        color: AppTheme.goldPrimary,
+        color: tokens.primaryAccent,
         route: '/organizations',
         bgAsset: ArmSphereAssets.resolveSemanticAsset(
           ArmSphereAssets.semanticDiscoverHubCommunityFeedTile,
@@ -1064,9 +1627,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _HubItem(
         title: 'ELO Rankings',
         subtitle: 'National leaderboards',
-        tag: 'STANDINGS',
         icon: Icons.leaderboard_outlined,
-        color: AppTheme.warning,
+        color: tokens.semanticAmber,
         route: '/rankings',
         bgAsset: ArmSphereAssets.resolveSemanticAsset(
           ArmSphereAssets.semanticDiscoverHubEloRankingsTile,
@@ -1075,62 +1637,71 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       ),
     ];
 
-    // Unbundled 2x2 Bento Grid rendered directly on the stage with 14px spacing
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 2, right: 2, bottom: 10),
+        Padding(
+          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 10),
           child: Text(
             'Federation Directory',
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 15,
               fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimary,
+              color: tokens.textPrimary,
               letterSpacing: 0.2,
             ),
           ),
         ),
         Row(
           children: [
-            Expanded(child: _buildBentoPortalTile(context, hubItems[0])),
+            Expanded(
+              child: _buildBentoPortalTile(context, tokens, hubItems[0]),
+            ),
             const SizedBox(width: 14),
-            Expanded(child: _buildBentoPortalTile(context, hubItems[1])),
+            Expanded(
+              child: _buildBentoPortalTile(context, tokens, hubItems[1]),
+            ),
           ],
         ),
         const SizedBox(height: 14),
         Row(
           children: [
-            Expanded(child: _buildBentoPortalTile(context, hubItems[2])),
+            Expanded(
+              child: _buildBentoPortalTile(context, tokens, hubItems[2]),
+            ),
             const SizedBox(width: 14),
-            Expanded(child: _buildBentoPortalTile(context, hubItems[3])),
+            Expanded(
+              child: _buildBentoPortalTile(context, tokens, hubItems[3]),
+            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildBentoPortalTile(BuildContext context, _HubItem item) {
+  Widget _buildBentoPortalTile(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    _HubItem item,
+  ) {
     return TactilePressWrapper(
       onTap: () => _navigateFromDiscover(context, item.route),
       semanticLabel: item.title,
       child: Container(
-        height: 132,
+        height: 126,
         decoration: BoxDecoration(
-          color: Colors.transparent,
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: const Color(0x38FFFFFF),
+            color: tokens.cardBorder,
             width: 1.0,
           ),
-          boxShadow: const [],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(15),
           child: Stack(
             children: [
-              // Per-tile 100% crystal-clear artwork & compact bottom-third readability gradient (y: 0.62 to 1.0)
               Positioned.fill(
                 child: IgnorePointer(
                   child: Stack(
@@ -1142,16 +1713,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         alignment: item.bgAlignment,
                         excludeFromSemantics: true,
                       ),
-                      const DecoratedBox(
+                      DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: [0.0, 0.62, 1.0],
+                            stops: const [0.0, 0.50, 1.0],
                             colors: [
-                              Color(0x00000000),
-                              Color(0x00000000),
-                              Color(0x99000000),
+                              tokens.scrimBase.withValues(alpha: 0.08),
+                              tokens.scrimBase.withValues(alpha: 0.34),
+                              tokens.scrimBase.withValues(alpha: 0.88),
                             ],
                           ),
                         ),
@@ -1160,8 +1731,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   ),
                 ),
               ),
-              // Specular top-edge hairline
-              const Positioned(
+              Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
@@ -1170,29 +1740,26 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        Color(0x00DAE2EB),
-                        Color(0x40DAE2EB),
-                        Color(0x00DAE2EB),
+                        tokens.cardTopHairline.withValues(alpha: 0.0),
+                        tokens.cardTopHairline,
+                        tokens.cardTopHairline.withValues(alpha: 0.0),
                       ],
-                      stops: [0.0, 0.5, 1.0],
                     ),
                   ),
                 ),
               ),
-              // Clean bold title ONLY — zero category pills, zero subtexts, zero extra icons
               Positioned(
                 left: 12,
                 right: 12,
                 bottom: 12,
                 child: Text(
                   item.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontWeight: FontWeight.w800,
                     fontSize: 14.5,
-                    color: AppTheme.textPure,
+                    color: tokens.textPure,
                     letterSpacing: -0.1,
-                    shadows: AppTheme.crystalTextShadows,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1205,12 +1772,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
-  Widget _buildLiveMatchesSection(BuildContext context, List<dynamic> liveMatches) {
+  Widget _buildLiveMatchesSection(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    List<dynamic> liveMatches,
+  ) {
     return _FramedDirectorySection(
       title: 'Live Matches',
       icon: Icons.sensors_rounded,
-      accentColor: AppTheme.primaryAccent,
-      leadingBadge: const PulseIndicator(size: 8.0),
+      accentColor: tokens.combatCrimson,
+      leadingBadge: const PulseIndicator(),
       child: Column(
         children: liveMatches.map((m) {
           final match = m as Map<String, dynamic>;
@@ -1234,8 +1805,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           final scoreB = match['scoreB'] ?? 0;
           final tableNumber = match['tableNumber'] ?? match['tableName'];
 
-          return ElevatedActionCard(
+          return ForgedSurfaceCard(
             margin: const EdgeInsets.only(bottom: 8),
+            borderRadius: AppTheme.radiusMedium,
             onTap: () {
               if (matchId != null) {
                 context.push('/matches/$matchId/live', extra: match);
@@ -1243,7 +1815,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             },
             semanticLabel:
                 'Live match: $athleteA versus $athleteB, score $scoreA to $scoreB',
-            borderColor: AppTheme.primaryAccent.withValues(alpha: 0.4),
+            borderColor: tokens.combatCrimson.withValues(alpha: 0.45),
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1251,15 +1823,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    StatusChip.live(
-                      label: status.toString(),
-                    ),
+                    StatusChip.live(label: status.toString()),
                     if (tableNumber != null)
                       Text(
                         'Table $tableNumber',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1270,47 +1840,49 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        athleteA.toString(),
-                        style: const TextStyle(
+                      child: StaticSafeNameText(
+                        athleteA,
+                        maxLines: 1,
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                        border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
                       ),
-                      child: Text(
-                        '$scoreA  -  $scoreB',
-                        style: const TextStyle(
+                      decoration: BoxDecoration(
+                        color: tokens.canvas,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
+                        border: Border.all(color: tokens.cardBorder, width: 1),
+                      ),
+                      child: TabularMetricText(
+                        '$scoreA - $scoreB',
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          color: AppTheme.secondaryAccent,
+                          color: tokens.primaryAccent,
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
                     Expanded(
-                      child: Text(
-                        athleteB.toString(),
+                      child: StaticSafeNameText(
+                        athleteB,
+                        maxLines: 1,
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
@@ -1323,8 +1895,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
+  /// Bulletins section preserving confirmed shortcut mapping:
+  /// - In `ALL` (`showAll: false`): `Bulletins -> View All` switches in-place to
+  ///   `DiscoverCategory.announcements`, revealing `Notifications >`.
+  /// - In `ANNOUNCEMENTS` (`showAll: true`): exposes `Notifications >` shortcut
+  ///   to `/notifications` plus direct link to `/announcements`.
   Widget _buildAnnouncementsSection(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     List<dynamic> announcements, {
     required bool showAll,
   }) {
@@ -1334,11 +1912,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return _FramedDirectorySection(
       title: 'Bulletins',
       icon: Icons.campaign_outlined,
-      accentColor: AppTheme.secondaryAccent,
-      actionLabel: showAll ? 'All Bulletins' : 'View All',
+      accentColor: tokens.primaryAccent,
+      actionLabel: showAll ? 'Notifications' : 'View All',
+      actionKey: showAll
+          ? const ValueKey<String>('discover_bulletins_notifications_action')
+          : const ValueKey<String>('discover_bulletins_view_all_action'),
       onActionTap: () {
         if (showAll) {
-          context.push('/announcements');
+          context.push('/notifications');
         } else {
           _selectCategory(DiscoverCategory.announcements);
         }
@@ -1346,80 +1927,109 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       child: displayed.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.campaign_outlined,
-              accentColor: AppTheme.secondaryAccent,
-              title: 'No bulletins yet',
-              actionLabel: 'Bulletins',
+              accentColor: tokens.primaryAccent,
+              title: 'No federation bulletins yet',
+              actionLabel: 'All Bulletins',
               onAction: () => context.push('/announcements'),
             )
           : Column(
-              children: displayed.map((a) {
-                final ann = a as Map<String, dynamic>;
-                final isPinned = ann['isPinned'] == true;
-                final title = ann['title'] ?? 'Announcement';
-                final body = ann['body'] ?? '';
+              children: [
+                ...displayed.map((a) {
+                  final ann = a as Map<String, dynamic>;
+                  final isPinned = ann['isPinned'] == true;
+                  final title = ann['title'] ?? 'Announcement';
+                  final body = ann['body'] ?? '';
 
-                return ElevatedActionCard(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  onTap: () => _showAnnouncementDetailModal(context, ann),
-                  semanticLabel: 'Bulletin: $title',
-                  borderColor: isPinned
-                      ? AppTheme.secondaryAccent.withValues(alpha: 0.4)
-                      : AppTheme.border,
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            isPinned ? Icons.push_pin : Icons.campaign_outlined,
-                            color: isPinned
-                                ? AppTheme.secondaryAccent
-                                : AppTheme.primaryAccent,
-                            size: 15,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              title.toString(),
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                color: AppTheme.textPrimary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                  return ForgedSurfaceCard(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    borderRadius: AppTheme.radiusMedium,
+                    onTap: () =>
+                        _showAnnouncementDetailModal(context, tokens, ann),
+                    semanticLabel: 'Bulletin: $title',
+                    borderColor: isPinned
+                        ? tokens.primaryAccent.withValues(alpha: 0.45)
+                        : tokens.cardBorder,
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              isPinned
+                                  ? Icons.push_pin
+                                  : Icons.campaign_outlined,
+                              color: isPinned
+                                  ? tokens.primaryAccent
+                                  : tokens.combatCrimson,
+                              size: 15,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: StaticSafeNameText(
+                                title.toString(),
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  color: tokens.textPrimary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          if (isPinned)
-                            const StatusChip.warning(
-                              label: 'PINNED',
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        body.toString(),
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontBody,
-                          color: AppTheme.textSecondary,
-                          fontSize: 12.5,
-                          height: 1.35,
+                            if (isPinned)
+                              const StatusChip.warning(label: 'PINNED'),
+                          ],
                         ),
-                        maxLines: showAll ? 5 : 2,
-                        overflow: TextOverflow.ellipsis,
+                        const SizedBox(height: 6),
+                        Text(
+                          body.toString(),
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontBody,
+                            color: tokens.textSecondary,
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
+                          maxLines: showAll ? 5 : 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                if (showAll) ...[
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => context.push('/announcements'),
+                      icon: Icon(
+                        Icons.article_outlined,
+                        size: 15,
+                        color: tokens.primaryAccent,
                       ),
-                    ],
+                      label: Text(
+                        'Full Bulletin Archive',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.primaryAccent,
+                        ),
+                      ),
+                    ),
                   ),
-                );
-              }).toList(),
+                ],
+              ],
             ),
     );
   }
 
   void _showAnnouncementDetailModal(
-      BuildContext context, Map<String, dynamic> ann) {
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> ann,
+  ) {
     final title = ann['title'] ?? 'Federation Bulletin';
     final body = ann['body'] ?? '';
     final isPinned = ann['isPinned'] == true;
@@ -1436,9 +2046,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         onPrimaryAction: () => Navigator.of(ctx).pop(),
         child: Text(
           body.toString(),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontBody,
-            color: AppTheme.textSecondary,
+            color: tokens.textSecondary,
             fontSize: 13.5,
             height: 1.5,
           ),
@@ -1449,6 +2059,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Widget _buildUpcomingTournamentsSection(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     List<dynamic> tournaments, {
     required bool showAll,
   }) {
@@ -1457,15 +2068,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return _FramedDirectorySection(
       title: 'Tournaments',
       icon: Icons.emoji_events_outlined,
-      accentColor: AppTheme.primaryAccent,
+      accentColor: tokens.combatCrimson,
       actionLabel: 'All Events',
+      actionKey: const ValueKey<String>('discover_tournaments_all_events_action'),
       onActionTap: () => _navigateFromDiscover(context, '/tournaments'),
       child: displayed.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.emoji_events_outlined,
-              accentColor: AppTheme.secondaryAccent,
+              accentColor: tokens.primaryAccent,
               title: 'No upcoming tournaments',
-              actionLabel: 'Explore',
+              actionLabel: 'All Events',
               onAction: () => _navigateFromDiscover(context, '/tournaments'),
             )
           : Column(
@@ -1473,6 +2085,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 displayed.length,
                 (idx) => _buildTournamentCard(
                   context,
+                  tokens,
                   displayed[idx] as Map<String, dynamic>,
                   isLast: idx == displayed.length - 1,
                 ),
@@ -1482,8 +2095,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   }
 
   Widget _buildTournamentCard(
-      BuildContext context, Map<String, dynamic> tournament,
-      {bool isLast = false}) {
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> tournament, {
+    bool isLast = false,
+  }) {
     final id = tournament['id'];
     final name = tournament['name'] ?? 'Tournament';
     final status = tournament['status'] ?? 'UPCOMING';
@@ -1497,9 +2113,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         ? tournament['startDate'].toString().split('T').first
         : null;
 
-    return ElevatedActionCard(
+    return ForgedSurfaceCard(
       margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
-      slashVariant: const CrystalSlashVariant.sequentialRow(1),
+      borderRadius: AppTheme.radiusMedium,
       onTap: () {
         if (id != null) {
           context.push('/tournament/$id');
@@ -1515,14 +2131,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                  color: const Color(0x80E23B3B), width: 1.0),
+                color: tokens.primaryAccent.withValues(alpha: 0.55),
+                width: 1.0,
+              ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.emoji_events_outlined,
-              color: AppTheme.primaryAccent,
+              color: tokens.primaryAccent,
               size: 19,
             ),
           ),
@@ -1531,23 +2149,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                StaticSafeNameText(
                   name.toString(),
-                  style: const TextStyle(
+                  maxLines: 2,
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Text(
                   startDate != null ? '$location • $startDate' : location,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                     fontSize: 11.5,
                   ),
                   maxLines: 1,
@@ -1562,7 +2179,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             compact: true,
           ),
           const SizedBox(width: 4),
-          const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 18),
+          Icon(Icons.chevron_right, color: tokens.textMuted, size: 18),
         ],
       ),
     );
@@ -1570,43 +2187,70 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Widget _buildVenuesSection(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     List<Map<String, dynamic>> venues, {
     required bool showAll,
+    String? regionLabel,
   }) {
     final displayed = showAll ? venues : venues.take(3).toList();
+    final title = regionLabel != null && regionLabel.isNotEmpty
+        ? 'Training Venues · $regionLabel'
+        : 'Training Venues';
 
     return _FramedDirectorySection(
-      title: 'Training Venues',
+      title: title,
       icon: Icons.storefront_outlined,
-      accentColor: AppTheme.success,
+      accentColor: tokens.combatSteelBlue,
       actionLabel: 'Directory',
+      actionKey: const ValueKey<String>('discover_venues_directory_action'),
       onActionTap: () => _navigateFromDiscover(context, '/venues'),
       child: displayed.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.storefront_outlined,
-              accentColor: AppTheme.secondaryAccent,
-              title: 'No venues listed yet',
-              actionLabel: 'Venues',
-              onAction: () => _navigateFromDiscover(context, '/venues'),
+              accentColor: tokens.combatSteelBlue,
+              title: regionLabel != null && regionLabel.isNotEmpty
+                  ? 'No venues listed in $regionLabel yet'
+                  : 'No venues listed yet',
+              actionLabel:
+                  regionLabel != null && regionLabel.isNotEmpty
+                      ? 'All Regions'
+                      : 'Directory',
+              onAction: regionLabel != null && regionLabel.isNotEmpty
+                  ? _clearAttributeFilters
+                  : () => _navigateFromDiscover(context, '/venues'),
             )
           : Column(
               children: displayed
-                  .map((v) => _buildVenueCard(context, v))
+                  .map((v) => _buildVenueCard(context, tokens, v))
                   .toList(),
             ),
     );
   }
 
-  Widget _buildVenueCard(BuildContext context, Map<String, dynamic> venue) {
+  Widget _buildVenueCard(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> venue,
+  ) {
     final id = venue['id'];
     final name = venue['name'] ?? 'Training Venue';
-    final city = venue['city'] ?? 'Pakistan';
-    final tableCount = venue['tableCount'] ?? venue['tablesCount'] ?? 1;
-    final isVerified = venue['isVerified'] == true;
+    final location = ArmSphereFormatters.formatPublicLocation(
+      city: venue['city']?.toString(),
+      province: venue['province']?.toString(),
+      fallback: 'Pakistan',
+    );
+    final rawTableCount = venue['tableCount'] ?? venue['tablesCount'];
+    final int? tableCount = (rawTableCount as num?)?.toInt();
+    final isVerified = venue['isVerified'] == true ||
+        (venue['verificationStatus'] ?? '').toString().toUpperCase() ==
+            'VERIFIED';
+    final metaLine = tableCount != null && tableCount > 0
+        ? '$location • $tableCount Table${tableCount == 1 ? '' : 's'}'
+        : location;
 
-    return ElevatedActionCard(
+    return ForgedSurfaceCard(
       margin: const EdgeInsets.only(bottom: 8),
-      slashVariant: const CrystalSlashVariant.sequentialRow(2),
+      borderRadius: AppTheme.radiusMedium,
       onTap: () {
         if (id != null) {
           context.push('/venues/$id');
@@ -1614,7 +2258,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           context.push('/venues');
         }
       },
-      semanticLabel: 'Venue: $name in $city',
+      semanticLabel: 'Venue: $name in $location',
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
@@ -1622,14 +2266,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                  color: const Color(0x73D4AF37), width: 1.0),
+                color: isVerified
+                    ? tokens.combatSteelBlue.withValues(alpha: 0.65)
+                    : tokens.cardBorder,
+                width: 1.0,
+              ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.storefront_outlined,
-              color: AppTheme.secondaryAccent,
+              color:
+                  isVerified ? tokens.combatSteelBlue : tokens.textSecondary,
               size: 19,
             ),
           ),
@@ -1641,23 +2290,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
+                      child: StaticSafeNameText(
                         name.toString(),
-                        style: const TextStyle(
+                        maxLines: 1,
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (isVerified) ...[
                       const SizedBox(width: 5),
-                      const Icon(
+                      Icon(
                         Icons.verified,
-                        color: AppTheme.secondaryAccent,
+                        color: tokens.combatSteelBlue,
                         size: 14,
                       ),
                     ],
@@ -1665,17 +2313,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '$city • $tableCount Table${tableCount == 1 ? '' : 's'}',
-                  style: const TextStyle(
+                  metaLine,
+                  style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                     fontSize: 11.5,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 18),
+          Icon(Icons.chevron_right, color: tokens.textMuted, size: 18),
         ],
       ),
     );
@@ -1683,6 +2333,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Widget _buildTopAthletesSection(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     List<dynamic> topAthletes, {
     required bool showAll,
   }) {
@@ -1691,14 +2342,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return _FramedDirectorySection(
       title: 'Top Rankings',
       icon: Icons.leaderboard_outlined,
-      accentColor: AppTheme.secondaryAccent,
+      accentColor: tokens.primaryAccent,
       actionLabel: 'Full Rankings',
+      actionKey: const ValueKey<String>('discover_rankings_full_action'),
       onActionTap: () => context.push('/rankings'),
       child: displayed.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.leaderboard_outlined,
-              accentColor: AppTheme.secondaryAccent,
-              title: 'Rankings initializing',
+              accentColor: tokens.primaryAccent,
+              title: 'No ranked athletes available yet',
               actionLabel: 'Standings',
               onAction: () => context.push('/rankings'),
             )
@@ -1707,6 +2359,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 displayed.length,
                 (idx) => _buildAthleteRankingCard(
                   context,
+                  tokens,
                   displayed[idx] as Map<String, dynamic>,
                   idx,
                   isLast: idx == displayed.length - 1,
@@ -1718,6 +2371,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   Widget _buildAthleteRankingCard(
     BuildContext context,
+    ArmSphereThemeTokens tokens,
     Map<String, dynamic> athlete,
     int idx, {
     bool isLast = false,
@@ -1725,19 +2379,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final athleteId = athlete['athleteId'] ?? athlete['id'];
     final rank = athlete['rank'] ?? (idx + 1);
     final name = athlete['displayName'] ?? 'Athlete';
-    final division =
-        athlete['division'] ?? athlete['weightClass'] ?? 'Open';
+    final division = athlete['division'] ?? athlete['weightClass'] ?? 'Open';
     final elo = athlete['eloRating'] ?? 1200;
 
-    return ElevatedActionCard(
+    return ForgedSurfaceCard(
       margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
-      backgroundColor: Colors.transparent,
       borderRadius: 14,
-      slashVariant: CrystalSlashVariant.sequentialRow(idx),
       borderColor: idx == 0
-          ? const Color(0x73D4AF37)
-          : const Color(0x38FFFFFF),
-      boxShadow: const [],
+          ? tokens.primaryAccent.withValues(alpha: 0.55)
+          : tokens.cardBorder,
       onTap: () {
         if (athleteId != null) {
           context.push('/athlete/$athleteId');
@@ -1745,10 +2395,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           context.push('/rankings');
         }
       },
-      semanticLabel:
-          'Rank $rank: $name, $division division, $elo ELO',
-      padding:
-          const EdgeInsets.fromLTRB(12, 11, 8, 11),
+      semanticLabel: 'Rank $rank: $name, $division division, $elo ELO',
+      padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
       child: Row(
         children: [
           Container(
@@ -1756,22 +2404,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: idx < 3
-                    ? const Color(0x73D4AF37)
-                    : const Color(0x38FFFFFF),
+                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                    : tokens.cardBorder,
                 width: 1.0,
               ),
             ),
-            child: Text(
+            child: TabularMetricText(
               '#$rank',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
-                color: idx < 3
-                    ? AppTheme.secondaryAccent
-                    : AppTheme.textSecondary,
+                color: idx < 3 ? tokens.primaryAccent : tokens.textSecondary,
                 fontWeight: FontWeight.bold,
                 fontSize: 11.5,
               ),
@@ -1782,11 +2428,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ChampionshipNameMarquee(
-                  text: name.toString(),
-                  style: const TextStyle(
+                StaticSafeNameText(
+                  name.toString(),
+                  maxLines: 1,
+                  style: TextStyle(
                     fontFamily: AppTheme.fontBody,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                     fontWeight: FontWeight.bold,
                     fontSize: 14.5,
                   ),
@@ -1794,9 +2441,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 const SizedBox(height: 2),
                 Text(
                   division.toString().toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                     fontSize: 10.5,
                     letterSpacing: 0.4,
                   ),
@@ -1806,37 +2453,33 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ),
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: idx == 0
-                    ? const Color(0x73D4AF37)
-                    : const Color(0x5238BDF8),
+                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                    : tokens.combatSteelBlue.withValues(alpha: 0.45),
                 width: 1.0,
               ),
             ),
-            child: Text(
+            child: TabularMetricText(
               '$elo ELO',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.w800,
                 fontSize: 11,
                 color: idx == 0
-                    ? AppTheme.goldPrimary
-                    : AppTheme.info,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                    ? tokens.primaryAccent
+                    : tokens.combatSteelBlue,
               ),
             ),
           ),
           const SizedBox(width: 3),
-          const Icon(
+          Icon(
             Icons.chevron_right,
-            color: AppTheme.textMuted,
+            color: tokens.textMuted,
             size: 16,
           ),
         ],
@@ -1845,15 +2488,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   }
 
   Widget _buildRecentMatchesSection(
-      BuildContext context, List<dynamic> recentMatches) {
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    List<dynamic> recentMatches,
+  ) {
     return _FramedDirectorySection(
-      title: 'Recent Matches',
+      title: 'Recent Sanctioned Bouts',
       icon: Icons.history_rounded,
-      accentColor: AppTheme.success,
+      accentColor: tokens.semanticEmerald,
       child: recentMatches.isEmpty
-          ? const _CompactEmptyBanner(
+          ? _CompactEmptyBanner(
               icon: Icons.history_rounded,
-              accentColor: AppTheme.textSecondary,
+              accentColor: tokens.textSecondary,
               title: 'No recent match results',
             )
           : Column(
@@ -1900,8 +2546,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         ? venueName
                         : '${ArmSphereFormatters.formatArmLabel(arm)} • $teamSummary');
 
-                return ElevatedActionCard(
+                return ForgedSurfaceCard(
                   margin: const EdgeInsets.only(bottom: 8),
+                  borderRadius: AppTheme.radiusMedium,
                   onTap: () {
                     if (matchId != null) {
                       context.push('/matches/$matchId/live', extra: match);
@@ -1917,20 +2564,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
-                            child: ChampionshipNameMarquee(
-                              text: '$athleteA vs $athleteB',
-                              style: const TextStyle(
+                            child: StaticSafeNameText(
+                              '$athleteA vs $athleteB',
+                              maxLines: 2,
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
-                                color: AppTheme.textPrimary,
+                                color: tokens.textPrimary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13.5,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const StatusChip.success(
-                            label: 'FINAL',
-                          ),
+                          const StatusChip.success(label: 'FINAL'),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -1942,19 +2588,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                               contextLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontBody,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                                 fontSize: 11,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
+                          TabularMetricText(
                             scoreLabel,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
-                              color: AppTheme.success,
+                              color: tokens.semanticEmerald,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -1975,13 +2621,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SkeletonPlaceholder(height: 180),
+          const SkeletonPlaceholder(height: 170),
           const SizedBox(height: AppTheme.space16),
-          const SkeletonPlaceholder(height: 150),
+          const SkeletonPlaceholder(height: 140),
           const SizedBox(height: AppTheme.space16),
           ...List.generate(
             3,
-            (idx) => const Padding(
+            (_) => const Padding(
               padding: EdgeInsets.only(bottom: AppTheme.space8),
               child: SkeletonPlaceholder(height: 72),
             ),
@@ -1991,16 +2637,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     );
   }
 
-  Widget _buildErrorState(Object error, VoidCallback onRetry) {
+  Widget _buildErrorState(
+    ArmSphereThemeTokens tokens,
+    Object error,
+    VoidCallback onRetry,
+  ) {
     return _FramedDirectorySection(
       title: 'Connection Interrupted',
       icon: Icons.error_outline,
-      accentColor: AppTheme.primaryAccent,
+      accentColor: tokens.combatCrimson,
       actionLabel: 'Retry',
       onActionTap: onRetry,
       child: _CompactEmptyBanner(
         icon: Icons.wifi_off_rounded,
-        accentColor: AppTheme.primaryAccent,
+        accentColor: tokens.combatCrimson,
         title: 'Failed to load Discover Feed',
         actionLabel: 'Retry',
         onAction: onRetry,
@@ -2009,24 +2659,128 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   }
 }
 
+class _DiscoverAttributePill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isActive;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _DiscoverAttributePill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.isActive,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive
+              ? accentColor.withValues(alpha: 0.18)
+              : tokens.cardSurface.withValues(alpha: 0.88),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isActive ? accentColor : tokens.cardBorder,
+            width: isActive ? 1.2 : 1.0,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 13,
+              color: isActive ? accentColor : tokens.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: isActive ? tokens.textPure : tokens.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetOptionChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color accentColor;
+  final VoidCallback onTap;
+
+  const _SheetOptionChip({
+    required this.label,
+    required this.selected,
+    required this.accentColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? accentColor.withValues(alpha: 0.20)
+              : tokens.cardSurface,
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          border: Border.all(
+            color: selected ? accentColor : tokens.cardBorder,
+            width: selected ? 1.3 : 1.0,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: AppTheme.fontDisplay,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: selected ? tokens.textPure : tokens.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Framed container card that visually separates each Discover section
-/// with a distinct border, elevated header bar, and internal padding.
+/// using dynamic dual-theme tokens and opaque obsidian matte surfaces.
 class _FramedDirectorySection extends StatelessWidget {
   final String title;
-  final String? subtitle;
   final IconData icon;
   final Color accentColor;
   final String? actionLabel;
+  final Key? actionKey;
   final VoidCallback? onActionTap;
   final Widget? leadingBadge;
   final Widget child;
 
   const _FramedDirectorySection({
     required this.title,
-    this.subtitle,
     required this.icon,
     required this.accentColor,
     this.actionLabel,
+    this.actionKey,
     this.onActionTap,
     this.leadingBadge,
     required this.child,
@@ -2034,21 +2788,24 @@ class _FramedDirectorySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
-      decoration: AppTheme.machinedTitaniumDecoration(radius: 18),
+      decoration: BoxDecoration(
+        color: tokens.cardSurface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Section Header Bar (Clean single-line heading, no verbose subtitle)
           Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 12, 11),
-            decoration: const BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.vertical(
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(17),
               ),
               border: Border(
-                bottom: BorderSide(color: Color(0x22FFFFFF), width: 1.0),
+                bottom: BorderSide(color: tokens.cardBorder, width: 1.0),
               ),
             ),
             child: Row(
@@ -2060,7 +2817,7 @@ class _FramedDirectorySection extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.transparent,
+                      color: tokens.canvas,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: accentColor.withValues(alpha: 0.55),
@@ -2076,11 +2833,11 @@ class _FramedDirectorySection extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
+                      color: tokens.textPrimary,
                       letterSpacing: 0.2,
                     ),
                   ),
@@ -2088,6 +2845,7 @@ class _FramedDirectorySection extends StatelessWidget {
                 if (actionLabel != null && onActionTap != null) ...[
                   const SizedBox(width: 8),
                   InkWell(
+                    key: actionKey,
                     onTap: onActionTap,
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                     child: Container(
@@ -2096,12 +2854,11 @@ class _FramedDirectorySection extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                        color: tokens.canvas,
+                        borderRadius:
+                            BorderRadius.circular(AppTheme.radiusSmall),
                         border: Border.all(
-                          color: accentColor == AppTheme.secondaryAccent
-                              ? const Color(0x73D4AF37)
-                              : accentColor.withValues(alpha: 0.55),
+                          color: accentColor.withValues(alpha: 0.55),
                           width: 1.0,
                         ),
                       ),
@@ -2131,7 +2888,6 @@ class _FramedDirectorySection extends StatelessWidget {
               ],
             ),
           ),
-          // Section Content Body
           Padding(
             padding: const EdgeInsets.all(12),
             child: child,
@@ -2142,12 +2898,11 @@ class _FramedDirectorySection extends StatelessWidget {
   }
 }
 
-/// Compact empty-state row (single-line heading + optional action pill, zero verbose filler text)
+/// Compact empty-state row with single-line heading + optional action pill.
 class _CompactEmptyBanner extends StatelessWidget {
   final IconData icon;
   final Color accentColor;
   final String title;
-  final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -2155,104 +2910,98 @@ class _CompactEmptyBanner extends StatelessWidget {
     required this.icon,
     required this.accentColor,
     required this.title,
-    this.subtitle,
     this.actionLabel,
     this.onAction,
   });
 
   @override
   Widget build(BuildContext context) {
-    final BorderRadius bannerRadius = BorderRadius.circular(14);
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       width: double.infinity,
-      decoration: AppTheme.recessedObsidianWellDecoration(radius: 14),
-      child: CrystalSlashWrapper.sequentialRow(
-        rowIndex: title.hashCode % 4,
-        borderRadius: bannerRadius,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: tokens.canvas,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: tokens.cardSurface,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: accentColor.withValues(alpha: 0.45),
+                width: 1.0,
+              ),
+            ),
+            child: Icon(icon, color: accentColor, size: 16),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.bold,
+                fontSize: 12.5,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 8),
+            InkWell(
+              onTap: onAction,
+              borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(9),
+                  color: tokens.cardSurface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   border: Border.all(
-                    color: accentColor.withValues(alpha: 0.45),
+                    color: accentColor.withValues(alpha: 0.55),
                     width: 1.0,
                   ),
                 ),
-                child: Icon(icon, color: accentColor, size: 16),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                    color: AppTheme.textPrimary,
-                    shadows: AppTheme.crystalTextShadows,
-                  ),
-                ),
-              ),
-              if (actionLabel != null && onAction != null) ...[
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: onAction,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                      border: Border.all(
-                        color: accentColor.withValues(alpha: 0.55),
-                        width: 1.0,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      actionLabel!,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                        color: accentColor,
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          actionLabel!,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                            color: accentColor,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 9,
-                          color: accentColor,
-                        ),
-                      ],
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 9,
+                      color: accentColor,
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-/// Helper model for Federation Hub quick portal tiles
 class _HubItem {
   final String title;
   final String subtitle;
-  final String tag;
   final IconData icon;
   final Color color;
   final String route;
@@ -2262,7 +3011,6 @@ class _HubItem {
   _HubItem({
     required this.title,
     required this.subtitle,
-    required this.tag,
     required this.icon,
     required this.color,
     required this.route,

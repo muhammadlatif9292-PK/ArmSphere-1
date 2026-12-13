@@ -29,6 +29,9 @@ import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../models/physical_biometrics.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
+import '../../sharing/models/share_card_models.dart';
+import '../../sharing/widgets/share_card_preview_sheet.dart';
+import '../../sharing/widgets/shareable_fighter_card_widget.dart';
 import 'athlete_screens.dart' show ArmSwitchEloCard;
 
 class PublicAthleteProfileScreen extends ConsumerWidget {
@@ -93,11 +96,39 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
       topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
       midScrimOpacity: tokens.isForgedMythic ? 0.76 : 0.68,
       bottomScrimOpacity: 0.94,
-      appBar: const MythicAppBar(
-        leading: CrystalBackButton(),
+      appBar: MythicAppBar(
+        leading: const CrystalBackButton(),
         title: 'Athlete Dossier',
         actions: [
-          CrystalHomeButton(),
+          if (profileAsync.valueOrNull != null)
+            CrystalIconPillButton(
+              key: const ValueKey<String>('public_profile_share_card_btn'),
+              icon: Icons.ios_share_rounded,
+              iconColor: tokens.primaryAccent,
+              tooltip: 'Share Fighter Card',
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                final p = profileAsync.valueOrNull!;
+                final cardData = ShareableFighterCardData.fromProfile(p);
+                final publicUrl = PublicShareLinkConfig.active
+                    .buildAthleteProfileUrl(cardData.publicAthleteId);
+                ShareCardPreviewSheet.show(
+                  context: context,
+                  sheetTitle: 'SHARE FIGHTER CARD',
+                  fileBaseName: 'armsphere_fighter_${cardData.handle}',
+                  shareCaption:
+                      '${cardData.displayName} (${cardData.handle}) on ArmSphere',
+                  copyableUrl: publicUrl,
+                  fallbackCopyLabel: 'Copy Handle',
+                  fallbackCopyText: cardData.handle,
+                  cardBuilder: (style) => ShareableFighterCardWidget(
+                    data: cardData,
+                    style: style,
+                  ),
+                );
+              },
+            ),
+          const CrystalHomeButton(),
         ],
       ),
       body: SafeArea(
@@ -986,13 +1017,14 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          ChampionshipNameMarquee(
-                                            name: 'vs. $opponentName',
-                                            style: const TextStyle(
+                                          StaticSafeNameText(
+                                            text: 'vs. $opponentName',
+                                            maxLines: 2,
+                                            style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontWeight: FontWeight.bold,
                                               fontSize: 14,
-                                              color: AppTheme.textPrimary,
+                                              color: ArmSphereThemeTokens.of(context).textPrimary,
                                             ),
                                           ),
                                           const SizedBox(height: 2),

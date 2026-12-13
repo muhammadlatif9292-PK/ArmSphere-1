@@ -10,9 +10,11 @@ import '../../../core/config/map_config.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/mythic_typography.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/radar_provider.dart';
 import '../widgets/drop_beacon_sheet.dart';
@@ -63,9 +65,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
   /// never the panned map camera center.
   LatLng? get _distanceOrigin => _userGpsLocation ?? _savedHomeLocation;
 
-  // Anti-loop guards preventing infinite Carousel <-> Map feedback loops.
+  // Anti-loop & debounce guards preventing infinite Carousel <-> Map feedback
+  // loops and cancelling stale camera flights cleanly.
   bool _isAnimatingCamera = false;
   bool _suppressCarouselPageChange = false;
+  int _cameraAnimGeneration = 0;
+  Timer? _carouselSyncDebounce;
   AnimationController? _cameraAnimController;
 
   @override
@@ -90,16 +95,34 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
 
   @override
   void dispose() {
+    _carouselSyncDebounce?.cancel();
+    _cameraAnimGeneration++;
     _cameraAnimController?.dispose();
     _carouselController.dispose();
     super.dispose();
   }
 
-  /// Smooth animated map camera transition that suppresses feedback loops while flying.
+  /// Smooth animated map camera transition that cancels stale flights cleanly,
+  /// honors ReducedMotion, and suppresses feedback loops while flying.
   void _animatedMapMove(LatLng destLocation, double destZoom) {
-    if (!_mapReady) return;
+    if (!_mapReady || !mounted) return;
+    _cameraAnimGeneration++;
+    final int generation = _cameraAnimGeneration;
+
     _cameraAnimController?.stop();
     _cameraAnimController?.dispose();
+    _cameraAnimController = null;
+
+    if (ReducedMotion.isReduced(context)) {
+      _isAnimatingCamera = false;
+      _currentCenter = destLocation;
+      _mapController.move(destLocation, destZoom);
+      ref.read(radarProvider.notifier).scheduleViewportFetch(
+            _mapController.camera.visibleBounds,
+            referenceCenter: _distanceOrigin,
+          );
+      return;
+    }
 
     final startCenter = _mapController.camera.center;
     final startZoom = _mapController.camera.zoom;
@@ -115,7 +138,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     final zoomTween = Tween<double>(begin: startZoom, end: destZoom);
 
     final controller = AnimationController(
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 380),
       vsync: this,
     );
     _cameraAnimController = controller;
@@ -127,7 +150,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
 
     _isAnimatingCamera = true;
     controller.addListener(() {
-      if (!mounted) return;
+      if (!mounted || generation != _cameraAnimGeneration) return;
       _mapController.move(
         LatLng(latTween.evaluate(animation), lngTween.evaluate(animation)),
         zoomTween.evaluate(animation),
@@ -135,6 +158,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     });
 
     controller.addStatusListener((status) {
+      if (generation != _cameraAnimGeneration) return;
       if (status == AnimationStatus.completed ||
           status == AnimationStatus.dismissed) {
         _isAnimatingCamera = false;
@@ -195,8 +219,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
+        if (_savedHomeLocation != null) {
+          _animatedMapMove(_savedHomeLocation!, 11.5);
+        }
         _showLocationPermissionToast(
-          'Location services are disabled. Enable GPS to center on your position.',
+          _savedHomeLocation != null
+              ? 'Location services are disabled. Showing your saved region — pan or search manually.'
+              : 'Location services are disabled. Pan or search the map manually.',
           openLocationSettings: true,
         );
         return;
@@ -209,8 +238,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        if (_savedHomeLocation != null) {
+          _animatedMapMove(_savedHomeLocation!, 11.5);
+        }
         _showLocationPermissionToast(
-          'Location permission is needed to center on you. You can still pan and search manually.',
+          _savedHomeLocation != null
+              ? 'Location permission denied. Showing your saved region — no precise GPS used.'
+              : 'Location permission is needed to center on you. You can still pan and search manually.',
           openLocationSettings: false,
         );
         return;
@@ -425,33 +459,43 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
 
   /// Map -> Carousel sync (scrolls carousel to tapped pin without triggering map bounce).
   void _onPinTapped(RadarPin pin, List<RadarPin> visiblePins) {
+    _carouselSyncDebounce?.cancel();
     ref.read(radarProvider.notifier).selectPin(pin.id);
     final idx = visiblePins.indexWhere((p) => p.id == pin.id);
     if (idx >= 0 && _carouselController.hasClients) {
       _suppressCarouselPageChange = true;
-      _carouselController
-          .animateToPage(
-            idx,
-            duration: const Duration(milliseconds: 280),
-            curve: Curves.easeOutCubic,
-          )
-          .whenComplete(() {
+      if (ReducedMotion.isReduced(context)) {
+        _carouselController.jumpToPage(idx);
         _suppressCarouselPageChange = false;
-      });
+      } else {
+        _carouselController
+            .animateToPage(
+              idx,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            )
+            .whenComplete(() {
+          _suppressCarouselPageChange = false;
+        });
+      }
     }
   }
 
-  /// Carousel -> Map sync (centers map on swiped card without triggering carousel loop).
+  /// Carousel -> Map sync (debounced so rapid swipes cancel stale camera moves).
   void _onCarouselPageChanged(int index, List<RadarPin> visiblePins) {
     if (_suppressCarouselPageChange) return;
     if (index < 0 || index >= visiblePins.length) return;
     final pin = visiblePins[index];
     HapticFeedback.selectionClick();
     ref.read(radarProvider.notifier).selectPin(pin.id);
-    final targetZoom = _mapReady
-        ? _mapController.camera.zoom.clamp(11.5, 15.5)
-        : 13.0;
-    _animatedMapMove(pin.latLng, targetZoom);
+    _carouselSyncDebounce?.cancel();
+    _carouselSyncDebounce = Timer(const Duration(milliseconds: 140), () {
+      if (!mounted) return;
+      final targetZoom = _mapReady
+          ? _mapController.camera.zoom.clamp(11.5, 15.5)
+          : 13.0;
+      _animatedMapMove(pin.latLng, targetZoom);
+    });
   }
 
   void _handlePinPrimaryAction(RadarPin pin) {
@@ -516,8 +560,36 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
     }
   }
 
+  ({String label, IconData icon, Color accent}) _privacyMeta(
+    String visibility,
+    ArmSphereThemeTokens tokens,
+  ) {
+    switch (visibility) {
+      case 'GHOST':
+        return (
+          label: 'GHOST • HIDDEN',
+          icon: Icons.visibility_off_rounded,
+          accent: tokens.semanticAmber,
+        );
+      case 'TRAVEL_ONLY':
+        return (
+          label: 'TRAVEL ONLY • HOME HIDDEN',
+          icon: Icons.flight_takeoff_rounded,
+          accent: tokens.combatSteelBlue,
+        );
+      case 'AREA':
+      default:
+        return (
+          label: 'AREA • ~1 KM APPROX',
+          icon: Icons.shield_outlined,
+          accent: tokens.semanticEmerald,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final radarState = ref.watch(radarProvider);
     final authProfile = ref.watch(authProvider).userProfile;
     final athleteProfile = ref.watch(athleteProfileProvider).valueOrNull;
@@ -531,6 +603,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
         .trim()
         .toUpperCase();
     final isGhostMode = locationVisibility == 'GHOST';
+    final privacyMeta = _privacyMeta(locationVisibility, tokens);
 
     final allVisiblePins = radarState.visiblePins;
     final visiblePins = _personalScopeOnly
@@ -552,7 +625,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
         statusBarBrightness: Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: AppTheme.voidBackground,
+        backgroundColor: tokens.canvas,
         extendBodyBehindAppBar: true,
         extendBody: true,
         body: Stack(
@@ -678,16 +751,17 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppTheme.overlayG6Surface,
+                    color: tokens.appBarSurface,
                     borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
                     border: Border.all(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                      color: tokens.primaryAccent.withValues(alpha: 0.42),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
+                        color: Colors.black.withValues(alpha: 0.50),
                         blurRadius: 16,
                       ),
                     ],
@@ -708,8 +782,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                                       ? Icons.podcasts_rounded
                                       : Icons.radar_rounded,
                                   color: _personalScopeOnly
-                                      ? AppTheme.crimson
-                                      : AppTheme.goldPrimary,
+                                      ? tokens.combatCrimson
+                                      : tokens.primaryAccent,
                                   size: 16,
                                 ),
                                 const SizedBox(width: 6),
@@ -720,37 +794,44 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                                         : 'ARMSPHERE RADAR',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w800,
                                       letterSpacing: 0.8,
-                                      color: AppTheme.textPure,
+                                      color: tokens.textPure,
                                     ),
                                   ),
                                 ),
                                 if (radarState.isLoading) ...[
                                   const SizedBox(width: 8),
-                                  const SizedBox(
+                                  SizedBox(
                                     width: 11,
                                     height: 11,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 1.8,
-                                      color: AppTheme.goldPrimary,
+                                      color: tokens.primaryAccent,
                                     ),
                                   ),
                                 ],
                               ],
                             ),
-                            Text(
-                              _personalScopeOnly
-                                  ? '${visiblePins.length} active personal beacon${visiblePins.length == 1 ? '' : 's'}'
-                                  : '${visiblePins.length} active signal${visiblePins.length == 1 ? '' : 's'} in sector',
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontMono,
-                                fontSize: 10.5,
-                                color: AppTheme.textSecondary,
-                              ),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: TabularMetricText(
+                                    _personalScopeOnly
+                                        ? '${visiblePins.length} active personal beacon${visiblePins.length == 1 ? '' : 's'}'
+                                        : '${visiblePins.length} active signal${visiblePins.length == 1 ? '' : 's'} in sector',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontMono,
+                                      fontSize: 10.5,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -777,9 +858,9 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                               child: Container(
                                 width: 8,
                                 height: 8,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: AppTheme.crimson,
+                                  color: tokens.combatCrimson,
                                 ),
                               ),
                             ),
@@ -789,7 +870,49 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                   ),
                 ),
 
-                // WO-10 Quick Signal-Type Filter Strip (All, Events, Venues, Beacons)
+                // Privacy Mode Clarity Indicator (AREA ~1 km approx / TRAVEL_ONLY / GHOST)
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    key: const ValueKey<String>('radar_privacy_mode_badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: tokens.cardSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: privacyMeta.accent.withValues(alpha: 0.50),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          privacyMeta.icon,
+                          size: 12,
+                          color: privacyMeta.accent,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          privacyMeta.label,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.55,
+                            color: tokens.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Accessible Signal-Type Filter Strip:
+                // Gold = Sanctioned Events, Steel Blue = Verified Venues, Crimson = Live Beacons
                 if (!_personalScopeOnly) ...[
                   const SizedBox(height: 8),
                   SizedBox(
@@ -798,13 +921,14 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                       scrollDirection: Axis.horizontal,
                       children: [
                         _RadarQuickFilterChip(
+                          key: const ValueKey<String>('radar_filter_all'),
                           label: 'All',
                           icon: Icons.radar_rounded,
                           isSelected: radarState.filter.showEvents &&
                               radarState.filter.showVenues &&
                               radarState.filter.showBeacons &&
                               radarState.filter.showAthletes,
-                          accentColor: AppTheme.goldPrimary,
+                          accentColor: tokens.primaryAccent,
                           onTap: () {
                             HapticFeedback.selectionClick();
                             ref.read(radarProvider.notifier).updateFilter(
@@ -820,12 +944,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                         ),
                         const SizedBox(width: 6),
                         _RadarQuickFilterChip(
+                          key: const ValueKey<String>('radar_filter_events'),
                           label: 'Events',
-                          icon: Icons.emoji_events_outlined,
+                          icon: Icons.emoji_events_rounded,
                           isSelected: radarState.filter.showEvents &&
                               !radarState.filter.showVenues &&
                               !radarState.filter.showBeacons,
-                          accentColor: AppTheme.crimson,
+                          accentColor: tokens.primaryAccent,
                           onTap: () {
                             HapticFeedback.selectionClick();
                             ref.read(radarProvider.notifier).updateFilter(
@@ -841,12 +966,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                         ),
                         const SizedBox(width: 6),
                         _RadarQuickFilterChip(
+                          key: const ValueKey<String>('radar_filter_venues'),
                           label: 'Venues',
-                          icon: Icons.storefront_outlined,
+                          icon: Icons.storefront_rounded,
                           isSelected: !radarState.filter.showEvents &&
                               radarState.filter.showVenues &&
                               !radarState.filter.showBeacons,
-                          accentColor: AppTheme.emerald,
+                          accentColor: tokens.combatSteelBlue,
                           onTap: () {
                             HapticFeedback.selectionClick();
                             ref.read(radarProvider.notifier).updateFilter(
@@ -862,12 +988,13 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
                         ),
                         const SizedBox(width: 6),
                         _RadarQuickFilterChip(
+                          key: const ValueKey<String>('radar_filter_beacons'),
                           label: 'Beacons',
-                          icon: Icons.podcasts_rounded,
+                          icon: Icons.local_fire_department_rounded,
                           isSelected: !radarState.filter.showEvents &&
                               !radarState.filter.showVenues &&
                               radarState.filter.showBeacons,
-                          accentColor: AppTheme.cyan,
+                          accentColor: tokens.combatCrimson,
                           onTap: () {
                             HapticFeedback.selectionClick();
                             ref.read(radarProvider.notifier).updateFilter(
@@ -1227,6 +1354,7 @@ class _TopIconAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -1237,17 +1365,17 @@ class _TopIconAction extends StatelessWidget {
           height: 38,
           decoration: BoxDecoration(
             color: isHighlighted
-                ? AppTheme.goldPrimary.withValues(alpha: 0.16)
-                : AppTheme.titanium,
+                ? tokens.primaryAccent.withValues(alpha: 0.16)
+                : tokens.surfaceElevated,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isHighlighted ? AppTheme.goldPrimary : AppTheme.border,
+              color: isHighlighted ? tokens.primaryAccent : tokens.cardBorder,
             ),
           ),
           child: Icon(
             icon,
             size: 19,
-            color: isHighlighted ? AppTheme.goldPrimary : AppTheme.textPrimary,
+            color: isHighlighted ? tokens.primaryAccent : tokens.textPrimary,
           ),
         ),
       ),
@@ -1272,6 +1400,7 @@ class _FloatingMapButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -1283,10 +1412,10 @@ class _FloatingMapButton extends StatelessWidget {
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: const Color(0xC8070A11),
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
               border: Border.all(
-                color: isActive ? AppTheme.goldPrimary : AppTheme.border,
+                color: isActive ? tokens.primaryAccent : tokens.cardBorder,
                 width: isActive ? 1.4 : 1.0,
               ),
               boxShadow: [
@@ -1298,18 +1427,19 @@ class _FloatingMapButton extends StatelessWidget {
             ),
             child: Center(
               child: isLoading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     )
                   : Icon(
                       icon,
                       size: 20,
-                      color: isActive ? AppTheme.goldPrimary : AppTheme.textPrimary,
+                      color:
+                          isActive ? tokens.primaryAccent : tokens.textPrimary,
                     ),
             ),
           ),
@@ -1327,6 +1457,7 @@ class _RadarQuickFilterChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _RadarQuickFilterChip({
+    super.key,
     required this.label,
     required this.icon,
     required this.isSelected,
@@ -1336,49 +1467,58 @@ class _RadarQuickFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? Color.alphaBlend(
-                    accentColor.withValues(alpha: 0.18),
-                    const Color(0xE614171D),
-                  )
-                : const Color(0xE614171D),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isSelected
-                  ? accentColor.withValues(alpha: 0.85)
-                  : AppTheme.border,
-              width: isSelected ? 1.2 : 1.0,
+    final tokens = ArmSphereThemeTokens.of(context);
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: ReducedMotion.duration(
+              context,
+              const Duration(milliseconds: 160),
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 13,
-                color: isSelected ? accentColor : AppTheme.textSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? Color.alphaBlend(
+                      accentColor.withValues(alpha: 0.20),
+                      tokens.cardSurface,
+                    )
+                  : tokens.cardSurface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isSelected
+                    ? accentColor.withValues(alpha: 0.90)
+                    : tokens.cardBorder,
+                width: isSelected ? 1.3 : 1.0,
               ),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.25,
-                  color: isSelected ? AppTheme.textPure : AppTheme.textSecondary,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 13,
+                  color: isSelected ? accentColor : tokens.textSecondary,
                 ),
-              ),
-            ],
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.25,
+                    color: isSelected ? tokens.textPure : tokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

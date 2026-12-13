@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../cache/mythic_swr_cache.dart';
 import 'state_providers.dart';
 import 'athlete_provider.dart';
 import '../../features/auth/providers/auth_provider.dart';
@@ -123,6 +124,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidateSelf();
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
     return true;
   }
 
@@ -133,6 +136,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidateSelf();
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
     return true;
   }
 
@@ -143,6 +148,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidateSelf();
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
     return true;
   }
 
@@ -154,6 +161,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
     ref.invalidate(teamsDirectoryProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
     return updated;
   }
 
@@ -164,6 +173,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
     ref.invalidate(teamsDirectoryProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
   }
 
   /// Leaves the team as the authenticated athlete
@@ -173,6 +184,8 @@ class TeamNotifier extends AutoDisposeFamilyAsyncNotifier<Map<String, dynamic>, 
     ref.invalidateSelf();
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
   }
 }
 
@@ -244,6 +257,8 @@ class TeamCreationNotifier extends AutoDisposeAsyncNotifier<void> {
     ref.invalidate(myTeamsProvider);
     ref.invalidate(exploreTeamsProvider);
     ref.invalidate(teamsDirectoryProvider);
+    ref.invalidate(athleteProfileProvider);
+    await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
     return newTeam;
   }
 }

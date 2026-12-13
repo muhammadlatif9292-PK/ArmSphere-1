@@ -47,6 +47,9 @@ import '../widgets/next_competition_card.dart';
 import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
+import '../../sharing/models/share_card_models.dart';
+import '../../sharing/widgets/share_card_preview_sheet.dart';
+import '../../sharing/widgets/shareable_fighter_card_widget.dart';
 
 const Map<int, String> _months = {
   1: 'Jan',
@@ -558,7 +561,7 @@ class _AthleteDashboardScreenState
     return ForgedSurfaceCard(
       key: const ValueKey<String>('arena_first_load_error'),
       padding: const EdgeInsets.all(20),
-      edgeAccent: tokens.combatCrimson,
+      edgeAccentColor: tokens.combatCrimson,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3372,6 +3375,48 @@ class AthleteProfileScreen extends ConsumerWidget {
             icon: Icons.qr_code_2_rounded,
             accentColor: tokens.primaryAccent,
             onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+          ),
+          CrystalIconPillButton(
+            key: const ValueKey<String>('passport_share_fighter_card_btn'),
+            icon: Icons.ios_share_rounded,
+            iconColor: tokens.primaryAccent,
+            tooltip: 'Share Fighter Card',
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              final verif = ref.read(verificationStatusProvider).valueOrNull;
+              final bool isTier2 = verif?.isTier2Verified ?? false;
+              final String? tierOverride = verif == null
+                  ? null
+                  : (verif.isTier2Verified
+                      ? 'TIER 2 VERIFIED'
+                      : (verif.isTier2Pending
+                          ? 'TIER 2 PENDING'
+                          : (verif.isTier1Verified ? 'TIER 1 VERIFIED' : null)));
+              final cardData = ShareableFighterCardData.fromProfile(
+                mergedProfile,
+                activeTeamName:
+                    primaryTeamName.isNotEmpty ? primaryTeamName : null,
+                customPhotoUrl: visualPrefs.customPortraitImage,
+                verificationTierOverride: tierOverride,
+                isTier2VerifiedOverride: verif != null ? isTier2 : null,
+              );
+              final publicUrl = PublicShareLinkConfig.active
+                  .buildAthleteProfileUrl(cardData.publicAthleteId);
+              ShareCardPreviewSheet.show(
+                context: context,
+                sheetTitle: 'SHARE FIGHTER CARD',
+                fileBaseName: 'armsphere_fighter_${cardData.handle}',
+                shareCaption:
+                    '${cardData.displayName} (${cardData.handle}) on ArmSphere',
+                copyableUrl: publicUrl,
+                fallbackCopyLabel: 'Copy Handle',
+                fallbackCopyText: cardData.handle,
+                cardBuilder: (style) => ShareableFighterCardWidget(
+                  data: cardData,
+                  style: style,
+                ),
+              );
+            },
           ),
           if (myProfileId != null && myProfileId.isNotEmpty)
             CrystalIconPillButton(

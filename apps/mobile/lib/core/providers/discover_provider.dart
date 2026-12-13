@@ -178,3 +178,93 @@ final discoverFeedProvider =
     AsyncNotifierProvider.autoDispose<DiscoverFeedNotifier, DiscoverFeed>(() {
   return DiscoverFeedNotifier();
 });
+
+/// Canonical server-backed attribute filter state for Discover hub (MYTH-06B).
+///
+/// - [region] (`province`) is supported by `/athletes/search`, `/venues`,
+///   and `/organizations`.
+/// - [weightClass] is supported strictly by `/athletes/search` & `/rankings`
+///   and MUST NEVER be applied to venues or federations.
+/// - [verifiedOnly] maps to `verificationStatus=VERIFIED` on `/athletes/search`.
+class DiscoverFilterState {
+  final String region;
+  final String weightClass;
+  final bool verifiedOnly;
+
+  const DiscoverFilterState({
+    this.region = '',
+    this.weightClass = '',
+    this.verifiedOnly = false,
+  });
+
+  bool get hasRegion => region.trim().isNotEmpty;
+  bool get hasWeightClass =>
+      weightClass.trim().isNotEmpty && weightClass.trim().toUpperCase() != 'ALL';
+  bool get hasAnyAthleteFilter => hasRegion || hasWeightClass || verifiedOnly;
+  bool get hasAnyVenueFilter => hasRegion;
+
+  DiscoverFilterState copyWith({
+    String? region,
+    String? weightClass,
+    bool? verifiedOnly,
+  }) {
+    return DiscoverFilterState(
+      region: region ?? this.region,
+      weightClass: weightClass ?? this.weightClass,
+      verifiedOnly: verifiedOnly ?? this.verifiedOnly,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is DiscoverFilterState &&
+        other.region == region &&
+        other.weightClass == weightClass &&
+        other.verifiedOnly == verifiedOnly;
+  }
+
+  @override
+  int get hashCode => Object.hash(region, weightClass, verifiedOnly);
+}
+
+/// Preserves Discover's selected Region / Weight / Verification filters across
+/// category switches and refreshes.
+final discoverFilterProvider = StateProvider<DiscoverFilterState>((ref) {
+  return const DiscoverFilterState();
+});
+
+/// Server-filtered athlete roster for Discover when Region, Weight, or Verified
+/// filters are active (`GET /athletes/search` with real query params).
+final discoverFilteredAthletesProvider =
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authSessionScopeProvider);
+  final filter = ref.watch(discoverFilterProvider);
+  if (!filter.hasAnyAthleteFilter) {
+    return const <Map<String, dynamic>>[];
+  }
+  final repo = ref.watch(athleteRepositoryProvider);
+  return repo.searchAthletes(
+    '',
+    province: filter.hasRegion ? filter.region : null,
+    weightClass: filter.hasWeightClass ? filter.weightClass : null,
+    verificationStatus: filter.verifiedOnly ? 'VERIFIED' : null,
+    limit: 50,
+  );
+});
+/// Server-backed athlete search scoped with active Discover filters.
+final discoverSearchAthletesProvider = FutureProvider.autoDispose
+    .family<List<Map<String, dynamic>>, String>((ref, query) async {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) return const <Map<String, dynamic>>[];
+  ref.watch(authSessionScopeProvider);
+  final filter = ref.watch(discoverFilterProvider);
+  final repo = ref.watch(athleteRepositoryProvider);
+  return repo.searchAthletes(
+    trimmed,
+    province: filter.hasRegion ? filter.region : null,
+    weightClass: filter.hasWeightClass ? filter.weightClass : null,
+    verificationStatus: filter.verifiedOnly ? 'VERIFIED' : null,
+    limit: 50,
+  );
+});

@@ -109,9 +109,9 @@ abstract final class ArmSphereAssetResolver {
       ArmSphereVisualSlot.defaultFighterAvatar =>
         '${mythicAssetsDir}avatar_forged_silhouette_default.webp',
       ArmSphereVisualSlot.landmarkIslamabad =>
-        '${mythicAssetsDir}landmark_islamabad_faisal_forged.webp',
+        '${mythicAssetsDir}landmark_islamabad_faisal.webp',
       ArmSphereVisualSlot.landmarkLahore =>
-        '${mythicAssetsDir}landmark_lahore_minar_forged.webp',
+        '${mythicAssetsDir}landmark_lahore_minar.webp',
     };
   }
 

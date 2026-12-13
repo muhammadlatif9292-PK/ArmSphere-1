@@ -21,8 +21,12 @@ import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/sticky_form_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/widgets/armsphere_image.dart';
+import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_typography.dart';
 
 /// Deep ~84% opaque dark obsidian charcoal interior scrim (`G1` contrast standard)
 /// preventing the red stage table frame from bleeding through numbers, titles, or badges.
@@ -69,15 +73,51 @@ int _extractInt(dynamic value, {int fallback = 0}) {
   return fallback;
 }
 
+/// Parses an integer count only when explicitly present in source data.
+/// Returns `null` when absent so UI never fabricates roster counts.
+int? extractOptionalTeamInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value != null) {
+    return int.tryParse(value.toString().trim());
+  }
+  return null;
+}
+
+/// Resolves a team's real member count if provided by `memberCount` or `members`.
+/// Returns `null` when neither field is present rather than inventing a count.
+int? resolveRealTeamMemberCount(Map<String, dynamic> team) {
+  final explicitCount = extractOptionalTeamInt(team['memberCount']);
+  if (explicitCount != null && explicitCount >= 0) {
+    return explicitCount;
+  }
+  if (team['members'] is List) {
+    return (team['members'] as List).length;
+  }
+  return null;
+}
+
 String _formatMemberCountLabel(int count) {
   return count == 1 ? '1 Athlete' : '$count Athletes';
 }
 
-String _formatTeamRecordLabel(Map<String, dynamic> team, {bool includePrefix = false}) {
-  final wins = _extractInt(team['wins'] ?? team['clubWarWins']);
-  final losses = _extractInt(team['losses'] ?? team['clubWarLosses']);
-  final draws = _extractInt(team['draws'] ?? team['clubWarDraws']);
-  final core = draws > 0 ? '${wins}W – ${losses}L – ${draws}D' : '${wins}W – ${losses}L';
+/// Formats a team's W/L record ONLY when real record fields exist in the payload.
+/// Returns `null` if wins/losses/draws are absent so 0W - 0L is never invented.
+String? formatRealTeamRecordLabel(
+  Map<String, dynamic> team, {
+  bool includePrefix = false,
+}) {
+  final rawWins = team['wins'] ?? team['clubWarWins'];
+  final rawLosses = team['losses'] ?? team['clubWarLosses'];
+  final rawDraws = team['draws'] ?? team['clubWarDraws'];
+  if (rawWins == null && rawLosses == null && rawDraws == null) {
+    return null;
+  }
+  final wins = _extractInt(rawWins);
+  final losses = _extractInt(rawLosses);
+  final draws = _extractInt(rawDraws);
+  final core =
+      draws > 0 ? '${wins}W – ${losses}L – ${draws}D' : '${wins}W – ${losses}L';
   return includePrefix ? 'Team Record: $core' : core;
 }
 
@@ -163,22 +203,14 @@ class _TeamsListScreenState extends ConsumerState<TeamsListScreen> {
   Widget build(BuildContext context) {
     final myTeamsAsync = ref.watch(myTeamsProvider);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageTeams9x16,
+      enableEmberVignette: true,
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.teams),
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(),
-        title: const Text(
-          'Teams',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
+        title: 'Teams',
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -193,41 +225,35 @@ class _TeamsListScreenState extends ConsumerState<TeamsListScreen> {
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const CrystalStageBackdrop(domain: ArmSphereStageDomain.teams),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space16,
-                    AppTheme.space8,
-                    AppTheme.space16,
-                    AppTheme.space12,
-                  ),
-                  child: _TeamsSegmentedSwitcher(
-                    selectedIndex: _selectedTabIndex,
-                    onChanged: (index) {
-                      if (_selectedTabIndex == index) return;
-                      HapticFeedback.selectionClick();
-                      FocusScope.of(context).unfocus();
-                      setState(() => _selectedTabIndex = index);
-                    },
-                  ),
-                ),
-                Expanded(
-                  child: _selectedTabIndex == 0
-                      ? _buildMyTeamsView(context, myTeamsAsync)
-                      : _buildExploreTeamsView(context, myTeamsAsync),
-                ),
-              ],
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.space16,
+                AppTheme.space8,
+                AppTheme.space16,
+                AppTheme.space12,
+              ),
+              child: _TeamsSegmentedSwitcher(
+                selectedIndex: _selectedTabIndex,
+                onChanged: (index) {
+                  if (_selectedTabIndex == index) return;
+                  HapticFeedback.selectionClick();
+                  FocusScope.of(context).unfocus();
+                  setState(() => _selectedTabIndex = index);
+                },
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: _selectedTabIndex == 0
+                  ? _buildMyTeamsView(context, myTeamsAsync)
+                  : _buildExploreTeamsView(context, myTeamsAsync),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -627,18 +653,19 @@ class _TeamDirectoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final teamName = _cleanDisplayString(team['name']) ?? 'Unnamed Team';
     final subtitle = _formatTeamSubtitle(team);
-    final memberCount = _extractInt(
-      team['memberCount'] ?? (team['members'] is List ? (team['members'] as List).length : null),
-      fallback: 1,
-    );
-    final recordText = _formatTeamRecordLabel(team);
-    final avatarUrl = _cleanDisplayString(team['avatarUrl']) ?? _cleanDisplayString(team['logoUrl']);
+    final memberCount = resolveRealTeamMemberCount(team);
+    final recordText = formatRealTeamRecordLabel(team);
+    final avatarUrl =
+        _cleanDisplayString(team['avatarUrl']) ?? _cleanDisplayString(team['logoUrl']);
 
-    return ElevatedActionCard(
-      backgroundColor: _kTeamCardObsidianScrim,
-      borderColor: isGoldRoleBadge ? const Color(0x4DD4AF37) : _kTeamSubtleBorder,
+    return ForgedSurfaceCard(
+      borderColor: isGoldRoleBadge
+          ? tokens.primaryAccent.withValues(alpha: 0.45)
+          : tokens.cardBorder,
+      edgeAccentColor: isGoldRoleBadge ? tokens.primaryAccent : null,
       padding: const EdgeInsets.all(AppTheme.space16),
       onTap: onTap,
       child: Row(
@@ -648,10 +675,12 @@ class _TeamDirectoryCard extends StatelessWidget {
             width: 50,
             height: 50,
             decoration: BoxDecoration(
-              color: const Color(0xFF0A0D13),
+              color: tokens.canvas,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isGoldRoleBadge ? _kTeamGoldOutline : _kTeamSubtleBorder,
+                color: isGoldRoleBadge
+                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                    : tokens.cardBorder,
                 width: isGoldRoleBadge ? 1.2 : 1.0,
               ),
             ),
@@ -673,17 +702,16 @@ class _TeamDirectoryCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      child: Text(
+                      child: StaticSafeNameText(
                         teamName,
-                        style: const TextStyle(
+                        maxLines: 2,
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                           height: 1.2,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (roleBadgeLabel != null) ...[
@@ -698,10 +726,10 @@ class _TeamDirectoryCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.place_outlined,
                       size: 13,
-                      color: AppTheme.goldLight,
+                      color: tokens.primaryAccentLight,
                     ),
                     const SizedBox(width: 4),
                     Expanded(
@@ -709,37 +737,41 @@ class _TeamDirectoryCard extends StatelessWidget {
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                         ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _SubtleStatTag(
-                      icon: Icons.groups_outlined,
-                      label: _formatMemberCountLabel(memberCount),
-                    ),
-                    _SubtleStatTag(
-                      icon: Icons.emoji_events_outlined,
-                      label: recordText,
-                    ),
-                  ],
-                ),
+                if (memberCount != null || recordText != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (memberCount != null)
+                        _SubtleStatTag(
+                          icon: Icons.groups_outlined,
+                          label: _formatMemberCountLabel(memberCount),
+                        ),
+                      if (recordText != null)
+                        _SubtleStatTag(
+                          icon: Icons.emoji_events_outlined,
+                          label: recordText,
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 6),
-          const Icon(
+          Icon(
             Icons.chevron_right_rounded,
             size: 18,
-            color: AppTheme.textMuted,
+            color: tokens.textMuted,
           ),
         ],
       ),
@@ -758,25 +790,43 @@ class _AthleteRolePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: isGold ? _kTeamGoldFill : const Color(0x1AFFFFFF),
+        color: isGold
+            ? tokens.primaryAccent.withValues(alpha: 0.14)
+            : tokens.cardSurface,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: isGold ? _kTeamGoldOutline : _kTeamSubtleBorder,
+          color: isGold
+              ? tokens.primaryAccent.withValues(alpha: 0.55)
+              : tokens.cardBorder,
           width: 1.0,
         ),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: AppTheme.fontDisplay,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.6,
-          color: isGold ? AppTheme.goldLight : AppTheme.textSecondary,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isGold) ...[
+            Icon(
+              Icons.workspace_premium_rounded,
+              size: 11,
+              color: tokens.primaryAccent,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: isGold ? tokens.primaryAccentLight : tokens.textSecondary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1233,21 +1283,13 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
     final myProfileAsync = ref.watch(athleteProfileProvider);
     final sparringInvitesAsync = ref.watch(sparringInvitesProvider(widget.teamId));
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.teams),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      classicAssetOverride: ArmSphereAssets.stageTeams9x16,
+      enableEmberVignette: true,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(fallbackRoute: '/teams'),
-        title: const Text(
-          'Team Dossier',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
+        title: 'Team Dossier',
         actions: [
           teamAsync.maybeWhen(
             data: (team) {
@@ -1342,42 +1384,36 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const CrystalStageBackdrop(domain: ArmSphereStageDomain.teams),
-          teamAsync.when(
-            loading: () => ListView(
-              padding: const EdgeInsets.all(AppTheme.space16),
-              children: const [
-                SkeletonPlaceholder(height: 148, borderRadius: AppTheme.radiusMedium),
-                SizedBox(height: AppTheme.space16),
-                SkeletonPlaceholder(height: 68, borderRadius: AppTheme.radiusMedium),
-                SizedBox(height: AppTheme.space8),
-                SkeletonPlaceholder(height: 68, borderRadius: AppTheme.radiusMedium),
-              ],
-            ),
-            error: (error, _) => AppErrorView(
-              error: error,
-              title: 'Could not load team',
-              onRetry: () => ref.invalidate(teamProvider(widget.teamId)),
-              onSecondaryAction: () => context.pop(),
-              secondaryActionLabel: 'Back to Teams',
-            ),
-            data: (team) {
-              final members = (team['members'] as List?) ?? const [];
-              final myAthleteId = myProfileAsync.valueOrNull?['id']?.toString();
-              final canManage = _isCaptain(team, myAthleteId);
-              final isMember = _isMember(team, myAthleteId);
-              final teamName = _cleanDisplayString(team['name']) ?? 'Team';
-              final description = _cleanDisplayString(team['description']);
-              final subtitle = _formatTeamSubtitle(team);
-              final avatarUrl =
-                  _cleanDisplayString(team['avatarUrl']) ?? _cleanDisplayString(team['logoUrl']);
-              final memberCount = members.isNotEmpty
-                  ? members.length
-                  : _extractInt(team['memberCount'], fallback: 0);
-              final recordLabel = _formatTeamRecordLabel(team, includePrefix: true);
+      body: teamAsync.when(
+        loading: () => ListView(
+          padding: const EdgeInsets.all(AppTheme.space16),
+          children: const [
+            SkeletonPlaceholder(height: 148, borderRadius: AppTheme.radiusMedium),
+            SizedBox(height: AppTheme.space16),
+            SkeletonPlaceholder(height: 68, borderRadius: AppTheme.radiusMedium),
+            SizedBox(height: AppTheme.space8),
+            SkeletonPlaceholder(height: 68, borderRadius: AppTheme.radiusMedium),
+          ],
+        ),
+        error: (error, _) => AppErrorView(
+          error: error,
+          title: 'Could not load team',
+          onRetry: () => ref.invalidate(teamProvider(widget.teamId)),
+          onSecondaryAction: () => context.pop(),
+          secondaryActionLabel: 'Back to Teams',
+        ),
+        data: (team) {
+          final members = (team['members'] as List?) ?? const [];
+          final myAthleteId = myProfileAsync.valueOrNull?['id']?.toString();
+          final canManage = _isCaptain(team, myAthleteId);
+          final isMember = _isMember(team, myAthleteId);
+          final teamName = _cleanDisplayString(team['name']) ?? 'Team';
+          final description = _cleanDisplayString(team['description']);
+          final subtitle = _formatTeamSubtitle(team);
+          final avatarUrl =
+              _cleanDisplayString(team['avatarUrl']) ?? _cleanDisplayString(team['logoUrl']);
+          final memberCount = resolveRealTeamMemberCount(team);
+          final recordLabel = formatRealTeamRecordLabel(team, includePrefix: true);
 
               return RefreshIndicator(
                 color: AppTheme.goldPrimary,
@@ -1493,23 +1529,27 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: AppTheme.space12),
-                          const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                          const SizedBox(height: AppTheme.space12),
-                          Wrap(
-                            spacing: AppTheme.space8,
-                            runSpacing: AppTheme.space8,
-                            children: [
-                              _SubtleStatTag(
-                                icon: Icons.groups_outlined,
-                                label: _formatMemberCountLabel(memberCount),
-                              ),
-                              _SubtleStatTag(
-                                icon: Icons.emoji_events_outlined,
-                                label: recordLabel,
-                              ),
-                            ],
-                          ),
+                          if (memberCount != null || recordLabel != null) ...[
+                            const SizedBox(height: AppTheme.space12),
+                            const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+                            const SizedBox(height: AppTheme.space12),
+                            Wrap(
+                              spacing: AppTheme.space8,
+                              runSpacing: AppTheme.space8,
+                              children: [
+                                if (memberCount != null)
+                                  _SubtleStatTag(
+                                    icon: Icons.groups_outlined,
+                                    label: _formatMemberCountLabel(memberCount),
+                                  ),
+                                if (recordLabel != null)
+                                  _SubtleStatTag(
+                                    icon: Icons.emoji_events_outlined,
+                                    label: recordLabel,
+                                  ),
+                              ],
+                            ),
+                          ],
                           // Action Slot for Block 3 Club Wars challenge actions (Entry Point A & B)
                           _TeamHeaderActionSlot(
                             teamId: widget.teamId,
@@ -1866,8 +1906,6 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
               );
             },
           ),
-        ],
-      ),
     );
   }
 }
@@ -3178,6 +3216,7 @@ class _CreateTeamScreenState extends ConsumerState<CreateTeamScreen> {
 
       ref.invalidate(myTeamsProvider);
       ref.invalidate(exploreTeamsProvider);
+      ref.invalidate(athleteProfileProvider);
 
       if (mounted) {
         HapticFeedback.mediumImpact();
