@@ -10,7 +10,7 @@ description: Use for ArmSphere work after the user pushes Google AI Studio chang
 - The user does all product, feature, architecture, and UI/UX changes in Google AI Studio and pushes them to GitHub.
 - In this workspace, work only on CI, analysis, test, compile, Android release APK, and closely related failures after the user's push.
 - Make the smallest root-cause fix necessary to get the pushed changes validated and the APK built. Do not add features, redesign UI, refactor unrelated code, or repeat feature work from another environment unless the user explicitly changes this boundary.
-- Do not apply database migrations, deploy APIs, change production data, or configure external production credentials during routine CI/APK stabilization.
+- Assess database/API release impact when a pushed change includes schema, migration, API, or production configuration changes, or when the user requests a production release. These are not automatic consequences of building an APK. Never apply production migrations, deploy APIs, change live data, or configure production credentials without the user's explicit authorization.
 - Preserve pre-existing worktree edits. Never reset, overwrite, stage, commit, or deploy unrelated local changes. Ask before discarding work when the user's intent is unclear.
 
 ## APK only — never build an AAB
@@ -28,6 +28,15 @@ description: Use for ArmSphere work after the user pushes Google AI Studio chang
 3. Run focused local analysis/tests or build checks relevant to the failure. Avoid redundant full-suite runs and repeated CI launches; run the APK build only when needed to verify the APK path.
 4. Verify the release artifact is the APK, check release signing when available, and confirm the Actions artifact upload. Never claim an APK is available unless the build/upload actually succeeded.
 5. Report the exact failure and minimal fix, checks performed, CI run status, and APK artifact location/link when available. Clearly identify anything requiring the user's secrets, device, or approval.
+
+## Conditional database/API release work
+
+- Inspect the actual diff to decide whether database or API rollout work applies. If it does not, state that it is not applicable rather than inventing deployment steps.
+- For relevant changes, inspect the migration runner, journal, migration dependencies, generated API bundle requirements, and environment configuration. Do not assume a migration is applied just because it is committed.
+- Validate migrations in a non-production environment where possible. Identify the exact production target, pending migrations, dependency/order, backup/rollback considerations, and API deployment target before proposing rollout.
+- An APK build or green CI does not authorize production operations. Stop before applying a production migration, deploying the API, changing live data, or handling production secrets unless the user explicitly authorizes that operation and target.
+- When authorized, apply required migrations before deploying code that depends on them. Inspect the runner first: it may apply all pending migrations, not only the migration relevant to the current feature. Verify migration completion, deploy the matching API artifact, and check the documented health/core endpoints.
+- Report APK/CI verification separately from migration and deployment results. Do not claim production readiness if live database state, API health, or required external services were not verified.
 
 ## Existing local PKR payment work
 

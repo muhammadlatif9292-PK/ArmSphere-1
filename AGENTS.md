@@ -8,7 +8,7 @@ These instructions apply to every agent or AI assistant working in this reposito
 - This workspace is primarily for the follow-up engineering work: inspect the pushed changes, diagnose CI/analyzer/test/build failures, make minimal fixes, and produce the Android release APK.
 - Do not independently add features, redesign screens, change product behavior, or repeat work already done in Google AI Studio. A request to diagnose or fix CI is not permission to expand product scope.
 - If a failure needs a product decision or a behavior change that is not obvious from the existing implementation, explain the evidence and ask the founder rather than guessing.
-- This workflow does not include production database changes, migrations, API deployments, live-data changes, or configuration of production credentials. Do not do those unless the founder explicitly requests that separate work.
+- Database migrations, API deployment, and production configuration are conditional release tasks: assess them when the pushed changes touch the database/API or the founder asks for a production release. They are not automatic consequences of building an APK. Never perform production-changing actions without the founder's explicit authorization.
 
 ## 2. Android deliverable: APK only
 
@@ -81,6 +81,18 @@ Confirm, from the exact run:
 4. The `armsphere-release-apk` artifact upload succeeded and the artifact is available for download.
 
 Report the tested commit/run, any failures fixed, checks that actually passed, and the artifact link or download instructions. Clearly identify anything not verified. Do not claim every workflow is green unless each relevant workflow was checked.
+
+### E. Check database/API release impact when relevant
+
+Do this assessment when the pushed diff changes a database schema/migration, API behavior, API configuration, or when the founder asks for a production release. If none apply, say migrations/deployment are not applicable to this change; do not invent rollout work.
+
+1. Inspect the actual diff for migration files, schema changes, API routes/services, generated API bundles, and environment/config changes. Identify which app/API release consumes them.
+2. Read the migration runner and migration journal. Map dependencies and order. Determine which migrations must already be applied and which are pending; never infer production database state from files in Git.
+3. Keep the migration journal and migration files in sync. Validate migrations against a non-production database or the repository's existing migration checks where available.
+4. Before proposing a production rollout, identify the exact target environment/database, required secrets, migration(s), deployment target, and rollback/backup considerations. Never print or request secret values.
+5. A new APK or green CI run does not authorize applying a migration, changing live data, or deploying an API. Do these only after the founder explicitly authorizes the production operation. If authorization or target environment is unclear, stop before the irreversible step and ask.
+6. When authorized, follow the repository's existing release procedure. Apply required database migrations before deploying API code that depends on them; do not run the migration script blindly because it may apply every pending migration in the configured folder. Verify migration completion, deploy the matching API build, then check the documented health/core endpoints and relevant behavior.
+7. Report separately what was validated in CI, what was deployed, which migration(s) were applied, which environment was targeted, and what remains unverified. If deployment is not authorized or cannot be verified, state that plainly and provide the required next action.
 
 ## 5. Commit and push discipline
 
