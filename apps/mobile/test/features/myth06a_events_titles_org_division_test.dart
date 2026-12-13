@@ -21,6 +21,7 @@ import 'package:mobile/features/organization/screens/organization_profile_screen
 import 'package:mobile/features/tournament/screens/event_registration_screen.dart';
 import 'package:mobile/features/tournament/screens/my_competitions_screen.dart';
 import 'package:mobile/features/tournament/screens/tournament_screens.dart';
+import 'package:mobile/features/tournament/services/tournament_offline_store.dart';
 import 'package:mobile/features/tournament/widgets/important_dates_timeline_widget.dart';
 import 'package:mobile/features/tournament/widgets/rulebook_accordion_widget.dart';
 import 'package:mobile/features/verification/models/verification_models.dart';
@@ -240,6 +241,10 @@ Widget _wrapDualTheme({
 void main() {
   setUp(() {
     MythicSwrStore.clearGlobalMemoryCache();
+    // The offline store keeps static in-memory released tournaments across
+    // tests in the same process; reset so tab partitions only see this test's
+    // events.
+    TournamentOfflineStore.resetMemoryForTests();
   });
 
   group('MYTH-06A Pure Logic: Event Status, Past Filter, Coordinates & Weigh-In QR', () {
@@ -578,6 +583,9 @@ void main() {
             child: const TournamentDetailScreen(tournamentId: 'evt_far_no_coords'),
           ),
         );
+        await tester.pump(const Duration(milliseconds: 300));
+        // Second pump lets myRegistrationsProvider (autoDispose, first watched
+        // when the detail scaffold builds) resolve so the gated QR card mounts.
         await tester.pump(const Duration(milliseconds: 300));
 
         // Beyond 14 days -> Weigh-In QR is locked (no WEIGH-IN QR button exposed)

@@ -134,7 +134,7 @@ class _ChampionshipsListScreenState
                       final isSelected = _selectedDivision == div;
                       return ChoiceChip(
                         label: Text(
-                          div == 'ALL' ? 'ALL DIVISIONS' : div,
+                          div,
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,

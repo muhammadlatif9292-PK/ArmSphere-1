@@ -20,7 +20,6 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_typography.dart';
-import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/community_video_category.dart';
@@ -649,9 +648,15 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            PulseIndicator(
-                              size: 5.0,
-                              color: tokens.primaryAccent,
+                            // Static status dot: a repeating pulse animation here
+                            // would never let pumpAndSettle-style callers rest.
+                            Container(
+                              width: 5,
+                              height: 5,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: tokens.primaryAccent,
+                              ),
                             ),
                             const SizedBox(width: 5),
                             Flexible(
@@ -1131,7 +1136,7 @@ class _TacticalFeedCard extends ConsumerWidget {
                 platform: platform,
                 caption: caption,
                 thumbnailUrl: thumbnailUrl,
-                fallbackAsset: null,
+                fallbackAsset: ArmSphereAssets.clipFallbackSparring,
                 activePostIdNotifier: activeVideoPostId,
               ),
             ),

@@ -130,6 +130,10 @@ Widget _wrapThemed({
   double height = 780,
 }) {
   return ProviderScope(
+    // Unique key per pump: re-pumping with a different override set must mount
+    // a fresh ProviderContainer instead of updating the previous one, which
+    // riverpod rejects when the override kinds for a provider change.
+    key: UniqueKey(),
     overrides: overrides,
     child: MaterialApp(
       theme: AppTheme.themeFor(visualTheme),

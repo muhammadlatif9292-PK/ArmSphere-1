@@ -162,6 +162,12 @@ class EventStatusBadge extends StatelessWidget {
     );
     return Semantics(
       label: 'Event status: ${spec.label}',
+      // Isolate the badge into its own semantics node: with the default
+      // implicit merging, the label would merge with the child Text's label
+      // (e.g. "Event status: LIVE NOW\nLIVE NOW") and exact-label matchers
+      // would no longer find the badge.
+      container: true,
+      explicitChildNodes: true,
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 7 : 9,

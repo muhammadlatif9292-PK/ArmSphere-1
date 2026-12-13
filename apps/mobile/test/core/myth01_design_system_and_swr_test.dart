@@ -114,8 +114,10 @@ void main() {
         (tester) async {
       await tester.pumpWidget(
         _wrapWithTheme(
+          // Probe with a slot path that is intentionally NOT shipped so the
+          // obsidian-ember gradient fallback ladder is exercised for real.
           const MythicBackdropScaffold(
-            backgroundAsset: MythicAssetSlots.arenaBackdrop,
+            backgroundAsset: 'assets/mythic/absent_probe_slot.webp',
             enableEmberVignette: true,
             appBar: MythicAppBar(
               title: 'Athlete Arena',
@@ -297,7 +299,16 @@ void main() {
         ReducedMotion.duration(ctx, const Duration(milliseconds: 300)),
         Duration.zero,
       );
-      expect(find.byType(AnimatedBuilder), findsNothing);
+      // Zero shimmer AnimatedBuilders inside the coordinated scope. (The finder
+      // is scoped because MaterialApp's own route machinery may legally host
+      // its own AnimatedBuilder outside the shimmer subtree.)
+      expect(
+        find.descendant(
+          of: find.byType(MythicShimmerScope),
+          matching: find.byType(AnimatedBuilder),
+        ),
+        findsNothing,
+      );
     });
   });
 

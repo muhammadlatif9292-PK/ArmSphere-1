@@ -779,10 +779,13 @@ class _OrganizationPortalEntryScreenState
                                             ),
                                           ),
                                         )
-                                      : const Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
+                                      // Scale the CTA down instead of overflowing
+                                      // at narrow widths / large text scales.
+                                      : const FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
                                             Icon(
                                               Icons.lock_open_rounded,
                                               size: 19,
@@ -802,6 +805,7 @@ class _OrganizationPortalEntryScreenState
                                             ),
                                           ],
                                         ),
+                                      ),
                                 ),
                               ),
                             ),

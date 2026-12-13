@@ -22,7 +22,9 @@ class CompactBracketMatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tableNo = (match['tableNumber'] ?? match['table'] ?? '1').toString();
+    final hasTable =
+        match['tableNumber'] != null || match['table'] != null;
+    final tableNo = (match['tableNumber'] ?? match['table'] ?? '').toString();
     final p1 = (match['athleteAName'] ?? match['athleteA'] ?? 'TBD').toString();
     final p2 = (match['athleteBName'] ?? match['athleteB'] ?? 'TBD').toString();
     final semantics = MatchResultSemanticsHelper.evaluate(match);
@@ -52,11 +54,12 @@ class CompactBracketMatchCard extends StatelessWidget {
       }
     }
 
+    final tablePhrase = hasTable ? ' on Table $tableNo' : '';
     final semanticsLabel = isCompleted
-        ? 'Completed match on Table $tableNo. $p1 scored $score1, $p2 scored $score2. ${isAWinner ? "$p1 won." : (isBWinner ? "$p2 won." : "")} Tap to view head to head.'
+        ? 'Completed match$tablePhrase. $p1 scored $score1, $p2 scored $score2. ${isAWinner ? "$p1 won." : (isBWinner ? "$p2 won." : "")} Tap to view head to head.'
         : (isLive
-            ? 'Live match on Table $tableNo. $p1 versus $p2. Current score $score1 to $score2. Tap to view head to head.'
-            : 'Scheduled match on Table $tableNo. $p1 versus $p2. Round ${match['round'] ?? '1'}. Status: $statusStr. Tap to view head to head.');
+            ? 'Live match$tablePhrase. $p1 versus $p2. Current score $score1 to $score2. Tap to view head to head.'
+            : 'Scheduled match$tablePhrase. $p1 versus $p2. Round ${match['round'] ?? '1'}. Status: $statusStr. Tap to view head to head.');
 
     return RepaintBoundary(
       child: Semantics(
@@ -73,7 +76,8 @@ class CompactBracketMatchCard extends StatelessWidget {
                 'athleteA': p1,
                 'athleteB': p2,
                 'weightClass': match['weightClass'] ?? match['category'] ?? '-85 KG',
-                'matchTitle': 'TABLE $tableNo • ${match['round'] ?? 'BOUT'}',
+                'matchTitle':
+                    '${hasTable ? 'TABLE $tableNo' : 'BOUT'} • ${match['round'] ?? 'BOUT'}',
               },
             );
           },
@@ -118,43 +122,48 @@ class CompactBracketMatchCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: isLive ? AppTheme.info.withValues(alpha: 0.2) : AppTheme.elevatedSurface,
-                        shape: BoxShape.circle,
-                        border: isLive ? Border.all(color: AppTheme.info, width: 1) : null,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        tableNo,
-                        style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          color: isLive ? AppTheme.info : AppTheme.textPrimary,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
+                // Only badge a table when the data actually carries one;
+                // fabricating '1' duplicates score text and misleads readers.
+                if (hasTable)
+                  Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: isLive ? AppTheme.info.withValues(alpha: 0.2) : AppTheme.elevatedSurface,
+                          shape: BoxShape.circle,
+                          border: isLive ? Border.all(color: AppTheme.info, width: 1) : null,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          tableNo,
+                          style: TextStyle(
+                            fontFamily: 'Space Grotesk',
+                            color: isLive ? AppTheme.info : AppTheme.textPrimary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 9,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'TABLE $tableNo',
-                      style: TextStyle(
-                        fontFamily: 'Space Grotesk',
-                        color: isLive ? AppTheme.info : AppTheme.textMuted,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
+                      const SizedBox(width: 6),
+                      Text(
+                        'TABLE $tableNo',
+                        style: TextStyle(
+                          fontFamily: 'Space Grotesk',
+                          color: isLive ? AppTheme.info : AppTheme.textMuted,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 if (isLive)
                   Semantics(
                     liveRegion: true,
-                    label: 'Match is live on table $tableNo',
+                    label: hasTable
+                        ? 'Match is live on table $tableNo'
+                        : 'Match is live',
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(

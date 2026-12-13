@@ -312,12 +312,23 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       return (parsed != null && parsed.isFinite && parsed > 0) ? parsed : null;
     }
 
-    final double? forearmCm = bioRecord.forearmCircumference;
-    final double? bicepCm = bioRecord.bicepCircumference;
-    final double? handLengthCm = bioRecord.handLength;
-    final double? handWidthCm = bioRecord.handWidth;
-    final double? palmLengthCm = bioRecord.palmLength;
-    final double? armSpanCm = bioRecord.armSpan;
+    // Legacy profiles keep canonical measurements under `measurements` instead
+    // of `biometrics`; fall back to it before treating a row as unrecorded.
+    double? measurementFallback(String key) =>
+        parsePositiveNullable(measurements?[key]);
+
+    final double? forearmCm = bioRecord.forearmCircumference ??
+        measurementFallback('forearmCircumference');
+    final double? bicepCm = bioRecord.bicepCircumference ??
+        measurementFallback('bicepCircumference');
+    final double? handLengthCm =
+        bioRecord.handLength ?? measurementFallback('handLength');
+    final double? handWidthCm =
+        bioRecord.handWidth ?? measurementFallback('handWidth');
+    final double? palmLengthCm =
+        bioRecord.palmLength ?? measurementFallback('palmLength');
+    final double? armSpanCm =
+        bioRecord.armSpan ?? measurementFallback('armSpan');
     final double? reachCm = parsePositiveNullable(
       a['reachCm'] ?? a['reach'] ?? measurements?['reach'],
     );
@@ -2146,14 +2157,18 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               Icon(Icons.psychology_outlined,
                   size: 16, color: tokens.primaryAccent),
               const SizedBox(width: 8),
-              Text(
-                'TACTICAL COMBAT ANALYSIS',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
-                  color: tokens.primaryAccent,
-                  letterSpacing: 0.6,
+              Expanded(
+                child: Text(
+                  'TACTICAL COMBAT ANALYSIS',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    color: tokens.primaryAccent,
+                    letterSpacing: 0.6,
+                  ),
                 ),
               ),
             ],
@@ -2286,22 +2301,28 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.history_edu_outlined,
-                      size: 16, color: tokens.primaryAccent),
-                  const SizedBox(width: 8),
-                  Text(
-                    'OFFICIAL SERIES LEDGER',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                      color: tokens.primaryAccent,
-                      letterSpacing: 0.6,
+              Expanded(
+                child: Row(
+                  children: [
+                    Icon(Icons.history_edu_outlined,
+                        size: 16, color: tokens.primaryAccent),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'OFFICIAL SERIES LEDGER',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                          color: tokens.primaryAccent,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               TabularMetricText(
                 '$totalEncounters ENCOUNTER${totalEncounters == 1 ? '' : 'S'}',
@@ -2619,14 +2640,18 @@ class _AthletePickerModalSheetState
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'SELECT $cornerLabel CONTENDER',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                      color: cornerColor,
-                      letterSpacing: 0.8,
+                  Expanded(
+                    child: Text(
+                      'SELECT $cornerLabel CONTENDER',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                        color: cornerColor,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                   ),
                   IconButton(

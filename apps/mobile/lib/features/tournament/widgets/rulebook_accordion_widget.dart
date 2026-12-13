@@ -31,7 +31,19 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
 
   final List<Map<String, dynamic>> _ruleSections = [
     {
-      'title': 'Competition Rules',
+      'title': '1. Eligibility & Athlete Verification',
+      'icon': Icons.verified_user_rounded,
+      'badge': 'TIER GATE',
+      'accentColor': AppTheme.emerald,
+      'content': [
+        '• Athletes must pass Tier 2 identity verification before sanctioned entry.',
+        '• Official weigh-in and arm classification conducted at the venue.',
+        '• One verified athlete identity per registration; entries are non-transferable.',
+        '• Entry may be gated by payment verification for paid events.',
+      ],
+    },
+    {
+      'title': '2. Competition Rules',
       'icon': Icons.gavel_rounded,
       'badge': 'PRO STANDARDS',
       'accentColor': AppTheme.goldPrimary,
@@ -44,7 +56,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       ],
     },
     {
-      'title': 'Equipment Specifications',
+      'title': '3. Equipment Specifications',
       'icon': Icons.straighten_rounded,
       'badge': 'PRO SPEC',
       'accentColor': const Color(0xFF38BDF8),
@@ -56,7 +68,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       ],
     },
     {
-      'title': 'Scoring System',
+      'title': '4. Scoring System',
       'icon': Icons.scoreboard_rounded,
       'badge': 'PIN LINE VALIDATION',
       'accentColor': AppTheme.emerald,
@@ -68,7 +80,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       ],
     },
     {
-      'title': 'Fouls & Penalties',
+      'title': '5. Fouls & Penalties',
       'icon': Icons.warning_amber_rounded,
       'badge': 'PENALTY CODES',
       'accentColor': AppTheme.crimson,
@@ -80,29 +92,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
       ],
     },
     {
-      'title': 'Athlete Conduct',
-      'icon': Icons.verified_user_rounded,
-      'badge': 'SPORTSMANSHIP CODE',
-      'accentColor': AppTheme.highlightPurple,
-      'content': [
-        '• Respect for referees, table marshals, and opposing competitors is mandatory.',
-        '• Unsportsmanlike conduct or aggressive verbal abuse leads to instant disqualification.',
-        '• Uniform Code: Official team jersey or plain compression wear; athletic shoes mandatory.',
-      ],
-    },
-    {
-      'title': 'Anti-Doping Policy',
-      'icon': Icons.health_and_safety_rounded,
-      'badge': 'WADA COMPLIANT',
-      'accentColor': AppTheme.cyanLight,
-      'content': [
-        '• Strict compliance with WADA Prohibited List for competitive armwrestling.',
-        '• Random urine sample testing conducted on podium medalists post-event.',
-        '• Refusal to submit to testing leads to automatic 2-year competition suspension.',
-      ],
-    },
-    {
-      'title': 'Dispute Resolution',
+      'title': '6. Dispute Resolution',
       'icon': Icons.policy_rounded,
       'badge': 'APPEALS COMMITTEE',
       'accentColor': AppTheme.goldPrimary,
@@ -110,6 +100,20 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
         '• Formal protest must be lodged within 15 minutes of match conclusion.',
         '• Protest Fee: PKR 5,000 refundable if appeal is upheld by jury panel.',
         '• Jury consists of Head Referee, Technical Delegate, and Neutral Official.',
+      ],
+    },
+    {
+      'title': '7. Code of Conduct & Anti-Doping',
+      'icon': Icons.health_and_safety_rounded,
+      'badge': 'WADA COMPLIANT',
+      'accentColor': AppTheme.cyanLight,
+      'content': [
+        '• Respect for referees, table marshals, and opposing competitors is mandatory.',
+        '• Unsportsmanlike conduct or aggressive verbal abuse leads to instant disqualification.',
+        '• Uniform Code: Official team jersey or plain compression wear; athletic shoes mandatory.',
+        '• Strict compliance with WADA Prohibited List for competitive armwrestling.',
+        '• Random urine sample testing conducted on podium medalists post-event.',
+        '• Refusal to submit to testing leads to automatic 2-year competition suspension.',
       ],
     },
   ];

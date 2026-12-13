@@ -228,7 +228,10 @@ PkrRegistrationPaymentState resolveRegistrationPaymentState(
   }
 
   // Paid event where registration was already approved via legacy flow
-  if (rawRegStatus == 'APPROVED' ||
+  // (CONFIRMED is the canonical backend confirmation status; explicit pending
+  // or rejected payment statuses above always take precedence).
+  if (rawRegStatus == 'CONFIRMED' ||
+      rawRegStatus == 'APPROVED' ||
       rawRegStatus == 'CHECKED_IN' ||
       rawRegStatus == 'WEIGHED_IN' ||
       rawRegStatus == 'VERIFIED') {

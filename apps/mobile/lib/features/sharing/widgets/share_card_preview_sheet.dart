@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
@@ -221,11 +223,26 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final media = MediaQuery.of(context);
-    final maxPreviewHeight = (media.size.height * 0.56).clamp(240.0, 520.0);
+    final mediaBasedMaxPreviewHeight =
+        (media.size.height * 0.56).clamp(240.0, 520.0);
 
     return SafeArea(
       top: false,
-      child: Container(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // When the sheet is hosted in a parent shorter than the media query
+          // (e.g. split-screen or a standalone preview host), clamp the 9:16
+          // preview to the space actually available so the action row stays
+          // on screen instead of scrolling out of reach.
+          final double maxPreviewHeight =
+              constraints.maxHeight.isFinite
+                  ? math.min(
+                      mediaBasedMaxPreviewHeight,
+                      constraints.maxHeight * 0.62,
+                    )
+                  : mediaBasedMaxPreviewHeight;
+
+          return Container(
         decoration: BoxDecoration(
           color: tokens.modalSurface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -452,6 +469,8 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
             ],
           ),
         ),
+      );
+        },
       ),
     );
   }

@@ -94,7 +94,7 @@ class _IdentityVerificationScreenState
     setState(() {
       _errorMessage = status.isPermanentlyDenied
           ? 'Camera permission is permanently denied. Enable Camera access in device settings to capture your CNIC and live selfie.'
-          : 'Camera permission is required. Gallery uploads are disabled for identity verification.';
+          : 'Camera permission is required. Uploading photos from your device is disabled for identity verification.';
     });
     return false;
   }
@@ -678,7 +678,7 @@ class _IdentityVerificationScreenState
               stepNumber: 'STEP 1',
               title: 'Capture CNIC Front (Camera Only)',
               subtitle:
-                  'Place your Pakistani CNIC inside a well-lit flat surface. Avoid flash glare, keep all 4 corners inside frame, and hold steady. Gallery uploads are disabled.',
+                  'Place your Pakistani CNIC inside a well-lit flat surface. Avoid flash glare, keep all 4 corners inside frame, and hold steady. Uploading photos from your device is disabled.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -877,7 +877,7 @@ class _IdentityVerificationScreenState
               stepNumber: 'STEP 3',
               title: 'Live Selfie Capture (Front Camera Only)',
               subtitle:
-                  'Your live selfie is reviewed by an authorized ArmSphere Administrator alongside your CNIC photo. ArmSphere does not perform automated facial recognition or biometric liveness scoring. Gallery selection is disabled.',
+                  'Your live selfie is reviewed by an authorized ArmSphere Administrator alongside your CNIC photo. ArmSphere does not perform automated facial recognition or biometric liveness scoring. Selecting a photo from your device is disabled.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

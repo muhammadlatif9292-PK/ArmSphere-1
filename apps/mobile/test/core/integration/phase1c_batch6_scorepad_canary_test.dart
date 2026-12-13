@@ -7,10 +7,21 @@ import 'package:dio/dio.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/state_providers.dart';
+import 'package:mobile/core/providers/biometric_provider.dart';
 import 'package:mobile/core/routing/app_router.dart';
 import 'package:mobile/core/utils/embed_url_builder.dart';
 import 'package:mobile/features/referee/screens/referee_screens.dart';
 import 'package:mobile/features/referee/widgets/live_scorepad_controller.dart';
+
+/// Stand-in biometric service reporting no biometric capability, so the
+/// high-stakes guard falls through to its unauthenticated-fallback path
+/// instead of hanging on the real local_auth platform channel (which never
+/// completes in the widget-test fake-async environment).
+class _UnsupportedBiometricService extends Fake implements BiometricService {
+  @override
+  Future<BiometricCapability> getCapability() async =>
+      BiometricCapability.unsupported;
+}
 
 class _FakeTournamentRepository extends Fake implements TournamentRepository {
   final Future<Map<String, dynamic>> Function({
@@ -337,6 +348,8 @@ void main() {
         ProviderScope(
           overrides: [
             tournamentRepositoryProvider.overrideWithValue(fakeRepo),
+            biometricServiceProvider
+                .overrideWithValue(_UnsupportedBiometricService()),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -419,6 +432,8 @@ void main() {
         ProviderScope(
           overrides: [
             tournamentRepositoryProvider.overrideWithValue(fakeRepo),
+            biometricServiceProvider
+                .overrideWithValue(_UnsupportedBiometricService()),
           ],
           child: MaterialApp(
             home: Scaffold(

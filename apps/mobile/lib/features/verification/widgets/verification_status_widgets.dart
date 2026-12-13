@@ -77,9 +77,11 @@ class AthletePassportVerificationCard extends ConsumerWidget {
               ),
             ),
             SizedBox(width: 12),
-            Text(
-              'Loading athlete verification status...',
-              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+            Expanded(
+              child: Text(
+                'Loading athlete verification status...',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
             ),
           ],
         ),

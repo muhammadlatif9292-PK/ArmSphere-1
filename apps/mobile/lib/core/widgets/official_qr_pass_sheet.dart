@@ -527,7 +527,16 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
       _scheduleCachePersist(hive, credential);
     }
 
-    final bool expired = credential.isExpired() || credential.revoked;
+    // An account-scoped cached pass whose 14-day validity lapsed blocks the QR
+    // matrix until a successful refresh re-mints it, even when fresh server
+    // data is available in this build — a lapsed offline credential must never
+    // be presented at venue check-in.
+    final bool cachedPassExpired = cachedCredential != null &&
+        accountUserId.isNotEmpty &&
+        cachedCredential.userId == accountUserId &&
+        cachedCredential.isExpired();
+    final bool expired =
+        credential.isExpired() || credential.revoked || cachedPassExpired;
     final bool stale = !expired && credential.isStale();
     final Color statusColor = expired
         ? tokens.combatCrimson
@@ -754,6 +763,13 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                                 ref.invalidate(athleteProfileProvider);
                                 ref.invalidate(verificationStatusProvider);
                                 ref.invalidate(myRegistrationsProvider);
+                                // Re-mint the offline pass immediately so a
+                                // successful refresh lifts the expiry block
+                                // on the next rebuild.
+                                if (accountUserId.isNotEmpty &&
+                                    credential.userId == accountUserId) {
+                                  OfflineQrPassCache.save(hive, credential);
+                                }
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: tokens.primaryAccent,

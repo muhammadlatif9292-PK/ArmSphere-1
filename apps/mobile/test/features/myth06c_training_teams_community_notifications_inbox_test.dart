@@ -419,7 +419,7 @@ void main() {
           <String, dynamic>{'clubWarWins': 2, 'clubWarLosses': 1, 'clubWarDraws': 1},
           includePrefix: true,
         ),
-        'Record: 2W – 1L – 1D',
+        'Team Record: 2W – 1L – 1D',
       );
     });
 
@@ -843,7 +843,9 @@ void main() {
           );
 
           // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads
-          await tester.tap(find.byKey(const ValueKey<String>('send_clip_chat_clip_1')));
+          await tester.tap(
+            find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
+          );
           await tester.pumpAndSettle();
           expect(find.text('SHARE COMBAT DISPATCH'), findsNothing);
           expect(find.text('SEND TO ATHLETE CHAT'), findsOneWidget);

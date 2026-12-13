@@ -832,7 +832,14 @@ void main() {
           );
 
           // Classic Arena resolves original bundled assets untouched
-          final heroFinder = find.byType(MythicAssetImage).first;
+          // (target the hero grip image specifically: the scaffold's
+          // passport-sanctum backdrop is also a MythicAssetImage and appears
+          // earlier in the tree).
+          final heroFinder = find.byWidgetPredicate(
+            (w) =>
+                w is MythicAssetImage &&
+                w.visualSlot == ArmSphereVisualSlot.roleHeroGrip,
+          );
           final heroWidget = tester.widget<MythicAssetImage>(heroFinder);
           expect(
             heroWidget.resolvedAssetPath(tester.element(heroFinder)),

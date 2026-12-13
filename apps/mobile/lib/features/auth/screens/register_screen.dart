@@ -306,57 +306,65 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               const SizedBox(height: 20),
 
                               // Submit Button
-                              Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      AppTheme.warmEmber,
-                                      Color(0xFF1F160E),
-                                    ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: AppTheme.mythicGold,
-                                    width: 1.25,
+                              ElevatedButton(
+                                onPressed: _isLoading
+                                    ? null
+                                    : () {
+                                        HapticFeedback.selectionClick();
+                                        _submit();
+                                      },
+                                style: ElevatedButton.styleFrom(
+                                  elevation: 0,
+                                  backgroundColor: Colors.transparent,
+                                  disabledBackgroundColor: Colors.transparent,
+                                  shadowColor: Colors.transparent,
+                                  foregroundColor: AppTheme.mythicGoldLight,
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size.fromHeight(50),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: const BorderSide(
+                                      color: AppTheme.mythicGold,
+                                      width: 1.25,
+                                    ),
                                   ),
                                 ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
+                                child: Ink(
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        AppTheme.warmEmber,
+                                        Color(0xFF1F160E),
+                                      ],
+                                    ),
                                     borderRadius: BorderRadius.circular(16),
-                                    onTap: _isLoading
-                                        ? null
-                                        : () {
-                                            HapticFeedback.selectionClick();
-                                            _submit();
-                                          },
-                                    child: Center(
-                                      child: _isLoading
-                                          ? const SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.2,
-                                                valueColor:
-                                                    AlwaysStoppedAnimation<Color>(
-                                                  AppTheme.mythicGoldLight,
-                                                ),
-                                              ),
-                                            )
-                                          : const Text(
-                                              'Create Account',
-                                              style: TextStyle(
-                                                fontFamily: AppTheme.fontDisplay,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w800,
-                                                color: AppTheme.mythicGoldLight,
-                                                letterSpacing: 0.3,
+                                  ),
+                                  child: Center(
+                                    child: _isLoading
+                                        ? const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.2,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                AppTheme.mythicGoldLight,
                                               ),
                                             ),
-                                    ),
+                                          )
+                                        : const Text(
+                                            'Create Account',
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppTheme.mythicGoldLight,
+                                              letterSpacing: 0.3,
+                                            ),
+                                          ),
                                   ),
                                 ),
                               ),

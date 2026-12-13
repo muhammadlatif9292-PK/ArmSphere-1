@@ -643,7 +643,7 @@ void main() {
           },
         ),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
       await container.read(biometricEnabledProvider.notifier).refresh();
 
       expect(container.read(biometricEnabledProvider).value, isFalse);

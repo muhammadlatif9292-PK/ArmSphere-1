@@ -317,9 +317,14 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                           children: [
                             const Icon(Icons.location_on_outlined, size: 14, color: AppTheme.textMuted),
                             const SizedBox(width: AppTheme.space4),
-                            Text(
-                              location,
-                              style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                            Flexible(
+                              child: Text(
+                                location,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                              ),
                             ),
                           ],
                         ),

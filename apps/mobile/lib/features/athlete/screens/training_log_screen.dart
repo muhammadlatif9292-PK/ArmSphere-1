@@ -672,7 +672,7 @@ class _AthleteTrainingLogScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'LOG PERSONAL RECORD (PR)',
+                                    'Log Training PR',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 15,
@@ -843,7 +843,8 @@ class _AthleteTrainingLogScreenState
                           onChanged: (_) => setModalState(() {}),
                           decoration: InputDecoration(
                             labelText: 'Video URL (Optional)',
-                            hintText: 'YouTube, TikTok, or Facebook link',
+                            hintText:
+                                'https://youtube.com/... or https://tiktok.com/...',
                             prefixIcon: Icon(
                               Icons.link_rounded,
                               color: sheetTokens.textSecondary,

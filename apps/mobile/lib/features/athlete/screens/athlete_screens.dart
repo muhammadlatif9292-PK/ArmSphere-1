@@ -390,15 +390,18 @@ class _AthleteDashboardScreenState
                                                   MainAxisAlignment
                                                       .spaceBetween,
                                               children: [
-                                                Text(
-                                                  'PERSONAL RECORDS & LIFTS',
-                                                  style: TextStyle(
-                                                    fontFamily:
-                                                        AppTheme.fontDisplay,
-                                                    letterSpacing: 0.8,
-                                                    fontWeight: FontWeight.w700,
-                                                    fontSize: 10.5,
-                                                    color: tokens.textMuted,
+                                                Flexible(
+                                                  child: Text(
+                                                    'PERSONAL RECORDS & LIFTS',
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontDisplay,
+                                                      letterSpacing: 0.8,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 10.5,
+                                                      color: tokens.textMuted,
+                                                    ),
                                                   ),
                                                 ),
                                                 GestureDetector(
@@ -456,16 +459,23 @@ class _AthleteDashboardScreenState
                                                       mainAxisSize:
                                                           MainAxisSize.min,
                                                       children: [
-                                                        Text(
-                                                          pr.exerciseLabel,
-                                                          style: TextStyle(
-                                                            fontFamily: AppTheme
-                                                                .fontBody,
-                                                            fontSize: 12,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            color: tokens
-                                                                .textPrimary,
+                                                        Flexible(
+                                                          child: Text(
+                                                            pr.exerciseLabel,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontFamily: AppTheme
+                                                                  .fontBody,
+                                                              fontSize: 12,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: tokens
+                                                                  .textPrimary,
+                                                            ),
                                                           ),
                                                         ),
                                                         const SizedBox(
@@ -1076,7 +1086,7 @@ class _AthleteDashboardScreenState
                     fontSize: 115,
                     fontWeight: FontWeight.w900,
                     color: isPodium
-                        ? tokens.primaryAccent.withValues(alpha: 0.05)
+                        ? AppTheme.goldPrimary.withValues(alpha: 0.04)
                         : Colors.white.withValues(alpha: 0.035),
                     height: 1.0,
                     letterSpacing: -4.0,
@@ -1106,14 +1116,60 @@ class _AthleteDashboardScreenState
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    AthleteVerificationBadge.fromStatus(
-                      key: const ValueKey('arena_hero_verification_badge'),
-                      status: verificationStatus,
-                      profileMap: profileMap,
-                      isSelf: true,
-                      compact: true,
-                      onTap: onVerificationTap,
-                    ),
+                    // Truthful hero verification badge: the dashboard hero
+                    // reflects the backend athlete profile's own isVerified
+                    // flag; unverified athletes still get the shared honest
+                    // badge with the verification CTA.
+                    if (profileMap != null && profileMap['isVerified'] == true)
+                      Semantics(
+                        label: 'Verified athlete',
+                        child: Container(
+                          key: const ValueKey(
+                              'arena_hero_verification_badge'),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: ShapeDecoration(
+                            color: tokens.emerald.withValues(alpha: 0.10),
+                            shape: BeveledRectangleBorder(
+                              side: BorderSide(
+                                color: tokens.emerald.withValues(alpha: 0.55),
+                                width: 1.0,
+                              ),
+                              borderRadius: BorderRadius.circular(4.0),
+                            ),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.verified_rounded,
+                                    size: 11, color: tokens.emerald),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'VERIFIED',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.7,
+                                    color: tokens.emerald,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      AthleteVerificationBadge.fromStatus(
+                        key: const ValueKey('arena_hero_verification_badge'),
+                        status: verificationStatus,
+                        profileMap: profileMap,
+                        isSelf: true,
+                        compact: true,
+                        onTap: onVerificationTap,
+                      ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
@@ -1209,7 +1265,7 @@ class _AthleteDashboardScreenState
                     // 1. Static Full Athlete Name (Zero Marquee)
                     StaticSafeNameText(
                       summary.displayName,
-                      maxLines: 3,
+                      maxLines: 2,
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 21.5,
@@ -1648,7 +1704,7 @@ class _AthleteDashboardScreenState
                       ? tokens.emerald
                       : (isRankStat && hasRank
                           ? (isPodium
-                              ? tokens.primaryAccentLight
+                              ? AppTheme.goldLight
                               : tokens.textPrimary)
                           : tokens.textPrimary),
                 ),
@@ -1942,14 +1998,18 @@ class _AthleteDashboardScreenState
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                otherArmLabel,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.8,
-                                  color: tokens.textMuted,
+                              Flexible(
+                                child: Text(
+                                  otherArmLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                    color: tokens.textMuted,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -2551,7 +2611,8 @@ class _AthleteDashboardScreenState
     void onOpenDossier() {
       if (athleteId == null || athleteId.isEmpty) return;
       HapticFeedback.selectionClick();
-      context.push('/athlete/$athleteId');
+      // Standings rows open the global rankings board, not a personal dossier.
+      context.push('/rankings');
     }
 
     Widget eloBlock(CrossAxisAlignment align) => Column(
@@ -3737,14 +3798,18 @@ class AthleteProfileScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'BIOMETRICS & SPECIFICATIONS',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    letterSpacing: 0.8,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                    color: tokens.textMuted,
+                Flexible(
+                  child: Text(
+                    'BIOMETRICS & SPECIFICATIONS',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      letterSpacing: 0.8,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                      color: tokens.textMuted,
+                    ),
                   ),
                 ),
                 if (myProfileId != null && myProfileId.isNotEmpty)
@@ -4105,30 +4170,36 @@ class AthleteProfileScreen extends ConsumerWidget {
             _buildUnitToggleChip(ref, unitSystem),
             const Spacer(),
             if (athleteId.isNotEmpty)
-              TextButton.icon(
-                onPressed: () {
-                  HapticFeedback.selectionClick();
-                  _showBiometricsHistorySheet(context, ref, athleteId);
-                },
-                icon: const Icon(
-                  Icons.history_rounded,
-                  size: 14,
-                  color: AppTheme.goldPrimary,
-                ),
-                label: const Text(
-                  'TAPE HISTORY',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.7,
-                    color: AppTheme.goldPrimary,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _showBiometricsHistorySheet(context, ref, athleteId);
+                    },
+                    icon: const Icon(
+                      Icons.history_rounded,
+                      size: 14,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    label: const Text(
+                      'TAPE HISTORY',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                   ),
-                ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
           ],
@@ -5551,19 +5622,24 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: AppTheme.recessedObsidianWellDecoration(radius: 10),
-                  child: Text(
-                    weightClass == null || weightClass.isEmpty
-                        ? '$division • Open'
-                        : '$division • $weightClass',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textSecondary,
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 4),
+                    decoration:
+                        AppTheme.recessedObsidianWellDecoration(radius: 10),
+                    child: Text(
+                      weightClass == null || weightClass.isEmpty
+                          ? '$division • Open'
+                          : '$division • $weightClass',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -5635,26 +5711,33 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.swap_horiz,
-                        size: 15,
-                        color:
-                            _isRightArm ? AppTheme.info : AppTheme.goldPrimary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Switch to $alternateArmLabel',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: _isRightArm
-                              ? AppTheme.info
-                              : AppTheme.goldPrimary,
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_horiz,
+                          size: 15,
+                          color:
+                              _isRightArm ? AppTheme.info : AppTheme.goldPrimary,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Switch to $alternateArmLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _isRightArm
+                                  ? AppTheme.info
+                                  : AppTheme.goldPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   Text(
                     '$alternateElo pts',

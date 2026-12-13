@@ -439,7 +439,9 @@ class PhysicalBiometricsRecord {
           ? bio['measurementSource'].toString()
           : 'SELF_REPORTED',
       verifiedBy: bio['verifiedBy']?.toString(),
-      verifiedByOfficialName: bio['verifiedByOfficialName']?.toString(),
+      verifiedByOfficialName: (bio['verifiedByOfficialName'] ??
+              bio['verifiedByName'])
+          ?.toString(),
       verifiedAt: bio['verifiedAt'] != null
           ? DateTime.tryParse(bio['verifiedAt'].toString())
           : null,

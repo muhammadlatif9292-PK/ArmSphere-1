@@ -282,6 +282,10 @@ void main() {
         expect(find.textContaining('Complete Verification'), findsOneWidget);
 
         // Now verify Tier-2 Sanctioned athlete hides the prompt banner and uses animated frame when animations enabled
+        // Fully unmount the previous ProviderScope so the sanctioned overrides start a fresh container.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -318,6 +322,8 @@ void main() {
             ),
           ),
         );
+        // First pump flushes the provider futures; the second renders with the resolved Tier 2 data.
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 280));
 
         expect(
@@ -724,6 +730,13 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(tester.takeException(), isNull);
+          // The PREFERENCES section sits far down the hub's lazy ListView; scroll until it is built.
+          await tester.scrollUntilVisible(
+            find.byType(ArenaThemeSwitcherCard),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pumpAndSettle();
           expect(find.byType(ArenaThemeSwitcherCard), findsOneWidget);
           expect(
             find.byKey(const ValueKey('settings_athlete_identity_qr_card')),
@@ -751,6 +764,10 @@ void main() {
             equals(expectedAsset),
           );
         }
+
+        // Scroll back to the top so the QR identity card is hit-testable again.
+        await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+        await tester.pumpAndSettle();
 
         // Verify tapping the QR Identity card opens OfficialQrPassSheet cleanly
         await tester.tap(
@@ -791,6 +808,11 @@ void main() {
         expect(find.text('Blocked Users'), findsOneWidget);
         expect(find.text('Rival Competitor Name'), findsOneWidget);
         expect(tester.takeException(), isNull);
+
+        // Fully unmount the previous ProviderScope: riverpod does not support
+        // replacing one override set with a different one on scope update.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
 
         await tester.pumpWidget(
           ProviderScope(
