@@ -843,6 +843,10 @@ void main() {
           );
 
           // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads
+          await tester.ensureVisible(
+            find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
+          );
+          await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
           );

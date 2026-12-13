@@ -697,6 +697,14 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final blue = _resolveBlueAthlete(comparisonAsync?.value, singleBlueProfile);
     final headToHead =
         comparisonAsync?.value?['headToHead'] as Map<String, dynamic>?;
+    // Federation win-odds projection shipped with the comparison payload
+    // (athlete1 = red corner, athlete2 = blue corner).
+    final winProbabilityPayload =
+        comparisonAsync?.value?['winProbability'] as Map<String, dynamic>?;
+    final double? redWinOdds =
+        (winProbabilityPayload?['athlete1'] as num?)?.toDouble();
+    final double? blueWinOdds =
+        (winProbabilityPayload?['athlete2'] as num?)?.toDouble();
 
     final redElo = (_isRightArm ? red['eloRight'] : red['eloLeft']) as int;
     final blueElo = (_isRightArm ? blue['eloRight'] : blue['eloLeft']) as int;
@@ -1073,6 +1081,11 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                       ),
                       const SizedBox(height: 10),
                       _buildTacticalMatchBanner(tokens, favorability),
+                      _buildWinOddsStrip(
+                        tokens,
+                        redOdds: redWinOdds,
+                        blueOdds: blueWinOdds,
+                      ),
                       const SizedBox(height: 16),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1448,6 +1461,62 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
           color: color,
           letterSpacing: 0.8,
         ),
+      ),
+    );
+  }
+
+  /// Compact federation win-odds strip beneath the tactical banner. Rendered
+  /// only when the comparison payload ships a `winProbability` projection so
+  /// equal matchups can display their symmetric odds (e.g. `50% • 50%`).
+  Widget _buildWinOddsStrip(
+    ArmSphereThemeTokens tokens, {
+    required double? redOdds,
+    required double? blueOdds,
+  }) {
+    if (redOdds == null || blueOdds == null) return const SizedBox.shrink();
+    final String oddsLabel =
+        '${redOdds.round()}% • ${blueOdds.round()}%';
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: tokens.cardSurface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: tokens.cardBorder,
+          width: 1.0,
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(
+            'WIN ODDS',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.w800,
+              fontSize: 9.5,
+              color: tokens.textMuted,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              oddsLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.w900,
+                fontSize: 11,
+                color: tokens.primaryAccentLight,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

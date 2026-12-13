@@ -109,6 +109,15 @@ void main() {
 
       // OCR failed gracefully and showed manual fallback note while keeping fields editable
       expect(find.textContaining('manual'), findsWidgets);
+
+      // The screen body is a lazy ListView; Step 2's fields are below the fold
+      // and not built until scrolled into the cache window.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('identity_full_name_field')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('identity_full_name_field')),
         'Ali Raza',
@@ -119,9 +128,12 @@ void main() {
       );
 
       // Step 3: Capture live selfie (front camera -> useFrontCamera == true)
-      await tester.ensureVisible(
+      await tester.scrollUntilVisible(
         find.byKey(const Key('capture_selfie_camera_button')),
+        200,
+        scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('capture_selfie_camera_button')));
       await tester.pumpAndSettle();
       expect(cameraDirectionsRequested, <bool>[false, true]);

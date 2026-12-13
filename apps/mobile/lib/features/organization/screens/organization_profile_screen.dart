@@ -900,6 +900,12 @@ class _OrganizationProfileScreenState
             (nestedUser is Map ? nestedUser['id'] : null) ??
             'ath-pk-local')
         .toString();
+    // Backend registrations key on the athlete id, which may differ from the
+    // auth user id; pass both so existing entries resolve to Manage Entry.
+    final currentAthleteId = (profile['athleteId'] ??
+            (nestedUser is Map ? nestedUser['athleteId'] : null) ??
+            currentUserId)
+        .toString();
     final currentQr = TournamentOfflineStore.buildSettingsIdentityQr(profile);
     final myRegsAsync = ref.watch(myRegistrationsProvider);
     final myRegs = myRegsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
@@ -933,7 +939,7 @@ class _OrganizationProfileScreenState
           hive: hive,
           tournamentId: evtId,
           tournament: evt,
-          athleteId: currentUserId,
+          athleteId: currentAthleteId,
           userId: currentUserId,
           profileQrCode: currentQr,
           myRegistrations: myRegs,

@@ -4165,44 +4165,60 @@ class AthleteProfileScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            _buildUnitToggleChip(ref, unitSystem),
-            const Spacer(),
-            if (athleteId.isNotEmpty)
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      _showBiometricsHistorySheet(context, ref, athleteId);
-                    },
-                    icon: const Icon(
-                      Icons.history_rounded,
-                      size: 14,
-                      color: AppTheme.goldPrimary,
-                    ),
-                    label: const Text(
-                      'TAPE HISTORY',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
+        // The unit-toggle chip is wider than narrow phone viewports under large
+        // glyph metrics, so cap it at the row width and scale down only when it
+        // cannot fit (FittedBox is a no-op while the chip fits naturally).
+        LayoutBuilder(
+          builder: (context, constraints) {
+            return Row(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _buildUnitToggleChip(ref, unitSystem),
                   ),
                 ),
-              ),
-          ],
+                const Spacer(),
+                if (athleteId.isNotEmpty)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          _showBiometricsHistorySheet(context, ref, athleteId);
+                        },
+                        icon: const Icon(
+                          Icons.history_rounded,
+                          size: 14,
+                          color: AppTheme.goldPrimary,
+                        ),
+                        label: const Text(
+                          'TAPE HISTORY',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: AppTheme.goldPrimary,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
         if (pendingItems.isNotEmpty) ...[
           const SizedBox(height: 8),

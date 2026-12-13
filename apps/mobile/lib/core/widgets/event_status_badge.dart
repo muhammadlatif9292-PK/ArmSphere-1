@@ -190,16 +190,18 @@ class EventStatusBadge extends StatelessWidget {
               color: spec.color,
             ),
             const SizedBox(width: 4),
-            Text(
-              spec.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: compact ? 9.5 : 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: spec.color,
+            Flexible(
+              child: Text(
+                spec.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: compact ? 9.5 : 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                  color: spec.color,
+                ),
               ),
             ),
           ],

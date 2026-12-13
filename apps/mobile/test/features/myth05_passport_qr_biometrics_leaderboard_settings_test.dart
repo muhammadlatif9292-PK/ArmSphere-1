@@ -738,6 +738,11 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(find.byType(ArenaThemeSwitcherCard), findsOneWidget);
+          // The QR identity card is the second child of the hub's lazy ListView,
+          // far above the preferences section; scroll back to the top so the
+          // card is built again before asserting on it.
+          await tester.drag(find.byType(ListView).first, const Offset(0, 4000));
+          await tester.pumpAndSettle();
           expect(
             find.byKey(const ValueKey('settings_athlete_identity_qr_card')),
             findsOneWidget,

@@ -879,10 +879,15 @@ class _AthleteTrainingLogScreenState
                                     : sheetTokens.cardBorder,
                               ),
                             ),
-                            child: CheckboxListTile(
-                              key: const ValueKey<String>(
-                                'pr_submit_to_community_checkbox',
-                              ),
+                            // Own Material: ListTile paints its ink on the
+                            // nearest Material ancestor, which the wrapping
+                            // Container's DecoratedBox would hide.
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: CheckboxListTile(
+                                key: const ValueKey<String>(
+                                  'pr_submit_to_community_checkbox',
+                                ),
                               contentPadding: EdgeInsets.zero,
                               dense: true,
                               controlAffinity: ListTileControlAffinity.leading,
@@ -917,6 +922,7 @@ class _AthleteTrainingLogScreenState
                                   fontSize: 11,
                                   color: sheetTokens.textSecondary,
                                 ),
+                              ),
                               ),
                             ),
                           ),

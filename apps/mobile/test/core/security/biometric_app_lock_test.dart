@@ -666,6 +666,12 @@ void main() {
       );
       await container.read(biometricEnabledProvider.notifier).refresh();
       expect(container.read(biometricEnabledProvider).value, isTrue);
+
+      // The logout() state change schedules a riverpod provider-refresh
+      // vsync timer (duration 0); flush it so the test ends with no pending
+      // fake-async timers.
+      await tester.pump();
+      await tester.pump();
     });
 
     testWidgets(

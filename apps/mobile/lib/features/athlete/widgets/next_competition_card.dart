@@ -552,13 +552,17 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
                   color: tokens.textMuted,
                 ),
                 const SizedBox(width: 5),
-                TabularMetricText(
-                  activeSummary.eventDateLabel!,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontBody,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: tokens.textSecondary,
+                Flexible(
+                  child: TabularMetricText(
+                    activeSummary.eventDateLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontBody,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: tokens.textSecondary,
+                    ),
                   ),
                 ),
               ],

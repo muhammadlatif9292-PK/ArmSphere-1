@@ -1039,11 +1039,19 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                           ),
                                           if (isMe) ...[
                                             const SizedBox(width: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 5,
-                                                vertical: 1.5,
-                                              ),
+                                            // The "YOU" badge is intrinsically
+                                            // sized, so at large text scales it
+                                            // alone can exceed the name column;
+                                            // scale it down instead of
+                                            // overflowing.
+                                            Flexible(
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 5,
+                                                    vertical: 1.5,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: tokens.primaryAccent
                                                     .withValues(alpha: 0.16),
@@ -1064,6 +1072,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                                   letterSpacing: 0.5,
                                                   color: tokens.primaryAccent,
                                                 ),
+                                              ),
+                                            ),
                                               ),
                                             ),
                                           ],

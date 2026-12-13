@@ -697,9 +697,10 @@ void main() {
         expect(scaffold.visualSlot, ArmSphereVisualSlot.championshipBelt);
         expect(find.byType(ForgedSurfaceCard), findsWidgets);
 
-        // Existing federation divisions strictly preserved
+        // Existing federation divisions strictly preserved in the filter
+        // strip; belt cards may legitimately repeat their own weight class.
         for (final div in const ['ALL', '70 KG', '78 KG', '86 KG', '95 KG', 'OPEN']) {
-          expect(find.text(div), findsOneWidget);
+          expect(find.widgetWithText(ChoiceChip, div), findsOneWidget);
         }
         expect(
           find.text('Pakistan National 78kg Right Hand Title'),

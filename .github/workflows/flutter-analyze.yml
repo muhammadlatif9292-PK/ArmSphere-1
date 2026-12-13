@@ -126,7 +126,11 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          cache: true
+          # Caching is disabled for this job: after a full release APK build
+          # the runner disk is nearly full, and the post-job SDK cache save
+          # exhausts it ("No space left on device"), failing the job even
+          # though the build, signing and artifact upload all succeeded.
+          cache: false
 
       - name: Install Dependencies
         run: flutter pub get
