@@ -694,21 +694,26 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
               ),
             ),
             const SizedBox(height: AppTheme.space16),
-            CheckboxListTile(
-              value: _acknowledged,
-              activeColor: tokens.combatCrimson,
-              onChanged: _deleting
-                  ? null
-                  : (v) {
-                      HapticFeedback.lightImpact();
-                      setState(() => _acknowledged = v ?? false);
-                    },
-              title: const Text(
-                'I understand that this permanently deletes my account.',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+            // ElevatedActionCard paints its background with a DecoratedBox;
+            // CheckboxListTile needs its own Material ancestor for ink/splash.
+            Material(
+              type: MaterialType.transparency,
+              child: CheckboxListTile(
+                value: _acknowledged,
+                activeColor: tokens.combatCrimson,
+                onChanged: _deleting
+                    ? null
+                    : (v) {
+                        HapticFeedback.lightImpact();
+                        setState(() => _acknowledged = v ?? false);
+                      },
+                title: const Text(
+                  'I understand that this permanently deletes my account.',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
               ),
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: AppTheme.space16),
             ElevatedButton(
