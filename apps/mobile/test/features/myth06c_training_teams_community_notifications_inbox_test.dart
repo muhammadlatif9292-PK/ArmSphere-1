@@ -745,21 +745,19 @@ void main() {
       testWidgets(
         'Community Stream renders arenaBackdrop, branded neutral placeholder, no marquee, direct share + Send to Chat',
         (tester) async {
-          // Flutter 3.50 framework debug assertion (`!semantics.parentDataDirty`,
-          // object.dart:5730) fires while flushing semantics for this screen's
-          // scrolling feed list — an upstream framework bug (flutter/flutter
-          // #169214 family), debug-only and unrelated to the behaviors under
-          // test. Filter exactly that assertion; everything else reports normally.
-          final previousOnError = FlutterError.onError;
-          FlutterError.onError = (details) {
-            if (details.toString()
-                .contains("'!semantics.parentDataDirty': is not true")) {
-              return;
-            }
-            previousOnError?.call(details);
-          };
-          addTearDown(() => FlutterError.onError = previousOnError);
-
+          // Tall surface: the single TikTok card is ~1800px tall at 800dp wide
+          // (9:16 inline video stage), so at the default 800x600 surface the
+          // send-chat button sits ~1200px below the fold. Scrolling this list
+          // trips a Flutter 3.50 framework semantics assertion
+          // ('!semantics.parentDataDirty', object.dart:5730, debug-only,
+          // flutter/flutter#169214 family), so render the full card on screen
+          // instead of scrolling to it.
+          tester.view.physicalSize = const Size(800, 2400);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
           final hive = _FakeHiveStorage();
           final dio = DioClient(
             secureStorage: MockSecureStorage(),
@@ -858,20 +856,8 @@ void main() {
           );
 
           // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads.
-          // The single tall card is fully built but below the fold at 800x600;
-          // dragUntilVisible is a no-op for built-but-offscreen content (it only
-          // drags while the finder matches nothing), so reveal the button with an
-          // explicit animated ensureVisible and pump the 300ms scroll to completion.
-          await Scrollable.ensureVisible(
-            tester.element(
-              find.byKey(
-                const ValueKey<String>('community_send_chat_btn_clip_1'),
-              ),
-            ),
-            duration: const Duration(milliseconds: 300),
-            alignment: 0.5,
-          );
-          await tester.pump(const Duration(milliseconds: 400));
+          // With the tall surface the send-chat button is fully on screen and
+          // hit-testable without any list scrolling.
           await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
