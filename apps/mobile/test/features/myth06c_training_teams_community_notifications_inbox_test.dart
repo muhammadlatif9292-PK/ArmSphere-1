@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/cache/mythic_swr_cache.dart';
@@ -17,6 +19,7 @@ import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/visual_theme_provider.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
+import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/championship_name_marquee.dart';
 import 'package:mobile/core/widgets/mythic_backdrop_scaffold.dart';
@@ -30,6 +33,10 @@ import 'package:mobile/features/community/screens/video_player_modal.dart';
 import 'package:mobile/features/messaging/screens/messaging_screens.dart';
 import 'package:mobile/features/notifications/screens/notification_screens.dart';
 import 'package:mobile/features/team/screens/team_screens.dart';
+
+class MockSecureStorage extends Mock implements SecureStorage {}
+
+class MockConnectivity extends Mock implements Connectivity {}
 
 class _FakeAuthNotifier extends StateNotifier<AuthState>
     implements AuthNotifier {
@@ -524,7 +531,13 @@ void main() {
         'Training Log renders trainingForge backdrop, unlogged ghost cards, Imperial units, and strict >=2 record sparkline',
         (tester) async {
           final hive = _FakeHiveStorage();
-          final dio = DioClient(storage: hive);
+          final dio = DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          );
+          // MeasurementUnitNotifier loads its initial unit from this cache key,
+          // so seeding it keeps the test's imperial-unit intent on the real notifier.
+          await hive.cacheData('armsphere_measurement_unit_system_v1', 'imperial');
           final athleteRepo = _FakeAthleteRepository(
             dioClient: dio,
             hiveStorage: hive,
@@ -581,12 +594,12 @@ void main() {
                 athleteRepositoryProvider.overrideWithValue(athleteRepo),
                 communityRepositoryProvider.overrideWithValue(communityRepo),
                 measurementUnitProvider.overrideWith(
-                  (ref) => MeasurementUnitSystem.imperial,
+                  (ref) => MeasurementUnitNotifier(hive),
                 ),
                 authProvider.overrideWith(
                   (ref) => _FakeAuthNotifier(
-                    const AuthState(
-                      isAuthenticated: true,
+                    AuthState(
+                      status: AuthStatus.authenticated,
                       userProfile: <String, dynamic>{
                         'id': 'user_1',
                         'athleteId': 'ath_1',
@@ -658,7 +671,10 @@ void main() {
         'Teams List renders arenaBackdrop, Captain seal, and omits fabricated counts/records',
         (tester) async {
           final hive = _FakeHiveStorage();
-          final dio = DioClient(storage: hive);
+          final dio = DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          );
           final socialRepo = _FakeSocialRepository(
             dioClient: dio,
             hiveStorage: hive,
@@ -699,8 +715,8 @@ void main() {
                 socialRepositoryProvider.overrideWithValue(socialRepo),
                 authProvider.overrideWith(
                   (ref) => _FakeAuthNotifier(
-                    const AuthState(
-                      isAuthenticated: true,
+                    AuthState(
+                      status: AuthStatus.authenticated,
                       userProfile: <String, dynamic>{
                         'id': 'user_1',
                         'athleteId': 'ath_1',
@@ -730,7 +746,10 @@ void main() {
         'Community Stream renders arenaBackdrop, branded neutral placeholder, no marquee, direct share + Send to Chat',
         (tester) async {
           final hive = _FakeHiveStorage();
-          final dio = DioClient(storage: hive);
+          final dio = DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          );
           final communityRepo = _FakeCommunityRepository(
             dioClient: dio,
             hiveStorage: hive,
@@ -794,8 +813,8 @@ void main() {
                 messagingRepositoryProvider.overrideWithValue(messagingRepo),
                 authProvider.overrideWith(
                   (ref) => _FakeAuthNotifier(
-                    const AuthState(
-                      isAuthenticated: true,
+                    AuthState(
+                      status: AuthStatus.authenticated,
                       userProfile: <String, dynamic>{
                         'id': 'user_1',
                         'athleteId': 'ath_1',
@@ -849,7 +868,10 @@ void main() {
         'Notifications preserves Mark All Read, deep-link precedence (matchId before eventId), and verification routing',
         (tester) async {
           final hive = _FakeHiveStorage();
-          final dio = DioClient(storage: hive);
+          final dio = DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          );
           final notifRepo = _FakeNotificationRepository(
             dioClient: dio,
             hiveStorage: hive,
@@ -922,8 +944,8 @@ void main() {
                 notificationRepositoryProvider.overrideWithValue(notifRepo),
                 authProvider.overrideWith(
                   (ref) => _FakeAuthNotifier(
-                    const AuthState(
-                      isAuthenticated: true,
+                    AuthState(
+                      status: AuthStatus.authenticated,
                       userProfile: <String, dynamic>{'id': 'user_1'},
                     ),
                   ),
@@ -959,7 +981,10 @@ void main() {
         'Athlete Inbox & Direct Chat render cache-first immediately without skeleton on revisit, show non-destructive retry banner on error, and isolate per user',
         (tester) async {
           final hive = _FakeHiveStorage();
-          final dio = DioClient(storage: hive);
+          final dio = DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          );
           final swrStore = MythicSwrStore(
             hiveStorage: hive,
             memoryBacking: <String, SwrCacheRecord>{},
@@ -1044,8 +1069,8 @@ void main() {
                 messagingRepositoryProvider.overrideWithValue(messagingRepo),
                 authProvider.overrideWith(
                   (ref) => _FakeAuthNotifier(
-                    const AuthState(
-                      isAuthenticated: true,
+                    AuthState(
+                      status: AuthStatus.authenticated,
                       userProfile: <String, dynamic>{'id': 'user_A'},
                     ),
                   ),

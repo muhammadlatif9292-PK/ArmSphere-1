@@ -374,9 +374,19 @@ void main() {
         await tester.enterText(passwordField, 'ArmSphere#2026!');
         await tester.pumpAndSettle();
         expect(find.text('Strong password'), findsOneWidget);
+        // 'Strong password' is rendered only for the maximum score of 4;
+        // the lower-tier labels must all be absent to prove the score.
         expect(
-          RegisterScreen.evaluatePasswordStrength('ArmSphere#2026!'),
-          equals(4),
+          find.text('Weak — use at least 8 characters'),
+          findsNothing,
+        );
+        expect(
+          find.text('Fair — add uppercase & numbers'),
+          findsNothing,
+        );
+        expect(
+          find.text('Good password strength'),
+          findsNothing,
         );
       },
     );

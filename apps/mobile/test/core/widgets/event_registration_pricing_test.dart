@@ -34,6 +34,8 @@ class _FakeTournamentNotifier extends TournamentNotifier {
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
   }) async {
     lastRegistrationPayload = {
       'eventId': eventId,
@@ -43,6 +45,9 @@ class _FakeTournamentNotifier extends TournamentNotifier {
         'divisionId': divisionId.trim(),
       'weightClass': weightClass,
       'arm': arm,
+      if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+      if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+        'paymentMethod': paymentMethod.trim(),
     };
     return registerResult ?? {'status': 'PENDING'};
   }

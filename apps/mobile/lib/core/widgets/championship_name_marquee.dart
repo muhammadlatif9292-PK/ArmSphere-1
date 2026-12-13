@@ -337,7 +337,7 @@ class _BiometricsHorizontalCarouselState
       widget.profile['latestOfficialWeighIn'],
     );
     final bool isOfficiallyVerified = bioRecord.isOfficiallyVerified;
-    final bool isPendingSync = bioRecord.pendingOfflineSync;
+    final bool isPendingSync = widget.profile['biometricsPendingSync'] == true;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

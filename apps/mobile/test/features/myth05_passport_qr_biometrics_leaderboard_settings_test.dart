@@ -7,6 +7,7 @@ import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
+import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
@@ -92,6 +93,21 @@ class _FakeBlockedUsersNotifier extends BlockedUsersNotifier {
 
   @override
   Future<List<Map<String, dynamic>>> build() async => _items;
+}
+
+class _FakeFollowStatusNotifier extends FollowStatusNotifier {
+  @override
+  Future<bool> build(String arg) async => false;
+}
+
+class _FakeFollowersNotifier extends FollowersNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build(String arg) async => [];
+}
+
+class _FakeFollowingNotifier extends FollowingNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build(String arg) async => [];
 }
 
 class _FakeRankingsRepository implements RankingsRepository {
@@ -215,7 +231,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_qr_1',
@@ -271,7 +287,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_qr_1',
@@ -341,7 +357,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_expired_1',
@@ -427,7 +443,7 @@ void main() {
             overrides: [
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
-                  const AuthState(
+                  AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: {
                       'id': 'user_bio_1',
@@ -504,9 +520,15 @@ void main() {
                   },
                 ),
                 athleteMatchesProvider(targetId).overrideWith((ref) async => []),
-                followStatusProvider(targetId).overrideWith((ref) async => false),
-                followersProvider(targetId).overrideWith((ref) async => []),
-                followingProvider(targetId).overrideWith((ref) async => []),
+                followStatusProvider.overrideWith(
+                  () => _FakeFollowStatusNotifier(),
+                ),
+                followersProvider.overrideWith(
+                  () => _FakeFollowersNotifier(),
+                ),
+                followingProvider.overrideWith(
+                  () => _FakeFollowingNotifier(),
+                ),
               ],
               child: MaterialApp(
                 theme: AppTheme.themeFor(visualTheme),
@@ -664,7 +686,7 @@ void main() {
                 ),
                 authProvider.overrideWith(
                   (ref) => _TestAuthNotifier(
-                    const AuthState(
+                    AuthState(
                       status: AuthStatus.authenticated,
                       userProfile: {
                         'id': 'user_settings_1',

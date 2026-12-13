@@ -13,6 +13,8 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/state_providers.dart'
+    show athleteRepositoryProvider;
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/messaging_provider.dart';
 import '../../../core/providers/visual_preferences_provider.dart';
@@ -1018,7 +1020,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           StaticSafeNameText(
-                                            text: 'vs. $opponentName',
+                                            'vs. $opponentName',
                                             maxLines: 2,
                                             style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,

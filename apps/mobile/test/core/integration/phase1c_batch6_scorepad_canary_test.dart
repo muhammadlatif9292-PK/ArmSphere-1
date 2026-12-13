@@ -27,6 +27,8 @@ class _FakeTournamentRepository extends Fake implements TournamentRepository {
     required String matchId,
     required String winnerId,
     required String scoreLine,
+    String scorePerspective = 'CORNER_ORDERED',
+    String? winMethod,
     String submissionMode = 'NORMAL',
     String? overrideReason,
     String? targetMatchId,

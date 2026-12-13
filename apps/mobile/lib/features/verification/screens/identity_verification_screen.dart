@@ -282,7 +282,7 @@ class _IdentityVerificationScreenState
         _selfiePreviewBytes = null;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const CrystalSnackBar(
+        CrystalSnackBar(
           content: Text(
             'Identity submitted for Admin review. Temporary local photos cleared.',
           ),

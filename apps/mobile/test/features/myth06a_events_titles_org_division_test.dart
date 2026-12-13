@@ -88,6 +88,8 @@ class _FakeTournamentNotifier extends TournamentNotifier {
     required String arm,
     String? divisionId,
     String? notes,
+    int? guestCount,
+    String? paymentMethod,
   }) async {
     lastRegistrationPayload = <String, dynamic>{
       'eventId': eventId,
@@ -96,6 +98,9 @@ class _FakeTournamentNotifier extends TournamentNotifier {
       'weightClass': weightClass,
       'arm': arm,
       if (divisionId != null && divisionId.isNotEmpty) 'divisionId': divisionId,
+      if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+      if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
+        'paymentMethod': paymentMethod.trim(),
     };
     return <String, dynamic>{'id': 'reg_live_001', 'status': 'CONFIRMED'};
   }

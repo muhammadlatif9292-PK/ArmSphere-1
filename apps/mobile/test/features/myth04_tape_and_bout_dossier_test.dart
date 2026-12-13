@@ -118,6 +118,11 @@ class _FakeAthleteRepository implements AthleteRepository {
   @override
   Future<List<Map<String, dynamic>>> searchAthletes(
     String query, {
+    String? province,
+    String? weightClass,
+    String? verificationStatus,
+    int? limit,
+    int? offset,
     CancelToken? cancelToken,
   }) async {
     if (query.isEmpty) return searchResults;
@@ -482,8 +487,7 @@ void main() {
                   'userId': 'usr_self',
                 }),
               ),
-              athleteComparisonProvider((athlete1Id: id1, athlete2Id: id2))
-                  .overrideWith(
+              athleteComparisonProvider.overrideWith(
                 () => _FakeAthleteComparisonNotifier(comparisonData),
               ),
               conversationsProvider.overrideWith(
@@ -738,7 +742,7 @@ void main() {
                   ),
                 ),
               ),
-              matchDetailProvider(matchId).overrideWith(
+              matchDetailProvider.overrideWith(
                 () => _FakeMatchDetailNotifier(matchData),
               ),
             ],

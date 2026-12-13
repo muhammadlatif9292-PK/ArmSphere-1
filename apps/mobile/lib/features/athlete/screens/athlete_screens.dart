@@ -2037,18 +2037,22 @@ class _AthleteDashboardScreenState
                             child: Align(
                               alignment: Alignment.centerLeft,
                               child: isTrainingLoadingEmpty
-                                  ? const MythicShimmerScope(
+                                  ? MythicShimmerScope(
                                       child: Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
-                                        children: [
-                                          MythicSkeletonBox(
-                                              width: 72, height: 18, radius: 6),
+                                        children: const [
+                                          MythicShimmerPlaceholder.line(
+                                              width: 72,
+                                              height: 18,
+                                              borderRadius: 6),
                                           SizedBox(height: 8),
-                                          MythicSkeletonBox(
-                                              width: 96, height: 12, radius: 4),
+                                          MythicShimmerPlaceholder.line(
+                                              width: 96,
+                                              height: 12,
+                                              borderRadius: 4),
                                         ],
                                       ),
                                     )
@@ -4193,10 +4197,14 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             await ref
                                 .read(athleteProfileProvider.notifier)
-                                .resolveBiometricsConflictKeepServer(queueId);
+                                .resolveBiometricsConflictKeepServer(
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                );
                           },
                           child: const Text(
                             'Keep Server Values',
@@ -4208,16 +4216,33 @@ class AthleteProfileScreen extends ConsumerWidget {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () async {
-                            final queueId = conflictItem['id']?.toString() ?? '';
+                            final queueItemId =
+                                conflictItem['id']?.toString() ?? '';
                             final rawPayload = conflictItem['payload'];
                             final localBio = rawPayload is Map
                                 ? Map<String, dynamic>.from(rawPayload)
                                 : <String, dynamic>{};
+                            final conflictPayload =
+                                conflictItem['conflictPayload'] is Map
+                                    ? Map<String, dynamic>.from(
+                                        conflictItem['conflictPayload'] as Map)
+                                    : const <String, dynamic>{};
+                            final conflictDetails =
+                                conflictPayload['details'] is Map
+                                    ? Map<String, dynamic>.from(
+                                        conflictPayload['details'] as Map)
+                                    : const <String, dynamic>{};
+                            final latestServerVersion =
+                                (conflictDetails['serverVersion'] as num?)
+                                        ?.toInt() ??
+                                    1;
                             await ref
                                 .read(athleteProfileProvider.notifier)
                                 .resolveBiometricsConflictUseLocal(
-                                  queueId: queueId,
-                                  localBiometricsPayload: localBio,
+                                  athleteId: athleteId,
+                                  queueItemId: queueItemId,
+                                  localBiometrics: localBio,
+                                  latestServerVersion: latestServerVersion,
                                 );
                           },
                           child: const Text(
@@ -4234,19 +4259,20 @@ class AthleteProfileScreen extends ConsumerWidget {
                     child: TextButton.icon(
                       onPressed: () async {
                         HapticFeedback.lightImpact();
-                        final synced = await ref
+                        final saveResult = await ref
                             .read(athleteProfileProvider.notifier)
-                            .retryPendingBiometricsSync();
+                            .retryPendingBiometricsSync(athleteId);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             CrystalSnackBar(
                               content: Text(
-                                synced
+                                saveResult.isSynced
                                     ? 'Pending biometrics synced with server.'
                                     : 'Still offline — measurements remain safely queued.',
                               ),
-                              backgroundColor:
-                                  synced ? AppTheme.success : AppTheme.warning,
+                              backgroundColor: saveResult.isSynced
+                                  ? AppTheme.success
+                                  : AppTheme.warning,
                             ),
                           );
                         }
@@ -4455,12 +4481,18 @@ class AthleteProfileScreen extends ConsumerWidget {
                         final spec = kPhysicalBiometricSpecs.firstWhere(
                           (s) => s.apiKey == entry.fieldName,
                           orElse: () => PhysicalBiometricFieldSpec(
+                            field: PhysicalBiometricField.values.firstWhere(
+                              (f) => f.name == entry.fieldName,
+                              orElse: () =>
+                                  PhysicalBiometricField.forearmCircumference,
+                            ),
                             apiKey: entry.fieldName,
                             label: entry.fieldName,
-                            shortLabel: entry.fieldName.toUpperCase(),
+                            shortTag: entry.fieldName.toUpperCase(),
+                            guideHint: entry.fieldName,
                             minCm: 1,
                             maxCm: 300,
-                            maxExpectedCm: 100,
+                            h2hMaxExpectedCm: 100,
                           ),
                         );
                         final prevStr = entry.previousValue != null
@@ -4476,7 +4508,8 @@ class AthleteProfileScreen extends ConsumerWidget {
                               )
                             : 'Cleared (Not set)';
                         final isOfficial =
-                            entry.verificationStatus == 'OFFICIALLY_VERIFIED';
+                            entry.verificationStatus.apiValue ==
+                                'OFFICIALLY_VERIFIED';
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4541,7 +4574,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                                 if (entry.officialName != null &&
                                     entry.officialName!.isNotEmpty)
                                   'Official: ${entry.officialName}',
-                                _fmtDate(entry.createdAt.toIso8601String()),
+                                _fmtDate(entry.createdAt
+                                        ?.toIso8601String() ??
+                                    ''),
                               ].where((s) => s.isNotEmpty).join(' • '),
                               style: const TextStyle(
                                 fontSize: 11,
@@ -4930,8 +4965,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                   snackText = saveResult.message ??
                       'Saved locally — pending sync when online.';
                   break;
-                case BiometricsSaveStatus.validationError:
-                case BiometricsSaveStatus.error:
+                case BiometricsSaveStatus.failed:
                 case BiometricsSaveStatus.conflict:
                   snackColor = AppTheme.error;
                   snackText =

@@ -21,8 +21,7 @@ void main() {
         ProviderScope(
           overrides: [
             // Return empty/null or mock data for comparison
-            athleteComparisonProvider((athlete1Id: 'ath_1', athlete2Id: 'ath_2'))
-                .overrideWith(
+            athleteComparisonProvider.overrideWith(
               () => _FakeAthleteComparisonNotifier({
                 'athlete1': {
                   'id': 'ath_1',

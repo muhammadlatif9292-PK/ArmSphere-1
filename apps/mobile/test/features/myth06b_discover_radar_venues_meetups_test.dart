@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -5,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/api/offline_sync.dart';
 import 'package:mobile/core/api/repositories.dart';
@@ -20,6 +22,7 @@ import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/providers/venue_provider.dart';
 import 'package:mobile/core/providers/visual_theme_provider.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
+import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/championship_name_marquee.dart';
 import 'package:mobile/core/widgets/mythic_backdrop_scaffold.dart';
@@ -33,6 +36,10 @@ import 'package:mobile/features/radar/widgets/radar_carousel_card.dart';
 import 'package:mobile/features/radar/widgets/radar_entry_card.dart';
 import 'package:mobile/features/radar/widgets/radar_filter_sheet.dart';
 import 'package:mobile/features/venue/screens/venue_directory_screen.dart';
+
+class MockSecureStorage extends Mock implements SecureStorage {}
+
+class MockConnectivity extends Mock implements Connectivity {}
 
 class _FakeAuthNotifier extends StateNotifier<AuthState>
     implements AuthNotifier {
@@ -91,7 +98,7 @@ class _FakeOfflineSyncManager extends OfflineSyncManager {
   _FakeOfflineSyncManager(HiveStorage hiveStorage)
       : super(
           hiveStorage: hiveStorage,
-          dioClient: DioClient(storage: hiveStorage),
+          dioClient: DioClient(secureStorage: MockSecureStorage(), connectivity: MockConnectivity()),
         );
 
   @override
@@ -124,7 +131,7 @@ class _RecordingAthleteRepository extends AthleteRepository {
   final List<Map<String, dynamic>> results;
 
   _RecordingAthleteRepository(HiveStorage hive, {this.results = const []})
-      : super(dioClient: DioClient(storage: hive), hiveStorage: hive);
+      : super(dioClient: DioClient(secureStorage: MockSecureStorage(), connectivity: MockConnectivity()), hiveStorage: hive);
 
   @override
   Future<List<Map<String, dynamic>>> searchAthletes(
@@ -153,7 +160,7 @@ class _RecordingVenueRepository extends VenueRepository {
   final List<Map<String, dynamic>> venues;
 
   _RecordingVenueRepository(HiveStorage hive, {this.venues = const []})
-      : super(dioClient: DioClient(storage: hive), hiveStorage: hive);
+      : super(dioClient: DioClient(secureStorage: MockSecureStorage(), connectivity: MockConnectivity()), hiveStorage: hive);
 
   @override
   Future<List<Map<String, dynamic>>> getVenues({
@@ -170,7 +177,7 @@ class _FakeInformalEventRepository extends InformalEventRepository {
   final List<Map<String, dynamic>> events;
 
   _FakeInformalEventRepository(HiveStorage hive, {this.events = const []})
-      : super(dioClient: DioClient(storage: hive), hiveStorage: hive);
+      : super(dioClient: DioClient(secureStorage: MockSecureStorage(), connectivity: MockConnectivity()), hiveStorage: hive);
 
   @override
   Future<List<Map<String, dynamic>>> getEvents({
@@ -191,7 +198,7 @@ class _FakeRadarRepository extends RadarRepository {
     HiveStorage hive, {
     this.pins = const [],
     this.failCreateOffline = false,
-  }) : super(dioClient: DioClient(storage: hive), hiveStorage: hive);
+  }) : super(dioClient: DioClient(secureStorage: MockSecureStorage(), connectivity: MockConnectivity()), hiveStorage: hive);
 
   @override
   Future<Map<String, dynamic>> getNearby({
