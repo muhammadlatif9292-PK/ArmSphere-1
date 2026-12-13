@@ -100,10 +100,11 @@ void main() {
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      // Honest verification subtitle: without an overridden
-      // verificationStatusProvider the profile renders the truthful
-      // 'ArmSphere Athlete • <weight class>' label, never 'Verified Competitor'.
-      expect(find.textContaining('ArmSphere Athlete'), findsOneWidget);
+      // Honest verification subtitle: with the verificationStatusProvider
+      // overridden to an explicit unverified summary, the profile renders the
+      // truthful 'Unverified Athlete • <weight class>' label, never
+      // 'Verified Competitor'.
+      expect(find.textContaining('Unverified Athlete'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

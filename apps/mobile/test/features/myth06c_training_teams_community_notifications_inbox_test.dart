@@ -842,9 +842,22 @@ void main() {
             findsOneWidget,
           );
 
-          // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads
-          await tester.ensureVisible(
+          // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads.
+          // Drag the feed list itself (identified by its PageStorageKey) until the
+          // send-chat button is built and hit-testable; ensureVisible alone does not
+          // reliably reveal it here.
+          await tester.scrollUntilVisible(
             find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
+            200,
+            scrollable: find.descendant(
+              of: find.byWidgetPredicate(
+                (w) =>
+                    w is ListView &&
+                    w.key is PageStorageKey &&
+                    (w.key as PageStorageKey).value == 'community_feed_list_view',
+              ),
+              matching: find.byType(Scrollable),
+            ).first,
           );
           await tester.pumpAndSettle();
           await tester.tap(

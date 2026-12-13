@@ -492,6 +492,8 @@ void main() {
         expect(find.text('Tap to record'), findsWidgets);
 
         await tester.ensureVisible(find.text('Tap to record').first);
+        // ensureVisible animates a 300ms scroll; pump it to completion before tapping.
+        await tester.pump(const Duration(milliseconds: 400));
         await tester.tap(find.text('Tap to record').first);
         await tester.pumpAndSettle();
 

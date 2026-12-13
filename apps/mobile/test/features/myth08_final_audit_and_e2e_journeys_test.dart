@@ -445,6 +445,12 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.textContaining('50%'), findsWidgets);
 
+        // Fully unmount the HeadToHead scope before pumping the MatchDetail
+        // scope: riverpod rejects ProviderScope updates whose override set
+        // changes origins (athleteComparisonProvider -> matchDetailProvider).
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
         final conflictedBout = <String, dynamic>{
           'id': 'match_conflict_01',
           'status': 'DISPUTED',
