@@ -1,4 +1,32 @@
 -- Idempotent migration for real organization-issued referee certifications & targeted role applications
+--
+-- Creates the "organizations" table. It is defined in the shared drizzle schema
+-- (packages/db-schema) but was never added to this migration chain, so any fresh
+-- database failed here on the FKs below with: relation "organizations" does not exist.
+-- pkr_payment_config is intentionally absent: migration 0035 adds it idempotently.
+
+CREATE TABLE IF NOT EXISTS "organizations" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "name" varchar(255) NOT NULL,
+  "slug" varchar(255) NOT NULL,
+  "access_code_hash" text NOT NULL,
+  "president_name" varchar(255),
+  "foundation_date" timestamp,
+  "province" varchar(100) NOT NULL,
+  "city" varchar(100),
+  "country" varchar(50) DEFAULT 'PK' NOT NULL,
+  "contact_email" varchar(255),
+  "contact_phone" varchar(50),
+  "website_url" varchar(1024),
+  "logo_url" text,
+  "sanctioning_body" varchar(255) DEFAULT 'WAF / IFA Affiliated',
+  "status" varchar(50) DEFAULT 'APPROVED' NOT NULL,
+  "is_onboarded" boolean DEFAULT false NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
+  "updated_at" timestamp DEFAULT now() NOT NULL,
+  CONSTRAINT "organizations_slug_unique" UNIQUE ("slug")
+);
+--> statement-breakpoint
 
 ALTER TABLE "referee_certifications"
   ADD COLUMN IF NOT EXISTS "issuing_organization_id" uuid;
