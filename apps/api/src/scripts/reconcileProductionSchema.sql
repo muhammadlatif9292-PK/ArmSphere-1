@@ -3183,682 +3183,682 @@ END $$;
 
 -- ===== S3: foreign keys (guarded) =====
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "announcements_created_by_id_users_id_fk" AND conrelid = "public.announcements"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'announcements_created_by_id_users_id_fk' AND conrelid = 'public.announcements'::regclass) THEN
     ALTER TABLE "announcements" ADD CONSTRAINT "announcements_created_by_id_users_id_fk" FOREIGN KEY ("created_by_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_biometrics_athlete_id_users_id_fk" AND conrelid = "public.athlete_biometrics"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_biometrics_athlete_id_users_id_fk' AND conrelid = 'public.athlete_biometrics'::regclass) THEN
     ALTER TABLE "athlete_biometrics" ADD CONSTRAINT "athlete_biometrics_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_documents_athlete_id_users_id_fk" AND conrelid = "public.athlete_documents"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_documents_athlete_id_users_id_fk' AND conrelid = 'public.athlete_documents'::regclass) THEN
     ALTER TABLE "athlete_documents" ADD CONSTRAINT "athlete_documents_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_measurements_athlete_id_users_id_fk" AND conrelid = "public.athlete_measurements"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_measurements_athlete_id_users_id_fk' AND conrelid = 'public.athlete_measurements'::regclass) THEN
     ALTER TABLE "athlete_measurements" ADD CONSTRAINT "athlete_measurements_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_profile_history_athlete_id_users_id_fk" AND conrelid = "public.athlete_profile_history"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_profile_history_athlete_id_users_id_fk' AND conrelid = 'public.athlete_profile_history'::regclass) THEN
     ALTER TABLE "athlete_profile_history" ADD CONSTRAINT "athlete_profile_history_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_profile_history_changed_by_users_id_fk" AND conrelid = "public.athlete_profile_history"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_profile_history_changed_by_users_id_fk' AND conrelid = 'public.athlete_profile_history'::regclass) THEN
     ALTER TABLE "athlete_profile_history" ADD CONSTRAINT "athlete_profile_history_changed_by_users_id_fk" FOREIGN KEY ("changed_by") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_profiles_user_id_users_id_fk" AND conrelid = "public.athlete_profiles"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_profiles_user_id_users_id_fk' AND conrelid = 'public.athlete_profiles'::regclass) THEN
     ALTER TABLE "athlete_profiles" ADD CONSTRAINT "athlete_profiles_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_profiles_club_id_athlete_clubs_id_fk" AND conrelid = "public.athlete_profiles"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_profiles_club_id_athlete_clubs_id_fk' AND conrelid = 'public.athlete_profiles'::regclass) THEN
     ALTER TABLE "athlete_profiles" ADD CONSTRAINT "athlete_profiles_club_id_athlete_clubs_id_fk" FOREIGN KEY ("club_id") REFERENCES "athlete_clubs" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_social_links_athlete_id_users_id_fk" AND conrelid = "public.athlete_social_links"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_social_links_athlete_id_users_id_fk' AND conrelid = 'public.athlete_social_links'::regclass) THEN
     ALTER TABLE "athlete_social_links" ADD CONSTRAINT "athlete_social_links_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_verifications_athlete_id_users_id_fk" AND conrelid = "public.athlete_verifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_verifications_athlete_id_users_id_fk' AND conrelid = 'public.athlete_verifications'::regclass) THEN
     ALTER TABLE "athlete_verifications" ADD CONSTRAINT "athlete_verifications_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_verifications_reviewer_id_users_id_fk" AND conrelid = "public.athlete_verifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_verifications_reviewer_id_users_id_fk' AND conrelid = 'public.athlete_verifications'::regclass) THEN
     ALTER TABLE "athlete_verifications" ADD CONSTRAINT "athlete_verifications_reviewer_id_users_id_fk" FOREIGN KEY ("reviewer_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "audit_events_actor_id_users_id_fk" AND conrelid = "public.audit_events"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'audit_events_actor_id_users_id_fk' AND conrelid = 'public.audit_events'::regclass) THEN
     ALTER TABLE "audit_events" ADD CONSTRAINT "audit_events_actor_id_users_id_fk" FOREIGN KEY ("actor_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "audit_logs_user_id_users_id_fk" AND conrelid = "public.audit_logs"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'audit_logs_user_id_users_id_fk' AND conrelid = 'public.audit_logs'::regclass) THEN
     ALTER TABLE "audit_logs" ADD CONSTRAINT "audit_logs_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "belt_lineage_title_id_championship_titles_id_fk" AND conrelid = "public.belt_lineage"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'belt_lineage_title_id_championship_titles_id_fk' AND conrelid = 'public.belt_lineage'::regclass) THEN
     ALTER TABLE "belt_lineage" ADD CONSTRAINT "belt_lineage_title_id_championship_titles_id_fk" FOREIGN KEY ("title_id") REFERENCES "championship_titles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "belt_lineage_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.belt_lineage"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'belt_lineage_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.belt_lineage'::regclass) THEN
     ALTER TABLE "belt_lineage" ADD CONSTRAINT "belt_lineage_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "bracket_seeds_bracket_id_brackets_id_fk" AND conrelid = "public.bracket_seeds"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bracket_seeds_bracket_id_brackets_id_fk' AND conrelid = 'public.bracket_seeds'::regclass) THEN
     ALTER TABLE "bracket_seeds" ADD CONSTRAINT "bracket_seeds_bracket_id_brackets_id_fk" FOREIGN KEY ("bracket_id") REFERENCES "brackets" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "bracket_seeds_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.bracket_seeds"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'bracket_seeds_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.bracket_seeds'::regclass) THEN
     ALTER TABLE "bracket_seeds" ADD CONSTRAINT "bracket_seeds_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "brackets_event_id_events_id_fk" AND conrelid = "public.brackets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'brackets_event_id_events_id_fk' AND conrelid = 'public.brackets'::regclass) THEN
     ALTER TABLE "brackets" ADD CONSTRAINT "brackets_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "championship_challenges_title_id_championship_titles_id_fk" AND conrelid = "public.championship_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'championship_challenges_title_id_championship_titles_id_fk' AND conrelid = 'public.championship_challenges'::regclass) THEN
     ALTER TABLE "championship_challenges" ADD CONSTRAINT "championship_challenges_title_id_championship_titles_id_fk" FOREIGN KEY ("title_id") REFERENCES "championship_titles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "championship_challenges_challenger_id_athlete_profiles_id_fk" AND conrelid = "public.championship_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'championship_challenges_challenger_id_athlete_profiles_id_fk' AND conrelid = 'public.championship_challenges'::regclass) THEN
     ALTER TABLE "championship_challenges" ADD CONSTRAINT "championship_challenges_challenger_id_athlete_profiles_id_fk" FOREIGN KEY ("challenger_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "championship_titles_active_champion_id_athlete_profiles_id_fk" AND conrelid = "public.championship_titles"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'championship_titles_active_champion_id_athlete_profiles_id_fk' AND conrelid = 'public.championship_titles'::regclass) THEN
     ALTER TABLE "championship_titles" ADD CONSTRAINT "championship_titles_active_champion_id_athlete_profiles_id_fk" FOREIGN KEY ("active_champion_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "conversation_participants_conversation_id_conversations_id_fk" AND conrelid = "public.conversation_participants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'conversation_participants_conversation_id_conversations_id_fk' AND conrelid = 'public.conversation_participants'::regclass) THEN
     ALTER TABLE "conversation_participants" ADD CONSTRAINT "conversation_participants_conversation_id_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "conversations" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "conversation_participants_user_id_users_id_fk" AND conrelid = "public.conversation_participants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'conversation_participants_user_id_users_id_fk' AND conrelid = 'public.conversation_participants'::regclass) THEN
     ALTER TABLE "conversation_participants" ADD CONSTRAINT "conversation_participants_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "dispute_comments_dispute_id_disputes_id_fk" AND conrelid = "public.dispute_comments"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dispute_comments_dispute_id_disputes_id_fk' AND conrelid = 'public.dispute_comments'::regclass) THEN
     ALTER TABLE "dispute_comments" ADD CONSTRAINT "dispute_comments_dispute_id_disputes_id_fk" FOREIGN KEY ("dispute_id") REFERENCES "disputes" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "dispute_comments_author_id_users_id_fk" AND conrelid = "public.dispute_comments"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dispute_comments_author_id_users_id_fk' AND conrelid = 'public.dispute_comments'::regclass) THEN
     ALTER TABLE "dispute_comments" ADD CONSTRAINT "dispute_comments_author_id_users_id_fk" FOREIGN KEY ("author_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "dispute_evidence_dispute_id_disputes_id_fk" AND conrelid = "public.dispute_evidence"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dispute_evidence_dispute_id_disputes_id_fk' AND conrelid = 'public.dispute_evidence'::regclass) THEN
     ALTER TABLE "dispute_evidence" ADD CONSTRAINT "dispute_evidence_dispute_id_disputes_id_fk" FOREIGN KEY ("dispute_id") REFERENCES "disputes" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "dispute_evidence_submitter_id_users_id_fk" AND conrelid = "public.dispute_evidence"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dispute_evidence_submitter_id_users_id_fk' AND conrelid = 'public.dispute_evidence'::regclass) THEN
     ALTER TABLE "dispute_evidence" ADD CONSTRAINT "dispute_evidence_submitter_id_users_id_fk" FOREIGN KEY ("submitter_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "disputes_match_id_tournament_matches_id_fk" AND conrelid = "public.disputes"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'disputes_match_id_tournament_matches_id_fk' AND conrelid = 'public.disputes'::regclass) THEN
     ALTER TABLE "disputes" ADD CONSTRAINT "disputes_match_id_tournament_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "tournament_matches" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "disputes_creator_id_users_id_fk" AND conrelid = "public.disputes"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'disputes_creator_id_users_id_fk' AND conrelid = 'public.disputes'::regclass) THEN
     ALTER TABLE "disputes" ADD CONSTRAINT "disputes_creator_id_users_id_fk" FOREIGN KEY ("creator_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "disputes_assigned_reviewer_id_users_id_fk" AND conrelid = "public.disputes"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'disputes_assigned_reviewer_id_users_id_fk' AND conrelid = 'public.disputes'::regclass) THEN
     ALTER TABLE "disputes" ADD CONSTRAINT "disputes_assigned_reviewer_id_users_id_fk" FOREIGN KEY ("assigned_reviewer_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "elo_ledger_match_id_matches_id_fk" AND conrelid = "public.elo_ledger"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'elo_ledger_match_id_matches_id_fk' AND conrelid = 'public.elo_ledger'::regclass) THEN
     ALTER TABLE "elo_ledger" ADD CONSTRAINT "elo_ledger_match_id_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "matches" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "elo_ledger_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.elo_ledger"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'elo_ledger_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.elo_ledger'::regclass) THEN
     ALTER TABLE "elo_ledger" ADD CONSTRAINT "elo_ledger_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "event_registrations_event_id_events_id_fk" AND conrelid = "public.event_registrations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'event_registrations_event_id_events_id_fk' AND conrelid = 'public.event_registrations'::regclass) THEN
     ALTER TABLE "event_registrations" ADD CONSTRAINT "event_registrations_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "event_registrations_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.event_registrations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'event_registrations_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.event_registrations'::regclass) THEN
     ALTER TABLE "event_registrations" ADD CONSTRAINT "event_registrations_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "event_registrations_approved_by_users_id_fk" AND conrelid = "public.event_registrations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'event_registrations_approved_by_users_id_fk' AND conrelid = 'public.event_registrations'::regclass) THEN
     ALTER TABLE "event_registrations" ADD CONSTRAINT "event_registrations_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "event_registrations_checked_in_by_users_id_fk" AND conrelid = "public.event_registrations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'event_registrations_checked_in_by_users_id_fk' AND conrelid = 'public.event_registrations'::regclass) THEN
     ALTER TABLE "event_registrations" ADD CONSTRAINT "event_registrations_checked_in_by_users_id_fk" FOREIGN KEY ("checked_in_by") REFERENCES "users" ("id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "events_organizer_id_users_id_fk" AND conrelid = "public.events"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'events_organizer_id_users_id_fk' AND conrelid = 'public.events'::regclass) THEN
     ALTER TABLE "events" ADD CONSTRAINT "events_organizer_id_users_id_fk" FOREIGN KEY ("organizer_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "events_organization_id_organizations_id_fk" AND conrelid = "public.events"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'events_organization_id_organizations_id_fk' AND conrelid = 'public.events'::regclass) THEN
     ALTER TABLE "events" ADD CONSTRAINT "events_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "follows_follower_id_athlete_profiles_id_fk" AND conrelid = "public.follows"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'follows_follower_id_athlete_profiles_id_fk' AND conrelid = 'public.follows'::regclass) THEN
     ALTER TABLE "follows" ADD CONSTRAINT "follows_follower_id_athlete_profiles_id_fk" FOREIGN KEY ("follower_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "follows_following_id_athlete_profiles_id_fk" AND conrelid = "public.follows"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'follows_following_id_athlete_profiles_id_fk' AND conrelid = 'public.follows'::regclass) THEN
     ALTER TABLE "follows" ADD CONSTRAINT "follows_following_id_athlete_profiles_id_fk" FOREIGN KEY ("following_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "match_tables_event_id_events_id_fk" AND conrelid = "public.match_tables"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'match_tables_event_id_events_id_fk' AND conrelid = 'public.match_tables'::regclass) THEN
     ALTER TABLE "match_tables" ADD CONSTRAINT "match_tables_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "matches_challenger_id_athlete_profiles_id_fk" AND conrelid = "public.matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'matches_challenger_id_athlete_profiles_id_fk' AND conrelid = 'public.matches'::regclass) THEN
     ALTER TABLE "matches" ADD CONSTRAINT "matches_challenger_id_athlete_profiles_id_fk" FOREIGN KEY ("challenger_id") REFERENCES "athlete_profiles" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "matches_opponent_id_athlete_profiles_id_fk" AND conrelid = "public.matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'matches_opponent_id_athlete_profiles_id_fk' AND conrelid = 'public.matches'::regclass) THEN
     ALTER TABLE "matches" ADD CONSTRAINT "matches_opponent_id_athlete_profiles_id_fk" FOREIGN KEY ("opponent_id") REFERENCES "athlete_profiles" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "matches_referee_id_users_id_fk" AND conrelid = "public.matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'matches_referee_id_users_id_fk' AND conrelid = 'public.matches'::regclass) THEN
     ALTER TABLE "matches" ADD CONSTRAINT "matches_referee_id_users_id_fk" FOREIGN KEY ("referee_id") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "matches_winner_id_athlete_profiles_id_fk" AND conrelid = "public.matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'matches_winner_id_athlete_profiles_id_fk' AND conrelid = 'public.matches'::regclass) THEN
     ALTER TABLE "matches" ADD CONSTRAINT "matches_winner_id_athlete_profiles_id_fk" FOREIGN KEY ("winner_id") REFERENCES "athlete_profiles" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "messages_conversation_id_conversations_id_fk" AND conrelid = "public.messages"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'messages_conversation_id_conversations_id_fk' AND conrelid = 'public.messages'::regclass) THEN
     ALTER TABLE "messages" ADD CONSTRAINT "messages_conversation_id_conversations_id_fk" FOREIGN KEY ("conversation_id") REFERENCES "conversations" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "messages_sender_id_users_id_fk" AND conrelid = "public.messages"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'messages_sender_id_users_id_fk' AND conrelid = 'public.messages'::regclass) THEN
     ALTER TABLE "messages" ADD CONSTRAINT "messages_sender_id_users_id_fk" FOREIGN KEY ("sender_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "notifications_user_id_users_id_fk" AND conrelid = "public.notifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'notifications_user_id_users_id_fk' AND conrelid = 'public.notifications'::regclass) THEN
     ALTER TABLE "notifications" ADD CONSTRAINT "notifications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "official_weighins_registration_id_event_registrations_id_fk" AND conrelid = "public.official_weighins"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'official_weighins_registration_id_event_registrations_id_fk' AND conrelid = 'public.official_weighins'::regclass) THEN
     ALTER TABLE "official_weighins" ADD CONSTRAINT "official_weighins_registration_id_event_registrations_id_fk" FOREIGN KEY ("registration_id") REFERENCES "event_registrations" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "official_weighins_certified_by_users_id_fk" AND conrelid = "public.official_weighins"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'official_weighins_certified_by_users_id_fk' AND conrelid = 'public.official_weighins'::regclass) THEN
     ALTER TABLE "official_weighins" ADD CONSTRAINT "official_weighins_certified_by_users_id_fk" FOREIGN KEY ("certified_by") REFERENCES "users" ("id") ON DELETE RESTRICT;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "pending_actions_user_id_users_id_fk" AND conrelid = "public.pending_actions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pending_actions_user_id_users_id_fk' AND conrelid = 'public.pending_actions'::regclass) THEN
     ALTER TABLE "pending_actions" ADD CONSTRAINT "pending_actions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "prestige_metrics_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.prestige_metrics"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'prestige_metrics_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.prestige_metrics'::regclass) THEN
     ALTER TABLE "prestige_metrics" ADD CONSTRAINT "prestige_metrics_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "ranking_snapshots_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.ranking_snapshots"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ranking_snapshots_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.ranking_snapshots'::regclass) THEN
     ALTER TABLE "ranking_snapshots" ADD CONSTRAINT "ranking_snapshots_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sanctions_user_id_users_id_fk" AND conrelid = "public.sanctions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sanctions_user_id_users_id_fk' AND conrelid = 'public.sanctions'::regclass) THEN
     ALTER TABLE "sanctions" ADD CONSTRAINT "sanctions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sanctions_issued_by_id_users_id_fk" AND conrelid = "public.sanctions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sanctions_issued_by_id_users_id_fk' AND conrelid = 'public.sanctions'::regclass) THEN
     ALTER TABLE "sanctions" ADD CONSTRAINT "sanctions_issued_by_id_users_id_fk" FOREIGN KEY ("issued_by_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_members_team_id_teams_id_fk" AND conrelid = "public.team_members"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_members_team_id_teams_id_fk' AND conrelid = 'public.team_members'::regclass) THEN
     ALTER TABLE "team_members" ADD CONSTRAINT "team_members_team_id_teams_id_fk" FOREIGN KEY ("team_id") REFERENCES "teams" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_members_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.team_members"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_members_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.team_members'::regclass) THEN
     ALTER TABLE "team_members" ADD CONSTRAINT "team_members_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "teams_club_id_athlete_clubs_id_fk" AND conrelid = "public.teams"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'teams_club_id_athlete_clubs_id_fk' AND conrelid = 'public.teams'::regclass) THEN
     ALTER TABLE "teams" ADD CONSTRAINT "teams_club_id_athlete_clubs_id_fk" FOREIGN KEY ("club_id") REFERENCES "athlete_clubs" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_bracket_id_brackets_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_bracket_id_brackets_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_bracket_id_brackets_id_fk" FOREIGN KEY ("bracket_id") REFERENCES "brackets" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_athlete_a_id_athlete_profiles_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_athlete_a_id_athlete_profiles_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_athlete_a_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_a_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_athlete_b_id_athlete_profiles_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_athlete_b_id_athlete_profiles_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_athlete_b_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_b_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_winner_id_athlete_profiles_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_winner_id_athlete_profiles_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_winner_id_athlete_profiles_id_fk" FOREIGN KEY ("winner_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_table_id_match_tables_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_table_id_match_tables_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_table_id_match_tables_id_fk" FOREIGN KEY ("table_id") REFERENCES "match_tables" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_matches_referee_id_users_id_fk" AND conrelid = "public.tournament_matches"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_matches_referee_id_users_id_fk' AND conrelid = 'public.tournament_matches'::regclass) THEN
     ALTER TABLE "tournament_matches" ADD CONSTRAINT "tournament_matches_referee_id_users_id_fk" FOREIGN KEY ("referee_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_communication_preferences_user_id_users_id_fk" AND conrelid = "public.user_communication_preferences"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_communication_preferences_user_id_users_id_fk' AND conrelid = 'public.user_communication_preferences'::regclass) THEN
     ALTER TABLE "user_communication_preferences" ADD CONSTRAINT "user_communication_preferences_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_device_tokens_user_id_users_id_fk" AND conrelid = "public.user_device_tokens"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_device_tokens_user_id_users_id_fk' AND conrelid = 'public.user_device_tokens'::regclass) THEN
     ALTER TABLE "user_device_tokens" ADD CONSTRAINT "user_device_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_devices_user_id_users_id_fk" AND conrelid = "public.user_devices"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_devices_user_id_users_id_fk' AND conrelid = 'public.user_devices'::regclass) THEN
     ALTER TABLE "user_devices" ADD CONSTRAINT "user_devices_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_sessions_user_id_users_id_fk" AND conrelid = "public.user_sessions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_sessions_user_id_users_id_fk' AND conrelid = 'public.user_sessions'::regclass) THEN
     ALTER TABLE "user_sessions" ADD CONSTRAINT "user_sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "community_posts_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.community_posts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'community_posts_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.community_posts'::regclass) THEN
     ALTER TABLE "community_posts" ADD CONSTRAINT "community_posts_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "community_posts_match_id_matches_id_fk" AND conrelid = "public.community_posts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'community_posts_match_id_matches_id_fk' AND conrelid = 'public.community_posts'::regclass) THEN
     ALTER TABLE "community_posts" ADD CONSTRAINT "community_posts_match_id_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "matches" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "community_posts_moderated_by_users_id_fk" AND conrelid = "public.community_posts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'community_posts_moderated_by_users_id_fk' AND conrelid = 'public.community_posts'::regclass) THEN
     ALTER TABLE "community_posts" ADD CONSTRAINT "community_posts_moderated_by_users_id_fk" FOREIGN KEY ("moderated_by") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "post_comments_post_id_community_posts_id_fk" AND conrelid = "public.post_comments"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'post_comments_post_id_community_posts_id_fk' AND conrelid = 'public.post_comments'::regclass) THEN
     ALTER TABLE "post_comments" ADD CONSTRAINT "post_comments_post_id_community_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "community_posts" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "post_comments_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.post_comments"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'post_comments_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.post_comments'::regclass) THEN
     ALTER TABLE "post_comments" ADD CONSTRAINT "post_comments_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "post_likes_post_id_community_posts_id_fk" AND conrelid = "public.post_likes"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'post_likes_post_id_community_posts_id_fk' AND conrelid = 'public.post_likes'::regclass) THEN
     ALTER TABLE "post_likes" ADD CONSTRAINT "post_likes_post_id_community_posts_id_fk" FOREIGN KEY ("post_id") REFERENCES "community_posts" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "post_likes_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.post_likes"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'post_likes_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.post_likes'::regclass) THEN
     ALTER TABLE "post_likes" ADD CONSTRAINT "post_likes_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "payments_event_registration_id_event_registrations_id_fk" AND conrelid = "public.payments"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'payments_event_registration_id_event_registrations_id_fk' AND conrelid = 'public.payments'::regclass) THEN
     ALTER TABLE "payments" ADD CONSTRAINT "payments_event_registration_id_event_registrations_id_fk" FOREIGN KEY ("event_registration_id") REFERENCES "event_registrations" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "blocked_users_blocker_id_athlete_profiles_id_fk" AND conrelid = "public.blocked_users"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'blocked_users_blocker_id_athlete_profiles_id_fk' AND conrelid = 'public.blocked_users'::regclass) THEN
     ALTER TABLE "blocked_users" ADD CONSTRAINT "blocked_users_blocker_id_athlete_profiles_id_fk" FOREIGN KEY ("blocker_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "blocked_users_blocked_id_athlete_profiles_id_fk" AND conrelid = "public.blocked_users"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'blocked_users_blocked_id_athlete_profiles_id_fk' AND conrelid = 'public.blocked_users'::regclass) THEN
     ALTER TABLE "blocked_users" ADD CONSTRAINT "blocked_users_blocked_id_athlete_profiles_id_fk" FOREIGN KEY ("blocked_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "informal_event_participants_informal_event_id_informal_events_id_fk" AND conrelid = "public.informal_event_participants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'informal_event_participants_informal_event_id_informal_events_id_fk' AND conrelid = 'public.informal_event_participants'::regclass) THEN
     ALTER TABLE "informal_event_participants" ADD CONSTRAINT "informal_event_participants_informal_event_id_informal_events_id_fk" FOREIGN KEY ("informal_event_id") REFERENCES "informal_events" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "informal_event_participants_user_id_users_id_fk" AND conrelid = "public.informal_event_participants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'informal_event_participants_user_id_users_id_fk' AND conrelid = 'public.informal_event_participants'::regclass) THEN
     ALTER TABLE "informal_event_participants" ADD CONSTRAINT "informal_event_participants_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "informal_events_created_by_user_id_users_id_fk" AND conrelid = "public.informal_events"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'informal_events_created_by_user_id_users_id_fk' AND conrelid = 'public.informal_events'::regclass) THEN
     ALTER TABLE "informal_events" ADD CONSTRAINT "informal_events_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "referee_certifications_user_id_users_id_fk" AND conrelid = "public.referee_certifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'referee_certifications_user_id_users_id_fk' AND conrelid = 'public.referee_certifications'::regclass) THEN
     ALTER TABLE "referee_certifications" ADD CONSTRAINT "referee_certifications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "referee_certifications_issuing_organization_id_organizations_id_fk" AND conrelid = "public.referee_certifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'referee_certifications_issuing_organization_id_organizations_id_fk' AND conrelid = 'public.referee_certifications'::regclass) THEN
     ALTER TABLE "referee_certifications" ADD CONSTRAINT "referee_certifications_issuing_organization_id_organizations_id_fk" FOREIGN KEY ("issuing_organization_id") REFERENCES "organizations" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "referee_certifications_issued_by_user_id_users_id_fk" AND conrelid = "public.referee_certifications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'referee_certifications_issued_by_user_id_users_id_fk' AND conrelid = 'public.referee_certifications'::regclass) THEN
     ALTER TABLE "referee_certifications" ADD CONSTRAINT "referee_certifications_issued_by_user_id_users_id_fk" FOREIGN KEY ("issued_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "talent_nominations_nominated_by_user_id_users_id_fk" AND conrelid = "public.talent_nominations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'talent_nominations_nominated_by_user_id_users_id_fk' AND conrelid = 'public.talent_nominations'::regclass) THEN
     ALTER TABLE "talent_nominations" ADD CONSTRAINT "talent_nominations_nominated_by_user_id_users_id_fk" FOREIGN KEY ("nominated_by_user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "venue_partners_owner_user_id_users_id_fk" AND conrelid = "public.venue_partners"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'venue_partners_owner_user_id_users_id_fk' AND conrelid = 'public.venue_partners'::regclass) THEN
     ALTER TABLE "venue_partners" ADD CONSTRAINT "venue_partners_owner_user_id_users_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "ticket_types_event_id_events_id_fk" AND conrelid = "public.ticket_types"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ticket_types_event_id_events_id_fk' AND conrelid = 'public.ticket_types'::regclass) THEN
     ALTER TABLE "ticket_types" ADD CONSTRAINT "ticket_types_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events"("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tickets_ticket_type_id_ticket_types_id_fk" AND conrelid = "public.tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tickets_ticket_type_id_ticket_types_id_fk' AND conrelid = 'public.tickets'::regclass) THEN
     ALTER TABLE "tickets" ADD CONSTRAINT "tickets_ticket_type_id_ticket_types_id_fk" FOREIGN KEY ("ticket_type_id") REFERENCES "ticket_types"("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tickets_purchaser_user_id_users_id_fk" AND conrelid = "public.tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tickets_purchaser_user_id_users_id_fk' AND conrelid = 'public.tickets'::regclass) THEN
     ALTER TABLE "tickets" ADD CONSTRAINT "tickets_purchaser_user_id_users_id_fk" FOREIGN KEY ("purchaser_user_id") REFERENCES "users"("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "auth_tokens_user_id_users_id_fk" AND conrelid = "public.auth_tokens"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'auth_tokens_user_id_users_id_fk' AND conrelid = 'public.auth_tokens'::regclass) THEN
     ALTER TABLE "auth_tokens" ADD CONSTRAINT "auth_tokens_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sync_tombstones_owner_user_id_users_id_fk" AND conrelid = "public.sync_tombstones"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sync_tombstones_owner_user_id_users_id_fk' AND conrelid = 'public.sync_tombstones'::regclass) THEN
     ALTER TABLE "sync_tombstones" ADD CONSTRAINT "sync_tombstones_owner_user_id_users_id_fk" FOREIGN KEY ("owner_user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_role_grants_user_id_users_id_fk" AND conrelid = "public.user_role_grants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_role_grants_user_id_users_id_fk' AND conrelid = 'public.user_role_grants'::regclass) THEN
     ALTER TABLE "user_role_grants" ADD CONSTRAINT "user_role_grants_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_role_grants_granted_by_users_id_fk" AND conrelid = "public.user_role_grants"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_role_grants_granted_by_users_id_fk' AND conrelid = 'public.user_role_grants'::regclass) THEN
     ALTER TABLE "user_role_grants" ADD CONSTRAINT "user_role_grants_granted_by_users_id_fk" FOREIGN KEY ("granted_by") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "role_applications_user_id_users_id_fk" AND conrelid = "public.role_applications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'role_applications_user_id_users_id_fk' AND conrelid = 'public.role_applications'::regclass) THEN
     ALTER TABLE "role_applications" ADD CONSTRAINT "role_applications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "role_applications_reviewer_id_users_id_fk" AND conrelid = "public.role_applications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'role_applications_reviewer_id_users_id_fk' AND conrelid = 'public.role_applications'::regclass) THEN
     ALTER TABLE "role_applications" ADD CONSTRAINT "role_applications_reviewer_id_users_id_fk" FOREIGN KEY ("reviewer_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "role_applications_target_organization_id_organizations_id_fk" AND conrelid = "public.role_applications"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'role_applications_target_organization_id_organizations_id_fk' AND conrelid = 'public.role_applications'::regclass) THEN
     ALTER TABLE "role_applications" ADD CONSTRAINT "role_applications_target_organization_id_organizations_id_fk" FOREIGN KEY ("target_organization_id") REFERENCES "organizations" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_table_queue_table_id_match_tables_id_fk" AND conrelid = "public.tournament_table_queue"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_table_queue_table_id_match_tables_id_fk' AND conrelid = 'public.tournament_table_queue'::regclass) THEN
     ALTER TABLE "tournament_table_queue" ADD CONSTRAINT "tournament_table_queue_table_id_match_tables_id_fk" FOREIGN KEY ("table_id") REFERENCES "match_tables" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tournament_table_queue_match_id_tournament_matches_id_fk" AND conrelid = "public.tournament_table_queue"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tournament_table_queue_match_id_tournament_matches_id_fk' AND conrelid = 'public.tournament_table_queue'::regclass) THEN
     ALTER TABLE "tournament_table_queue" ADD CONSTRAINT "tournament_table_queue_match_id_tournament_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "tournament_matches" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "support_tickets_user_id_users_id_fk" AND conrelid = "public.support_tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'support_tickets_user_id_users_id_fk' AND conrelid = 'public.support_tickets'::regclass) THEN
     ALTER TABLE "support_tickets" ADD CONSTRAINT "support_tickets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "support_tickets_assigned_agent_id_users_id_fk" AND conrelid = "public.support_tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'support_tickets_assigned_agent_id_users_id_fk' AND conrelid = 'public.support_tickets'::regclass) THEN
     ALTER TABLE "support_tickets" ADD CONSTRAINT "support_tickets_assigned_agent_id_users_id_fk" FOREIGN KEY ("assigned_agent_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "support_tickets_resolved_by_id_users_id_fk" AND conrelid = "public.support_tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'support_tickets_resolved_by_id_users_id_fk' AND conrelid = 'public.support_tickets'::regclass) THEN
     ALTER TABLE "support_tickets" ADD CONSTRAINT "support_tickets_resolved_by_id_users_id_fk" FOREIGN KEY ("resolved_by_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "support_ticket_messages_ticket_id_support_tickets_id_fk" AND conrelid = "public.support_ticket_messages"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'support_ticket_messages_ticket_id_support_tickets_id_fk' AND conrelid = 'public.support_ticket_messages'::regclass) THEN
     ALTER TABLE "support_ticket_messages" ADD CONSTRAINT "support_ticket_messages_ticket_id_support_tickets_id_fk" FOREIGN KEY ("ticket_id") REFERENCES "support_tickets" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "support_ticket_messages_sender_id_users_id_fk" AND conrelid = "public.support_ticket_messages"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'support_ticket_messages_sender_id_users_id_fk' AND conrelid = 'public.support_ticket_messages'::regclass) THEN
     ALTER TABLE "support_ticket_messages" ADD CONSTRAINT "support_ticket_messages_sender_id_users_id_fk" FOREIGN KEY ("sender_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sparring_invites_sender_team_id_teams_id_fk" AND conrelid = "public.sparring_invites"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sparring_invites_sender_team_id_teams_id_fk' AND conrelid = 'public.sparring_invites'::regclass) THEN
     ALTER TABLE "sparring_invites" ADD CONSTRAINT "sparring_invites_sender_team_id_teams_id_fk" FOREIGN KEY ("sender_team_id") REFERENCES "teams" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sparring_invites_recipient_team_id_teams_id_fk" AND conrelid = "public.sparring_invites"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sparring_invites_recipient_team_id_teams_id_fk' AND conrelid = 'public.sparring_invites'::regclass) THEN
     ALTER TABLE "sparring_invites" ADD CONSTRAINT "sparring_invites_recipient_team_id_teams_id_fk" FOREIGN KEY ("recipient_team_id") REFERENCES "teams" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sparring_invites_creator_id_users_id_fk" AND conrelid = "public.sparring_invites"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sparring_invites_creator_id_users_id_fk' AND conrelid = 'public.sparring_invites'::regclass) THEN
     ALTER TABLE "sparring_invites" ADD CONSTRAINT "sparring_invites_creator_id_users_id_fk" FOREIGN KEY ("creator_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "sparring_invites_responder_id_users_id_fk" AND conrelid = "public.sparring_invites"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sparring_invites_responder_id_users_id_fk' AND conrelid = 'public.sparring_invites'::regclass) THEN
     ALTER TABLE "sparring_invites" ADD CONSTRAINT "sparring_invites_responder_id_users_id_fk" FOREIGN KEY ("responder_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_challenger_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_challenger_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_challenger_team_id_teams_id_fk" FOREIGN KEY ("challenger_team_id") REFERENCES "teams" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_opponent_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_opponent_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_opponent_team_id_teams_id_fk" FOREIGN KEY ("opponent_team_id") REFERENCES "teams" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_created_by_user_id_users_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_created_by_user_id_users_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_referee_user_id_users_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_referee_user_id_users_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_referee_user_id_users_id_fk" FOREIGN KEY ("referee_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_schedule_proposed_by_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_schedule_proposed_by_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_schedule_proposed_by_team_id_teams_id_fk" FOREIGN KEY ("schedule_proposed_by_team_id") REFERENCES "teams" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_counter_proposed_by_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_counter_proposed_by_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_counter_proposed_by_team_id_teams_id_fk" FOREIGN KEY ("counter_proposed_by_team_id") REFERENCES "teams" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_scorecard_submitted_by_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_scorecard_submitted_by_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_scorecard_submitted_by_team_id_teams_id_fk" FOREIGN KEY ("scorecard_submitted_by_team_id") REFERENCES "teams" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenges_winner_team_id_teams_id_fk" AND conrelid = "public.team_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenges_winner_team_id_teams_id_fk' AND conrelid = 'public.team_challenges'::regclass) THEN
     ALTER TABLE "team_challenges" ADD CONSTRAINT "team_challenges_winner_team_id_teams_id_fk" FOREIGN KEY ("winner_team_id") REFERENCES "teams" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenge_bouts_challenge_id_team_challenges_id_fk" AND conrelid = "public.team_challenge_bouts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenge_bouts_challenge_id_team_challenges_id_fk' AND conrelid = 'public.team_challenge_bouts'::regclass) THEN
     ALTER TABLE "team_challenge_bouts" ADD CONSTRAINT "team_challenge_bouts_challenge_id_team_challenges_id_fk" FOREIGN KEY ("challenge_id") REFERENCES "team_challenges" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenge_bouts_challenger_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.team_challenge_bouts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenge_bouts_challenger_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.team_challenge_bouts'::regclass) THEN
     ALTER TABLE "team_challenge_bouts" ADD CONSTRAINT "team_challenge_bouts_challenger_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("challenger_athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenge_bouts_opponent_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.team_challenge_bouts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenge_bouts_opponent_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.team_challenge_bouts'::regclass) THEN
     ALTER TABLE "team_challenge_bouts" ADD CONSTRAINT "team_challenge_bouts_opponent_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("opponent_athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenge_bouts_winner_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.team_challenge_bouts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenge_bouts_winner_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.team_challenge_bouts'::regclass) THEN
     ALTER TABLE "team_challenge_bouts" ADD CONSTRAINT "team_challenge_bouts_winner_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("winner_athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "team_challenge_bouts_match_id_matches_id_fk" AND conrelid = "public.team_challenge_bouts"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'team_challenge_bouts_match_id_matches_id_fk' AND conrelid = 'public.team_challenge_bouts'::regclass) THEN
     ALTER TABLE "team_challenge_bouts" ADD CONSTRAINT "team_challenge_bouts_match_id_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "matches" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "phone_otp_challenges_user_id_users_id_fk" AND conrelid = "public.phone_otp_challenges"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'phone_otp_challenges_user_id_users_id_fk' AND conrelid = 'public.phone_otp_challenges'::regclass) THEN
     ALTER TABLE "phone_otp_challenges" ADD CONSTRAINT "phone_otp_challenges_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_device_bindings_user_id_users_id_fk" AND conrelid = "public.user_device_bindings"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_device_bindings_user_id_users_id_fk' AND conrelid = 'public.user_device_bindings'::regclass) THEN
     ALTER TABLE "user_device_bindings" ADD CONSTRAINT "user_device_bindings_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_biometric_history_athlete_id_users_id_fk" AND conrelid = "public.athlete_biometric_history"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_biometric_history_athlete_id_users_id_fk' AND conrelid = 'public.athlete_biometric_history'::regclass) THEN
     ALTER TABLE "athlete_biometric_history" ADD CONSTRAINT "athlete_biometric_history_athlete_id_users_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "users" ("id") ;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_biometric_history_updated_by_users_id_fk" AND conrelid = "public.athlete_biometric_history"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_biometric_history_updated_by_users_id_fk' AND conrelid = 'public.athlete_biometric_history'::regclass) THEN
     ALTER TABLE "athlete_biometric_history" ADD CONSTRAINT "athlete_biometric_history_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "users" ("id") ;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_biometric_history_verified_by_official_id_users_id_fk" AND conrelid = "public.athlete_biometric_history"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_biometric_history_verified_by_official_id_users_id_fk' AND conrelid = 'public.athlete_biometric_history'::regclass) THEN
     ALTER TABLE "athlete_biometric_history" ADD CONSTRAINT "athlete_biometric_history_verified_by_official_id_users_id_fk" FOREIGN KEY ("verified_by_official_id") REFERENCES "users" ("id") ;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_event_id_events_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_event_id_events_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_organization_id_organizations_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_organization_id_organizations_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "organizations" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_registration_id_event_registrations_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_registration_id_event_registrations_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_registration_id_event_registrations_id_fk" FOREIGN KEY ("registration_id") REFERENCES "event_registrations" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_athlete_id_athlete_profiles_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_athlete_id_athlete_profiles_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_athlete_id_athlete_profiles_id_fk" FOREIGN KEY ("athlete_id") REFERENCES "athlete_profiles" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_user_id_users_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_user_id_users_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id") ON DELETE CASCADE;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_reviewed_by_user_id_users_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_reviewed_by_user_id_users_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_reviewed_by_user_id_users_id_fk" FOREIGN KEY ("reviewed_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "manual_payment_submissions_cash_collected_by_user_id_users_id_fk" AND conrelid = "public.manual_payment_submissions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'manual_payment_submissions_cash_collected_by_user_id_users_id_fk' AND conrelid = 'public.manual_payment_submissions'::regclass) THEN
     ALTER TABLE "manual_payment_submissions" ADD CONSTRAINT "manual_payment_submissions_cash_collected_by_user_id_users_id_fk" FOREIGN KEY ("cash_collected_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "official_certificates_event_id_events_id_fk" AND conrelid = "public.official_certificates"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'official_certificates_event_id_events_id_fk' AND conrelid = 'public.official_certificates'::regclass) THEN
     ALTER TABLE "official_certificates" ADD CONSTRAINT "official_certificates_event_id_events_id_fk" FOREIGN KEY ("event_id") REFERENCES "events" ("id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "official_certificates_recipient_user_id_users_id_fk" AND conrelid = "public.official_certificates"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'official_certificates_recipient_user_id_users_id_fk' AND conrelid = 'public.official_certificates'::regclass) THEN
     ALTER TABLE "official_certificates" ADD CONSTRAINT "official_certificates_recipient_user_id_users_id_fk" FOREIGN KEY ("recipient_user_id") REFERENCES "users" ("id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "official_certificates_issuer_user_id_users_id_fk" AND conrelid = "public.official_certificates"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'official_certificates_issuer_user_id_users_id_fk' AND conrelid = 'public.official_certificates'::regclass) THEN
     ALTER TABLE "official_certificates" ADD CONSTRAINT "official_certificates_issuer_user_id_users_id_fk" FOREIGN KEY ("issuer_user_id") REFERENCES "users" ("id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "radar_beacons_user_id_users_id_fk" AND conrelid = "public.radar_beacons"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'radar_beacons_user_id_users_id_fk' AND conrelid = 'public.radar_beacons'::regclass) THEN
     ALTER TABLE "radar_beacons" ADD CONSTRAINT "radar_beacons_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "users" ("id");
   END IF;
 END $$;
@@ -4069,47 +4069,47 @@ CREATE INDEX IF NOT EXISTS "idx_user_sessions_created_at" ON "user_sessions" ("c
 
 -- ===== S5: unique constraints (guarded) =====
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "athlete_profiles_user_id_unique" AND conrelid = "public.athlete_profiles"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'athlete_profiles_user_id_unique' AND conrelid = 'public.athlete_profiles'::regclass) THEN
     ALTER TABLE "athlete_profiles" ADD CONSTRAINT "athlete_profiles_user_id_unique" UNIQUE ("user_id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "organizations_slug_unique" AND conrelid = "public.organizations"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'organizations_slug_unique' AND conrelid = 'public.organizations'::regclass) THEN
     ALTER TABLE "organizations" ADD CONSTRAINT "organizations_slug_unique" UNIQUE ("slug");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "pending_actions_idempotency_key_unique" AND conrelid = "public.pending_actions"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pending_actions_idempotency_key_unique' AND conrelid = 'public.pending_actions'::regclass) THEN
     ALTER TABLE "pending_actions" ADD CONSTRAINT "pending_actions_idempotency_key_unique" UNIQUE ("idempotency_key");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "prestige_metrics_athlete_id_unique" AND conrelid = "public.prestige_metrics"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'prestige_metrics_athlete_id_unique' AND conrelid = 'public.prestige_metrics'::regclass) THEN
     ALTER TABLE "prestige_metrics" ADD CONSTRAINT "prestige_metrics_athlete_id_unique" UNIQUE ("athlete_id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_communication_preferences_user_id_unique" AND conrelid = "public.user_communication_preferences"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_communication_preferences_user_id_unique' AND conrelid = 'public.user_communication_preferences'::regclass) THEN
     ALTER TABLE "user_communication_preferences" ADD CONSTRAINT "user_communication_preferences_user_id_unique" UNIQUE ("user_id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "user_devices_device_id_unique" AND conrelid = "public.user_devices"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'user_devices_device_id_unique' AND conrelid = 'public.user_devices'::regclass) THEN
     ALTER TABLE "user_devices" ADD CONSTRAINT "user_devices_device_id_unique" UNIQUE ("device_id");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "users_email_unique" AND conrelid = "public.users"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_email_unique' AND conrelid = 'public.users'::regclass) THEN
     ALTER TABLE "users" ADD CONSTRAINT "users_email_unique" UNIQUE ("email");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "users_username_unique" AND conrelid = "public.users"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_username_unique' AND conrelid = 'public.users'::regclass) THEN
     ALTER TABLE "users" ADD CONSTRAINT "users_username_unique" UNIQUE ("username");
   END IF;
 END $$;
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = "tickets_confirmation_code_unique" AND conrelid = "public.tickets"::regclass) THEN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tickets_confirmation_code_unique' AND conrelid = 'public.tickets'::regclass) THEN
     ALTER TABLE "tickets" ADD CONSTRAINT "tickets_confirmation_code_unique" UNIQUE ("confirmation_code");
   END IF;
 END $$;
