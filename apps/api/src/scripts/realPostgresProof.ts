@@ -1,7 +1,7 @@
 import request from "supertest";
 import { app } from "../app.js";
 import { db, pool } from "../config/db.js";
-import { users, athleteProfiles, events, communityPosts, refereeCertifications, notifications, teams, teamMembers, matches, eloLedger, brackets, tournamentMatches, disputes, eventRegistrations, matchTables, auditEvents, sparringInvites, supportTickets, supportTicketMessages, userRoleGrants, conversations, conversationParticipants, messages } from "@armsphere/db-schema";
+import { users, athleteProfiles, athleteVerifications, events, communityPosts, refereeCertifications, notifications, teams, teamMembers, matches, eloLedger, brackets, tournamentMatches, disputes, eventRegistrations, matchTables, auditEvents, sparringInvites, supportTickets, supportTicketMessages, userRoleGrants, conversations, conversationParticipants, messages } from "@armsphere/db-schema";
 import { eq, inArray, and } from "drizzle-orm";
 import { generateAccessToken } from "@armsphere/cryptography";
 import { UserRole } from "@armsphere/types";
@@ -89,6 +89,8 @@ async function main() {
         isActive: true,
         province: "Punjab",
         regionalCoverage: "Punjab",
+        // official championship/event actions require a verified Pakistani phone
+        phoneVerificationStatus: "VERIFIED",
       },
       {
         id: uidAthlete2,
@@ -100,6 +102,7 @@ async function main() {
         isActive: true,
         province: "Sindh",
         regionalCoverage: "Sindh",
+        phoneVerificationStatus: "VERIFIED",
       },
       {
         id: uidAdmin,
@@ -167,6 +170,15 @@ async function main() {
       },
     ] as any);
     console.log("  ✓ Seeded 8 canonical users in users table");
+
+    // Verified identity rows for both athletes: the official-event eligibility
+    // gate (assertOfficialEventEligibility) requires VERIFIED phone AND identity
+    // before championship challenges / event applications are accepted.
+    await db.insert(athleteVerifications).values([
+      { athleteId: uidAthlete1, status: "VERIFIED" },
+      { athleteId: uidAthlete2, status: "VERIFIED" },
+    ] as any);
+    console.log("  ✓ Seeded 2 VERIFIED athlete verification rows");
 
     // Insert Referee Certifications
     await db.insert(refereeCertifications).values([
@@ -1390,6 +1402,7 @@ async function main() {
       await db.delete(communityPosts).where(eq(communityPosts.id, postGymId)).catch(() => {});
       await pool.query(`DELETE FROM prestige_metrics WHERE athlete_id = ANY($1::uuid[])`, [[profileId1, profileId2]]).catch(() => {});
       await pool.query(`DELETE FROM athlete_profiles WHERE user_id = ANY($1::uuid[])`, [testUserIds]).catch(() => {});
+      await db.delete(athleteVerifications).where(inArray(athleteVerifications.athleteId, testUserIds)).catch(() => {});
       await db.delete(users).where(inArray(users.id, testUserIds)).catch(() => {});
       console.log("✓ Neon PostgreSQL test fixtures successfully cleaned up.");
     } catch (cleanErr) {
