@@ -62,7 +62,7 @@ jobs:
           test -n "$(find apps/mobile/build/web -type f -print -quit)"
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         with:
           enablement: true
 
