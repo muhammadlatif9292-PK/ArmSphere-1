@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { UnauthorizedError } from "@armsphere/core";
 import { OrganizationCertificationService } from "../services/organizationCertification.js";
 
@@ -19,8 +20,8 @@ const ReviewRequestSchema = z.object({
 
 const GrantCertificationSchema = z
   .object({
-    athleteId: z.string().uuid().optional(),
-    userId: z.string().uuid().optional(),
+    athleteId: uuidString().optional(),
+    userId: uuidString().optional(),
     certificationLevel: z.string().trim().min(2, "Certification level is required.").max(100),
     notes: z.string().trim().max(1000).optional(),
     expiresAt: z.string().nullable().optional(),

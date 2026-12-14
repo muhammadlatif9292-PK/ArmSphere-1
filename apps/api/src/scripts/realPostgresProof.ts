@@ -8,6 +8,7 @@ import { UserRole } from "@armsphere/types";
 import crypto from "crypto";
 import { assertIsolatedStagingDatabase } from "../config/databaseGuard.js";
 import { RefereeCertificationService } from "../services/refereeCertification.js";
+import { rootDbError } from '../utils/dbErrors.js';
 
 async function main() {
   console.log("================================================================================");
@@ -483,7 +484,8 @@ async function main() {
         joinedAt: new Date(),
       });
     } catch (dbErr: any) {
-      if (dbErr.code === "23505" || String(dbErr.message).includes("unique")) {
+      const rootErr = rootDbError(dbErr);
+      if (rootErr.code === "23505" || String(rootErr.message).includes("unique")) {
         uniqueViolated = true;
       }
     }
@@ -567,7 +569,8 @@ async function main() {
         eloDelta: 32,
       });
     } catch (dbErr: any) {
-      if (dbErr.code === "23505" || String(dbErr.message).includes("unique")) {
+      const rootErr = rootDbError(dbErr);
+      if (rootErr.code === "23505" || String(rootErr.message).includes("unique")) {
         eloUniqueViolated = true;
       }
     }

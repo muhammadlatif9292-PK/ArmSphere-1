@@ -38,6 +38,7 @@ import {
   normalizeSubmittedScoreLine,
   type ScorePerspective,
 } from "../utils/matchResultSemantics.js";
+import { rootDbError } from '../utils/dbErrors.js';
 import { resolveMatchedTournamentBout } from "../utils/tournamentBoutJoin.js";
 
 export function computePairFingerprint(
@@ -2329,7 +2330,8 @@ export class MatchService {
         };
       });
     } catch (err: any) {
-      if (err?.code === "23505" || /unique constraint/i.test(String(err?.message || ""))) {
+      const dbErr = rootDbError(err);
+      if (dbErr?.code === "23505" || /unique constraint/i.test(String(dbErr?.message || ""))) {
         throw new ConflictError("Match has already been verified.");
       }
       throw err;

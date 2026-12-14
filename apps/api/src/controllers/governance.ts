@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { GovernanceService } from "../services/governance.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 
 // Validation Schemas
@@ -52,7 +53,7 @@ const triggerReplaySchema = z.object({
   startingTimestamp: z.string().datetime({ message: "Starting timestamp must be a valid ISO datetime string" }),
 });
 
-const uuidParamSchema = z.string().uuid("Invalid identifier");
+const uuidParamSchema = uuidString("Invalid identifier");
 
 export class GovernanceController {
   /**

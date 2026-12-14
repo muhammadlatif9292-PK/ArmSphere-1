@@ -2061,9 +2061,9 @@ vi.mock("pg", () => {
   };
   return {
     default: {
-      Pool: vi.fn().mockImplementation(() => mockPool),
+      Pool: vi.fn(() => mockPool),
     },
-    Pool: vi.fn().mockImplementation(() => mockPool),
+    Pool: vi.fn(() => mockPool),
   };
 });
 
@@ -2175,7 +2175,7 @@ vi.mock("drizzle-orm", () => {
 });
 
 // Mock stripe completely for unit testing and payment simulation
-export const mockStripeConstructEvent = vi.fn().mockImplementation((rawBody, sig, secret) => {
+export const mockStripeConstructEvent = vi.fn((rawBody, sig, secret) => {
   if (sig !== "mock-signature-here") {
     throw new Error("Webhook signature verification failed: Invalid signature");
   }
@@ -2203,7 +2203,7 @@ vi.mock("stripe", () => {
   return {
     default: class MockStripe {
       paymentIntents = {
-        create: vi.fn().mockImplementation(async (data: any) => {
+        create: vi.fn(async (data: any) => {
           return {
             id: "pi_mock_" + Math.random().toString(36).substring(7),
             amount: data.amount,
@@ -2214,7 +2214,7 @@ vi.mock("stripe", () => {
         }),
       };
       customers = {
-        create: vi.fn().mockImplementation(async (data: any) => {
+        create: vi.fn(async (data: any) => {
           return {
             id: "cus_mock_" + Math.random().toString(36).substring(7),
             email: data.email,
@@ -2223,7 +2223,7 @@ vi.mock("stripe", () => {
         }),
       };
       setupIntents = {
-        create: vi.fn().mockImplementation(async (data: any) => {
+        create: vi.fn(async (data: any) => {
           return {
             id: "seti_mock_" + Math.random().toString(36).substring(7),
             client_secret: "seti_mock_secret_" + Math.random().toString(36).substring(7),
@@ -2232,12 +2232,12 @@ vi.mock("stripe", () => {
         }),
       };
       paymentMethods = {
-        list: vi.fn().mockImplementation(async (data: any) => {
+        list: vi.fn(async (data: any) => {
           return {
             data: mockPaymentMethods.filter(pm => pm.customer === data.customer)
           };
         }),
-        detach: vi.fn().mockImplementation(async (id: string) => {
+        detach: vi.fn(async (id: string) => {
           const idx = mockPaymentMethods.findIndex(pm => pm.id === id);
           if (idx !== -1) {
             mockPaymentMethods.splice(idx, 1);
@@ -2251,7 +2251,7 @@ vi.mock("stripe", () => {
         },
       };
       refunds = {
-        create: vi.fn().mockImplementation(async (data: any) => {
+        create: vi.fn(async (data: any) => {
           return {
             id: "re_mock_" + Math.random().toString(36).substring(7),
             payment_intent: data.payment_intent,

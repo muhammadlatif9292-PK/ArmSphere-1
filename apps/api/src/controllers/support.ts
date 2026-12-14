@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { SupportService } from "../services/support.js";
 import { BadRequestError } from "@armsphere/core";
 
@@ -12,8 +13,8 @@ const createTicketSchema = z.object({
 
 const assignTicketSchema = z
   .object({
-    agentId: z.string().uuid("Invalid agent user ID").nullable().optional(),
-    assignedAgentId: z.string().uuid("Invalid agent user ID").nullable().optional(),
+    agentId: uuidString("Invalid agent user ID").nullable().optional(),
+    assignedAgentId: uuidString("Invalid agent user ID").nullable().optional(),
   })
   .refine((data) => "agentId" in data || "assignedAgentId" in data, {
     message: "Invalid agent user ID",

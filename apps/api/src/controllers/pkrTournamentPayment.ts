@@ -1,9 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 import { PkrTournamentPaymentService } from "../services/pkrTournamentPayment.js";
 
-const uuidParamSchema = z.string().uuid("Invalid identifier");
+const uuidParamSchema = uuidString("Invalid identifier");
 
 const pkrPaymentConfigSchema = z.object({
   entryFeePkr: z.number().int().min(0).max(5000000).optional(),
@@ -18,7 +19,7 @@ const pkrPaymentConfigSchema = z.object({
 });
 
 const submitPaymentSchema = z.object({
-  registrationId: z.string().uuid("Registration ID must be a valid UUID"),
+  registrationId: uuidString("Registration ID must be a valid UUID"),
   paymentMethod: z.enum([
     "RAAST",
     "EASYPAISA",

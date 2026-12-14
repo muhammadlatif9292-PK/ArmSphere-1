@@ -18,6 +18,7 @@ import {
 } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
 import { UserRoleService } from "./userRole.js";
+import { rootDbError } from '../utils/dbErrors.js';
 
 export interface CreateTeamPayload {
   name: string;
@@ -113,12 +114,13 @@ export class SocialService {
 
       return followRecord;
     } catch (err: any) {
+      const dbErr = rootDbError(err);
       if (
-        err &&
-        (err.code === "23505" ||
-          (err.message &&
-            (err.message.toLowerCase().includes("unique") ||
-              err.message.toLowerCase().includes("duplicate"))))
+        dbErr &&
+        (dbErr.code === "23505" ||
+          (dbErr.message &&
+            (dbErr.message.toLowerCase().includes("unique") ||
+              dbErr.message.toLowerCase().includes("duplicate"))))
       ) {
         throw new ConflictError("You are already following this athlete");
       }
@@ -378,12 +380,13 @@ export class SocialService {
 
       return membership;
     } catch (err: any) {
+      const dbErr = rootDbError(err);
       if (
-        err &&
-        (err.code === "23505" ||
-          (err.message &&
-            (err.message.toLowerCase().includes("unique") ||
-              err.message.toLowerCase().includes("duplicate"))))
+        dbErr &&
+        (dbErr.code === "23505" ||
+          (dbErr.message &&
+            (dbErr.message.toLowerCase().includes("unique") ||
+              dbErr.message.toLowerCase().includes("duplicate"))))
       ) {
         throw new ConflictError("Athlete is already a member of this team");
       }
@@ -1024,12 +1027,13 @@ export class SocialService {
 
       return blockRecord;
     } catch (err: any) {
+      const dbErr = rootDbError(err);
       if (
-        err &&
-        (err.code === "23505" ||
-          (err.message &&
-            (err.message.toLowerCase().includes("unique") ||
-              err.message.toLowerCase().includes("duplicate"))))
+        dbErr &&
+        (dbErr.code === "23505" ||
+          (dbErr.message &&
+            (dbErr.message.toLowerCase().includes("unique") ||
+              dbErr.message.toLowerCase().includes("duplicate"))))
       ) {
         throw new ConflictError("You have already blocked this user");
       }

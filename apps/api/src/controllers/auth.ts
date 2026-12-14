@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { AuthService } from "../services/auth.js";
 import { UserRole } from "@armsphere/types";
 import { BadRequestError, UnauthorizedError } from "@armsphere/core";
@@ -10,7 +11,7 @@ import env from "../config/env.js";
 
 const ApplyRoleSchema = z.object({
   role: z.nativeEnum(UserRole),
-  targetOrganizationId: z.string().uuid({ message: "Please select a valid organization." }).optional(),
+  targetOrganizationId: uuidString({ message: "Please select a valid organization." }).optional(),
   experienceDetails: z.string().optional(),
   certificationNumber: z.string().optional(),
   documents: z.any().optional(),

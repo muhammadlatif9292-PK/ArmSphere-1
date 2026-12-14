@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { CommunityService } from "../services/community.js";
 import { StorageService } from "../services/storage.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 import { db } from "../config/db.js";
 import { athleteProfiles } from "@armsphere/db-schema";
@@ -20,7 +21,7 @@ const submitLinkSchema = z.object({
     .nullable(),
   category: z.string().optional().nullable(),
   caption: z.string().optional().nullable(),
-  matchId: z.string().uuid("Invalid match ID").optional().nullable(),
+  matchId: uuidString("Invalid match ID").optional().nullable(),
   exerciseType: z.string().optional().nullable(),
   weightKg: z.coerce.number().optional().nullable(),
   reps: z.coerce.number().int().optional().nullable(),
@@ -41,7 +42,7 @@ const createCommentSchema = z.object({
   body: z.string().min(1, "Comment body must not be empty"),
 });
 
-const uuidParamSchema = z.string().uuid("Invalid identifier");
+const uuidParamSchema = uuidString("Invalid identifier");
 
 export class CommunityController {
   /**

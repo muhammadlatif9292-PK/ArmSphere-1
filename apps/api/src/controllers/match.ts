@@ -1,27 +1,28 @@
 import { Request, Response, NextFunction } from "express";
 import { MatchService, CreateMatchInput, MatchIntegrityError } from "../services/match.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError, ForbiddenError } from "@armsphere/core";
 
 // Validation Schemas
 const submitMatchSchema = z.object({
-  challengerId: z.string().uuid("Challenger ID must be a valid UUID"),
-  opponentId: z.string().uuid("Opponent ID must be a valid UUID"),
+  challengerId: uuidString("Challenger ID must be a valid UUID"),
+  opponentId: uuidString("Opponent ID must be a valid UUID"),
   arm: z.enum(["LEFT", "RIGHT", "left", "right"]),
-  winnerId: z.string().uuid("Winner ID must be a valid UUID"),
+  winnerId: uuidString("Winner ID must be a valid UUID"),
   scoreLine: z.string().min(3, "Score line must be at least 3 characters"),
   scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
   evidenceUrl: z.string().url("Evidence URL must be a valid URL").optional(),
   province: z.string().min(1).optional(),
   idempotencyKey: z.string().min(1).optional(),
   matchContext: z.enum(["STANDALONE", "TOURNAMENT", "TEAM_CHALLENGE", "standalone", "tournament", "team_challenge"]).optional(),
-  tournamentId: z.string().uuid().nullable().optional(),
+  tournamentId: uuidString().nullable().optional(),
   divisionKey: z.string().nullable().optional(),
   roundNumber: z.number().int().nullable().optional(),
   tournamentBoutId: z.string().nullable().optional(),
   teamChallengeBoutId: z.string().nullable().optional(),
   submissionMode: z.enum(["NORMAL", "OVERRIDE", "NEXT_ROUND", "normal", "override", "next_round"]).optional(),
-  targetMatchId: z.string().uuid().nullable().optional(),
+  targetMatchId: uuidString().nullable().optional(),
   overrideReason: z.string().nullable().optional(),
 });
 
@@ -38,7 +39,7 @@ const getRecentMatchesQuerySchema = z.object({
   offset: z.preprocess((val) => (val ? parseInt(val as string, 10) : 0), z.number().min(0)).default(0),
 });
 
-const matchIdParamSchema = z.string().uuid("Invalid match ID");
+const matchIdParamSchema = uuidString("Invalid match ID");
 
 export class MatchController {
   /**

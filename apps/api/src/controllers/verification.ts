@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 import { IdentityReviewDecision, PhoneOtpPurpose } from "@armsphere/types";
 import { IdentityVerificationService } from "../services/identityVerification.js";
@@ -13,7 +14,7 @@ const requestOtpSchema = z.object({
 });
 
 const verifyOtpSchema = z.object({
-  challengeId: z.string().uuid(),
+  challengeId: uuidString(),
   phoneNumber: z.string().min(8).max(32),
   otpCode: z.string().regex(/^\d{6}$/, "Enter a 6-digit verification code."),
   installId: z.string().max(128).optional(),

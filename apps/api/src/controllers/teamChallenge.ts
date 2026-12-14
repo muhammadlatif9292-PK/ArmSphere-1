@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import {
   TeamChallengeService,
   CreateTeamChallengeInput,
@@ -17,18 +18,18 @@ import { BadRequestError, NotFoundError } from "@armsphere/core";
 const createChallengeBoutSchema = z.object({
   boutOrder: z.number().int().positive().optional(),
   arm: z.enum(["RIGHT", "LEFT", "right", "left"]),
-  challengerAthleteId: z.string().uuid("Invalid challenger athlete ID"),
+  challengerAthleteId: uuidString("Invalid challenger athlete ID"),
   weightCategory: z.string().max(60).nullable().optional(),
 });
 
 const createChallengeSchema = z.object({
-  challengerTeamId: z.string().uuid("Invalid challenger team ID"),
-  opponentTeamId: z.string().uuid("Invalid opponent team ID"),
+  challengerTeamId: uuidString("Invalid challenger team ID"),
+  opponentTeamId: uuidString("Invalid opponent team ID"),
   mode: z.enum(["FRIENDLY", "OFFICIAL_RATED", "friendly", "official_rated"]).optional(),
   bouts: z
     .array(createChallengeBoutSchema)
     .min(1, "At least 1 nominated bout is required"),
-  refereeUserId: z.string().uuid("Invalid referee user ID").nullable().optional(),
+  refereeUserId: uuidString("Invalid referee user ID").nullable().optional(),
   proposedScheduledAt: z.string().nullable().optional(),
   proposedVenue: z.string().max(255).nullable().optional(),
   proposedCity: z.string().max(120).nullable().optional(),
@@ -39,8 +40,8 @@ const mirrorMatchSchema = z.object({
   assignments: z
     .array(
       z.object({
-        boutId: z.string().uuid("Invalid bout ID"),
-        opponentAthleteId: z.string().uuid("Invalid opponent athlete ID"),
+        boutId: uuidString("Invalid bout ID"),
+        opponentAthleteId: uuidString("Invalid opponent athlete ID"),
       })
     )
     .min(1, "At least 1 bout assignment is required"),
@@ -48,15 +49,15 @@ const mirrorMatchSchema = z.object({
 });
 
 const counterEditSchema = z.object({
-  dropBoutIds: z.array(z.string().uuid()).optional(),
+  dropBoutIds: z.array(uuidString()).optional(),
   updates: z
     .array(
       z.object({
-        boutId: z.string().uuid(),
+        boutId: uuidString(),
         arm: z.enum(["RIGHT", "LEFT", "right", "left"]).optional(),
         weightCategory: z.string().max(60).optional(),
-        challengerAthleteId: z.string().uuid().optional(),
-        opponentAthleteId: z.string().uuid().nullable().optional(),
+        challengerAthleteId: uuidString().optional(),
+        opponentAthleteId: uuidString().nullable().optional(),
       })
     )
     .optional(),
@@ -65,8 +66,8 @@ const counterEditSchema = z.object({
       z.object({
         arm: z.enum(["RIGHT", "LEFT", "right", "left"]),
         weightCategory: z.string().max(60).optional(),
-        challengerAthleteId: z.string().uuid(),
-        opponentAthleteId: z.string().uuid().nullable().optional(),
+        challengerAthleteId: uuidString(),
+        opponentAthleteId: uuidString().nullable().optional(),
       })
     )
     .optional(),
@@ -77,9 +78,9 @@ const approveCounterSchema = z.object({
   assignments: z
     .array(
       z.object({
-        boutId: z.string().uuid(),
-        challengerAthleteId: z.string().uuid().optional(),
-        opponentAthleteId: z.string().uuid().optional(),
+        boutId: uuidString(),
+        challengerAthleteId: uuidString().optional(),
+        opponentAthleteId: uuidString().optional(),
       })
     )
     .optional(),
@@ -90,7 +91,7 @@ const updateReadinessSchema = z.object({
 });
 
 const inviteRefereeSchema = z.object({
-  refereeUserId: z.string().uuid("Invalid referee user ID"),
+  refereeUserId: uuidString("Invalid referee user ID"),
 });
 
 const respondRefereeSchema = z.object({
@@ -112,18 +113,18 @@ const proposeScheduleSchema = z.object({
 });
 
 const captainChatSchema = z.object({
-  targetCaptainUserId: z.string().uuid().optional(),
+  targetCaptainUserId: uuidString().optional(),
 });
 
 const friendlyScorecardSchema = z.object({
   results: z
     .array(
       z.object({
-        boutId: z.string().uuid("Invalid bout ID"),
+        boutId: uuidString("Invalid bout ID"),
         winnerSide: z
           .enum(["CHALLENGER", "OPPONENT", "challenger", "opponent"])
           .optional(),
-        winnerAthleteId: z.string().uuid().optional(),
+        winnerAthleteId: uuidString().optional(),
         scoreChallenger: z.number().int().nonnegative().optional(),
         scoreOpponent: z.number().int().nonnegative().optional(),
       })
@@ -135,12 +136,12 @@ const verifyQrSchema = z.object({
   qrPayload: z.string().optional(),
   qrCode: z.string().optional(),
   profileQrCode: z.string().optional(),
-  boutId: z.string().uuid().optional(),
+  boutId: uuidString().optional(),
 });
 
 const submitOfficialBoutResultSchema = z.object({
-  winnerId: z.string().uuid().optional(),
-  winnerAthleteId: z.string().uuid().optional(),
+  winnerId: uuidString().optional(),
+  winnerAthleteId: uuidString().optional(),
   winnerSide: z
     .enum(["CHALLENGER", "OPPONENT", "challenger", "opponent"])
     .optional(),
@@ -151,7 +152,7 @@ const submitOfficialBoutResultSchema = z.object({
     .enum(["NORMAL", "OVERRIDE", "normal", "override"])
     .optional(),
   overrideReason: z.string().nullable().optional(),
-  targetMatchId: z.string().uuid().nullable().optional(),
+  targetMatchId: uuidString().nullable().optional(),
   idempotencyKey: z.string().optional(),
 });
 
