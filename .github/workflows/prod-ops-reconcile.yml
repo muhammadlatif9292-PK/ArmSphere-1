@@ -47,12 +47,34 @@ jobs:
           WANT = os.environ.get("WANT_PROJECT", "")
           API = "https://api.neon.tech/v2"
 
-          def get(path):
-              # HTTP via curl: python's getaddrinfo has failed on this host on GH runners
+          # Runner DNS cannot resolve api.neon.tech (observed twice). Use
+          # DNS-over-HTTPS via 1.1.1.1 (an IP itself, no DNS needed) and pin
+          # the address with curl --resolve for every request.
+          def resolve_neon_ip():
               r = subprocess.run(
+                  ["curl", "-sS", "--max-time", "15",
+                   "https://1.1.1.1/dns-query?name=api.neon.tech&type=A",
+                   "-H", "accept: application/dns-json"],
+                  capture_output=True, text=True, timeout=30)
+              if r.returncode != 0:
+                  raise SystemExit("FATAL: DoH lookup failed: " + (r.stderr or "").strip())
+              for a in json.loads(r.stdout).get("Answer", []):
+                  if a.get("type") == 1:
+                      return a["data"]
+              raise SystemExit("FATAL: no A record for api.neon.tech via DoH")
+
+          NEON_IP = resolve_neon_ip()
+          print("api.neon.tech resolved via DoH to " + NEON_IP)
+
+          def neon_curl(url):
+              return subprocess.run(
                   ["curl", "-sS", "--retry", "3", "--retry-delay", "2", "--max-time", "30",
-                   "-H", "Authorization: Bearer " + KEY, API + path],
+                   "--resolve", "api.neon.tech:443:" + NEON_IP,
+                   "-H", "Authorization: Bearer " + KEY, url],
                   capture_output=True, text=True, timeout=90)
+
+          def get(path):
+              r = neon_curl(API + path)
               if r.returncode != 0:
                   raise SystemExit("FATAL: curl failed for " + path + ": " + (r.stderr or "").strip())
               return json.loads(r.stdout)
