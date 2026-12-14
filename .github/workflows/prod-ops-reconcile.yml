@@ -50,16 +50,52 @@ jobs:
           def neon_curl(url):
               return subprocess.run(
                   ["curl", "-sS", "--retry", "3", "--retry-delay", "2", "--max-time", "30",
-                   "-H", "Authorization: Bearer " + KEY, url],
+                   "-H", "Authorization: Bearer " + KEY, "-w", "\n%{http_code}", url],
                   capture_output=True, text=True, timeout=90)
 
           def get(path):
               r = neon_curl(API + path)
               if r.returncode != 0:
                   raise SystemExit("FATAL: curl failed for " + path + ": " + (r.stderr or "").strip())
-              return json.loads(r.stdout)
+              out = (r.stdout or "")
+              body, code = (out.rsplit("\n", 1) if "\n" in out else (out, "?"))
+              try:
+                  data = json.loads(body) if body else {}
+              except Exception:
+                  raise SystemExit("FATAL: unparseable response from " + path + " (HTTP " + code + "): " + body[:200])
+              if code.startswith("4") or code.startswith("5"):
+                  raise SystemExit("FATAL: Neon API returned HTTP " + code + " for " + path + ": " + body[:300])
+              return data
 
-          projects = get("/projects").get("projects", [])
+          def list_projects():
+              # Personal scope first; org-scoped accounts (projects live under an
+              # organization, as seen in the Neon console URL) need the org endpoints.
+              projects = get("/projects").get("projects", [])
+              if projects:
+                  return projects
+              print("  (no projects in personal scope — trying organizations)")
+              orgs = get("/organizations").get("organizations", [])
+              for org in orgs:
+                  oid = org.get("id") or org.get("org_id")
+                  if not oid:
+                      continue
+                  p = get("/organizations/" + oid + "/projects").get("projects", [])
+                  if p:
+                      print("  (projects found via organization " + oid + ")")
+                      return p
+              # Last resort: the org id visible in the Neon console URL.
+              p = get("/organizations/org-dry-fog-81495594/projects").get("projects", [])
+              if not p:
+                  raise SystemExit(
+                      "FATAL: no Neon projects visible to this API key in personal scope, "
+                      "any organization, or org org-dry-fog-81495594. If this persists, the "
+                      "NEON_API_KEY secret was created on a different Neon account than the one "
+                      "owning the projects: create a fresh API key in the account that owns the "
+                      "projects (Neon console -> Account -> API Keys) and update the GitHub "
+                      "secret NEON_API_KEY.")
+              return p
+
+          projects = list_projects()
           if not projects:
               raise SystemExit("FATAL: no Neon projects visible to this API key")
           print("== Neon projects ==")
