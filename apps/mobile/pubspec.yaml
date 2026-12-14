@@ -13,7 +13,7 @@ dependencies:
 
   audioplayers: ^6.8.1
   cached_network_image: ^3.4.1
-  connectivity_plus: ^5.0.2
+  connectivity_plus: ^7.3.1
   crypto: ^3.0.7
   device_info_plus: ^9.1.2
   dio: ^5.11.1
