@@ -9,6 +9,6 @@
     "build": "tsc"
   },
   "dependencies": {
-    "drizzle-orm": "^0.30.0"
+    "drizzle-orm": "^0.45.4"
   }
 }
