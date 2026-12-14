@@ -65,7 +65,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
-// Strict allowlist: production serves the SPA from the same origin (Netlify),
+// Strict allowlist: production serves the SPA from the same origin (Vercel),
 // so browsers never need cross-origin credentials. Native clients are not
 // subject to CORS at all. Never reflect arbitrary origins with credentials.
 const allowedOrigins = [
