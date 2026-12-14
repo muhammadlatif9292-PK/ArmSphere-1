@@ -38,6 +38,11 @@ updates:
         versions: [">=26"]
       - dependency-name: "dotenv"
         versions: [">=18"]
+      - dependency-name: "supertest"
+        versions: [">=7"]
+      # coverage-v8 5.x requires vitest 5+; blocked until the vitest migration
+      - dependency-name: "@vitest/coverage-v8"
+        versions: [">=4"]
 
   # Cloudflare gateway (separate lockfile)
   - package-ecosystem: npm
