@@ -90,6 +90,10 @@ updates:
         versions: [">=14"]
       - dependency-name: "permission_handler"
         versions: [">=13"]
+      - dependency-name: "go_router"
+        versions: [">=11"]
+      - dependency-name: "flutter_stripe"
+        versions: [">=11"]
 
   # Keep the CI actions themselves patched
   - package-ecosystem: github-actions
