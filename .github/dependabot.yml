@@ -70,6 +70,10 @@ updates:
         versions: [">=4"]
       - dependency-name: "package_info_plus"
         versions: [">=5"]
+      - dependency-name: "device_info_plus"
+        versions: [">=10"]
+      - dependency-name: "qr"
+        versions: [">=4"]
 
   # Keep the CI actions themselves patched
   - package-ecosystem: github-actions
