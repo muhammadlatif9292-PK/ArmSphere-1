@@ -43,6 +43,12 @@ updates:
       # coverage-v8 5.x requires vitest 5+; blocked until the vitest migration
       - dependency-name: "@vitest/coverage-v8"
         versions: [">=4"]
+      - dependency-name: "@vitejs/plugin-react"
+        versions: [">=5"]
+      - dependency-name: "firebase-admin"
+        versions: [">=13"]
+      - dependency-name: "stripe"
+        versions: [">=23"]
 
   # Cloudflare gateway (separate lockfile)
   - package-ecosystem: npm
@@ -74,6 +80,10 @@ updates:
         versions: [">=10"]
       - dependency-name: "qr"
         versions: [">=4"]
+      - dependency-name: "flutter_secure_storage"
+        versions: [">=10"]
+      - dependency-name: "connectivity_plus"
+        versions: [">=6"]
 
   # Keep the CI actions themselves patched
   - package-ecosystem: github-actions
