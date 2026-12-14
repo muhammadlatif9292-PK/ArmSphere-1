@@ -122,8 +122,8 @@ jobs:
                   branches = get(f"/projects/{p['id']}/branches").get("branches", [])
                   for b in branches:
                       if b.get("primary"):
-                          roles = [r["name"] for r in get(f"/projects/{p['id']}/branches/{b['id']}/roles") if r.get("name") != "webhook"]
-                          dbs = [d["name"] for d in get(f"/projects/{p['id']}/branches/{b['id']}/databases")]
+                          roles = [r["name"] for r in get(f"/projects/{p['id']}/branches/{b['id']}/roles").get("roles", []) if r.get("name") != "webhook"]
+                          dbs = [d["name"] for d in get(f"/projects/{p['id']}/branches/{b['id']}/databases").get("databases", [])]
                           print(f"  PRIMARY branch={b['name']} id={b['id']} roles={roles} databases={dbs}")
               print("INVENTORY-ONLY: no changes made. Re-run with mode=apply and project_id=<id> to apply.")
               raise SystemExit(0)
@@ -141,8 +141,8 @@ jobs:
               raise SystemExit("FATAL: no primary branch")
           print(f"TARGET branch={primary['name']} id={primary['id']}")
 
-          roles = [r["name"] for r in get(f"/projects/{proj['id']}/branches/{primary['id']}/roles") if r.get("name") != "webhook"]
-          dbs = [d["name"] for d in get(f"/projects/{proj['id']}/branches/{primary['id']}/databases")]
+          roles = [r["name"] for r in get(f"/projects/{proj['id']}/branches/{primary['id']}/roles").get("roles", []) if r.get("name") != "webhook"]
+          dbs = [d["name"] for d in get(f"/projects/{proj['id']}/branches/{primary['id']}/databases").get("databases", [])]
           print(f"roles={roles} databases={dbs}")
 
           # The ArmSphere app database is identified by containing the users table.
