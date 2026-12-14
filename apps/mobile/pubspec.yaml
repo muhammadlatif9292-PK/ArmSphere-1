@@ -31,7 +31,7 @@ dependencies:
   go_router: ^10.2.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0
-  image_picker: ^1.2.3
+  image_picker: ^1.2.4
   intl: ^0.18.1
   json_annotation: ^4.9.0
   latlong2: ^0.9.1
