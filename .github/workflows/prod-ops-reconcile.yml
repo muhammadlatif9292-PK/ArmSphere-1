@@ -1,0 +1,158 @@
+name: ArmSphere Prod Ops — Reconcile Production Schema
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "inventory = list Neon projects/databases only; apply = run the reconcile script"
+        required: true
+        default: "inventory"
+        type: choice
+        options:
+          - inventory
+          - apply
+      project_id:
+        description: "Neon project id (from inventory run). Leave empty in inventory mode."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  reconcile:
+    name: Prod Schema Reconcile (${{ inputs.mode }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Install psql
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -qq -y postgresql-client; }
+
+      - name: Resolve Neon project / branch / database
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          MODE: ${{ inputs.mode }}
+          WANT_PROJECT: ${{ inputs.project_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, urllib.error
+
+          KEY = os.environ["NEON_API_KEY"]
+          MODE = os.environ["MODE"]
+          WANT = os.environ.get("WANT_PROJECT", "")
+          API = "https://api.neon.tech/v2"
+
+          def get(path):
+              req = urllib.request.Request(API + path, headers={"Authorization": "Bearer " + KEY})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+
+          projects = get("/projects").get("projects", [])
+          if not projects:
+              raise SystemExit("FATAL: no Neon projects visible to this API key")
+          print("== Neon projects ==")
+          for p in projects:
+              print(f"  id={p['id']}  name={p['name']}  created={p.get('created_at','?')}")
+
+          if MODE == "inventory":
+              for p in projects:
+                  branches = get(f"/projects/{p['id']}/branches").get("branches", [])
+                  for b in branches:
+                      if b.get("primary"):
+                          roles = [r["name"] for r in get(f"/projects/{p['id']}/branches/{b['id']}/roles") if r.get("name") != "webhook"]
+                          dbs = [d["name"] for d in get(f"/projects/{p['id']}/branches/{b['id']}/databases")]
+                          print(f"  PRIMARY branch={b['name']} id={b['id']} roles={roles} databases={dbs}")
+              print("INVENTORY-ONLY: no changes made. Re-run with mode=apply and project_id=<id> to apply.")
+              raise SystemExit(0)
+
+          if not WANT:
+              raise SystemExit("FATAL: apply mode requires project_id input (from inventory run)")
+          proj = next((p for p in projects if p["id"] == WANT), None)
+          if proj is None:
+              raise SystemExit("FATAL: project_id not found among visible projects")
+          print(f"TARGET project={proj['name']} id={proj['id']}")
+
+          branches = get(f"/projects/{proj['id']}/branches").get("branches", [])
+          primary = next((b for b in branches if b.get("primary")), None)
+          if primary is None:
+              raise SystemExit("FATAL: no primary branch")
+          print(f"TARGET branch={primary['name']} id={primary['id']}")
+
+          roles = [r["name"] for r in get(f"/projects/{proj['id']}/branches/{primary['id']}/roles") if r.get("name") != "webhook"]
+          dbs = [d["name"] for d in get(f"/projects/{proj['id']}/branches/{primary['id']}/databases")]
+          print(f"roles={roles} databases={dbs}")
+
+          # The ArmSphere app database is identified by containing the users table.
+          # This safety check prevents ever running against a wrong/empty database.
+          found = None
+          for db in dbs:
+              for role in roles:
+                  req = urllib.request.Request(
+                      f"{API}/projects/{proj['id']}/branches/{primary['id']}/connection_uri?role_name={role}&database_name={db}",
+                      headers={"Authorization": "Bearer " + KEY})
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as r:
+                          uri = json.load(r).get("uri", "")
+                  except urllib.error.HTTPError as e:
+                      print(f"  no uri for db={db} role={role}: {e.code}")
+                      continue
+                  if not uri:
+                      continue
+                  # parse URI into PG* env vars (password never printed)
+                  from urllib.parse import urlparse, unquote
+                  u = urlparse(uri)
+                  import subprocess
+                  env = dict(os.environ, PGHOST=u.hostname or "", PGPORT=str(u.port or 5432),
+                             PGUSER=unquote(u.username or ""), PGPASSWORD=unquote(u.password or ""),
+                             PGDATABASE=u.lstrip('/').lstrip('/') if False else u.path.lstrip("/"))
+                  q = "SELECT count(*) FROM information_schema.tables WHERE table_name='users' AND table_schema='public'"
+                  res = subprocess.run(["psql", "-tAc", q, "-h", env["PGHOST"], "-p", env["PGPORT"],
+                                        "-U", env["PGUSER"], env["PGDATABASE"]],
+                                       env=env, capture_output=True, text=True, timeout=60)
+                  out = (res.stdout or "").strip()
+                  print(f"  db={db} role={role} -> users_table_rows_in_catalog={out}")
+                  if out and out != "0":
+                      found = (env, db, role)
+                      break
+              if found: break
+
+          if not found:
+              raise SystemExit("FATAL: no database containing the users table was found — refusing to apply")
+          env, db, role = found
+          print(f"APP DATABASE IDENTIFIED: db={db} role={role} (contains public.users)")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"PGHOST={env['PGHOST']}\nPGPORT={env['PGPORT']}\nPGUSER={env['PGUSER']}\nPGPASSWORD={env['PGPASSWORD']}\nPGDATABASE={env['PGDATABASE']}\n")
+          PYEOF
+
+      - name: Pre-check current drift (which expected objects are missing)
+        if: inputs.mode == 'apply'
+        run: |
+          echo "users.profile_qr_code present? $(psql -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='users' AND column_name='profile_qr_code'")"
+          echo "organizations table present? $(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_name='organizations'")"
+          echo "table count before: $(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")"
+
+      - name: Apply reconcile script (additive-only, idempotent, one transaction)
+        if: inputs.mode == 'apply'
+        run: |
+          psql -v ON_ERROR_STOP=1 -f apps/api/src/scripts/reconcileProductionSchema.sql
+
+      - name: Post-apply verification (schema + live login probe)
+        if: inputs.mode == 'apply'
+        run: |
+          echo "== schema checks =="
+          echo "users.profile_qr_code present? $(psql -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='users' AND column_name='profile_qr_code'")"
+          echo "organizations table present? $(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_name='organizations'")"
+          echo "table count after: $(psql -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")"
+          echo "expected columns in users: $(psql -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='users'")"
+          echo "== live login probe (expect 401, NOT 500) =="
+          for BASE in https://arm-sphere-1.vercel.app https://armsphere-api-gateway.armsphere.workers.dev/api; do
+            CODE=$(curl -s -o /tmp/probe.json -w "%{http_code}" --max-time 20 -X POST "$BASE/auth/login" -H "Content-Type: application/json" -d '{"email":"vibe-probe-nonexistent@example.com","password":"WrongPass123!"}')
+            echo "$BASE/auth/login -> HTTP $CODE $(head -c 160 /tmp/probe.json)"
+            if [ "$CODE" = "500" ]; then echo "::error::login still 500 — reconcile incomplete"; exit 1; fi
+          done
+          echo "PROD RECONCILE COMPLETE"
