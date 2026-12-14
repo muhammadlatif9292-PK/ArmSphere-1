@@ -13,6 +13,27 @@ updates:
         update-types:
           - minor
           - patch
+    # Deliberately blocked majors (assessed, deferred to a dedicated migration):
+    ignore:
+      - dependency-name: "vitest"
+        versions: [">=4"]
+      - dependency-name: "@vitest/mocker"
+        versions: [">=4"]
+      - dependency-name: "express"
+        versions: [">=5"]
+      - dependency-name: "uuid"
+        versions: [">=12"]
+      - dependency-name: "vite"
+        versions: [">=7"]
+      - dependency-name: "typescript"
+        versions: [">=6"]
+      - dependency-name: "lucide-react"
+        versions: [">=1"]
+      # glob/minimatch are managed via overrides + swagger-jsdoc's exact pin
+      - dependency-name: "glob"
+        versions: [">=12"]
+      - dependency-name: "minimatch"
+        versions: [">=11"]
 
   # Cloudflare gateway (separate lockfile)
   - package-ecosystem: npm
@@ -29,6 +50,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    ignore:
+      # intl is version-pinned by flutter_localizations; needs Flutter SDK upgrade first
+      - dependency-name: "intl"
+        versions: [">=0.19"]
+      # major with API changes; needs a dedicated migration pass
+      - dependency-name: "local_auth"
+        versions: [">=3"]
 
   # Keep the CI actions themselves patched
   - package-ecosystem: github-actions
