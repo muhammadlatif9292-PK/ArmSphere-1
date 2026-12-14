@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PYEOF'
-          import json, os, urllib.request, urllib.error
+          import json, os, subprocess, urllib.error
 
           KEY = os.environ["NEON_API_KEY"]
           MODE = os.environ["MODE"]
@@ -48,9 +48,14 @@ jobs:
           API = "https://api.neon.tech/v2"
 
           def get(path):
-              req = urllib.request.Request(API + path, headers={"Authorization": "Bearer " + KEY})
-              with urllib.request.urlopen(req, timeout=30) as r:
-                  return json.load(r)
+              # HTTP via curl: python's getaddrinfo has failed on this host on GH runners
+              r = subprocess.run(
+                  ["curl", "-sS", "--retry", "3", "--retry-delay", "2", "--max-time", "30",
+                   "-H", "Authorization: Bearer " + KEY, API + path],
+                  capture_output=True, text=True, timeout=90)
+              if r.returncode != 0:
+                  raise SystemExit("FATAL: curl failed for " + path + ": " + (r.stderr or "").strip())
+              return json.loads(r.stdout)
 
           projects = get("/projects").get("projects", [])
           if not projects:
@@ -92,14 +97,18 @@ jobs:
           found = None
           for db in dbs:
               for role in roles:
-                  req = urllib.request.Request(
-                      f"{API}/projects/{proj['id']}/branches/{primary['id']}/connection_uri?role_name={role}&database_name={db}",
-                      headers={"Authorization": "Bearer " + KEY})
+                  cr = subprocess.run(
+                      ["curl", "-sS", "--retry", "3", "--retry-delay", "2", "--max-time", "30",
+                       "-H", "Authorization: Bearer " + KEY,
+                       f"{API}/projects/{proj['id']}/branches/{primary['id']}/connection_uri?role_name={role}&database_name={db}"],
+                      capture_output=True, text=True, timeout=90)
+                  if cr.returncode != 0:
+                      print(f"  no uri for db={db} role={role}: curl failed")
+                      continue
                   try:
-                      with urllib.request.urlopen(req, timeout=30) as r:
-                          uri = json.load(r).get("uri", "")
-                  except urllib.error.HTTPError as e:
-                      print(f"  no uri for db={db} role={role}: {e.code}")
+                      uri = json.loads(cr.stdout).get("uri", "")
+                  except Exception:
+                      print(f"  no uri for db={db} role={role}: unparseable response")
                       continue
                   if not uri:
                       continue
