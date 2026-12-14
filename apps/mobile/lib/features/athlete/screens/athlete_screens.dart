@@ -4210,8 +4210,8 @@ class AthleteProfileScreen extends ConsumerWidget {
       children: [
         // Responsive Wrap keeps METRIC/IMPERIAL and TAPE HISTORY clean on all
         // phone widths without squeezing TAPE HISTORY into micro-text.
-        Builder(
-          builder: (context) {
+        LayoutBuilder(
+          builder: (context, constraints) {
             final tokens = ArmSphereThemeTokens.of(context);
             return Wrap(
               alignment: WrapAlignment.spaceBetween,
@@ -4219,7 +4219,14 @@ class AthleteProfileScreen extends ConsumerWidget {
               spacing: 8,
               runSpacing: 6,
               children: [
-                _buildUnitToggleChip(ref, unitSystem),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: _buildUnitToggleChip(ref, unitSystem),
+                  ),
+                ),
                 if (athleteId.isNotEmpty)
                   TextButton.icon(
                     onPressed: () {

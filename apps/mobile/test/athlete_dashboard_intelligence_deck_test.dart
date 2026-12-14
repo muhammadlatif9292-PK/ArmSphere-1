@@ -967,7 +967,8 @@ void main() {
         (t) => t.style?.fontSize == 14,
         orElse: () => texts.first,
       );
-      expect(ribbonText.style?.color, AppTheme.textPrimary);
+      expect(ribbonText.style?.color,
+          ArmSphereThemeTokens.classicArena().textPrimary);
 
       final watermarkText = texts.firstWhere(
         (t) => t.style?.fontSize == 115,
