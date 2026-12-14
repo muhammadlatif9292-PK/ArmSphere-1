@@ -58,6 +58,13 @@ jobs:
       - name: Run Schema Migrations Against Isolated Staging Database
         run: npm --prefix apps/api run db:migrate
 
+      - name: Validate Production Reconcile Script (apply + idempotency re-run)
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -qq -y postgresql-client; }
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/src/scripts/reconcileProductionSchema.sql
+          echo "Second apply (must be a clean no-op):"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/api/src/scripts/reconcileProductionSchema.sql
+
       - name: Verify Staging Database Schema & Invariant Guard
         run: npm --prefix apps/api run test src/tests/databaseGuard.test.ts
 
