@@ -16,6 +16,7 @@ import {
   ForbiddenError 
 } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
+import { rootDbError } from '../utils/dbErrors.js';
 
 export interface SubmitLinkPayload {
   externalUrl: string;
@@ -449,12 +450,13 @@ export class CommunityService {
 
       return like;
     } catch (err: any) {
+      const dbErr = rootDbError(err);
       if (
-        err &&
-        (err.code === "23505" ||
-          (err.message &&
-            (err.message.toLowerCase().includes("unique") ||
-              err.message.toLowerCase().includes("duplicate"))))
+        dbErr &&
+        (dbErr.code === "23505" ||
+          (dbErr.message &&
+            (dbErr.message.toLowerCase().includes("unique") ||
+              dbErr.message.toLowerCase().includes("duplicate"))))
       ) {
         throw new ConflictError("You have already liked this post");
       }

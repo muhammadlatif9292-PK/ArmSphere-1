@@ -30,6 +30,7 @@ import {
 import { auditLedgerService } from "./auditLedger.js";
 import { StorageService } from "./storage.js";
 import { WhatsAppOtpProvider } from "./whatsappOtpProvider.js";
+import { rootDbError } from '../utils/dbErrors.js';
 
 // ---------------------------------------------------------------------------
 // Constants & Policy
@@ -1319,7 +1320,7 @@ export class IdentityVerificationService {
         StorageService.deletePrivateObject(selfieUpload.bucketName, selfieUpload.fileKey),
       ]);
       // Map Postgres unique violation (23505) on active CNIC index cleanly to ConflictError
-      if (err?.code === "23505") {
+      if (rootDbError(err)?.code === "23505") {
         throw new ConflictError(
           "This CNIC is already linked to another active or verified ArmSphere account.",
           { code: "DUPLICATE_CNIC_DETECTED" }
