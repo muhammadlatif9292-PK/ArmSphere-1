@@ -154,7 +154,7 @@ jobs:
                       ["curl", "-sS", "--retry", "3", "--retry-delay", "2", "--max-time", "30",
                        "-H", "Authorization: Bearer " + KEY, "-H", "Accept: application/json",
                        "-w", "\n%{http_code}",
-                       f"{API}/projects/{proj['id']}/branches/{primary['id']}/connection_uri?role_name={role}&database_name={db}"],
+                       f"{API}/projects/{proj['id']}/connection_uri?role_name={role}&database_name={db}"],
                       capture_output=True, text=True, timeout=90)
                   if cr.returncode != 0:
                       print(f"  no uri for db={db} role={role}: curl failed: {(cr.stderr or '').strip()[:120]}")
