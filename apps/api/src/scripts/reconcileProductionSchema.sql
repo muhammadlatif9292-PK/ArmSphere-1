@@ -290,9 +290,6 @@ CREATE TABLE IF NOT EXISTS "championship_titles" (
 CREATE TABLE IF NOT EXISTS "community_posts" (
   "id" uuid DEFAULT gen_random_uuid() NOT NULL,
   "athlete_id" uuid NOT NULL,
-  "media_type" varchar(50) NOT NULL,
-  "file_key" varchar(512) NOT NULL,
-  "bucket_name" varchar(255) NOT NULL,
   "caption" text,
   "match_id" uuid,
   "is_deleted" boolean DEFAULT false NOT NULL,
@@ -1380,9 +1377,6 @@ ALTER TABLE "championship_titles" ADD COLUMN IF NOT EXISTS "created_at" timestam
 ALTER TABLE "championship_titles" ADD COLUMN IF NOT EXISTS "updated_at" timestamp DEFAULT now() NOT NULL;
 ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "id" uuid DEFAULT gen_random_uuid() NOT NULL;
 ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "athlete_id" uuid;
-ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "media_type" varchar(50);
-ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "file_key" varchar(512);
-ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "bucket_name" varchar(255);
 ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "caption" text;
 ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "match_id" uuid;
 ALTER TABLE "community_posts" ADD COLUMN IF NOT EXISTS "is_deleted" boolean DEFAULT false NOT NULL;
@@ -2258,21 +2252,6 @@ END $$;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM "community_posts" LIMIT 1) THEN
     ALTER TABLE "community_posts" ALTER COLUMN "athlete_id" SET NOT NULL;
-  END IF;
-END $$;
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "community_posts" LIMIT 1) THEN
-    ALTER TABLE "community_posts" ALTER COLUMN "media_type" SET NOT NULL;
-  END IF;
-END $$;
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "community_posts" LIMIT 1) THEN
-    ALTER TABLE "community_posts" ALTER COLUMN "file_key" SET NOT NULL;
-  END IF;
-END $$;
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM "community_posts" LIMIT 1) THEN
-    ALTER TABLE "community_posts" ALTER COLUMN "bucket_name" SET NOT NULL;
   END IF;
 END $$;
 DO $$ BEGIN
@@ -3315,11 +3294,6 @@ END $$;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dispute_evidence_submitter_id_users_id_fk' AND conrelid = 'public.dispute_evidence'::regclass) THEN
     ALTER TABLE "dispute_evidence" ADD CONSTRAINT "dispute_evidence_submitter_id_users_id_fk" FOREIGN KEY ("submitter_id") REFERENCES "users" ("id") ON DELETE CASCADE;
-  END IF;
-END $$;
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'disputes_match_id_tournament_matches_id_fk' AND conrelid = 'public.disputes'::regclass) THEN
-    ALTER TABLE "disputes" ADD CONSTRAINT "disputes_match_id_tournament_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "tournament_matches" ("id") ON DELETE SET NULL;
   END IF;
 END $$;
 DO $$ BEGIN
