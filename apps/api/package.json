@@ -59,7 +59,7 @@
     "drizzle-kit": "^0.31.11",
     "supertest": "^6.3.4",
     "tsx": "^4.23.15",
-    "typescript": "^5.0.0",
+    "typescript": "^7.0.2",
     "vitest": "^3.2.6"
   }
 }
