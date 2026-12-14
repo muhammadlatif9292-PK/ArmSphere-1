@@ -658,9 +658,7 @@ class _EventRegistrationScreenState
       extendBodyBehindAppBar: true,
       safeAreaTop: true,
       safeAreaBottom: true,
-      topScrimOpacity: 0.56,
-      midScrimOpacity: 0.78,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.18,
       appBar: MythicAppBar(
         leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
         title: FittedBox(

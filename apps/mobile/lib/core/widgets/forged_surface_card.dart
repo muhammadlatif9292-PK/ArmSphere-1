@@ -3,15 +3,18 @@ import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
 
-/// Forged Mythic Slate Matte Obsidian Surface Card.
+/// Dual-Theme Crystal Smoked-Glass Surface Card (Zero BackdropFilter).
 ///
 /// Features:
-/// - Matte obsidian fill (`#13161D`) calibrated for WCAG-AA text contrast.
-/// - Subtle 1px top metallic hairline highlight.
-/// - Optional semantic left edge accent (e.g. emerald verified, amber provisional,
-///   gold prestige, or combat corner accent).
-/// - Low-cost press feedback that honors [ReducedMotion.isReduced] and uses
-///   zero [BackdropFilter] passes so scrolling stays smooth.
+/// - Classic Arena: pure neutral jet-obsidian crystal glass (`#060608` @ 50%)
+///   with subtle vertical sheen (`white @ 0.05` -> `black @ 0.18`) and crisp
+///   1px silver-white crystal rim (`white @ 0.13`).
+/// - Forged Mythic: warm volcanic ember-obsidian crystal glass (`#0C0805` @ 46%)
+///   with delicate warm-gold sheen (`#F2C96B @ 0.06` -> `#090604 @ 0.22`) and
+///   molten champagne-gold gradient hairline (`#F5D27F @ 0.36` -> `#9C6D22 @ 0.14`).
+/// - Optional [dense] mode (`0.78` Classic / `0.76` Forged Mythic) for dense
+///   forms or metrics directly over bright artwork zones.
+/// - Zero [BackdropFilter] so scrolling lists stay locked at 60fps.
 class ForgedSurfaceCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -21,6 +24,7 @@ class ForgedSurfaceCard extends StatefulWidget {
   final Color? borderColor;
   final Color? edgeAccentColor;
   final bool showTopHairline;
+  final bool dense;
   final VoidCallback? onTap;
   final String? semanticLabel;
 
@@ -34,6 +38,7 @@ class ForgedSurfaceCard extends StatefulWidget {
     this.borderColor,
     this.edgeAccentColor,
     this.showTopHairline = true,
+    this.dense = false,
     this.onTap,
     this.semanticLabel,
   });
@@ -55,8 +60,11 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
     final tokens = ArmSphereThemeTokens.of(context);
     final reduced = ReducedMotion.isReduced(context);
     final radius = BorderRadius.circular(widget.borderRadius);
-    final effectiveBg = widget.backgroundColor ?? tokens.cardSurface;
-    final effectiveBorder = widget.borderColor ?? tokens.cardBorder;
+    final effectiveBg = widget.backgroundColor ??
+        (widget.dense ? tokens.denseReadableCard : tokens.cardSurface);
+    final bool useMoltenGradientRim =
+        tokens.isForgedMythic && widget.borderColor == null;
+    final Color effectiveBorder = widget.borderColor ?? tokens.cardBorder;
 
     Widget card = AnimatedScale(
       scale: (!reduced && _isPressed) ? 0.988 : 1.0,
@@ -75,51 +83,75 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
           margin: widget.margin,
           decoration: BoxDecoration(
             color: effectiveBg,
+            gradient: tokens.cardGlassGradient,
             borderRadius: radius,
-            border: Border.all(
-              color: effectiveBorder,
-              width: 1.0,
-            ),
+            border: useMoltenGradientRim
+                ? null
+                : Border.all(
+                    color: effectiveBorder,
+                    width: 1.0,
+                  ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(
-              (widget.borderRadius - 1.0).clamp(0.0, 48.0),
-            ),
-            child: Stack(
-              children: [
-                if (widget.showTopHairline)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 1.0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            tokens.cardTopHairline.withValues(alpha: 0.0),
-                            tokens.cardTopHairline,
-                            tokens.cardTopHairline.withValues(alpha: 0.0),
-                          ],
+          child: CustomPaint(
+            foregroundPainter: useMoltenGradientRim
+                ? _GradientBorderPainter(
+                    radius: widget.borderRadius,
+                    topColor: tokens.cardBorder,
+                    bottomColor: tokens.cardBorderBottom,
+                    strokeWidth: 1.0,
+                  )
+                : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                (widget.borderRadius - 1.0).clamp(0.0, 48.0),
+              ),
+              child: Stack(
+                children: [
+                  if (widget.showTopHairline)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 1.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              tokens.cardTopHairline.withValues(alpha: 0.0),
+                              tokens.cardTopHairline,
+                              tokens.cardTopHairline.withValues(alpha: 0.0),
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                  if (widget.edgeAccentColor != null)
+                    Positioned(
+                      top: 0,
+                      bottom: 0,
+                      left: 0,
+                      width: 3.0,
+                      child: ColoredBox(color: widget.edgeAccentColor!),
+                    ),
+                  Padding(
+                    padding: widget.edgeAccentColor != null
+                        ? widget.padding.add(const EdgeInsets.only(left: 3.0))
+                        : widget.padding,
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        shadows: <Shadow>[
+                          Shadow(
+                            color: Color(0x8A000000),
+                            blurRadius: 3.0,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: widget.child,
+                    ),
                   ),
-                if (widget.edgeAccentColor != null)
-                  Positioned(
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    width: 3.0,
-                    child: ColoredBox(color: widget.edgeAccentColor!),
-                  ),
-                Padding(
-                  padding: widget.edgeAccentColor != null
-                      ? widget.padding.add(const EdgeInsets.only(left: 3.0))
-                      : widget.padding,
-                  child: widget.child,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -151,4 +183,46 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
 
     return card;
   }
+}
+
+/// Lightweight 1px vertical gradient border painter for molten champagne-gold
+/// hairlines (`#F5D27F @ 0.36` top -> `#9C6D22 @ 0.14` bottom) with zero blur.
+class _GradientBorderPainter extends CustomPainter {
+  final double radius;
+  final Color topColor;
+  final Color bottomColor;
+  final double strokeWidth;
+
+  const _GradientBorderPainter({
+    required this.radius,
+    required this.topColor,
+    required this.bottomColor,
+    this.strokeWidth = 1.0,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(
+      rect.deflate(strokeWidth / 2),
+      Radius.circular(radius),
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[topColor, bottomColor],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _GradientBorderPainter oldDelegate) =>
+      oldDelegate.radius != radius ||
+      oldDelegate.topColor != topColor ||
+      oldDelegate.bottomColor != bottomColor ||
+      oldDelegate.strokeWidth != strokeWidth;
 }

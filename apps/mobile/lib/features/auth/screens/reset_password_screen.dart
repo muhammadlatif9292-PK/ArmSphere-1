@@ -86,9 +86,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
       enableEmberVignette: true,
-      topScrimOpacity: 0.72,
-      midScrimOpacity: 0.88,
-      bottomScrimOpacity: 0.97,
+      backdropDimming: 0.24,
       resizeToAvoidBottomInset: true,
       extendBodyBehindAppBar: false,
       appBar: const MythicAppBar(

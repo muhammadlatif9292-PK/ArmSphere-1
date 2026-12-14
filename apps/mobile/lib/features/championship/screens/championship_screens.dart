@@ -68,9 +68,6 @@ class _ChampionshipsListScreenState
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: 0.42,
-      midScrimOpacity: 0.72,
-      bottomScrimOpacity: 0.94,
       appBar: const MythicAppBar(
         title: 'Championship Titles',
         subtitle: 'Sanctioned Federation Belts & Divisions',
@@ -148,8 +145,7 @@ class _ChampionshipsListScreenState
                         selected: isSelected,
                         selectedColor:
                             tokens.primaryAccent.withValues(alpha: 0.16),
-                        backgroundColor:
-                            tokens.cardSurface.withValues(alpha: 0.85),
+                        backgroundColor: tokens.cardSurface,
                         surfaceTintColor: Colors.transparent,
                         showCheckmark: false,
                         visualDensity: VisualDensity.compact,
@@ -340,9 +336,6 @@ class ChampionshipDetailScreen extends ConsumerWidget {
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: 0.42,
-      midScrimOpacity: 0.72,
-      bottomScrimOpacity: 0.94,
       appBar: const MythicAppBar(
         title: 'Title Lineage Ledger',
         subtitle: 'Belt Defense History & Contender Queue',

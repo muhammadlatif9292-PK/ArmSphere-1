@@ -152,50 +152,45 @@ class CrystalStageBackdrop extends ConsumerWidget {
                       ),
                   ],
 
-                  // 3. Lightened Stage Backdrop Scrim so 9:16 artwork shines through transparent cards
-                  const DecoratedBox(
+                  // 3. Edge-Only Showcase Backdrop Scrim (MYTH-VISUAL-RESCUE)
+                  //    Protects status bar (0%–14%) & bottom dock (82%–100%)
+                  //    while keeping the 14%–82% artwork showcase zone vivid & clear.
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        stops: [0.0, 0.45, 0.78, 1.0],
+                        stops: const [0.0, 0.14, 0.50, 0.82, 1.0],
                         colors: [
-                          Color(0x00000000),
-                          Color(0x00000000),
-                          Color(0x40000000),
-                          Color(0x73000000),
+                          tokens.scrimBase.withValues(alpha: 0.72),
+                          tokens.scrimBase.withValues(
+                            alpha: (!isHeaderBar &&
+                                    scrimOpacity != null &&
+                                    scrimOpacity! > 0)
+                                ? scrimOpacity!.clamp(0.0, 0.30)
+                                : 0.0,
+                          ),
+                          tokens.scrimBase.withValues(
+                            alpha: (!isHeaderBar &&
+                                    scrimOpacity != null &&
+                                    scrimOpacity! > 0)
+                                ? scrimOpacity!.clamp(0.0, 0.30)
+                                : 0.0,
+                          ),
+                          tokens.scrimBase.withValues(
+                            alpha: (!isHeaderBar &&
+                                    scrimOpacity != null &&
+                                    scrimOpacity! > 0)
+                                ? scrimOpacity!.clamp(0.0, 0.30)
+                                : 0.0,
+                          ),
+                          tokens.scrimBase.withValues(alpha: 0.68),
                         ],
                       ),
                     ),
                   ),
 
-                  // 3B. Optional G1/G2 Obsidian Content-Zone Veil for busy 3D stages
-                  if (!isHeaderBar && scrimOpacity != null && scrimOpacity! > 0)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0.0, 0.14, 0.85, 1.0],
-                          colors: [
-                            tokens.canvas.withValues(
-                              alpha: (scrimOpacity! * 0.72).clamp(0.0, 0.92),
-                            ),
-                            tokens.canvas.withValues(
-                              alpha: scrimOpacity!.clamp(0.0, 0.92),
-                            ),
-                            tokens.canvas.withValues(
-                              alpha: (scrimOpacity! * 1.04).clamp(0.0, 0.94),
-                            ),
-                            tokens.canvas.withValues(
-                              alpha: (scrimOpacity! * 1.08).clamp(0.0, 0.96),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // 4. Smart Scroll-Linked Stage Spotlight Dimmer (10px -> 70px -> Color(0x7304060B))
+                  // 4. Smart Scroll-Linked Stage Spotlight Dimmer
                   if (!isHeaderBar) const StageScrollContrastVeil(),
                 ],
               ),
@@ -207,12 +202,11 @@ class CrystalStageBackdrop extends ConsumerWidget {
   }
 }
 
-/// Forged Mythic Slate Dark Obsidian Top Header Scrim for `AppBar.flexibleSpace`.
+/// Dual-Theme Seamless Top Header Scrim for `AppBar.flexibleSpace`.
 ///
-/// Renders a crisp matte obsidian (`#090A0E` at ~92% opacity) bar with a subtle
-/// bottom metallic hairline and zero live [BackdropFilter], so scrolled content
-/// never collides behind `<` back buttons or AppBar titles while maintaining
-/// 60fps scrolling performance.
+/// Renders a smooth top-to-bottom dark fade with a hairline bottom accent and
+/// zero live [BackdropFilter], eliminating hard horizontal seams behind the
+/// Android status bar while keeping AppBar actions legible at 60fps.
 class CrystalHeaderStageBar extends StatelessWidget {
   final ArmSphereStageDomain domain;
   final String? customImageOverride;
@@ -245,11 +239,20 @@ class CrystalHeaderStageBar extends StatelessWidget {
             ],
             DecoratedBox(
               decoration: BoxDecoration(
-                color: tokens.appBarSurface,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.0, 0.72, 1.0],
+                  colors: [
+                    tokens.scrimBase.withValues(alpha: 0.78),
+                    tokens.scrimBase.withValues(alpha: 0.42),
+                    tokens.scrimBase.withValues(alpha: 0.0),
+                  ],
+                ),
                 border: Border(
                   bottom: BorderSide(
-                    color: tokens.cardBorder,
-                    width: 1.0,
+                    color: tokens.cardBorder.withValues(alpha: 0.45),
+                    width: 0.75,
                   ),
                 ),
               ),
@@ -270,15 +273,16 @@ Future<void> showVisualCustomizationSheet(
   ArmSphereStageDomain? domain,
 }) async {
   HapticFeedback.mediumImpact();
+  final tokens = ArmSphereThemeTokens.of(context);
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: AppTheme.overlayG6Surface,
+    backgroundColor: tokens.modalSurface,
     barrierColor: AppTheme.overlayG6Barrier,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      side: BorderSide(color: AppTheme.overlayG6Border, width: 1.0),
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      side: BorderSide(color: tokens.cardBorder, width: 1.0),
     ),
     builder: (sheetContext) {
       return _VisualCustomizationStudioSheet(

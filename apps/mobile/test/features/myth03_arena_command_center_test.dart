@@ -217,6 +217,42 @@ void main() {
       expect(summaries[1].eventId, 'evt_later');
       expect(summaries[1].registrationId, 'reg_later');
     });
+
+    test('mergeAthleteRegistrationsForArena achieves parity with Competitions for PUBLISHED events', () {
+      final now = DateTime.utc(2026, 5, 10, 10);
+      final tournaments = <Map<String, dynamic>>[
+        {
+          'id': 'evt_sher',
+          'name': 'Sher',
+          'status': 'PUBLISHED',
+          'startDate': now.add(const Duration(days: 5)).toIso8601String(),
+          'myRegistration': {
+            'id': 'reg_sher_1',
+            'status': 'REGISTERED',
+            'registeredWeightLabel': '70 KG',
+            'registeredArm': 'RIGHT',
+          },
+        },
+      ];
+
+      final merged = mergeAthleteRegistrationsForArena(
+        myRegistrations: const [],
+        tournaments: tournaments,
+      );
+      final next = resolveNextCompetitionSummary(
+        registrations: merged,
+        tournaments: tournaments,
+        now: now,
+      );
+
+      expect(next.kind, NextCompetitionStateKind.registered);
+      expect(next.eventId, 'evt_sher');
+      expect(next.registrationId, 'reg_sher_1');
+      expect(next.title, 'Sher');
+      expect(next.statusChipLabel, 'REGISTERED');
+      expect(next.divisionSummary, contains('70 KG'));
+      expect(next.divisionSummary, contains('Right Arm'));
+    });
   });
 
   group('MYTH-03 Dual-Theme AthleteDashboardScreen Verification', () {

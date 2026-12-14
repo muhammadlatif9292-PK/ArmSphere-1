@@ -26,6 +26,7 @@ function bufferToBase64Url(buf: Buffer): string {
 // (`crypto.JsonWebKey` is not exported); `kid` is JOSE-only, so it is added here.
 interface JwkKey extends crypto.webcrypto.JsonWebKey {
   kid?: string;
+  [key: string]: unknown;
 }
 
 interface JwksCacheEntry {

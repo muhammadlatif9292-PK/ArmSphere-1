@@ -275,7 +275,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
     final double bottomClearance = MainShellScope.bottomClearance(
       context,
-      additionalPadding: 28.0,
+      additionalPadding: 44.0,
     );
 
     return MythicBackdropScaffold(
@@ -285,9 +285,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       safeAreaTop: true,
       safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      topScrimOpacity: 0.62,
-      midScrimOpacity: 0.80,
-      bottomScrimOpacity: 0.94,
       body: Column(
         children: [
           // Fixed Unified Top Search & Notification Bell Bar
@@ -407,7 +404,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: tokens.cardSurface.withValues(alpha: 0.92),
+                color: tokens.cardSurface,
+                gradient: tokens.cardGlassGradient,
                 borderRadius: searchRadius,
                 border: Border.all(
                   color: _activeQuery.isNotEmpty
@@ -501,7 +499,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: tokens.cardSurface.withValues(alpha: 0.92),
+            color: tokens.cardSurface,
             shape: BoxShape.circle,
             border: Border.all(
               color: tokens.cardBorder,
@@ -574,7 +572,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               decoration: BoxDecoration(
                 color: isSelected
                     ? accent.withValues(alpha: 0.18)
-                    : tokens.cardSurface.withValues(alpha: 0.88),
+                    : tokens.cardSurface,
                 borderRadius: chipRadius,
                 border: Border.all(
                   color: isSelected ? accent : tokens.cardBorder,
@@ -2396,16 +2394,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         }
       },
       semanticLabel: 'Rank $rank: $name, $division division, $elo ELO',
-      padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+      padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
       child: Row(
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: tokens.canvas,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(
                 color: idx < 3
                     ? tokens.primaryAccent.withValues(alpha: 0.55)
@@ -2419,28 +2417,31 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 fontFamily: AppTheme.fontDisplay,
                 color: idx < 3 ? tokens.primaryAccent : tokens.textSecondary,
                 fontWeight: FontWeight.bold,
-                fontSize: 11.5,
+                fontSize: 11,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 StaticSafeNameText(
                   name.toString(),
-                  maxLines: 1,
+                  maxLines: 2,
                   style: TextStyle(
                     fontFamily: AppTheme.fontBody,
                     color: tokens.textPrimary,
                     fontWeight: FontWeight.bold,
-                    fontSize: 14.5,
+                    fontSize: 14,
+                    height: 1.2,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   division.toString().toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     color: tokens.textSecondary,
@@ -2451,12 +2452,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
             decoration: BoxDecoration(
               color: tokens.canvas,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(
                 color: idx == 0
                     ? tokens.primaryAccent.withValues(alpha: 0.55)
@@ -2469,14 +2470,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.w800,
-                fontSize: 11,
+                fontSize: 10.5,
                 color: idx == 0
                     ? tokens.primaryAccent
                     : tokens.combatSteelBlue,
               ),
             ),
           ),
-          const SizedBox(width: 3),
+          const SizedBox(width: 2),
           Icon(
             Icons.chevron_right,
             color: tokens.textMuted,
@@ -2686,7 +2687,7 @@ class _DiscoverAttributePill extends StatelessWidget {
         decoration: BoxDecoration(
           color: isActive
               ? accentColor.withValues(alpha: 0.18)
-              : tokens.cardSurface.withValues(alpha: 0.88),
+              : tokens.cardSurface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isActive ? accentColor : tokens.cardBorder,
@@ -2791,7 +2792,8 @@ class _FramedDirectorySection extends StatelessWidget {
     final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: tokens.cardSurface.withValues(alpha: 0.94),
+        color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),

@@ -48,10 +48,11 @@ class ElevatedActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveBorderColor =
         (borderColor != null && borderColor != Colors.transparent)
             ? borderColor!
-            : const Color(0x38FFFFFF);
+            : tokens.cardBorder;
 
     final effectiveAccentColor = accentColor ??
         ((borderColor != null &&
@@ -81,14 +82,35 @@ class ElevatedActionCard extends StatelessWidget {
             : borderRadius;
     final radius = BorderRadius.circular(effectiveRadiusValue);
 
-    Widget innerContent = Padding(
-      padding: padding,
-      child: DefaultTextStyle.merge(
-        style: const TextStyle(
-          shadows: AppTheme.crystalTextShadows,
+    Widget innerContent = Stack(
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 1.0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  tokens.cardTopHairline.withValues(alpha: 0.0),
+                  tokens.cardTopHairline,
+                  tokens.cardTopHairline.withValues(alpha: 0.0),
+                ],
+              ),
+            ),
+          ),
         ),
-        child: child,
-      ),
+        Padding(
+          padding: padding,
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(
+              shadows: AppTheme.crystalTextShadows,
+            ),
+            child: child,
+          ),
+        ),
+      ],
     );
 
     if (enableSlashes) {
@@ -103,16 +125,21 @@ class ElevatedActionCard extends StatelessWidget {
     Widget cardContent = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: backgroundColor ?? const Color(0x4D04060B),
+        color: backgroundColor ?? tokens.cardSurface,
         borderRadius: radius,
         border: Border.all(
           color: effectiveBorderColor,
           width: 1.0,
         ),
         boxShadow: boxShadow ?? customShadow ?? const [],
-        gradient: gradient,
+        gradient: gradient ?? tokens.cardGlassGradient,
       ),
-      child: innerContent,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(
+          (effectiveRadiusValue - 1.0).clamp(0.0, 48.0),
+        ),
+        child: innerContent,
+      ),
     );
 
     if (onTap != null) {

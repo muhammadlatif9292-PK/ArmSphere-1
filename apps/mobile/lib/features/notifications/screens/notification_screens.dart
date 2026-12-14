@@ -370,9 +370,7 @@ class _NotificationsListScreenState
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageCommunity9x16,
       enableEmberVignette: true,
-      topScrimOpacity: 0.64,
-      midScrimOpacity: 0.84,
-      bottomScrimOpacity: 0.96,
+      backdropDimming: 0.24,
       appBar: MythicAppBar(
         leading: const CrystalBackButton(),
         title: 'Notifications',

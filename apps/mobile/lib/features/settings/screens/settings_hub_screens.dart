@@ -53,9 +53,7 @@ class SettingsHubScreen extends ConsumerWidget {
       enableEmberVignette: true,
       extendBody: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Settings',
@@ -614,9 +612,7 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Delete Account',
@@ -758,9 +754,7 @@ class TermsScreen extends StatelessWidget {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Terms of Service',
@@ -835,9 +829,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Privacy Policy',

@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../constants/armsphere_asset_resolver.dart';
 import '../theme/app_theme.dart';
 import 'mythic_asset_image.dart';
 
-/// Dual-Theme Full-Screen Backdrop Scaffold (MYTH-01 + MYTH-02B).
+/// Dual-Theme Full-Screen Backdrop Scaffold (MYTH-01 + MYTH-02B + MYTH-VISUAL-RESCUE).
 ///
 /// Resolves optional domain artwork through [ArmSphereVisualSlot] (via
 /// [ArmSphereAssetResolver]) or an explicit [backgroundAsset], rendered beneath
-/// a calibrated top/middle/bottom dark scrim and an optional subtle atmospheric
-/// vignette driven dynamically by [ArmSphereThemeTokens.of].
+/// an edge-only showcase gradient (protecting the top status bar / AppBar and
+/// bottom navigation dock while leaving the middle 14%–82% showcase zone
+/// vibrant and un-muted) plus an optional subtle atmospheric vignette driven
+/// dynamically by [ArmSphereThemeTokens.of].
 ///
 /// Zero [BackdropFilter] is used anywhere in this scaffold so scrolling lists
 /// and transitions stay locked at 60fps.
@@ -33,6 +36,10 @@ class MythicBackdropScaffold extends StatelessWidget {
   final double midScrimOpacity;
   final double bottomScrimOpacity;
 
+  /// Optional subtle mid-viewport dimming veil (capped at 0.30) for dense
+  /// scrolling lists such as Settings, Notifications, Training Log, or Auth.
+  final double? backdropDimming;
+
   const MythicBackdropScaffold({
     super.key,
     this.visualSlot,
@@ -51,9 +58,10 @@ class MythicBackdropScaffold extends StatelessWidget {
     this.safeAreaTop = false,
     this.safeAreaBottom = false,
     this.enableEmberVignette = false,
-    this.topScrimOpacity = 0.56,
-    this.midScrimOpacity = 0.78,
-    this.bottomScrimOpacity = 0.94,
+    this.topScrimOpacity = 0.72,
+    this.midScrimOpacity = 0.06,
+    this.bottomScrimOpacity = 0.68,
+    this.backdropDimming,
   });
 
   /// Resolves the active backdrop asset path for [context].
@@ -72,9 +80,32 @@ class MythicBackdropScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
+    final double effectiveTop = topScrimOpacity.clamp(0.0, 0.85);
+    final double effectiveMid =
+        (backdropDimming ?? midScrimOpacity).clamp(0.0, 0.30);
+    final double effectiveBottom = bottomScrimOpacity.clamp(0.0, 0.85);
 
     Widget content = body;
-    if (safeAreaTop || safeAreaBottom) {
+    final bool needsAppBarTopOffset = !extendBodyBehindAppBar && appBar != null;
+    if (needsAppBarTopOffset) {
+      final double topInset =
+          MediaQuery.paddingOf(context).top + appBar!.preferredSize.height;
+      content = Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: content,
+        ),
+      );
+      if (safeAreaBottom) {
+        content = SafeArea(
+          top: false,
+          bottom: true,
+          child: content,
+        );
+      }
+    } else if (safeAreaTop || safeAreaBottom) {
       content = SafeArea(
         top: safeAreaTop,
         bottom: safeAreaBottom,
@@ -82,75 +113,65 @@ class MythicBackdropScaffold extends StatelessWidget {
       );
     }
 
-    return Scaffold(
-      backgroundColor: tokens.canvas,
-      extendBodyBehindAppBar: extendBodyBehindAppBar,
-      extendBody: extendBody,
-      resizeToAvoidBottomInset: resizeToAvoidBottomInset,
-      appBar: appBar,
-      floatingActionButton: floatingActionButton,
-      floatingActionButtonLocation: floatingActionButtonLocation,
-      bottomNavigationBar: bottomNavigationBar,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. Theme-aware deep base canvas
-          Positioned.fill(
-            child: ColoredBox(color: tokens.canvas),
-          ),
-
-          // 2. Dual-theme asset-safe artwork with guaranteed gradient fallback
-          Positioned.fill(
-            child: IgnorePointer(
-              child: MythicAssetImage(
-                visualSlot: visualSlot,
-                classicAssetOverride: classicAssetOverride,
-                assetPath: backgroundAsset,
-                fallbackAssetPath: fallbackAsset,
-                alignment: artworkAlignment,
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                enableEmberAccent: enableEmberVignette,
-              ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+        systemNavigationBarColor: tokens.canvas,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: tokens.canvas,
+        extendBodyBehindAppBar: true,
+        extendBody: extendBody,
+        resizeToAvoidBottomInset: resizeToAvoidBottomInset,
+        appBar: appBar,
+        floatingActionButton: floatingActionButton,
+        floatingActionButtonLocation: floatingActionButtonLocation,
+        bottomNavigationBar: bottomNavigationBar,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 1. Theme-aware deep base canvas
+            Positioned.fill(
+              child: ColoredBox(color: tokens.canvas),
             ),
-          ),
 
-          // 3. Consistent top/middle/bottom dark scrim for calm WCAG-AA legibility
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: const ValueKey<String>('mythic_backdrop_scrim'),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.0, 0.48, 1.0],
-                    colors: [
-                      tokens.scrimBase.withValues(alpha: topScrimOpacity),
-                      tokens.scrimBase.withValues(alpha: midScrimOpacity),
-                      tokens.scrimBase.withValues(alpha: bottomScrimOpacity),
-                    ],
-                  ),
+            // 2. Dual-theme asset-safe artwork with guaranteed gradient fallback
+            Positioned.fill(
+              child: IgnorePointer(
+                child: MythicAssetImage(
+                  visualSlot: visualSlot,
+                  classicAssetOverride: classicAssetOverride,
+                  assetPath: backgroundAsset,
+                  fallbackAssetPath: fallbackAsset,
+                  alignment: artworkAlignment,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  enableEmberAccent: enableEmberVignette,
                 ),
               ),
             ),
-          ),
 
-          // 4. Optional restrained atmospheric vignette (ember in Forged Mythic, cool slate in Classic Arena)
-          if (enableEmberVignette)
+            // 3. Edge-Only Showcase Scrim: protects status bar & bottom dock
+            //    while keeping the 14%–82% artwork showcase zone vivid & clear.
             Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
-                  key: const ValueKey<String>('mythic_ember_vignette'),
+                  key: const ValueKey<String>('mythic_backdrop_scrim'),
                   decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0.0, -0.55),
-                      radius: 1.15,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.14, 0.50, 0.82, 1.0],
                       colors: [
-                        tokens.warmEmberAccent
-                            .withValues(alpha: tokens.emberVignetteOpacity),
-                        tokens.warmEmberAccent.withValues(alpha: 0.0),
+                        tokens.scrimBase.withValues(alpha: effectiveTop),
+                        tokens.scrimBase.withValues(alpha: effectiveMid),
+                        tokens.scrimBase.withValues(alpha: effectiveMid),
+                        tokens.scrimBase.withValues(alpha: effectiveMid),
+                        tokens.scrimBase.withValues(alpha: effectiveBottom),
                       ],
                     ),
                   ),
@@ -158,18 +179,40 @@ class MythicBackdropScaffold extends StatelessWidget {
               ),
             ),
 
-          // 5. Foreground content
-          content,
-        ],
+            // 4. Optional restrained atmospheric vignette (ember in Forged Mythic, cool slate in Classic Arena)
+            if (enableEmberVignette)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey<String>('mythic_ember_vignette'),
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0.0, -0.55),
+                        radius: 1.15,
+                        colors: [
+                          tokens.warmEmberAccent
+                              .withValues(alpha: tokens.emberVignetteOpacity),
+                          tokens.warmEmberAccent.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // 5. Foreground content
+            content,
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Harmonized Dual-Theme Sub-Screen AppBar (MYTH-01 + MYTH-02B).
+/// Harmonized Dual-Theme Sub-Screen AppBar (MYTH-01 + MYTH-02B + MYTH-VISUAL-RESCUE).
 ///
-/// Reads its matte header fill and bottom hairline dynamically from
-/// [ArmSphereThemeTokens.of] with zero live [BackdropFilter].
+/// Uses a smooth transparent-edge top dark fade with zero flat opaque seam behind
+/// the Android status bar and zero live [BackdropFilter].
 class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Object? title;
   final String? subtitle;
@@ -211,6 +254,13 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
               fontSize: 18,
               color: tokens.textPure,
               letterSpacing: 0.2,
+              shadows: const [
+                Shadow(
+                  color: Color(0x88000000),
+                  offset: Offset(0, 1),
+                  blurRadius: 4,
+                ),
+              ],
             ),
           );
 
@@ -243,10 +293,15 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
     final tokens = ArmSphereThemeTokens.of(context);
 
     return AppBar(
-      backgroundColor: tokens.appBarSurface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+        statusBarBrightness: Brightness.dark,
+      ),
       centerTitle: centerTitle,
       automaticallyImplyLeading: automaticallyImplyLeading,
       toolbarHeight: toolbarHeight,
@@ -256,11 +311,20 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: _buildTitle(tokens),
       flexibleSpace: DecoratedBox(
         decoration: BoxDecoration(
-          color: tokens.appBarSurface,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0.0, 0.72, 1.0],
+            colors: [
+              tokens.scrimBase.withValues(alpha: 0.78),
+              tokens.scrimBase.withValues(alpha: 0.44),
+              tokens.scrimBase.withValues(alpha: 0.0),
+            ],
+          ),
           border: Border(
             bottom: BorderSide(
-              color: tokens.cardBorder,
-              width: 1.0,
+              color: tokens.cardBorder.withValues(alpha: 0.45),
+              width: 0.75,
             ),
           ),
         ),

@@ -1,25 +1,27 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme/armsphere_theme_tokens.dart';
 
 /// Forged Arm-Wrestling Crystal Modes (replaces legacy diagonal crossing stripes).
 ///
-/// Layer 1: Whisper-Dark Optical Crystal Lens (`Color(0x4704060B)`, 28% pure obsidian).
-/// Layer 2: Forged Regulation Table Hardware Edge Accents (Edges Only — zero lines crossing text).
-/// Layer 3: Micro-Subtle (4.5% Opacity, `Color(0x0CFFFFFF)`) Arm-Wrestling Instrument Watermarks.
+/// Layer 1: Calibrated Crystal Smoked-Glass Optical Lens (zero cold blue).
+/// Layer 2: Theme-harmonized edge accents (subtle champagne-gold / silver hairlines;
+///          zero clashing decorative red/cyan corner ticks on general cards).
+/// Layer 3: Micro-Subtle (4.5% Opacity) Arm-Wrestling Instrument Watermarks.
 enum CrystalSlashMode {
   /// Horizontal Bar Card mode (`ForgedCrystalRow`):
-  /// 3.5px Forged Corner-Pad Bar along the left vertical edge + 28px horizontal edge glow.
+  /// Subtle left accent bar + soft edge glow.
   sequentialRow,
 
   /// Rectangular Feature Card mode (`ForgedCrystalCard`):
-  /// Precision L-Shaped Steel Table Corner Brackets (14px arm, 2.0px stroke) on top-left & bottom-right
-  /// + optional 4.5% opacity arm-wrestling instrument watermark in bottom-right corner.
+  /// Clean molten champagne-gold / silver top hairline + optional 4.5% opacity
+  /// arm-wrestling instrument watermark in bottom-right corner.
   crossedCard,
 }
 
 /// Domain-specific Arm-Wrestling Instrument Watermarks (4.5% opacity `Color(0x0CFFFFFF)`).
 enum ForgedWatermarkType {
-  /// No watermark (clean optical lens + corner brackets only).
+  /// No watermark (clean optical lens only).
   none,
 
   /// ELO & Standing Cards: Regulation Table Pin-Pad & Steel Peg silhouette.
@@ -101,7 +103,7 @@ class CrystalSlashVariant {
 class ForgedCrystalCard extends StatelessWidget {
   final Widget child;
   final BorderRadius borderRadius;
-  final Color accentColor;
+  final Color? accentColor;
   final ForgedWatermarkType watermark;
   final bool enabled;
   final bool paintOpticalLens;
@@ -110,7 +112,7 @@ class ForgedCrystalCard extends StatelessWidget {
     super.key,
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(18)),
-    this.accentColor = const Color(0xFFE23B3B),
+    this.accentColor,
     this.watermark = ForgedWatermarkType.none,
     this.enabled = true,
     this.paintOpticalLens = true,
@@ -119,6 +121,7 @@ class ForgedCrystalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
+    final tokens = ArmSphereThemeTokens.of(context);
     return ClipRRect(
       borderRadius: borderRadius,
       child: CustomPaint(
@@ -129,6 +132,7 @@ class ForgedCrystalCard extends StatelessWidget {
           ),
           borderRadius: borderRadius,
           paintOpticalLens: paintOpticalLens,
+          isForgedMythic: tokens.isForgedMythic,
         ),
         child: child,
       ),
@@ -158,6 +162,7 @@ class ForgedCrystalRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
+    final tokens = ArmSphereThemeTokens.of(context);
     return ClipRRect(
       borderRadius: borderRadius,
       child: CustomPaint(
@@ -169,6 +174,7 @@ class ForgedCrystalRow extends StatelessWidget {
           ),
           borderRadius: borderRadius,
           paintOpticalLens: paintOpticalLens,
+          isForgedMythic: tokens.isForgedMythic,
         ),
         child: child,
       ),
@@ -245,6 +251,7 @@ class CrystalSlashWrapper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
+    final tokens = ArmSphereThemeTokens.of(context);
     return ClipRRect(
       borderRadius: borderRadius,
       child: CustomPaint(
@@ -252,6 +259,7 @@ class CrystalSlashWrapper extends StatelessWidget {
           variant: variant,
           borderRadius: borderRadius,
           paintOpticalLens: paintOpticalLens,
+          isForgedMythic: tokens.isForgedMythic,
         ),
         child: child,
       ),
@@ -263,59 +271,62 @@ class CrystalSlashPainter extends CustomPainter {
   final CrystalSlashVariant variant;
   final BorderRadius borderRadius;
   final bool paintOpticalLens;
+  final bool isForgedMythic;
 
-  static const Color opticalLensColor = Color(0x4D04060B);
+  static const Color opticalLensColor = Color(0x4D060608);
+  static const Color mythicOpticalLensColor = Color(0x4D0C0805);
   static const Color competitionCrimson = Color(0xFFE23B3B);
-  static const Color championshipGold = Color(0xFFD4AF37);
+  static const Color championshipGold = Color(0xFFD4AF5A);
+  static const Color moltenGoldHighlight = Color(0x66F5D27F);
+  static const Color classicSilverHighlight = Color(0x38FFFFFF);
   static const Color watermarkColor = Color(0x0CFFFFFF);
 
   const CrystalSlashPainter({
     required this.variant,
     this.borderRadius = const BorderRadius.all(Radius.circular(18)),
     this.paintOpticalLens = true,
+    this.isForgedMythic = true,
   });
 
-  Color _resolveAccentColor() {
+  Color _resolveRowAccentColor() {
+    if (isForgedMythic) {
+      // Warm champagne gold harmony across general Forged Mythic rows;
+      // never paint loud unprompted red bars on neutral workspace rows.
+      return championshipGold.withValues(alpha: 0.72);
+    }
     if (variant.accentColor != null) {
       final c = variant.accentColor!;
-      // Map gold-like accents to 24k Champagne Gold, everything else to Competition Crimson
-      // unless explicitly gold or crimson.
-      if (c.value == championshipGold.value ||
-          (c.r > 0.75 && c.g > 0.55 && c.b < 0.35)) {
+      if (c.r > 0.75 && c.g > 0.55 && c.b < 0.35) {
         return championshipGold;
       }
-      return competitionCrimson;
+      return c.withValues(alpha: 0.75);
     }
-    if (variant.mode == CrystalSlashMode.sequentialRow) {
-      return (variant.rowIndex.abs() % 3 == 1)
-          ? championshipGold
-          : competitionCrimson;
-    }
-    if (variant.watermark == ForgedWatermarkType.adminOctagonShield) {
-      return championshipGold;
-    }
-    return competitionCrimson;
+    return (variant.rowIndex.abs() % 3 == 1)
+        ? championshipGold
+        : const Color(0x88FFFFFF);
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    // Layer 1: Whisper-Dark Optical Crystal Lens (28% pure obsidian, zero crossing lines)
+    // Layer 1: Calibrated Crystal Smoked-Glass Optical Lens (zero cold blue)
     if (paintOpticalLens) {
       final Paint lensPaint = Paint()
-        ..color = opticalLensColor
+        ..color = isForgedMythic ? mythicOpticalLensColor : opticalLensColor
         ..style = PaintingStyle.fill;
       canvas.drawRect(Offset.zero & size, lensPaint);
     }
 
-    // Layer 2: Forged Regulation Table Hardware Edge Accents
+    // Layer 2: Theme-Harmonized Edge Accents
     switch (variant.mode) {
       case CrystalSlashMode.sequentialRow:
         _paintForgedCornerPadRow(canvas, size);
         break;
       case CrystalSlashMode.crossedCard:
-        _paintForgedTableCornerBrackets(canvas, size);
+        // Replace loud red/cyan corner brackets with a delicate 1px specular
+        // top catchlight (warm molten gold in Forged Mythic, crisp silver in Classic).
+        _paintSpecularTopHairline(canvas, size);
         // Layer 3: Micro-Subtle (4.5% Opacity) Arm-Wrestling Instrument Watermarks
         if (variant.watermark != ForgedWatermarkType.none) {
           _paintInstrumentWatermark(canvas, size, variant.watermark);
@@ -325,16 +336,13 @@ class CrystalSlashPainter extends CustomPainter {
   }
 
   /// Layer 2A: Horizontal Bar Card (`ForgedCrystalRow`)
-  /// Crisp 3.5px Forged Corner-Pad Bar along the left vertical edge (inset by 1px)
-  /// + soft 28px-wide horizontal edge glow (`0x24` -> `Colors.transparent`).
+  /// Restrained 2.5px left edge accent bar + soft horizontal glow.
   void _paintForgedCornerPadRow(Canvas canvas, Size size) {
-    final Color accent = _resolveAccentColor();
-    final Color glowStart = accent.value == championshipGold.value
-        ? const Color(0x24D4AF37)
-        : const Color(0x24E23B3B);
+    final Color accent = _resolveRowAccentColor();
+    final Color glowStart = accent.withValues(alpha: 0.12);
 
-    // 1. Soft 28px-wide horizontal edge glow from left edge
-    final Rect glowRect = Rect.fromLTWH(1.0, 0.0, 28.0, size.height);
+    // 1. Soft 24px-wide horizontal edge glow from left edge
+    final Rect glowRect = Rect.fromLTWH(1.0, 0.0, 24.0, size.height);
     final Paint glowPaint = Paint()
       ..style = PaintingStyle.fill
       ..shader = LinearGradient(
@@ -344,16 +352,16 @@ class CrystalSlashPainter extends CustomPainter {
       ).createShader(glowRect);
     canvas.drawRect(glowRect, glowPaint);
 
-    // 2. Crisp 3.5px Forged Corner-Pad Bar along the left vertical edge (inset by 1px)
-    final double verticalInset = math.min(8.0, size.height * 0.18);
+    // 2. Refined 2.5px left vertical edge accent bar
+    final double verticalInset = math.min(9.0, size.height * 0.22);
     final RRect padBar = RRect.fromRectAndRadius(
       Rect.fromLTWH(
         1.0,
         verticalInset,
-        3.5,
+        2.5,
         math.max(4.0, size.height - (verticalInset * 2.0)),
       ),
-      const Radius.circular(2.0),
+      const Radius.circular(1.5),
     );
     final Paint barPaint = Paint()
       ..color = accent
@@ -363,52 +371,23 @@ class CrystalSlashPainter extends CustomPainter {
   }
 
   /// Layer 2B: Rectangular Feature Card (`ForgedCrystalCard`)
-  /// Precision L-Shaped Steel Table Corner Brackets (14px arm length, 2.0px stroke width)
-  /// on the top-left and bottom-right corners of the card border.
-  void _paintForgedTableCornerBrackets(Canvas canvas, Size size) {
-    final Color accent = _resolveAccentColor();
-    const double strokeWidth = 3.0;
-    const double inset = 1.0;
-    final double armLength = math.min(
-      14.0,
-      math.min(size.width, size.height) * 0.28,
-    );
-    final double r = math.min(
-      borderRadius.topLeft.x.clamp(4.0, 18.0),
-      armLength,
-    );
-
-    final Paint bracketPaint = Paint()
-      ..color = accent
-      ..strokeWidth = strokeWidth
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..isAntiAlias = true;
-
-    // Top-Left L-Bracket following the top-left corner curve (14px horizontal & vertical extent)
-    final Path topLeftPath = Path()
-      ..moveTo(inset, inset + armLength)
-      ..lineTo(inset, inset + r)
-      ..arcToPoint(
-        Offset(inset + r, inset),
-        radius: Radius.circular(r),
-        clockwise: true,
-      )
-      ..lineTo(inset + armLength, inset);
-    canvas.drawPath(topLeftPath, bracketPaint);
-
-    // Bottom-Right L-Bracket following the bottom-right corner curve (14px horizontal & vertical extent)
-    final Path bottomRightPath = Path()
-      ..moveTo(size.width - inset - armLength, size.height - inset)
-      ..lineTo(size.width - inset - r, size.height - inset)
-      ..arcToPoint(
-        Offset(size.width - inset, size.height - inset - r),
-        radius: Radius.circular(r),
-        clockwise: false,
-      )
-      ..lineTo(size.width - inset, size.height - inset - armLength);
-    canvas.drawPath(bottomRightPath, bracketPaint);
+  /// Delicate 1px top specular catchlight — zero clashing red/cyan corner brackets.
+  void _paintSpecularTopHairline(Canvas canvas, Size size) {
+    final Color highlight =
+        isForgedMythic ? moltenGoldHighlight : classicSilverHighlight;
+    final Rect topRect = Rect.fromLTWH(0.0, 0.0, size.width, 1.0);
+    final Paint topPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: <Color>[
+          highlight.withValues(alpha: 0.0),
+          highlight,
+          highlight.withValues(alpha: 0.0),
+        ],
+      ).createShader(topRect);
+    canvas.drawRect(topRect, topPaint);
   }
 
   /// Layer 3: Micro-Subtle (4.5% Opacity, `Color(0x0CFFFFFF)`) Arm-Wrestling Instrument Watermarks

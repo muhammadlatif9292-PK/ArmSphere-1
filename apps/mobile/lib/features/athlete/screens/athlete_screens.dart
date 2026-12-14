@@ -26,6 +26,7 @@ import '../../../core/widgets/achievements_section.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
@@ -44,6 +45,7 @@ import '../../../core/widgets/championship_name_marquee.dart';
 import '../models/arena_athlete_summary.dart';
 import '../models/physical_biometrics.dart';
 import '../widgets/next_competition_card.dart';
+import '../../tournament/services/tournament_offline_store.dart';
 import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
@@ -172,10 +174,42 @@ class _AthleteDashboardScreenState
     final int? otherArmElo = summary.otherArmElo(_isRightArm);
     final String otherArmLabel = _isRightArm ? 'LEFT' : 'RIGHT';
 
-    final registrations =
+    final rawRegistrations =
         myRegistrationsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
-    final tournaments =
+    final rawTournaments =
         tournamentsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
+    final hive = ref.watch(hiveStorageProvider);
+    List<Map<String, dynamic>> tournaments = rawTournaments;
+    try {
+      final mergedReleased = TournamentOfflineStore.getAllReleasedTournaments(
+        hive: hive,
+        serverEvents: rawTournaments,
+      ).where(TournamentOfflineStore.isReleasedTournament).toList();
+      if (mergedReleased.isNotEmpty) {
+        tournaments = mergedReleased;
+      }
+    } catch (_) {}
+
+    final registrations = mergeAthleteRegistrationsForArena(
+      myRegistrations: rawRegistrations,
+      tournaments: tournaments,
+      resolveTournamentRegistration: (t) {
+        try {
+          return TournamentOfflineStore.findAthleteRegistrationForTournament(
+            tournament: t,
+            tournamentIdOverride: t['id']?.toString(),
+            userProfile: authState.userProfile,
+            athleteProfile: profileAsync.valueOrNull,
+            myRegistrations: rawRegistrations,
+            hive: hive,
+          );
+        } catch (_) {
+          return t['myRegistration'] is Map
+              ? Map<String, dynamic>.from(t['myRegistration'] as Map)
+              : null;
+        }
+      },
+    );
     final activeRegistrations = resolveActiveRegistrationSummaries(
       registrations: registrations,
       tournaments: tournaments,
@@ -210,11 +244,10 @@ class _AthleteDashboardScreenState
         fit: StackFit.expand,
         children: [
           // Dual-theme Arena Backdrop (`bg_arena_mythic_obsidian.webp` in Forged Mythic,
-          // `stageArena9x16` in Classic Arena — zero BackdropFilter, guaranteed gradient fallback)
-          Positioned.fill(
+          // `stageArena9x16` in Classic Arena — edge-only showcase gradient, zero BackdropFilter)
+          const Positioned.fill(
             child: CrystalStageBackdrop(
               domain: ArmSphereStageDomain.arena,
-              scrimOpacity: tokens.isForgedMythic ? 0.46 : null,
             ),
           ),
           SafeArea(
@@ -261,7 +294,15 @@ class _AthleteDashboardScreenState
                         key: const PageStorageKey<String>(
                             'athlete_dashboard_scroll_view'),
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 66),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          MainShellScope.bottomClearance(
+                            context,
+                            additionalPadding: 44.0,
+                          ),
+                        ),
                         child: isEmptyFirstLoad
                             ? _buildArenaFirstLoadSkeleton(tokens)
                             : isEmptyFirstError
@@ -828,7 +869,8 @@ class _AthleteDashboardScreenState
       key: const ValueKey('profile.athlete.dashboard_hero'),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: tokens.cardSurface.withValues(alpha: 0.94),
+        color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isPodium
@@ -1787,7 +1829,7 @@ class _AthleteDashboardScreenState
     }
 
     final String trainingSemanticsLabel = !trainingPreview.hasData
-        ? '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.'
+        ? '9 Core Lifts. No sessions logged yet. Tap to open training log.'
         : trainingPreview.peakPr != null
             ? 'Peak 9-lift personal record ${trainingPreview.peakPr!.formattedWeight} on ${trainingPreview.peakPr!.exerciseLabel}. ${trainingPreview.loggedSessionCount} sessions logged. Tap to view training log.'
             : '${trainingPreview.loggedSessionCount} training sessions logged. ${trainingPreview.lastLoggedLabel}. Tap to view training log.';
@@ -1806,10 +1848,11 @@ class _AthleteDashboardScreenState
             child: Container(
               key: const ValueKey<String>('arena_standing_elo_card'),
               decoration: BoxDecoration(
-                color: tokens.surfaceElevated.withValues(alpha: 0.92),
+                color: tokens.cardSurface,
+                gradient: tokens.cardGlassGradient,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: tokens.borderSubtle,
+                  color: tokens.cardBorder,
                   width: 1.0,
                 ),
               ),
@@ -2048,10 +2091,11 @@ class _AthleteDashboardScreenState
                 onTap: onTrainingTap,
                 child: Container(
                   decoration: BoxDecoration(
-                    color: tokens.surfaceElevated.withValues(alpha: 0.92),
+                    color: tokens.cardSurface,
+                    gradient: tokens.cardGlassGradient,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: tokens.borderSubtle,
+                      color: tokens.cardBorder,
                       width: 1.0,
                     ),
                   ),
@@ -2257,22 +2301,24 @@ class _AthleteDashboardScreenState
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                '9 Armwrestling Lifts',
+                '9 Core Lifts',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                   color: tokens.textPrimary,
-                  height: 1.1,
+                  height: 1.15,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
-                'Log & track your 9 puller PRs',
+                'Log & track max PRs',
                 style: TextStyle(
-                  fontSize: 9,
-                  color: tokens.textMuted,
-                  height: 1.15,
+                  fontSize: 9.5,
+                  color: tokens.textSecondary,
+                  height: 1.2,
                 ),
                 maxLines: 2,
                 softWrap: true,
@@ -2356,7 +2402,8 @@ class _AthleteDashboardScreenState
     return Container(
       key: const ValueKey('arena_activity_deck'),
       decoration: BoxDecoration(
-        color: tokens.cardSurface.withValues(alpha: 0.94),
+        color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
@@ -3427,9 +3474,6 @@ class AthleteProfileScreen extends ConsumerWidget {
       visualSlot: ArmSphereVisualSlot.passportSanctum,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.76 : 0.68,
-      bottomScrimOpacity: 0.94,
       appBar: MythicAppBar(
         automaticallyImplyLeading: false,
         leading: CrystalBackButton.maybeForInnerScreen(context),
@@ -3518,11 +3562,10 @@ class AthleteProfileScreen extends ConsumerWidget {
               16,
               8,
               16,
-              MainShellScope.isInsideShell(context)
-                  ? (66.0 + MediaQuery.paddingOf(context).bottom)
-                  : kFloatingDockTotalHeight +
-                      MediaQuery.paddingOf(context).bottom +
-                      44,
+              MainShellScope.bottomClearance(
+                context,
+                additionalPadding: 44.0,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4165,55 +4208,47 @@ class AthleteProfileScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The unit-toggle chip is wider than narrow phone viewports under large
-        // glyph metrics, so cap it at the row width and scale down only when it
-        // cannot fit (FittedBox is a no-op while the chip fits naturally).
-        LayoutBuilder(
-          builder: (context, constraints) {
-            return Row(
+        // Responsive Wrap keeps METRIC/IMPERIAL and TAPE HISTORY clean on all
+        // phone widths without squeezing TAPE HISTORY into micro-text.
+        Builder(
+          builder: (context) {
+            final tokens = ArmSphereThemeTokens.of(context);
+            return Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
               children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: constraints.maxWidth,
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: _buildUnitToggleChip(ref, unitSystem),
-                  ),
-                ),
-                const Spacer(),
+                _buildUnitToggleChip(ref, unitSystem),
                 if (athleteId.isNotEmpty)
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          HapticFeedback.selectionClick();
-                          _showBiometricsHistorySheet(context, ref, athleteId);
-                        },
-                        icon: const Icon(
-                          Icons.history_rounded,
-                          size: 14,
-                          color: AppTheme.goldPrimary,
-                        ),
-                        label: const Text(
-                          'TAPE HISTORY',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.7,
-                            color: AppTheme.goldPrimary,
-                          ),
-                        ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
+                  TextButton.icon(
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      _showBiometricsHistorySheet(context, ref, athleteId);
+                    },
+                    icon: Icon(
+                      Icons.history_rounded,
+                      size: 14,
+                      color: tokens.primaryAccent,
+                    ),
+                    label: Text(
+                      'TAPE HISTORY',
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: tokens.primaryAccent,
                       ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
               ],

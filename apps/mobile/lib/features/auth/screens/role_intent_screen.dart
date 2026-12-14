@@ -135,9 +135,7 @@ class _RoleIntentScreenState extends ConsumerState<RoleIntentScreen> {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
       enableEmberVignette: true,
-      topScrimOpacity: 0.68,
-      midScrimOpacity: 0.85,
-      bottomScrimOpacity: 0.96,
+      backdropDimming: 0.16,
       extendBodyBehindAppBar: false,
       appBar: MythicAppBar(
         title: 'Set Up Your Experience',

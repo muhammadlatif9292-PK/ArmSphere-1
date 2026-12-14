@@ -627,9 +627,6 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
       visualSlot: ArmSphereVisualSlot.leaderboardPodium,
       enableEmberVignette: true,
       extendBodyBehindAppBar: false,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.38,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.68,
-      bottomScrimOpacity: 0.94,
       appBar: MythicAppBar(
         leading: const CrystalBackButton(),
         title: Row(

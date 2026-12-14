@@ -56,6 +56,7 @@ class AmbientParticleBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final resolvedAsset = _resolvePrimaryAsset();
     final view = View.maybeOf(context);
     final double dpr =
@@ -84,7 +85,7 @@ class AmbientParticleBackground extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    const ColoredBox(color: AppTheme.voidBackground),
+                    ColoredBox(color: tokens.canvas),
                     ArmSphereImage(
                       assetPath: resolvedAsset,
                       fit: BoxFit.cover,
@@ -94,17 +95,17 @@ class AmbientParticleBackground extends StatelessWidget {
                       excludeFromSemantics: true,
                       showLoadingIndicator: false,
                     ),
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: [0.0, 0.45, 0.78, 1.0],
+                          stops: const [0.0, 0.14, 0.82, 1.0],
                           colors: [
-                            Color(0x00000000),
-                            Color(0x00000000),
-                            Color(0x40000000),
-                            Color(0x73000000),
+                            tokens.scrimBase.withValues(alpha: 0.72),
+                            const Color(0x00000000),
+                            const Color(0x00000000),
+                            tokens.scrimBase.withValues(alpha: 0.68),
                           ],
                         ),
                       ),

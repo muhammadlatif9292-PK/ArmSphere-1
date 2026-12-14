@@ -365,18 +365,18 @@ void main() {
 
   group('9-lift Training & PRs empty state and accessibility semantics', () {
     testWidgets(
-        'shows 9 Armwrestling Lifts empty state without Big 5 copy and exposes tap semantics',
+        'shows 9 Core Lifts empty state without Big 5 copy and exposes tap semantics',
         (tester) async {
       final handle = tester.ensureSemantics();
       await _pumpDashboard(tester, trainingLogs: []);
 
-      expect(find.text('9 Armwrestling Lifts'), findsOneWidget);
-      expect(find.text('Log & track your 9 puller PRs'), findsOneWidget);
+      expect(find.text('9 Core Lifts'), findsOneWidget);
+      expect(find.text('Log & track max PRs'), findsOneWidget);
       expect(find.textContaining('Big 5'), findsNothing);
 
       expect(
         find.bySemanticsLabel(
-            '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.'),
+            '9 Core Lifts. No sessions logged yet. Tap to open training log.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -402,7 +402,7 @@ void main() {
           (tester) async {
         await _pumpDashboard(tester, textScale: scale, trainingLogs: []);
         expect(tester.takeException(), isNull);
-        expect(find.text('9 Armwrestling Lifts'), findsOneWidget);
+        expect(find.text('9 Core Lifts'), findsOneWidget);
         await _disposeDashboard(tester);
       });
     }
@@ -860,7 +860,7 @@ void main() {
       await _pumpDashboard(tester, trainingLogs: []);
 
       final cardFinder = find.bySemanticsLabel(
-        '9 Armwrestling Lifts. No sessions logged yet. Tap to open training log.',
+        '9 Core Lifts. No sessions logged yet. Tap to open training log.',
       );
       expect(cardFinder, findsOneWidget);
 

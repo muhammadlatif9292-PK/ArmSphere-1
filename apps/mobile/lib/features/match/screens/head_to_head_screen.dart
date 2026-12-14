@@ -726,11 +726,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.taleOfTapeRift,
       enableEmberVignette: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.56 : 0.44,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
       appBar: AppBar(
-        backgroundColor: tokens.appBarSurface,
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -738,7 +735,16 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         leading: const CrystalBackButton(),
         flexibleSpace: DecoratedBox(
           decoration: BoxDecoration(
-            color: tokens.appBarSurface,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0.0, 0.72, 1.0],
+              colors: [
+                tokens.scrimBase.withValues(alpha: 0.78),
+                tokens.scrimBase.withValues(alpha: 0.42),
+                tokens.scrimBase.withValues(alpha: 0.0),
+              ],
+            ),
             border: Border(
               bottom: BorderSide(color: tokens.cardBorder, width: 1.0),
             ),

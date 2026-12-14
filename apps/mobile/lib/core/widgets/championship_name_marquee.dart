@@ -580,17 +580,19 @@ class _BiometricCarouselCard extends StatelessWidget {
       width: cardWidth,
       decoration: BoxDecoration(
         color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isUnset
-              ? tokens.primaryAccent.withValues(alpha: 0.36)
-              : spec.accentColor.withValues(alpha: 0.44),
+          color: tokens.isForgedMythic
+              ? tokens.cardBorder
+              : (isUnset
+                  ? tokens.primaryAccent.withValues(alpha: 0.36)
+                  : tokens.cardBorder),
           width: 1.0,
         ),
       ),
       child: CrystalSlashWrapper.crossedCard(
         borderRadius: BorderRadius.circular(16),
-        accentColor: spec.accentColor,
         watermark: ForgedWatermarkType.caliperTicks,
         paintOpticalLens: false,
         child: Padding(

@@ -833,7 +833,15 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                       bottomMargin: bottomDockGap,
                       child: feedAsync.when(
                         loading: () => ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 66),
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            10,
+                            16,
+                            MainShellScope.bottomClearance(
+                              context,
+                              additionalPadding: 44,
+                            ),
+                          ),
                           itemCount: 4,
                           separatorBuilder: (_, __) =>
                               const SizedBox(height: 16),
@@ -860,8 +868,15 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
 
                           if (posts.isEmpty) {
                             return SingleChildScrollView(
-                              padding:
-                                  const EdgeInsets.fromLTRB(8, 24, 8, 66),
+                              padding: EdgeInsets.fromLTRB(
+                                8,
+                                24,
+                                8,
+                                MainShellScope.bottomClearance(
+                                  context,
+                                  additionalPadding: 44,
+                                ),
+                              ),
                               child: AppEmptyState(
                                 icon: Icons.videocam_off_outlined,
                                 title: 'No clips found',
@@ -901,8 +916,15 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                               child: ListView.separated(
                                 key: const PageStorageKey<String>(
                                     'community_feed_list_view'),
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 10, 16, 66),
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  MainShellScope.bottomClearance(
+                                    context,
+                                    additionalPadding: 44,
+                                  ),
+                                ),
                                 itemCount: posts.length,
                                 separatorBuilder: (_, __) =>
                                     const SizedBox(height: 16),

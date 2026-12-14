@@ -71,9 +71,6 @@ class _OrganizationsDirectoryScreenState
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
       safeAreaTop: true,
-      topScrimOpacity: 0.56,
-      midScrimOpacity: 0.78,
-      bottomScrimOpacity: 0.94,
       appBar: MythicAppBar(
         title: 'Organizations',
         subtitle: 'Sanctioned Federations & Leagues',
@@ -519,9 +516,6 @@ class _OrganizationProfileScreenState
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
       safeAreaTop: true,
-      topScrimOpacity: 0.56,
-      midScrimOpacity: 0.78,
-      bottomScrimOpacity: 0.94,
       appBar: MythicAppBar(
         title: 'Organization Dossier',
         subtitle: 'Sanctioned Events, Archives & Officials',

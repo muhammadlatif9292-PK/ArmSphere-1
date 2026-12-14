@@ -38,10 +38,11 @@ void main() {
       expect(mythic.isForgedMythic, isTrue);
       expect(mythic.isClassicArena, isFalse);
 
-      // Forged Mythic visual bible fidelity
-      expect(mythic.canvas, equals(const Color(0xFF090A0E)));
-      expect(mythic.cardSurface, equals(const Color(0xFF13161D)));
-      expect(mythic.modalSurface, equals(const Color(0xFF1A1E28)));
+      // MYTH-VISUAL-RESCUE: Warm volcanic obsidian Forged Mythic + neutral jet-obsidian Classic Arena
+      expect(mythic.canvas, equals(const Color(0xFF090705)));
+      expect(mythic.cardSurface, equals(const Color(0x750C0805)));
+      expect(mythic.denseCardSurface, equals(const Color(0xC20E0A07)));
+      expect(mythic.modalSurface, equals(const Color(0xF00E0A07)));
       expect(mythic.warmEmberAccent, equals(const Color(0xFF2A180D)));
       expect(mythic.primaryAccentLight, equals(const Color(0xFFF2CE7E)));
       expect(mythic.primaryAccent, equals(const Color(0xFFD4AF5A)));
@@ -49,16 +50,27 @@ void main() {
       expect(mythic.combatCrimson, equals(const Color(0xFFDC2626)));
       expect(mythic.combatSteelBlue, equals(const Color(0xFF38BDF8)));
 
-      // Both themes maintain >= 4.5:1 normal text contrast over canvas, card, and modal surfaces
+      expect(classic.canvas, equals(const Color(0xFF050507)));
+      expect(classic.cardSurface, equals(const Color(0x80060608)));
+      expect(classic.denseCardSurface, equals(const Color(0xC7060608)));
+      expect(classic.modalSurface, equals(const Color(0xF00A0A0D)));
+
+      // Both themes maintain crystal smoked-glass translucency, opaque modals (>= 0.94),
+      // zero navy-blue slab tints, and >= 4.5:1 WCAG-AA text contrast over composited surfaces.
       for (final tokens in <ArmSphereThemeTokens>[classic, mythic]) {
+        expect(tokens.cardSurface.a, inInclusiveRange(0.38, 0.56));
+        expect(tokens.denseCardSurface.a, inInclusiveRange(0.72, 0.80));
+        expect(tokens.modalSurface.a, greaterThanOrEqualTo(0.94));
+        final compositedCard =
+            Color.alphaBlend(tokens.cardSurface, tokens.canvas);
+        final compositedModal =
+            Color.alphaBlend(tokens.modalSurface, tokens.canvas);
         expect(AppTheme.meetsWcagAa(tokens.textPrimary, tokens.canvas), isTrue);
-        expect(AppTheme.meetsWcagAa(tokens.textPrimary, tokens.cardSurface), isTrue);
-        expect(AppTheme.meetsWcagAa(tokens.textPrimary, tokens.modalSurface), isTrue);
+        expect(AppTheme.meetsWcagAa(tokens.textPrimary, compositedCard), isTrue);
+        expect(AppTheme.meetsWcagAa(tokens.textPrimary, compositedModal), isTrue);
         expect(AppTheme.meetsWcagAa(tokens.textSecondary, tokens.canvas), isTrue);
-        expect(AppTheme.meetsWcagAa(tokens.textSecondary, tokens.cardSurface), isTrue);
-        expect(AppTheme.meetsWcagAa(tokens.textSecondary, tokens.modalSurface), isTrue);
-        // Modal surfaces must be 100% opaque
-        expect(tokens.modalSurface.a, equals(1.0));
+        expect(AppTheme.meetsWcagAa(tokens.textSecondary, compositedCard), isTrue);
+        expect(AppTheme.meetsWcagAa(tokens.textSecondary, compositedModal), isTrue);
       }
     });
 

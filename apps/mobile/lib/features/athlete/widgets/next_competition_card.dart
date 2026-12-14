@@ -114,6 +114,72 @@ bool _isClosedEventStatus(String status) {
       status == 'FINISHED';
 }
 
+/// Merges `myRegistrationsProvider` records with per-event registrations
+/// resolved through `TournamentOfflineStore.findAthleteRegistrationForTournament`
+/// (which inspects Hive `local_my_registrations`, `tournament['myRegistration']`,
+/// `tournament['appliedAthletes']`, and server registrations) so `Arena` and
+/// `Competitions` have 100% registration parity.
+List<Map<String, dynamic>> mergeAthleteRegistrationsForArena({
+  required List<Map<String, dynamic>> myRegistrations,
+  required List<Map<String, dynamic>> tournaments,
+  Map<String, dynamic>? Function(Map<String, dynamic> tournament)?
+      resolveTournamentRegistration,
+}) {
+  final Map<String, Map<String, dynamic>> byEventId =
+      <String, Map<String, dynamic>>{};
+  final List<Map<String, dynamic>> withoutEventId = <Map<String, dynamic>>[];
+
+  for (final raw in myRegistrations) {
+    final map = Map<String, dynamic>.from(raw);
+    final eventId =
+        (map['eventId'] ?? map['tournamentId'])?.toString().trim() ?? '';
+    if (eventId.isEmpty) {
+      withoutEventId.add(map);
+    } else {
+      byEventId[eventId] = map;
+    }
+  }
+
+  for (final t in tournaments) {
+    final eventId = t['id']?.toString().trim() ?? '';
+    if (eventId.isEmpty) continue;
+
+    Map<String, dynamic>? discovered;
+    if (resolveTournamentRegistration != null) {
+      discovered = resolveTournamentRegistration(t);
+    } else if (t['myRegistration'] is Map) {
+      discovered = Map<String, dynamic>.from(t['myRegistration'] as Map);
+    }
+    if (discovered == null) continue;
+
+    final existing = byEventId[eventId];
+    final merged = <String, dynamic>{
+      ...discovered,
+      if (existing != null) ...existing,
+      'eventId': eventId,
+      if ((discovered['eventName'] ?? existing?['eventName'] ?? t['name']) !=
+          null)
+        'eventName':
+            (existing?['eventName'] ?? discovered['eventName'] ?? t['name'])
+                .toString(),
+      if ((discovered['eventStatus'] ??
+              existing?['eventStatus'] ??
+              t['status']) !=
+          null)
+        'eventStatus': (existing?['eventStatus'] ??
+                discovered['eventStatus'] ??
+                t['status'])
+            .toString(),
+    };
+    byEventId[eventId] = merged;
+  }
+
+  return <Map<String, dynamic>>[
+    ...byEventId.values,
+    ...withoutEventId,
+  ];
+}
+
 /// Resolves ALL active, eligible upcoming/live registrations sorted
 /// deterministically (LIVE events first, then nearest startDate — never arbitrary `[0]`).
 List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
@@ -129,7 +195,10 @@ List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
   };
 
   final activeRegs = registrations.where((reg) {
-    final regStatus = (reg['status'] ?? '').toString().trim().toUpperCase();
+    final regStatus = (reg['status'] ?? reg['registrationStatus'] ?? '')
+        .toString()
+        .trim()
+        .toUpperCase();
     if (_isInactiveRegStatus(regStatus)) {
       return false;
     }
@@ -188,6 +257,9 @@ List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
         .toString()
         .trim();
 
+    final rawArm =
+        (reg['arm'] ?? reg['registeredArm'] ?? reg['armCode'])?.toString().trim() ??
+            '';
     final divParts = <String>[
       if ((reg['division']?.toString().trim() ?? '').isNotEmpty)
         ArmSphereFormatters.formatDivisionLabel(reg['division'].toString()),
@@ -200,8 +272,7 @@ List<NextCompetitionSummary> resolveActiveRegistrationSummaries({
                 reg['registeredWeightLabel'])
             .toString()
             .trim(),
-      if ((reg['arm']?.toString().trim() ?? '').isNotEmpty)
-        ArmSphereFormatters.formatArmLabel(reg['arm'].toString()),
+      if (rawArm.isNotEmpty) ArmSphereFormatters.formatArmLabel(rawArm),
     ].where((p) => p.isNotEmpty).toList();
 
     final location = ArmSphereFormatters.formatPublicLocation(
@@ -383,7 +454,8 @@ class _ArenaNextCompetitionCardState extends State<ArenaNextCompetitionCard> {
       key: const ValueKey('arena_next_competition_card'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: tokens.cardSurface.withValues(alpha: 0.94),
+        color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor, width: 1.1),
       ),

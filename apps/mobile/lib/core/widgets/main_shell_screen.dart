@@ -747,26 +747,31 @@ class _MainShellScreenState extends State<MainShellScreen> {
             _stepBackTab();
           }
         },
-        child: Scaffold(
-          backgroundColor: AppTheme.voidBackground,
-          extendBody: true,
-          resizeToAvoidBottomInset: false,
-          body: NotificationListener<ScrollNotification>(
-            onNotification: _handleScrollNotification,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                AmbientParticleBackground(
-                  tabIndex: effectiveTabIndex,
-                  isAdminMode: isAdminMode,
-                ),
-                SafeArea(
-                  bottom: false,
-                  child: widget.navigationShell,
-                ),
-              ],
-            ),
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light.copyWith(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: ArmSphereThemeTokens.of(context).canvas,
+            systemNavigationBarIconBrightness: Brightness.light,
           ),
+          child: Scaffold(
+            backgroundColor: ArmSphereThemeTokens.of(context).canvas,
+            extendBody: true,
+            resizeToAvoidBottomInset: false,
+            body: NotificationListener<ScrollNotification>(
+              onNotification: _handleScrollNotification,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AmbientParticleBackground(
+                    tabIndex: effectiveTabIndex,
+                    isAdminMode: isAdminMode,
+                  ),
+                  widget.navigationShell,
+                ],
+              ),
+            ),
           bottomNavigationBar: !isRootTab
               ? null
               : IgnorePointer(
@@ -944,6 +949,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   ),
                 ),
         ),
+      ),
       ),
     );
   }

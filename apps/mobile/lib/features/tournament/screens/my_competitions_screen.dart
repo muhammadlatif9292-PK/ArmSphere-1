@@ -37,9 +37,6 @@ class MyCompetitionsScreen extends ConsumerWidget {
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
       safeAreaTop: true,
-      topScrimOpacity: 0.56,
-      midScrimOpacity: 0.78,
-      bottomScrimOpacity: 0.94,
       appBar: const MythicAppBar(
         title: 'My Competitions',
         subtitle: 'Registered Brackets & Weigh-In Passes',

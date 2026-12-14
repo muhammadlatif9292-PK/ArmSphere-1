@@ -31,11 +31,12 @@ Widget _wrapWithTheme(
 
 void main() {
   group('MYTH-01 Forged Mythic Slate Theme & Contrast Helpers', () {
-    test('canonical tokens and compatibility aliases align without conflicts', () {
-      expect(AppTheme.mythicCanvas, const Color(0xFF090A0E));
+    test('canonical tokens and compatibility aliases align without navy-blue tint', () {
+      expect(AppTheme.mythicCanvas, const Color(0xFF090705));
       expect(AppTheme.voidBackground, AppTheme.mythicCanvas);
-      expect(AppTheme.forgedCard, const Color(0xFF13161D));
-      expect(AppTheme.forgedModalSurface, const Color(0xFF1A1E28));
+      expect(AppTheme.forgedCard, const Color(0x750C0805));
+      expect(AppTheme.forgedDenseCard, const Color(0xC20E0A07));
+      expect(AppTheme.forgedModalSurface, const Color(0xF00E0A07));
       expect(AppTheme.warmEmber, const Color(0xFF2A180D));
       expect(AppTheme.mythicGoldLight, const Color(0xFFF2CE7E));
       expect(AppTheme.mythicGold, const Color(0xFFD4AF5A));
@@ -45,23 +46,32 @@ void main() {
       // Verifies P0 blocker resolution for match_detail_screen.dart references.
       expect(AppTheme.amber, const Color(0xFFF59E0B));
       expect(AppTheme.provisionalAmber, AppTheme.amber);
+      // MYTH-VISUAL-RESCUE: default backdrop uses edge-only showcase scrim (middle <= 12%)
+      const defaultScaffold = MythicBackdropScaffold(body: SizedBox.shrink());
+      expect(defaultScaffold.topScrimOpacity, closeTo(0.72, 0.01));
+      expect(defaultScaffold.midScrimOpacity, lessThanOrEqualTo(0.12));
+      expect(defaultScaffold.bottomScrimOpacity, closeTo(0.68, 0.01));
     });
 
-    test('WCAG-AA contrast holds on obsidian canvas, forged card, and modal surfaces', () {
+    test('WCAG-AA contrast holds on obsidian canvas, composited smoked-glass card, and modal surfaces', () {
+      final compositedCard =
+          Color.alphaBlend(AppTheme.forgedCard, AppTheme.mythicCanvas);
+      final compositedNav =
+          Color.alphaBlend(AppTheme.forgedNavCapsule, AppTheme.mythicCanvas);
       expect(
         AppTheme.meetsWcagAa(AppTheme.textPure, AppTheme.mythicCanvas),
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.textPrimary, AppTheme.forgedCard),
+        AppTheme.meetsWcagAa(AppTheme.textPrimary, compositedCard),
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.textSecondary, AppTheme.forgedCard),
+        AppTheme.meetsWcagAa(AppTheme.textSecondary, compositedCard),
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.mythicGoldLight, AppTheme.forgedCard),
+        AppTheme.meetsWcagAa(AppTheme.mythicGoldLight, compositedCard),
         isTrue,
       );
       expect(
@@ -69,15 +79,15 @@ void main() {
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.forgedNavActiveIcon, AppTheme.forgedNavCapsule),
+        AppTheme.meetsWcagAa(AppTheme.forgedNavActiveIcon, compositedNav),
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.emerald, AppTheme.forgedCard),
+        AppTheme.meetsWcagAa(AppTheme.emerald, compositedCard),
         isTrue,
       );
       expect(
-        AppTheme.meetsWcagAa(AppTheme.amber, AppTheme.forgedCard),
+        AppTheme.meetsWcagAa(AppTheme.amber, compositedCard),
         isTrue,
       );
       expect(

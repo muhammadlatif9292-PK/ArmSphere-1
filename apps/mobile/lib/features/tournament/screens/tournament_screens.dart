@@ -348,7 +348,15 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                   },
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 66),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      20,
+                      16,
+                      MainShellScope.bottomClearance(
+                        context,
+                        additionalPadding: 44,
+                      ),
+                    ),
                     children: [
                       MythicSwrStatusBanner(
                         meta: competitionsSwrMeta,
@@ -413,12 +421,10 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                     16,
                     AppTheme.space12,
                     16,
-                    insideRootShell
-                        ? 66.0
-                        : MainShellScope.bottomClearance(
-                            context,
-                            additionalPadding: 44,
-                          ),
+                    MainShellScope.bottomClearance(
+                      context,
+                      additionalPadding: 44,
+                    ),
                   ),
                   children: [
                     MythicSwrStatusBanner(
@@ -1419,6 +1425,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
                         // 1. Overview Metrics Strip (2x2 ForgedSurfaceCard: Schedule, Entry Fee, Capacity, Sanctioning)
                         ForgedSurfaceCard(
+                          dense: true,
                           padding: const EdgeInsets.all(16),
                           child: Column(
                             children: [

@@ -29,9 +29,7 @@ class BlockedUsersScreen extends ConsumerWidget {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.22,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Blocked Users',
@@ -188,9 +186,7 @@ class MyTicketsScreen extends ConsumerWidget {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.78 : 0.70,
-      bottomScrimOpacity: 0.94,
+      backdropDimming: 0.22,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'My Tickets & Passes',

@@ -1855,9 +1855,7 @@ class _AthleteTrainingLogScreenState
       visualSlot: ArmSphereVisualSlot.trainingForge,
       classicAssetOverride: ArmSphereAssets.stageTrainingLab9x16,
       enableEmberVignette: true,
-      topScrimOpacity: 0.62,
-      midScrimOpacity: 0.82,
-      bottomScrimOpacity: 0.95,
+      backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Training Log & PRs',

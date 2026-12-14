@@ -20,26 +20,29 @@ class AppTheme {
   // ---------------------------------------------------------------------------
   // 1. Foundational Canvas & Surface Tiers (Forged Mythic Slate Canonical System)
   // ---------------------------------------------------------------------------
-  /// Canonical Forged Mythic Slate obsidian canvas (#090A0E).
-  static const Color mythicCanvas = Color(0xFF090A0E);
+  /// Canonical Forged Mythic volcanic obsidian canvas (#090705).
+  static const Color mythicCanvas = Color(0xFF090705);
 
-  /// Ultimate dark canvas void background (#090A0E) - Deepest architectural foundation.
+  /// Ultimate dark canvas void background (#090705) - Deepest architectural foundation.
   static const Color voidBackground = mythicCanvas;
 
-  /// Forged matte card fill (#13161D) - High-contrast calm obsidian card substrate.
-  static const Color forgedCard = Color(0xFF13161D);
+  /// Forged crystal smoked-glass card fill (#0C0805 @ 46%) - Warm volcanic ember-obsidian.
+  static const Color forgedCard = Color(0x750C0805);
+
+  /// Dense legibility obsidian card fill (#0E0A07 @ 76%) for dense forms & busy bright zones.
+  static const Color forgedDenseCard = Color(0xC20E0A07);
 
   /// Backward-compatible alias for forgedCard.
   static const Color forgedCardSurface = forgedCard;
 
-  /// Forged card subtle outer border (rgba(255, 255, 255, 0.14)).
-  static const Color forgedCardBorder = Color(0x24FFFFFF);
+  /// Forged card molten champagne-gold outer border (#F5D27F @ 36%).
+  static const Color forgedCardBorder = Color(0x5CF5D27F);
 
-  /// Forged card subtle top metallic hairline (rgba(255, 255, 255, 0.24)).
-  static const Color forgedCardTopHairline = Color(0x3DFFFFFF);
+  /// Forged card warm golden top specular catchlight (#F5D27F @ 50%).
+  static const Color forgedCardTopHairline = Color(0x80F5D27F);
 
-  /// Forged opaque modal / sheet surface (#1A1E28).
-  static const Color forgedModalSurface = Color(0xFF1A1E28);
+  /// Forged roasted obsidian modal / sheet surface (#0E0A07 @ 94%).
+  static const Color forgedModalSurface = Color(0xF00E0A07);
 
   /// Restrained warm ember accent (#2A180D) - Used sparingly in active capsules & subtle vignettes.
   static const Color warmEmber = Color(0xFF2A180D);
@@ -48,25 +51,25 @@ class AppTheme {
   static const Color emberWash = Color(0x882A180D);
 
   /// Forged 5-tab floating navigation capsule tokens (zero BackdropFilter).
-  static const Color forgedNavCapsule = Color(0xF213161D);
-  static const Color forgedNavBorder = Color(0x2EFFFFFF);
-  static const Color forgedNavTopHairline = Color(0x52F2CE7E);
-  static const Color forgedNavActiveFill = warmEmber;
-  static const Color forgedNavActiveBorder = mythicGold;
-  static const Color forgedNavActiveIcon = mythicGoldLight;
-  static const Color forgedNavInactiveIcon = Color(0xFFE2E8F0);
+  static const Color forgedNavCapsule = Color(0xCC0C0806);
+  static const Color forgedNavBorder = Color(0x47D4AF5A);
+  static const Color forgedNavTopHairline = Color(0x5CF5D27F);
+  static const Color forgedNavActiveFill = Color(0x47D4AF5A);
+  static const Color forgedNavActiveBorder = mythicGoldLight;
+  static const Color forgedNavActiveIcon = Color(0xFFFFE4A0);
+  static const Color forgedNavInactiveIcon = Color(0xFFE7DFD3);
 
-  /// Forged sub-screen AppBar matte obsidian surface (~92% #090A0E, zero BackdropFilter).
-  static const Color forgedAppBarSurface = Color(0xEB090A0E);
+  /// Forged sub-screen AppBar smoked obsidian surface (~72% #090705, zero BackdropFilter).
+  static const Color forgedAppBarSurface = Color(0xB8090705);
 
-  /// Viewport base background (#0B0F19) - Midnight graphite substrate.
-  static const Color background = Color(0xFF0B0F19);
+  /// Viewport base background (#050507) - Pure neutral jet-obsidian substrate (zero navy tint).
+  static const Color background = Color(0xFF050507);
 
-  /// Midnight Graphite (#0B0F19)
-  static const Color graphite = Color(0xFF0B0F19);
+  /// Pure Obsidian Graphite (#050507)
+  static const Color graphite = Color(0xFF050507);
 
-  /// Translucent obsidian glass card container (~40% pure obsidian).
-  static const Color titanium = Color(0x66060910);
+  /// Translucent crystal jet-obsidian card container (~50% pure obsidian).
+  static const Color titanium = Color(0x80060608);
 
   /// Smoked-Obsidian Crystal Glass card surface -> 100% Pure Crystal Transparent.
   static const Color cardSurface = Colors.transparent;
@@ -80,38 +83,38 @@ class AppTheme {
   /// Backward-compatible alias for elevatedSurface.
   static const Color surfaceElevated = Colors.transparent;
 
-  /// Translucent obsidian glass header/elevated substrate (~88% deep obsidian).
-  static const Color silverPlane = Color(0xE0070A11);
+  /// Translucent obsidian glass header/elevated substrate (~88% pure obsidian).
+  static const Color silverPlane = Color(0xE0070709);
 
-  /// Recessed translucent obsidian well surface (~28% pure obsidian).
-  static const Color brushedSteel = Color(0x4704060B);
+  /// Recessed translucent obsidian well surface (~30% pure obsidian).
+  static const Color brushedSteel = Color(0x4D050507);
 
   /// Recessed inner well container -> 100% Pure Crystal Transparent.
   static const Color recessedSurface = Colors.transparent;
 
-  /// Crystal Wireframe Card Boundary (22% white = 0x38FFFFFF).
-  static const Color borderTitanium = Color(0x38FFFFFF);
+  /// Crystal Wireframe Card Boundary (13% white = 0x21FFFFFF).
+  static const Color borderTitanium = Color(0x21FFFFFF);
 
-  /// Metallic specular upper-edge highlight border (rgba(255, 255, 255, 0.36) = 0x5CFFFFFF).
-  static const Color borderHighlight = Color(0x5CFFFFFF);
+  /// Metallic specular upper-edge highlight border (rgba(255, 255, 255, 0.28) = 0x47FFFFFF).
+  static const Color borderHighlight = Color(0x47FFFFFF);
 
-  /// Structural card and container border (22% white = 0x38FFFFFF).
-  static const Color border = Color(0x38FFFFFF);
+  /// Structural card and container border (13% white = 0x21FFFFFF).
+  static const Color border = Color(0x21FFFFFF);
 
-  /// Muted structural divider for internal row separators (13% white = 0x22FFFFFF).
-  static const Color borderMuted = Color(0x22FFFFFF);
+  /// Muted structural divider for internal row separators (11% white = 0x1CFFFFFF).
+  static const Color borderMuted = Color(0x1CFFFFFF);
 
-  /// Subtle structural divider for secondary separators & recessed inner wells (15% white = 0x26FFFFFF).
-  static const Color borderSubtle = Color(0x26FFFFFF);
+  /// Subtle structural divider for secondary separators & recessed inner wells (13% white = 0x21FFFFFF).
+  static const Color borderSubtle = Color(0x21FFFFFF);
 
   /// Elevated bright divider for focused states.
-  static const Color borderLight = Color(0x59FFFFFF);
+  static const Color borderLight = Color(0x47FFFFFF);
 
   /// Backward-compatible alias for structural card border.
   static const Color cardBorder = border;
 
-  /// Obsidian rim border token (22% white specular sheen).
-  static const Color obsidianRimBorder = Color(0x38FFFFFF);
+  /// Obsidian rim border token (13% white specular sheen).
+  static const Color obsidianRimBorder = Color(0x21FFFFFF);
 
   /// Obsidian background color token.
   static const Color obsidian = mythicCanvas;
@@ -122,45 +125,45 @@ class AppTheme {
   /// Backward-compatible alias for cardSurface.
   static const Color cardBackground = cardSurface;
 
-  /// Backward-compatible alias for background (#0B0F19).
+  /// Backward-compatible alias for background (#050507).
   static const Color surfaceDark = background;
 
-  /// Canonical G6 opaque overlay surface (#1A1E28 at 97% opacity) for dialogs,
+  /// Canonical G6 overlay surface (#0A0A0D at 94% opacity) for dialogs,
   /// bottom sheets, dropdown menus, popup menus, and date/time pickers.
-  static const Color overlayG6Surface = Color(0xF81A1E28);
+  static const Color overlayG6Surface = Color(0xF00A0A0D);
 
-  /// Canonical G6 overlay border (rgba(255, 255, 255, 0.16) = 0x29FFFFFF).
-  static const Color overlayG6Border = Color(0x29FFFFFF);
+  /// Canonical G6 overlay border (rgba(255, 255, 255, 0.14) = 0x24FFFFFF).
+  static const Color overlayG6Border = Color(0x24FFFFFF);
 
   /// Canonical G6 backdrop scrim (70% black = 0xB3000000).
   static const Color overlayG6Barrier = Color(0xB3000000);
 
-  /// Canonical scrimmed dark obsidian glass card fill (~40% pure obsidian) for
+  /// Canonical scrimmed dark obsidian glass card fill (~50% pure obsidian) for
   /// legible multi-row data cards & containers without flat opaque slate buildup.
-  static const Color scrimmedCardSurface = Color(0x66060910);
+  static const Color scrimmedCardSurface = Color(0x80060608);
 
-  /// Sleek translucent obsidian glass card base (~40% #060910).
-  static const Color obsidianGlassCard = Color(0x66060910);
+  /// Sleek translucent obsidian glass card base (~50% #060608).
+  static const Color obsidianGlassCard = Color(0x80060608);
 
-  /// Deep frosted obsidian glass header/dialog/dropdown substrate (~88% #070A11).
-  static const Color obsidianGlassHeader = Color(0xE0070A11);
+  /// Deep frosted obsidian glass header/dialog/dropdown substrate (~88% #070709).
+  static const Color obsidianGlassHeader = Color(0xE0070709);
 
-  /// Recessed translucent obsidian well for inner tiles, inputs & stat pods (~28% #04060B).
-  static const Color obsidianGlassWell = Color(0x4704060B);
+  /// Recessed translucent obsidian well for inner tiles, inputs & stat pods (~30% #050507).
+  static const Color obsidianGlassWell = Color(0x4D050507);
 
-  /// Subtle translucent white hairline border matching Teams & Clubs (20% white).
-  static const Color obsidianGlassBorder = Color(0x33FFFFFF);
+  /// Subtle translucent white hairline border (14% white).
+  static const Color obsidianGlassBorder = Color(0x24FFFFFF);
 
-  /// Teams & Clubs gold border/outline token (45% Championship Gold #D4AF37).
-  static const Color goldOutline = Color(0x73D4AF37);
+  /// Teams & Clubs gold border/outline token (45% Champagne Gold #D4AF5A).
+  static const Color goldOutline = Color(0x73D4AF5A);
 
-  /// Teams & Clubs subtle gold glass fill (13% Championship Gold #D4AF37).
-  static const Color goldSubtleFill = Color(0x22D4AF37);
+  /// Teams & Clubs subtle gold glass fill (13% Champagne Gold #D4AF5A).
+  static const Color goldSubtleFill = Color(0x22D4AF5A);
 
   /// Teams & Clubs dark gold obsidian action button fill (~80% deep obsidian-gold).
-  static const Color goldActionFill = Color(0xCC18150E);
+  static const Color goldActionFill = Color(0xCC18120B);
 
-  /// Canonical Forged Mythic Slate dark obsidian AppBar surface (~92% #090A0E).
+  /// Canonical Forged Mythic dark obsidian AppBar surface (~72% #090705).
   static const Color frostedAppBarSurface = forgedAppBarSurface;
 
   /// Crisp white/platinum-silver accent for Referee White Corner controls.

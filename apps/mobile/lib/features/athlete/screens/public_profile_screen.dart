@@ -95,9 +95,6 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
       visualSlot: ArmSphereVisualSlot.passportSanctum,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
-      topScrimOpacity: tokens.isForgedMythic ? 0.50 : 0.40,
-      midScrimOpacity: tokens.isForgedMythic ? 0.76 : 0.68,
-      bottomScrimOpacity: 0.94,
       appBar: MythicAppBar(
         leading: const CrystalBackButton(),
         title: 'Athlete Dossier',
