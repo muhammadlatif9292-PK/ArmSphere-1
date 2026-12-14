@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { RankingsService } from "../services/rankings.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 
 const leaderboardQuerySchema = z.object({
@@ -9,7 +10,7 @@ const leaderboardQuerySchema = z.object({
   weightClass: z.string().optional(),
   country: z.string().optional(),
   province: z.string().optional(),
-  clubId: z.string().uuid("Club ID must be a valid UUID").optional(),
+  clubId: uuidString("Club ID must be a valid UUID").optional(),
   search: z.string().optional(),
   limit: z.preprocess((val) => (val ? parseInt(val as string, 10) : 20), z.number().min(1).max(100)).default(20),
   cursor: z.string().optional(),

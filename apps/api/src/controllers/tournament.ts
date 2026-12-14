@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { TournamentService } from "../services/tournament.js";
 import { FederationCertificateService } from "../services/federationCertificate.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError, ForbiddenError, NotFoundError } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
 
@@ -17,25 +18,25 @@ const createEventSchema = z.object({
   capacity: z.number().int().positive("Capacity must be positive"),
   registrationFeeCents: z.number().int().nonnegative().optional(),
   paymentMethod: z.enum(["STRIPE", "MANUAL_QR", "PKR_MANUAL"]).optional(),
-  pkrPaymentConfig: z.record(z.any()).optional(),
+  pkrPaymentConfig: z.record(z.string(), z.any()).optional(),
   paymentQrImageUrl: z.string().nullable().optional(),
-  organizerId: z.string().uuid().optional(),
-  organizationId: z.string().uuid().optional(),
+  organizerId: uuidString().optional(),
+  organizationId: uuidString().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "REGISTRATION_OPEN", "ONGOING", "COMPLETED"]).optional(),
-  step1Config: z.record(z.any()).optional(),
+  step1Config: z.record(z.string(), z.any()).optional(),
   weightCategories: z.array(z.any()).optional(),
   formatCategory: z.string().optional(),
   eliminationSubFormat: z.string().optional(),
   entryFeePkr: z.number().nonnegative().optional(),
-  awardsConfig: z.record(z.any()).optional(),
-  spectatorGateConfig: z.record(z.any()).optional(),
+  awardsConfig: z.record(z.string(), z.any()).optional(),
+  spectatorGateConfig: z.record(z.string(), z.any()).optional(),
   tableCount: z.number().int().optional(),
   tableAssignmentMode: z.string().optional(),
   tables: z.array(z.any()).optional(),
   assignedRefereeIds: z.array(z.string()).optional(),
   assignedReferees: z.array(z.any()).optional(),
   appliedAthletes: z.array(z.any()).optional(),
-  scheduleMilestones: z.record(z.any()).optional(),
+  scheduleMilestones: z.record(z.string(), z.any()).optional(),
   registrationOpensAt: z.string().optional(),
   registrationClosesAt: z.string().optional(),
   weighInDate: z.string().optional(),
@@ -60,25 +61,25 @@ const editEventSchema = z.object({
   capacity: z.number().int().positive().optional(),
   registrationFeeCents: z.number().int().nonnegative().optional(),
   paymentMethod: z.enum(["STRIPE", "MANUAL_QR", "PKR_MANUAL"]).optional(),
-  pkrPaymentConfig: z.record(z.any()).optional(),
+  pkrPaymentConfig: z.record(z.string(), z.any()).optional(),
   paymentQrImageUrl: z.string().nullable().optional(),
-  organizerId: z.string().uuid().optional(),
-  organizationId: z.string().uuid().optional(),
+  organizerId: uuidString().optional(),
+  organizationId: uuidString().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "REGISTRATION_OPEN", "ONGOING", "COMPLETED"]).optional(),
-  step1Config: z.record(z.any()).optional(),
+  step1Config: z.record(z.string(), z.any()).optional(),
   weightCategories: z.array(z.any()).optional(),
   formatCategory: z.string().optional(),
   eliminationSubFormat: z.string().optional(),
   entryFeePkr: z.number().nonnegative().optional(),
-  awardsConfig: z.record(z.any()).optional(),
-  spectatorGateConfig: z.record(z.any()).optional(),
+  awardsConfig: z.record(z.string(), z.any()).optional(),
+  spectatorGateConfig: z.record(z.string(), z.any()).optional(),
   tableCount: z.number().int().optional(),
   tableAssignmentMode: z.string().optional(),
   tables: z.array(z.any()).optional(),
   assignedRefereeIds: z.array(z.string()).optional(),
   assignedReferees: z.array(z.any()).optional(),
   appliedAthletes: z.array(z.any()).optional(),
-  scheduleMilestones: z.record(z.any()).optional(),
+  scheduleMilestones: z.record(z.string(), z.any()).optional(),
   registrationOpensAt: z.string().optional(),
   registrationClosesAt: z.string().optional(),
   weighInDate: z.string().optional(),
@@ -92,8 +93,8 @@ const editEventSchema = z.object({
 });
 
 const registerAthleteSchema = z.object({
-  eventId: z.string().uuid("Event ID must be a valid UUID"),
-  athleteId: z.string().uuid("Athlete ID must be a valid UUID"),
+  eventId: uuidString("Event ID must be a valid UUID"),
+  athleteId: uuidString("Athlete ID must be a valid UUID"),
   division: z.string().min(2, "Division is required"),
   divisionId: z.string().optional(),
   weightClass: z.string().min(2, "Weight class is required"),
@@ -104,7 +105,7 @@ const registerAthleteSchema = z.object({
 });
 
 const updateMyEventRegistrationSchema = z.object({
-  athleteId: z.string().uuid().optional(),
+  athleteId: uuidString().optional(),
   division: z.string().min(2, "Division is required"),
   divisionId: z.string().optional(),
   weightClass: z.string().min(2, "Weight class is required"),
@@ -114,7 +115,7 @@ const updateMyEventRegistrationSchema = z.object({
 });
 
 const recordWeighInSchema = z.object({
-  registrationId: z.string().uuid("Registration ID must be a valid UUID"),
+  registrationId: uuidString("Registration ID must be a valid UUID"),
   weight: z.number().positive("Weight must be positive")
 });
 
@@ -123,18 +124,18 @@ const verifyProfileQrSchema = z.object({
   qrPayload: z.string().min(1).optional(),
   qrCode: z.string().min(1).optional(),
   accompanyingGuests: z.number().int().min(0).max(20).optional(),
-  matchId: z.string().uuid().optional(),
+  matchId: uuidString().optional(),
 });
 
 const reassignSchema = z.object({
-  registrationId: z.string().uuid("Registration ID must be valid"),
+  registrationId: uuidString("Registration ID must be valid"),
   newDivision: z.string().min(2, "New division must be at least 2 characters").optional(),
   newWeightClass: z.string().min(2, "New weight class is required"),
   newArm: z.enum(["LEFT", "RIGHT", "BOTH"]).optional(),
 });
 
 const createBracketSchema = z.object({
-  eventId: z.string().uuid(),
+  eventId: uuidString(),
   name: z.string().min(3),
   format: z.enum(["SINGLE_ELIMINATION", "DOUBLE_ELIMINATION", "ROUND_ROBIN", "SUPERMATCH", "GROUP_KNOCKOUT"]),
   division: z.string().min(2),
@@ -143,39 +144,39 @@ const createBracketSchema = z.object({
 });
 
 const overrideSeedSchema = z.object({
-  bracketId: z.string().uuid(),
-  athleteId: z.string().uuid(),
+  bracketId: uuidString(),
+  athleteId: uuidString(),
   newPosition: z.number().int().positive()
 });
 
 const createTableSchema = z.object({
-  eventId: z.string().uuid("Event ID must be a valid UUID").optional(),
+  eventId: uuidString("Event ID must be a valid UUID").optional(),
   name: z.string().min(2, "Table name must be at least 2 characters")
 });
 
 const assignRefereeSchema = z.object({
-  matchId: z.string().uuid("Match ID must be a valid UUID"),
-  refereeId: z.string().uuid("Referee ID must be a valid UUID")
+  matchId: uuidString("Match ID must be a valid UUID"),
+  refereeId: uuidString("Referee ID must be a valid UUID")
 });
 
 const callMatchSchema = z.object({
-  matchId: z.string().uuid("Match ID must be a valid UUID"),
-  tableId: z.string().uuid("Table ID must be a valid UUID")
+  matchId: uuidString("Match ID must be a valid UUID"),
+  tableId: uuidString("Table ID must be a valid UUID")
 });
 
 const unassignMatchSchema = z.object({
-  matchId: z.string().uuid("Match ID must be a valid UUID")
+  matchId: uuidString("Match ID must be a valid UUID")
 });
 
 const queueMatchSchema = z.object({
-  tableId: z.string().uuid("Table ID must be a valid UUID"),
-  matchId: z.string().uuid("Match ID must be a valid UUID"),
+  tableId: uuidString("Table ID must be a valid UUID"),
+  matchId: uuidString("Match ID must be a valid UUID"),
   position: z.number().int().positive("Queue position must be a positive integer").optional()
 });
 
 const rebalanceQueueSchema = z.object({
-  matchId: z.string().uuid("Match ID must be a valid UUID"),
-  targetTableId: z.string().uuid("Target table ID must be a valid UUID"),
+  matchId: uuidString("Match ID must be a valid UUID"),
+  targetTableId: uuidString("Target table ID must be a valid UUID"),
   targetPosition: z.number().int().positive("Target queue position must be a positive integer").optional()
 });
 
@@ -195,7 +196,7 @@ const submitResultSchema = z.object({
 
 // Route IDs are PostgreSQL uuid columns; validate the shape before any query so a
 // malformed identifier returns a clean 400 instead of a database 500.
-const eventIdParamSchema = z.string().uuid("Invalid event ID");
+const eventIdParamSchema = uuidString("Invalid event ID");
 
 export class TournamentController {
   // Event Management
@@ -817,7 +818,7 @@ export class TournamentController {
     try {
       const { id, tableId } = req.params;
       const eventId = eventIdParamSchema.parse(id);
-      const parsedTableId = z.string().uuid("Table ID must be a valid UUID").parse(tableId);
+      const parsedTableId = uuidString("Table ID must be a valid UUID").parse(tableId);
       const parsed = verifyProfileQrSchema.parse(req.body ?? {});
       const qrInput = (parsed.profileQrCode ?? parsed.qrPayload ?? parsed.qrCode ?? "").trim();
       if (!qrInput) {

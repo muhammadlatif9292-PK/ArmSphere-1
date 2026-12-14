@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { ChampionshipService } from "../services/championship.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 
 const createTitleSchema = z.object({
   name: z.string().min(5, "Title name must be at least 5 characters"),
@@ -10,18 +11,18 @@ const createTitleSchema = z.object({
 });
 
 const submitChallengeSchema = z.object({
-  titleId: z.string().uuid("Title ID must be a valid UUID"),
-  challengerId: z.string().uuid("Challenger ID must be a valid UUID"),
+  titleId: uuidString("Title ID must be a valid UUID"),
+  challengerId: uuidString("Challenger ID must be a valid UUID"),
 });
 
 const defendTitleSchema = z.object({
-  titleId: z.string().uuid("Title ID must be a valid UUID"),
-  winnerId: z.string().uuid("Winner ID must be a valid UUID"),
-  matchId: z.string().uuid("Match ID must be a valid UUID"),
+  titleId: uuidString("Title ID must be a valid UUID"),
+  winnerId: uuidString("Winner ID must be a valid UUID"),
+  matchId: uuidString("Match ID must be a valid UUID"),
 });
 
 const vacateTitleSchema = z.object({
-  titleId: z.string().uuid("Title ID must be a valid UUID"),
+  titleId: uuidString("Title ID must be a valid UUID"),
   reason: z.enum(["STRIPPED", "VACATED"]).default("VACATED"),
 });
 

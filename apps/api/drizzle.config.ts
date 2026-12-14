@@ -10,7 +10,7 @@ const isInsideApi = process.cwd().replace(/\\/g, "/").endsWith("/apps/api") || p
 export default {
   schema: isInsideApi ? "../../packages/db-schema/index.ts" : "./packages/db-schema/index.ts",
   out: isInsideApi ? "./migrations" : "./apps/api/migrations",
-  driver: "pg",
+  dialect: "postgresql",
   dbCredentials: {
     connectionString,
   },

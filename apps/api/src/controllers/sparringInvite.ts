@@ -1,11 +1,12 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { SparringInviteService } from "../services/sparringInvite.js";
 import { BadRequestError } from "@armsphere/core";
 
 const createSparringInviteSchema = z.object({
-  senderTeamId: z.string().uuid("senderTeamId must be a valid UUID"),
-  recipientTeamId: z.string().uuid("recipientTeamId must be a valid UUID"),
+  senderTeamId: uuidString("senderTeamId must be a valid UUID"),
+  recipientTeamId: uuidString("recipientTeamId must be a valid UUID"),
   scheduledDate: z.string().datetime().optional(),
   location: z.string().max(255).optional(),
   message: z.string().max(2000).optional(),
@@ -13,7 +14,7 @@ const createSparringInviteSchema = z.object({
 
 const respondSparringInviteSchema = z.object({
   action: z.enum(["ACCEPT", "DECLINE"], {
-    errorMap: () => ({ message: "Action must be either ACCEPT or DECLINE" }),
+    error: "Action must be either ACCEPT or DECLINE",
   }),
 });
 
@@ -26,7 +27,7 @@ export class SparringInviteController {
       const parsed = createSparringInviteSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new BadRequestError(
-          parsed.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")
+          parsed.error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")
         );
       }
 
@@ -89,7 +90,7 @@ export class SparringInviteController {
       const parsed = respondSparringInviteSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new BadRequestError(
-          parsed.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")
+          parsed.error.issues.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")
         );
       }
 

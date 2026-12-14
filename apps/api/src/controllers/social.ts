@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { SocialService } from "../services/social.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 import { db } from "../config/db.js";
 import { athleteProfiles } from "@armsphere/db-schema";
@@ -8,7 +9,7 @@ import { eq, and } from "drizzle-orm";
 
 // Validation Schemas
 const followSchema = z.object({
-  followingId: z.string().uuid("Invalid athlete ID to follow"),
+  followingId: uuidString("Invalid athlete ID to follow"),
 });
 
 const createTeamSchema = z.object({
@@ -17,7 +18,7 @@ const createTeamSchema = z.object({
   city: z.string().trim().max(120).nullable().optional(),
   region: z.string().trim().max(120).nullable().optional(),
   foundedAt: z.string().optional(), // ISO string or date
-  clubId: z.string().uuid("Invalid club ID format").nullable().optional(),
+  clubId: uuidString("Invalid club ID format").nullable().optional(),
 });
 
 const updateTeamSchema = z.object({
@@ -26,11 +27,11 @@ const updateTeamSchema = z.object({
   city: z.string().trim().max(120).nullable().optional(),
   region: z.string().trim().max(120).nullable().optional(),
   foundedAt: z.string().nullable().optional(),
-  clubId: z.string().uuid("Invalid club ID format").nullable().optional(),
+  clubId: uuidString("Invalid club ID format").nullable().optional(),
 });
 
 const addMemberSchema = z.object({
-  athleteId: z.string().uuid("Invalid athlete ID format"),
+  athleteId: uuidString("Invalid athlete ID format"),
   role: z.enum(["MEMBER", "CAPTAIN"]).default("MEMBER"),
 });
 
@@ -46,7 +47,7 @@ const paginationSchema = z.object({
 const listTeamsQuerySchema = z.object({
   q: z.string().max(120).optional(),
   search: z.string().max(120).optional(),
-  clubId: z.string().uuid().optional(),
+  clubId: uuidString().optional(),
   limit: z.coerce.number().int().positive().default(50),
   offset: z.coerce.number().int().nonnegative().default(0),
 });

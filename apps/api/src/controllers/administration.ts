@@ -2,14 +2,15 @@ import { Request, Response, NextFunction } from "express";
 import { AdministrationService } from "../services/administration.js";
 import { UserRoleService } from "../services/userRole.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
 
 // Zod schemas for admin operations
 const grantRoleSchema = z.object({
-  userId: z.string().uuid("Invalid user ID"),
+  userId: uuidString("Invalid user ID"),
   role: z.nativeEnum(UserRole),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 const reviewRoleApplicationSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED"]),
@@ -48,7 +49,7 @@ const assignRegionSchema = z.object({
 });
 
 const scoreCorrectionSchema = z.object({
-  winnerId: z.string().uuid("Invalid winner ID format"),
+  winnerId: uuidString("Invalid winner ID format"),
   scoreLine: z.string().min(3, "Invalid score line (e.g. 3-0)"),
   scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
 });
@@ -58,14 +59,14 @@ const voidMatchSchema = z.object({
 });
 
 const manageWeighInSchema = z.object({
-  registrationId: z.string().uuid("Invalid registration ID format"),
+  registrationId: uuidString("Invalid registration ID format"),
   weight: z.number().positive("Weight must be positive"),
   status: z.enum(["PASSED", "FAILED"]),
 });
 
 const titleOperationSchema = z.object({
   action: z.enum(["ASSIGN", "VACATE", "RECALCULATE"]),
-  athleteId: z.string().uuid().optional(),
+  athleteId: uuidString().optional(),
 });
 
 const resolveDisputeSchema = z.object({

@@ -7,7 +7,7 @@ import { z } from "zod";
 const queueActionSchema = z.object({
   idempotencyKey: z.string().min(1, "Idempotency key is required"),
   actionType: z.string().min(1, "Action type is required"),
-  payload: z.record(z.any(), { message: "Payload must be a JSON object" }),
+  payload: z.record(z.string(), z.any(), { error: "Payload must be a JSON object" }),
 });
 
 export class SyncController {

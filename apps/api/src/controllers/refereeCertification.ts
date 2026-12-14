@@ -1,13 +1,14 @@
 import { Request, Response, NextFunction } from "express";
 import { RefereeCertificationService } from "../services/refereeCertification.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 
 const issueCertificationSchema = z.object({
   certificationLevel: z.string().min(1, "Certification level is required"),
   issuedAt: z.string().datetime({ message: "Issued at must be a valid ISO datetime string" }),
   expiresAt: z.string().datetime({ message: "Expires at must be a valid ISO datetime string" }).optional(),
   issuingBody: z.string().min(1, "Issuing body is required"),
-  issuingOrganizationId: z.string().uuid().optional(),
+  issuingOrganizationId: uuidString().optional(),
   notes: z.string().max(1000).optional(),
 });
 

@@ -26,14 +26,14 @@
     "@armsphere/cryptography": "^1.0.0",
     "@armsphere/db-schema": "^1.0.0",
     "@armsphere/types": "^1.0.0",
+    "@aws-sdk/client-s3": "^3.500.0",
+    "@aws-sdk/s3-presigned-post": "^3.500.0",
+    "@aws-sdk/s3-request-presigner": "^3.500.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
-    "drizzle-orm": "^0.30.0",
+    "drizzle-orm": "^0.45.2",
     "express": "^4.18.2",
     "firebase-admin": "^12.0.0",
-    "@aws-sdk/client-s3": "^3.500.0",
-    "@aws-sdk/s3-request-presigner": "^3.500.0",
-    "@aws-sdk/s3-presigned-post": "^3.500.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.11.3",
     "qrcode": "^1.5.3",
@@ -42,8 +42,8 @@
     "stripe": "^22.3.1",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.0",
-    "uuid": "^9.0.1",
-    "zod": "^3.22.4"
+    "uuid": "^11.1.1",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -56,11 +56,11 @@
     "@types/swagger-jsdoc": "^6.0.4",
     "@types/swagger-ui-express": "^4.1.6",
     "@types/uuid": "^9.0.8",
-    "@vitest/coverage-v8": "^1.4.0",
-    "drizzle-kit": "0.20.14",
+    "@vitest/coverage-v8": "^3.2.6",
+    "drizzle-kit": "^0.31.11",
     "supertest": "^6.3.4",
     "tsx": "^4.7.1",
     "typescript": "^5.0.0",
-    "vitest": "^1.4.0"
+    "vitest": "^3.2.6"
   }
 }

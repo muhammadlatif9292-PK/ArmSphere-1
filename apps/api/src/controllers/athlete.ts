@@ -5,6 +5,7 @@ import { env } from "../config/env.js";
 import { MatchService } from "../services/match.js";
 import { MessagingService } from "../services/messaging.js";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { BadRequestError, ForbiddenError } from "@armsphere/core";
 
 // Validation Schemas
@@ -13,7 +14,7 @@ const createProfileSchema = z.object({
   biography: z.string().optional(),
   province: z.string().min(1, "Province is required"),
   city: z.string().min(1, "City is required"),
-  clubId: z.string().uuid().optional(),
+  clubId: uuidString().optional(),
   handedness: z.enum(["LEFT", "RIGHT", "AMBIDEXTROUS"]),
   dominantArm: z.enum(["LEFT", "RIGHT", "AMBIDEXTROUS"]).default("RIGHT"),
   dateOfBirth: z.string().refine((val) => !isNaN(Date.parse(val)), {
@@ -41,7 +42,7 @@ const updateVisibilitySchema = z.object({
 const searchFilterSchema = z.object({
   displayName: z.string().optional(),
   province: z.string().optional(),
-  clubId: z.string().uuid().optional(),
+  clubId: uuidString().optional(),
   weightClass: z.string().optional(),
   gender: z.string().optional(),
   verificationStatus: z.string().optional(),
@@ -71,7 +72,7 @@ const verificationSubmissionSchema = z.object({
 });
 
 const verificationReviewSchema = z.object({
-  athleteId: z.string().uuid("Invalid athlete ID"),
+  athleteId: uuidString("Invalid athlete ID"),
   status: z.enum(["VERIFIED", "REJECTED", "SUSPENDED"]),
   rejectionReason: z.string().optional(),
 });
@@ -99,7 +100,7 @@ const officialBiometricsVerifySchema = z
     armSpan: z.number().min(110).max(260).nullable().optional(),
     forearmCircumference: z.number().min(15).max(70).nullable().optional(),
     bicepCircumference: z.number().min(18).max(80).nullable().optional(),
-    eventId: z.string().uuid().nullable().optional(),
+    eventId: uuidString().nullable().optional(),
   })
   .strict();
 
@@ -118,7 +119,7 @@ const getAthleteMatchesQuerySchema = z.object({
 
 // Route IDs are PostgreSQL uuid columns; validate the shape before any query so a
 // malformed identifier returns a clean 400 instead of a database 500.
-const athleteIdParamSchema = z.string().uuid("Invalid athlete ID");
+const athleteIdParamSchema = uuidString("Invalid athlete ID");
 
 export class AthleteController {
   /**

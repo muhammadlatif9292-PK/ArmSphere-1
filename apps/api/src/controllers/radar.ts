@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { z } from "zod";
+import { uuidString } from '../utils/validators.js';
 import { RadarService, RadarPinType } from "../services/radar.js";
 
 const nearbyQuerySchema = z.object({
@@ -33,7 +34,7 @@ const createBeaconSchema = z.object({
   durationHours: z.number().min(1).max(336).optional(),
 });
 
-const beaconIdParamSchema = z.string().uuid("Invalid radar beacon ID");
+const beaconIdParamSchema = uuidString("Invalid radar beacon ID");
 
 export class RadarController {
   /**
