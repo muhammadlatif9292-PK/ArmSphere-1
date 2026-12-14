@@ -84,6 +84,12 @@ updates:
         versions: [">=10"]
       - dependency-name: "connectivity_plus"
         versions: [">=6"]
+      - dependency-name: "geocoding"
+        versions: [">=4"]
+      - dependency-name: "geolocator"
+        versions: [">=14"]
+      - dependency-name: "permission_handler"
+        versions: [">=13"]
 
   # Keep the CI actions themselves patched
   - package-ecosystem: github-actions
