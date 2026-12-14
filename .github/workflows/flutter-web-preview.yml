@@ -67,7 +67,7 @@ jobs:
           enablement: true
 
       - name: Upload Flutter Web Pages Artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: apps/mobile/build/web
 
