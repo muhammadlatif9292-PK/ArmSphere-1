@@ -1,0 +1,39 @@
+version: 2
+
+updates:
+  # Root npm workspace (api, admin-web, packages)
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Cloudflare gateway (separate lockfile)
+  - package-ecosystem: npm
+    directory: "/infra/armsphere-api-gateway"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+
+  # Keep the Flutter app's dart dependencies fresh
+  - package-ecosystem: pub
+    directory: "/apps/mobile"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+
+  # Keep the CI actions themselves patched
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
