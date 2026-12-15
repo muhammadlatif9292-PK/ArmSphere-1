@@ -371,10 +371,10 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                       dense: true,
                       borderRadius: 16,
                       borderColor: isActive
-                          ? tokens.verifiedJade.withValues(alpha: 0.72)
+                          ? tokens.emerald.withValues(alpha: 0.72)
                           : tokens.cardBorder,
                       edgeAccentColor:
-                          isActive ? tokens.verifiedJade : null,
+                          isActive ? tokens.emerald : null,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 11,
@@ -386,10 +386,9 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                             imageUrl: account.avatarUrl,
                             initial: account.displayName,
                             size: 44,
-                            ringColor: isActive
-                                ? tokens.verifiedJade
+                            borderColor: isActive
+                                ? tokens.emerald
                                 : tokens.primaryAccent,
-                            enableRingGlow: false,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -463,7 +462,7 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                                       fontFamily: AppTheme.fontBody,
                                       fontSize: 11,
                                       color: account.hasSavedSession
-                                          ? tokens.verifiedJade
+                                          ? tokens.emerald
                                           : tokens.textMuted,
                                     ),
                                   ),
@@ -488,11 +487,11 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: tokens.verifiedJade
+                                color: tokens.emerald
                                     .withValues(alpha: 0.16),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: tokens.verifiedJade
+                                  color: tokens.emerald
                                       .withValues(alpha: 0.55),
                                 ),
                               ),
@@ -502,7 +501,7 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                                   Icon(
                                     Icons.check_circle_rounded,
                                     size: 14,
-                                    color: tokens.verifiedJade,
+                                    color: tokens.emerald,
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
@@ -511,7 +510,7 @@ class _AccountSwitcherSheetState extends ConsumerState<AccountSwitcherSheet> {
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
-                                      color: tokens.verifiedJade,
+                                      color: tokens.emerald,
                                     ),
                                   ),
                                 ],
