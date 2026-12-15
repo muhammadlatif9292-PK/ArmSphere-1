@@ -31,3 +31,9 @@ build-artifacts/
 # Python / Scripts
 __pycache__/
 *.pyc
+
+# AI/session debris (never commit)
+_p*.txt
+_p8_logs/
+.aistudio/
+*.patch
