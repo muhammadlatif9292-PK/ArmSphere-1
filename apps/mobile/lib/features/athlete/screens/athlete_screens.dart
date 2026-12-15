@@ -3496,23 +3496,26 @@ class AthleteProfileScreen extends ConsumerWidget {
         toolbarHeight: compactAppBarHeight,
         showBottomBorder: false,
         title: null,
-        leadingWidth: insideRootShell ? 128.0 : 172.0,
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!insideRootShell) ...[
-              const SizedBox(width: 4),
-              const CrystalBackButton(),
-            ] else
-              const SizedBox(width: 14),
-            CrystalHeaderActionPill(
-              key: const ValueKey<String>('passport_qr_pass_pill'),
-              label: 'QR Pass',
-              icon: Icons.qr_code_2_rounded,
-              accentColor: tokens.primaryAccent,
-              onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
-            ),
-          ],
+        leadingWidth: insideRootShell ? 148.0 : 188.0,
+        leading: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!insideRootShell) ...[
+                const SizedBox(width: 4),
+                const CrystalBackButton(),
+              ] else
+                const SizedBox(width: 14),
+              CrystalHeaderActionPill(
+                key: const ValueKey<String>('passport_qr_pass_pill'),
+                label: 'QR Pass',
+                icon: Icons.qr_code_2_rounded,
+                accentColor: tokens.primaryAccent,
+                onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+              ),
+            ],
+          ),
         ),
         actions: [
           CrystalIconPillButton(
