@@ -14,6 +14,9 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
   },
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   server: {
     port: 3000,
     host: '0.0.0.0',
@@ -23,7 +26,22 @@ export default defineConfig({
       process.env.DISABLE_HMR === 'true'
         ? null
         : {
-            ignored: ['**/apps/mobile/**', '**/docs/**', '**/*.mp4'],
+            ignored: [
+              '**/apps/mobile/**',
+              '**/apps/api/**',
+              '**/packages/**',
+              '**/docs/**',
+              '**/handoff/**',
+              '**/infra/**',
+              '**/design around them/**',
+              '**/_p8_logs/**',
+              '**/_p9_logs/**',
+              '**/*.mp4',
+              '**/*.webp',
+              '**/*.png',
+              '**/*.md',
+              '**/*.txt',
+            ],
           },
   },
   preview: {

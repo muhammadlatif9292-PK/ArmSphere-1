@@ -104,8 +104,8 @@ class ElevatedActionCard extends StatelessWidget {
         Padding(
           padding: padding,
           child: DefaultTextStyle.merge(
-            style: const TextStyle(
-              shadows: AppTheme.crystalTextShadows,
+            style: TextStyle(
+              shadows: tokens.adaptiveTextShadows,
             ),
             child: child,
           ),
@@ -131,7 +131,7 @@ class ElevatedActionCard extends StatelessWidget {
           color: effectiveBorderColor,
           width: 1.0,
         ),
-        boxShadow: boxShadow ?? customShadow ?? const [],
+        boxShadow: boxShadow ?? customShadow ?? tokens.cardElevationShadows,
         gradient: gradient ?? tokens.cardGlassGradient,
       ),
       child: ClipRRect(

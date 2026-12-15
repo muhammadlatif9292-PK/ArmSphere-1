@@ -281,6 +281,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageDiscover9x16,
+      backdropMode: MythicBackdropMode.ambient,
       enableEmberVignette: true,
       safeAreaTop: true,
       safeAreaBottom: false,
@@ -404,9 +405,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Container(
               height: 48,
               decoration: BoxDecoration(
-                color: tokens.cardSurface,
+                color: tokens.denseCardSurface,
                 gradient: tokens.cardGlassGradient,
                 borderRadius: searchRadius,
+                boxShadow: tokens.cardElevationShadows,
                 border: Border.all(
                   color: _activeQuery.isNotEmpty
                       ? tokens.primaryAccent.withValues(alpha: 0.72)
@@ -499,8 +501,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: tokens.cardSurface,
+            color: tokens.denseCardSurface,
             shape: BoxShape.circle,
+            boxShadow: tokens.cardElevationShadows,
             border: Border.all(
               color: tokens.cardBorder,
               width: 1.0,
@@ -571,8 +574,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? accent.withValues(alpha: 0.18)
-                    : tokens.cardSurface,
+                    ? Color.alphaBlend(
+                        accent.withValues(alpha: tokens.isLight ? 0.14 : 0.22),
+                        tokens.denseCardSurface,
+                      )
+                    : tokens.denseCardSurface,
                 borderRadius: chipRadius,
                 border: Border.all(
                   color: isSelected ? accent : tokens.cardBorder,
@@ -1689,8 +1695,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       child: Container(
         height: 126,
         decoration: BoxDecoration(
-          color: tokens.cardSurface,
+          color: tokens.denseCardSurface,
           borderRadius: BorderRadius.circular(16),
+          boxShadow: tokens.cardElevationShadows,
           border: Border.all(
             color: tokens.cardBorder,
             width: 1.0,
@@ -1711,16 +1718,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         alignment: item.bgAlignment,
                         excludeFromSemantics: true,
                       ),
-                      DecoratedBox(
+                      const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: const [0.0, 0.50, 1.0],
+                            stops: [0.0, 0.44, 0.78, 1.0],
                             colors: [
-                              tokens.scrimBase.withValues(alpha: 0.08),
-                              tokens.scrimBase.withValues(alpha: 0.34),
-                              tokens.scrimBase.withValues(alpha: 0.88),
+                              Color(0x1F070504),
+                              Color(0x6E070504),
+                              Color(0xCC070504),
+                              Color(0xEB070504),
                             ],
                           ),
                         ),
@@ -1752,12 +1760,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 bottom: 12,
                 child: Text(
                   item.title,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontWeight: FontWeight.w800,
                     fontSize: 14.5,
-                    color: tokens.textPure,
+                    color: Color(0xFFFFFFFF),
                     letterSpacing: -0.1,
+                    shadows: [
+                      Shadow(
+                        color: Color(0xCC000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -2792,9 +2807,10 @@ class _FramedDirectorySection extends StatelessWidget {
     final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: tokens.cardSurface,
+        color: tokens.denseCardSurface,
         gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
+        boxShadow: tokens.cardElevationShadows,
         border: Border.all(color: tokens.cardBorder, width: 1.0),
       ),
       child: Column(
@@ -2819,10 +2835,10 @@ class _FramedDirectorySection extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: tokens.canvas,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: 0.55),
+                        color: accentColor.withValues(alpha: 0.45),
                         width: 1.0,
                       ),
                     ),
@@ -2856,11 +2872,11 @@ class _FramedDirectorySection extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: tokens.canvas,
+                        color: tokens.recessedSurface,
                         borderRadius:
                             BorderRadius.circular(AppTheme.radiusSmall),
                         border: Border.all(
-                          color: accentColor.withValues(alpha: 0.55),
+                          color: accentColor.withValues(alpha: 0.48),
                           width: 1.0,
                         ),
                       ),

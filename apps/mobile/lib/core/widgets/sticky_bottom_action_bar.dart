@@ -1,17 +1,18 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import 'main_shell_screen.dart';
 import 'tactile_press_wrapper.dart';
 
-/// Sticky Bottom Action Bar with Responsive Constraints & Keyboard Avoidance
+/// Sticky Bottom Action Bar with Grounded Surface, Responsive Constraints & Keyboard Avoidance.
 ///
-/// Upgraded to ArmSphere Crystal Glassmorphism Design System:
-/// - Optical BackdropFilter blur (`sigma: 16`) with deep smoked crystal glass substrate.
-/// - Specular top rim reflection highlight.
-/// - Frosted Crystal Glass primary action button with gold specular rim and glow.
-/// - Safe area & MainShell dynamic dock clearance.
+/// Refined for Cinematic Clarity:
+/// - Grounded high-opacity substrate (`tokens.actionBarSurface`) + crisp top
+///   hairline + subtle upward elevation shadow so scrolling content NEVER
+///   visually collides behind the action bar.
+/// - Prestige metallic filled primary CTA button with WCAG-AAA contrast in
+///   both dark (`Forged Mythic` / `Classic Arena`) and light themes.
+/// - Safe area & MainShell dynamic dock clearance (zero BackdropFilter).
 class StickyBottomActionBar extends StatelessWidget {
   final Widget? child;
   final String? primaryActionLabel;
@@ -49,9 +50,11 @@ class StickyBottomActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBorderColor = borderColor ?? const Color(0x38FFFFFF);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final effectiveBgColor = backgroundColor ?? tokens.actionBarSurface;
+    final effectiveBorderColor = borderColor ?? tokens.cardBorder;
 
-    final Widget content = child ?? _buildDefaultContent(context);
+    final Widget content = child ?? _buildDefaultContent(context, tokens);
 
     final isInsideShell = MainShellScope.isInsideShell(context);
     final keyboardOpen = isKeyboardOpen ??
@@ -63,11 +66,18 @@ class StickyBottomActionBar extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: effectiveBgColor,
         border: Border(
           top: BorderSide(color: effectiveBorderColor, width: 1.0),
         ),
-        boxShadow: const [],
+        boxShadow: [
+          BoxShadow(
+            color: (tokens.isLight ? const Color(0xFF3A2D1D) : Colors.black)
+                .withValues(alpha: tokens.isLight ? 0.10 : 0.45),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
       ),
       child: SafeArea(
         top: false,
@@ -89,21 +99,39 @@ class StickyBottomActionBar extends StatelessWidget {
     );
   }
 
-  Widget _buildDefaultContent(BuildContext context) {
+  Widget _buildDefaultContent(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+  ) {
     final bool isEnabled = !isLoading && onPrimaryAction != null;
+    final bool isInteractive = onPrimaryAction != null;
+
+    // Grounded prestige fill for active CTA; calm recessed well when disabled.
+    final Color ctaFill = isInteractive
+        ? tokens.primaryAccent
+        : tokens.recessedSurface;
+    final Color ctaForeground = isInteractive
+        ? (ctaFill.computeLuminance() > 0.34
+            ? const Color(0xFF140E08)
+            : const Color(0xFFFFFFFF))
+        : tokens.textMuted;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (disclaimerText != null) ...[
+        if (disclaimerText != null && disclaimerText!.trim().isNotEmpty) ...[
           Text(
             disclaimerText!,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
               fontFamily: AppTheme.fontBody,
-              fontSize: 11.5,
-              color: AppTheme.textMuted,
-              shadows: AppTheme.crystalTextShadows,
+              fontSize: 12.0,
+              fontWeight: FontWeight.w500,
+              color: tokens.textSecondary,
+              shadows: tokens.adaptiveTextShadows,
             ),
           ),
           const SizedBox(height: 8),
@@ -127,24 +155,43 @@ class StickyBottomActionBar extends StatelessWidget {
                 child: Container(
                   height: 50,
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: isInteractive ? null : ctaFill,
+                    gradient: isInteractive
+                        ? LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              tokens.primaryAccentLight,
+                              tokens.primaryAccent,
+                            ],
+                          )
+                        : null,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: onPrimaryAction == null
-                          ? const Color(0x38FFFFFF)
-                          : const Color(0x73D4AF37),
-                      width: onPrimaryAction == null ? 1.0 : 1.2,
+                      color: isInteractive
+                          ? tokens.primaryAccentLight.withValues(alpha: 0.72)
+                          : tokens.cardBorder,
+                      width: isInteractive ? 1.2 : 1.0,
                     ),
-                    boxShadow: const [],
+                    boxShadow: isInteractive
+                        ? [
+                            BoxShadow(
+                              color: tokens.primaryAccent
+                                  .withValues(alpha: tokens.isLight ? 0.24 : 0.22),
+                              blurRadius: 12,
+                              offset: const Offset(0, 3),
+                            ),
+                          ]
+                        : const [],
                   ),
                   alignment: Alignment.center,
                   child: isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
-                            color: AppTheme.goldPrimary,
+                            color: ctaForeground,
                           ),
                         )
                       : Row(
@@ -154,9 +201,7 @@ class StickyBottomActionBar extends StatelessWidget {
                             if (primaryActionIcon != null) ...[
                               Icon(
                                 primaryActionIcon,
-                                color: onPrimaryAction == null
-                                    ? AppTheme.textMuted
-                                    : AppTheme.goldPrimary,
+                                color: ctaForeground,
                                 size: 18,
                               ),
                               const SizedBox(width: 8),
@@ -168,13 +213,10 @@ class StickyBottomActionBar extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: onPrimaryAction == null
-                                      ? AppTheme.textMuted
-                                      : AppTheme.textPure,
-                                  letterSpacing: 0.5,
-                                  shadows: AppTheme.crystalTextShadows,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                  color: ctaForeground,
+                                  letterSpacing: 0.4,
                                 ),
                               ),
                             ),

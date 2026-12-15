@@ -310,29 +310,20 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final timelineEvents = _resolveTimelineEvents();
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.denseCardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.35),
-          width: 1.2,
+          color: tokens.primaryAccent.withValues(alpha: 0.36),
+          width: 1.1,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.12),
-            blurRadius: 18,
-            spreadRadius: -2,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: tokens.cardElevationShadows,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -348,20 +339,20 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                   Container(
                     padding: const EdgeInsets.all(7),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.18),
+                      color: tokens.primaryAccent.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.5),
+                        color: tokens.primaryAccent.withValues(alpha: 0.45),
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.event_note_rounded,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       size: 18,
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -373,20 +364,20 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 12.5,
                             fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            color: tokens.textPure,
                             letterSpacing: 0.6,
                             height: 1.2,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                           'Official Schedule Milestones',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 10.5,
-                            color: AppTheme.textMuted,
+                            fontFamily: AppTheme.fontBody,
+                            fontSize: 11.0,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ],
@@ -399,20 +390,20 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                       vertical: 4.5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassWell,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                        color: tokens.primaryAccent.withValues(alpha: 0.38),
                       ),
                     ),
                     child: Text(
                       '${timelineEvents.length} ${timelineEvents.length == 1 ? 'Milestone' : 'Milestones'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.goldPrimary,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: tokens.primaryAccent,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -427,17 +418,17 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
                   alignment: Alignment.center,
-                  child: const Column(
+                  child: Column(
                     children: [
-                      Icon(Icons.event_note_rounded, size: 32, color: AppTheme.textMuted),
-                      SizedBox(height: 8),
+                      Icon(Icons.event_note_rounded, size: 32, color: tokens.textMuted),
+                      const SizedBox(height: 8),
                       Text(
                         'Important dates and schedule milestones have not been posted yet.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 11.5,
+                          color: tokens.textSecondary,
                         ),
                       ),
                     ],
@@ -451,7 +442,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                   itemBuilder: (context, index) {
                     final event = timelineEvents[index];
                     final bool isLast = index == timelineEvents.length - 1;
-                    return _buildTimelineNode(timelineEvents, event, index, isLast);
+                    return _buildTimelineNode(tokens, timelineEvents, event, index, isLast);
                   },
                 ),
             ],
@@ -461,9 +452,26 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
     );
   }
 
-  Widget _buildTimelineNode(List<Map<String, dynamic>> allEvents, Map<String, dynamic> event, int index, bool isLast) {
+  Color _resolveThemeAccent(ArmSphereThemeTokens tokens, String status) {
+    switch (status) {
+      case 'COMPLETED':
+        return tokens.semanticEmerald;
+      case 'IN_PROGRESS':
+        return tokens.primaryAccent;
+      default:
+        return tokens.combatSteelBlue;
+    }
+  }
+
+  Widget _buildTimelineNode(
+    ArmSphereThemeTokens tokens,
+    List<Map<String, dynamic>> allEvents,
+    Map<String, dynamic> event,
+    int index,
+    bool isLast,
+  ) {
     final String status = event['status'] as String;
-    final Color accentColor = event['accentColor'] as Color;
+    final Color accentColor = _resolveThemeAccent(tokens, status);
     final bool isCompleted = status == 'COMPLETED';
     final bool isInProgress = status == 'IN_PROGRESS';
 
@@ -480,7 +488,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                 AnimatedBuilder(
                   animation: _pulseAnimation,
                   builder: (context, child) {
-                    final pulseScale = isInProgress ? 1.0 + (0.15 * _pulseAnimation.value) : 1.0;
+                    final pulseScale = isInProgress ? 1.0 + (0.12 * _pulseAnimation.value) : 1.0;
                     return Transform.scale(
                       scale: pulseScale,
                       child: Container(
@@ -488,7 +496,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                         height: 24,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppTheme.obsidianGlassWell,
+                          color: tokens.recessedSurface,
                           border: Border.all(
                             color: accentColor,
                             width: isInProgress ? 2.0 : 1.5,
@@ -496,12 +504,12 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                           boxShadow: isInProgress
                               ? [
                                   BoxShadow(
-                                    color: accentColor.withValues(alpha: 0.45 * _pulseAnimation.value),
+                                    color: accentColor.withValues(alpha: 0.35 * _pulseAnimation.value),
                                     blurRadius: 10,
-                                    spreadRadius: 2,
+                                    spreadRadius: 1,
                                   ),
                                 ]
-                              : [],
+                              : const [],
                         ),
                         child: Center(
                           child: Icon(
@@ -526,8 +534,11 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            accentColor.withValues(alpha: isCompleted ? 0.8 : 0.4),
-                            (allEvents[index + 1]['accentColor'] as Color).withValues(alpha: 0.3),
+                            accentColor.withValues(alpha: isCompleted ? 0.75 : 0.4),
+                            _resolveThemeAccent(
+                              tokens,
+                              allEvents[index + 1]['status'] as String,
+                            ).withValues(alpha: 0.35),
                           ],
                         ),
                       ),
@@ -539,7 +550,7 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
 
           const SizedBox(width: 10),
 
-          // Right Glass Event Card
+          // Right Grounded Event Card
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 12.0),
@@ -557,27 +568,14 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppTheme.obsidianGlassWell,
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: isInProgress
                           ? accentColor
-                          : accentColor.withValues(alpha: isCompleted ? 0.35 : 0.2),
+                          : accentColor.withValues(alpha: isCompleted ? 0.38 : 0.25),
                       width: isInProgress ? 1.4 : 1.0,
                     ),
-                    boxShadow: [
-                      if (isInProgress)
-                        BoxShadow(
-                          color: accentColor.withValues(alpha: 0.2),
-                          blurRadius: 12,
-                          spreadRadius: -1,
-                        ),
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 6,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -592,16 +590,16 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                               event['title'],
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 13,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.textPure,
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
-                          _buildStatusBadge(status, accentColor),
+                          _buildStatusBadge(tokens, status, accentColor),
                         ],
                       ),
 
@@ -636,18 +634,18 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.access_time_rounded,
                                 size: 11,
-                                color: AppTheme.textMuted,
+                                color: tokens.textMuted,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 event['time'],
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontBody,
                                   fontSize: 10.5,
-                                  color: AppTheme.textMuted,
+                                  color: tokens.textSecondary,
                                 ),
                               ),
                             ],
@@ -660,11 +658,11 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
                       // Event Description
                       Text(
                         event['description'],
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10.5,
-                          color: Colors.white70,
-                          height: 1.3,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 11,
+                          color: tokens.textSecondary,
+                          height: 1.35,
                         ),
                       ),
                     ],
@@ -678,27 +676,35 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
     );
   }
 
-  Widget _buildStatusBadge(String status, Color accentColor) {
+  Widget _buildStatusBadge(
+    ArmSphereThemeTokens tokens,
+    String status,
+    Color accentColor,
+  ) {
+    final Color chipBg = Color.alphaBlend(
+      accentColor.withValues(alpha: tokens.isLight ? 0.12 : 0.18),
+      tokens.cardSurface,
+    );
     if (status == 'COMPLETED') {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
         decoration: BoxDecoration(
-          color: const Color(0xFF00E676).withValues(alpha: 0.2),
+          color: chipBg,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF00E676).withValues(alpha: 0.5)),
+          border: Border.all(color: accentColor.withValues(alpha: 0.48)),
         ),
-        child: const Row(
+        child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle_rounded, size: 10, color: Color(0xFF00E676)),
-            SizedBox(width: 3),
+            Icon(Icons.check_circle_rounded, size: 10, color: accentColor),
+            const SizedBox(width: 3),
             Text(
               'PASSED',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
-                fontSize: 8,
+                fontSize: 8.5,
                 fontWeight: FontWeight.w900,
-                color: Color(0xFF00E676),
+                color: accentColor,
               ),
             ),
           ],
@@ -709,26 +715,28 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
         animation: _pulseAnimation,
         builder: (context, child) {
           return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
             decoration: BoxDecoration(
-              color: AppTheme.goldPrimary.withValues(alpha: 0.25),
+              color: chipBg,
               borderRadius: BorderRadius.circular(6),
               border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.6 + (_pulseAnimation.value * 0.4)),
+                color: accentColor.withValues(
+                  alpha: 0.55 + (_pulseAnimation.value * 0.35),
+                ),
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt_rounded, size: 10, color: AppTheme.goldPrimary),
-                SizedBox(width: 3),
+                Icon(Icons.bolt_rounded, size: 10, color: accentColor),
+                const SizedBox(width: 3),
                 Text(
                   'NOW LIVE',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 8,
+                    fontSize: 8.5,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.goldPrimary,
+                    color: accentColor,
                   ),
                 ),
               ],
@@ -738,19 +746,19 @@ class _ImportantDatesTimelineWidgetState extends State<ImportantDatesTimelineWid
       );
     } else {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassWell,
+          color: chipBg,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: Colors.white12),
+          border: Border.all(color: accentColor.withValues(alpha: 0.42)),
         ),
         child: Text(
           'UPCOMING',
           style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
-            fontSize: 8,
+            fontSize: 8.5,
             fontWeight: FontWeight.w800,
-            color: accentColor.withValues(alpha: 0.9),
+            color: accentColor,
           ),
         ),
       );

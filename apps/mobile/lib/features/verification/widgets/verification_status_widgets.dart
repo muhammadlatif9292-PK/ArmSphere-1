@@ -55,6 +55,7 @@ class AthletePassportVerificationCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final statusAsync = ref.watch(verificationStatusProvider);
     final pendingReturnRoute = ref.watch(pendingVerificationReturnRouteProvider);
 
@@ -62,25 +63,26 @@ class AthletePassportVerificationCard extends ConsumerWidget {
       loading: () => Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.denseCardSurface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppTheme.obsidianGlassBorder),
+          boxShadow: tokens.cardElevationShadows,
+          border: Border.all(color: tokens.cardBorder),
         ),
-        child: const Row(
+        child: Row(
           children: [
             SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
               ),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Loading athlete verification status...',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                style: TextStyle(color: tokens.textSecondary, fontSize: 12),
               ),
             ),
           ],
@@ -89,12 +91,14 @@ class AthletePassportVerificationCard extends ConsumerWidget {
       error: (_, __) => _buildCard(
         context: context,
         ref: ref,
+        tokens: tokens,
         status: VerificationStatusSummary.unverified(),
         pendingReturnRoute: pendingReturnRoute,
       ),
       data: (status) => _buildCard(
         context: context,
         ref: ref,
+        tokens: tokens,
         status: status,
         pendingReturnRoute: pendingReturnRoute,
       ),
@@ -104,6 +108,7 @@ class AthletePassportVerificationCard extends ConsumerWidget {
   Widget _buildCard({
     required BuildContext context,
     required WidgetRef ref,
+    required ArmSphereThemeTokens tokens,
     required VerificationStatusSummary status,
     required String? pendingReturnRoute,
   }) {
@@ -111,13 +116,16 @@ class AthletePassportVerificationCard extends ConsumerWidget {
     final bool phoneOk =
         status.phoneVerificationStatus == PhoneVerificationStatus.verified;
     final Color accentColor = eligible
-        ? AppTheme.emerald
+        ? tokens.semanticEmerald
         : (status.identityVerificationStatus ==
                     IdentityVerificationStatus.rejected ||
                 status.identityVerificationStatus ==
                     IdentityVerificationStatus.needsResubmission
-            ? AppTheme.crimson
-            : AppTheme.goldPrimary);
+            ? tokens.combatCrimson
+            : tokens.primaryAccent);
+    final Color buttonForeground = accentColor.computeLuminance() > 0.34
+        ? const Color(0xFF140E08)
+        : const Color(0xFFFFFFFF);
 
     final String primaryCtaLabel;
     if (eligible && pendingReturnRoute != null && pendingReturnRoute.isNotEmpty) {
@@ -141,9 +149,11 @@ class AthletePassportVerificationCard extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.denseCardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accentColor.withValues(alpha: 0.45)),
+        boxShadow: tokens.cardElevationShadows,
+        border: Border.all(color: accentColor.withValues(alpha: 0.42)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,14 +179,14 @@ class AthletePassportVerificationCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'ATHLETE VERIFICATION',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -184,9 +194,9 @@ class AthletePassportVerificationCard extends ConsumerWidget {
                       eligible
                           ? 'Eligible for official events & tournaments'
                           : 'Required only for official events & tournaments',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.textSecondary,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: tokens.textSecondary,
                       ),
                     ),
                   ],
@@ -194,10 +204,10 @@ class AthletePassportVerificationCard extends ConsumerWidget {
               ),
               IconButton(
                 tooltip: 'Privacy & Data Protection',
-                icon: const Icon(
+                icon: Icon(
                   Icons.privacy_tip_outlined,
                   size: 18,
-                  color: AppTheme.textMuted,
+                  color: tokens.textMuted,
                 ),
                 onPressed: () => showVerificationPrivacySheet(context),
               ),
@@ -211,7 +221,8 @@ class AthletePassportVerificationCard extends ConsumerWidget {
                   tierLabel: 'TIER 1 • WHATSAPP',
                   statusText: status.phoneVerificationStatus.displayLabel,
                   subText: status.maskedPhoneNumber ?? 'Not linked',
-                  accentColor: phoneOk ? AppTheme.emerald : AppTheme.goldPrimary,
+                  accentColor:
+                      phoneOk ? tokens.semanticEmerald : tokens.primaryAccent,
                 ),
               ),
               const SizedBox(width: 10),
@@ -222,13 +233,13 @@ class AthletePassportVerificationCard extends ConsumerWidget {
                   subText: status.maskedCnic ?? 'Not submitted',
                   accentColor: status.identityVerificationStatus ==
                           IdentityVerificationStatus.verified
-                      ? AppTheme.emerald
+                      ? tokens.semanticEmerald
                       : (status.identityVerificationStatus ==
                                   IdentityVerificationStatus.rejected ||
                               status.identityVerificationStatus ==
                                   IdentityVerificationStatus.needsResubmission
-                          ? AppTheme.crimson
-                          : AppTheme.goldPrimary),
+                          ? tokens.combatCrimson
+                          : tokens.primaryAccent),
                 ),
               ),
             ],
@@ -244,17 +255,17 @@ class AthletePassportVerificationCard extends ConsumerWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppTheme.crimson.withValues(alpha: 0.12),
+                color: tokens.combatCrimson.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: AppTheme.crimson.withValues(alpha: 0.35),
+                  color: tokens.combatCrimson.withValues(alpha: 0.35),
                 ),
               ),
               child: Text(
                 'Admin Note: ${status.rejectionReason}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: AppTheme.textPure,
+                  color: tokens.textPure,
                   height: 1.35,
                 ),
               ),
@@ -266,7 +277,7 @@ class AthletePassportVerificationCard extends ConsumerWidget {
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: accentColor,
-                foregroundColor: Colors.black,
+                foregroundColor: buttonForeground,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -321,23 +332,24 @@ class _TierStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassWell,
+        color: tokens.recessedSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accentColor.withValues(alpha: 0.35)),
+        border: Border.all(color: accentColor.withValues(alpha: 0.38)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tierLabel,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 9,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textMuted,
+              color: tokens.textMuted,
               letterSpacing: 0.5,
             ),
           ),

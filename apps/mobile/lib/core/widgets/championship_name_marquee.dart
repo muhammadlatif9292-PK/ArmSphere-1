@@ -352,16 +352,19 @@ class _BiometricsHorizontalCarouselState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: (isOfficiallyVerified
-                          ? tokens.semanticEmerald
-                          : tokens.combatSteelBlue)
-                      .withValues(alpha: 0.14),
+                  color: Color.alphaBlend(
+                    (isOfficiallyVerified
+                            ? tokens.semanticEmerald
+                            : tokens.combatSteelBlue)
+                        .withValues(alpha: 0.14),
+                    tokens.recessedSurface,
+                  ),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: (isOfficiallyVerified
                             ? tokens.semanticEmerald
                             : tokens.combatSteelBlue)
-                        .withValues(alpha: 0.42),
+                        .withValues(alpha: 0.44),
                   ),
                 ),
                 child: Row(
@@ -402,10 +405,13 @@ class _BiometricsHorizontalCarouselState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: tokens.primaryAccent.withValues(alpha: 0.14),
+                    color: Color.alphaBlend(
+                      tokens.primaryAccent.withValues(alpha: 0.14),
+                      tokens.recessedSurface,
+                    ),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: tokens.primaryAccent.withValues(alpha: 0.42),
+                      color: tokens.primaryAccent.withValues(alpha: 0.44),
                     ),
                   ),
                   child: Row(
@@ -579,9 +585,10 @@ class _BiometricCarouselCard extends StatelessWidget {
     final cardContent = Container(
       width: cardWidth,
       decoration: BoxDecoration(
-        color: tokens.cardSurface,
+        color: tokens.denseCardSurface,
         gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(16),
+        boxShadow: tokens.cardElevationShadows,
         border: Border.all(
           color: tokens.isForgedMythic
               ? tokens.cardBorder
@@ -679,7 +686,7 @@ class _BiometricCarouselCard extends StatelessWidget {
                                     fontFeatures: const [
                                       FontFeature.tabularFigures()
                                     ],
-                                    shadows: AppTheme.crystalTextShadows,
+                                    shadows: tokens.adaptiveTextShadows,
                                   ),
                                 ),
                                 if (spec.unit != null) ...[

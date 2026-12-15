@@ -26,23 +26,23 @@ class AppTheme {
   /// Ultimate dark canvas void background (#090705) - Deepest architectural foundation.
   static const Color voidBackground = mythicCanvas;
 
-  /// Forged crystal smoked-glass card fill (#0C0805 @ 46%) - Warm volcanic ember-obsidian.
-  static const Color forgedCard = Color(0x750C0805);
+  /// Forged roasted-charcoal card fill (#140E0A @ 78%) - Warm volcanic obsidian.
+  static const Color forgedCard = Color(0xC7140E0A);
 
-  /// Dense legibility obsidian card fill (#0E0A07 @ 76%) for dense forms & busy bright zones.
-  static const Color forgedDenseCard = Color(0xC20E0A07);
+  /// Dense legibility obsidian card fill (#16100C @ 88%) for dense forms & busy bright zones.
+  static const Color forgedDenseCard = Color(0xE016100C);
 
   /// Backward-compatible alias for forgedCard.
   static const Color forgedCardSurface = forgedCard;
 
-  /// Forged card molten champagne-gold outer border (#F5D27F @ 36%).
-  static const Color forgedCardBorder = Color(0x5CF5D27F);
+  /// Forged card brushed warm-gold outer border (#E6C274 @ 28%).
+  static const Color forgedCardBorder = Color(0x47E6C274);
 
-  /// Forged card warm golden top specular catchlight (#F5D27F @ 50%).
-  static const Color forgedCardTopHairline = Color(0x80F5D27F);
+  /// Forged card warm golden top specular catchlight (#EAD090 @ 36%).
+  static const Color forgedCardTopHairline = Color(0x5CEAD090);
 
-  /// Forged roasted obsidian modal / sheet surface (#0E0A07 @ 94%).
-  static const Color forgedModalSurface = Color(0xF00E0A07);
+  /// Forged roasted obsidian modal / sheet surface (#120D09 @ 96%).
+  static const Color forgedModalSurface = Color(0xF5120D09);
 
   /// Restrained warm ember accent (#2A180D) - Used sparingly in active capsules & subtle vignettes.
   static const Color warmEmber = Color(0xFF2A180D);
@@ -51,16 +51,16 @@ class AppTheme {
   static const Color emberWash = Color(0x882A180D);
 
   /// Forged 5-tab floating navigation capsule tokens (zero BackdropFilter).
-  static const Color forgedNavCapsule = Color(0xCC0C0806);
-  static const Color forgedNavBorder = Color(0x47D4AF5A);
-  static const Color forgedNavTopHairline = Color(0x5CF5D27F);
-  static const Color forgedNavActiveFill = Color(0x47D4AF5A);
+  static const Color forgedNavCapsule = Color(0xEB100B08);
+  static const Color forgedNavBorder = Color(0x52D4AF5A);
+  static const Color forgedNavTopHairline = Color(0x61F5D27F);
+  static const Color forgedNavActiveFill = Color(0x3DD4AF5A);
   static const Color forgedNavActiveBorder = mythicGoldLight;
   static const Color forgedNavActiveIcon = Color(0xFFFFE4A0);
-  static const Color forgedNavInactiveIcon = Color(0xFFE7DFD3);
+  static const Color forgedNavInactiveIcon = Color(0xFFD8CFC2);
 
-  /// Forged sub-screen AppBar smoked obsidian surface (~72% #090705, zero BackdropFilter).
-  static const Color forgedAppBarSurface = Color(0xB8090705);
+  /// Forged sub-screen AppBar smoked obsidian surface (~86% #0B0806, zero BackdropFilter).
+  static const Color forgedAppBarSurface = Color(0xDB0B0806);
 
   /// Viewport base background (#050507) - Pure neutral jet-obsidian substrate (zero navy tint).
   static const Color background = Color(0xFF050507);
@@ -138,21 +138,21 @@ class AppTheme {
   /// Canonical G6 backdrop scrim (70% black = 0xB3000000).
   static const Color overlayG6Barrier = Color(0xB3000000);
 
-  /// Canonical scrimmed dark obsidian glass card fill (~50% pure obsidian) for
-  /// legible multi-row data cards & containers without flat opaque slate buildup.
-  static const Color scrimmedCardSurface = Color(0x80060608);
+  /// Canonical scrimmed dark obsidian glass card fill (~78% #140E0A) for
+  /// legible multi-row data cards & containers with crisp background separation.
+  static const Color scrimmedCardSurface = Color(0xC7140E0A);
 
-  /// Sleek translucent obsidian glass card base (~50% #060608).
-  static const Color obsidianGlassCard = Color(0x80060608);
+  /// Grounded obsidian glass card base (~80% #120D0A).
+  static const Color obsidianGlassCard = Color(0xCC120D0A);
 
-  /// Deep frosted obsidian glass header/dialog/dropdown substrate (~88% #070709).
-  static const Color obsidianGlassHeader = Color(0xE0070709);
+  /// Deep frosted obsidian glass header/dialog/dropdown substrate (~92% #0B0908).
+  static const Color obsidianGlassHeader = Color(0xEB0B0908);
 
-  /// Recessed translucent obsidian well for inner tiles, inputs & stat pods (~30% #050507).
-  static const Color obsidianGlassWell = Color(0x4D050507);
+  /// Recessed obsidian well for inner tiles, inputs & stat pods (~85% #0E0A07).
+  static const Color obsidianGlassWell = Color(0xD90E0A07);
 
-  /// Subtle translucent white hairline border (14% white).
-  static const Color obsidianGlassBorder = Color(0x24FFFFFF);
+  /// Subtle translucent hairline border (18% white).
+  static const Color obsidianGlassBorder = Color(0x2EFFFFFF);
 
   /// Teams & Clubs gold border/outline token (45% Champagne Gold #D4AF5A).
   static const Color goldOutline = Color(0x73D4AF5A);
@@ -381,14 +381,14 @@ class AppTheme {
   /// Pure white (#FFFFFF) - Ultra-high emphasis numeric displays & headings.
   static const Color textPure = Color(0xFFFFFFFF);
 
-  /// High-emphasis primary text (#F4F7FA) - 17.5:1 contrast against void.
-  static const Color textPrimary = Color(0xFFF4F7FA);
+  /// High-emphasis primary text (#F7F2EA) - Warm alabaster white.
+  static const Color textPrimary = Color(0xFFF7F2EA);
 
-  /// Medium-emphasis secondary text (#AAB3BE) - Cool silver-grey.
-  static const Color textSecondary = Color(0xFFAAB3BE);
+  /// Medium-emphasis secondary text (#CFC5B6) - High-readability warm silver-stone.
+  static const Color textSecondary = Color(0xFFCFC5B6);
 
-  /// Muted metadata & caption text (#7E8996) - Desaturated steel-grey.
-  static const Color textMuted = Color(0xFF7E8996);
+  /// Muted metadata & caption text (#A89C8E) - WCAG-AA verified warm parchment ash.
+  static const Color textMuted = Color(0xFFA89C8E);
 
   // ---------------------------------------------------------------------------
   // 5. Shimmer & Atmospheric Background Constants
@@ -642,7 +642,7 @@ class AppTheme {
     ],
   );
 
-  /// Crystal Optical Glass Card Box Decoration (28% pure obsidian tint, crisp glass border).
+  /// Grounded Optical Glass Card Box Decoration (warm charcoal tint, crisp edge & soft shadow).
   static BoxDecoration machinedTitaniumDecoration({
     double radius = 18.0,
     Color? borderColor,
@@ -651,46 +651,50 @@ class AppTheme {
     Color? accentGlow,
   }) {
     return BoxDecoration(
-      color: customBackground ?? const Color(0x4704060B),
+      color: customBackground ?? forgedCard,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ??
             (accentGlow != null
-                ? accentGlow.withValues(alpha: 0.5)
-                : const Color(0x38FFFFFF)),
+                ? accentGlow.withValues(alpha: 0.45)
+                : const Color(0x2EFFFFFF)),
         width: 1.0,
       ),
       boxShadow: customShadow ??
-          (accentGlow != null
-              ? [
-                  BoxShadow(
-                    color: accentGlow.withValues(alpha: 0.15),
-                    blurRadius: 16,
-                    spreadRadius: -2,
-                  )
-                ]
-              : const []),
+          [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.34),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+            if (accentGlow != null)
+              BoxShadow(
+                color: accentGlow.withValues(alpha: 0.12),
+                blurRadius: 14,
+                spreadRadius: -2,
+              ),
+          ],
     );
   }
 
-  /// Crystal Optical Glass Box Decoration for compact cards & controls.
+  /// Grounded Optical Glass Box Decoration for compact cards & controls.
   static BoxDecoration brushedSteelDecoration({
     double radius = 14.0,
     Color? borderColor,
     List<BoxShadow>? customShadow,
   }) {
     return BoxDecoration(
-      color: const Color(0x4704060B),
+      color: obsidianGlassWell,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        color: borderColor ?? const Color(0x26FFFFFF),
+        color: borderColor ?? const Color(0x2EFFFFFF),
         width: 1.0,
       ),
-      boxShadow: const [],
+      boxShadow: customShadow ?? const [],
     );
   }
 
-  /// Crystal Optical Glass Outer Card Box Decoration.
+  /// Grounded Optical Glass Outer Card Box Decoration.
   static BoxDecoration smokedGlassDecoration({
     double radius = 18.0,
     double? borderRadius,
@@ -700,28 +704,36 @@ class AppTheme {
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: surfaceColor ?? const Color(0x4704060B),
+      color: surfaceColor ?? forgedCard,
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
-        color: borderColor ?? const Color(0x38FFFFFF),
+        color: borderColor ?? const Color(0x30FFFFFF),
         width: 1.0,
       ),
-      boxShadow: const [],
+      boxShadow: customShadow ??
+          [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.32),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
     );
   }
 
-  /// Crystal Optical Glass Inner Well Decoration (`radius: 14`, `1px #26FFFFFF` border).
+  /// Grounded Inner Well Decoration (`radius: 14`, `1px` crisp rim).
   static BoxDecoration recessedObsidianWellDecoration({
     double radius = 14.0,
     double? borderRadius,
     Color? borderColor,
+    Color? backgroundColor,
   }) {
     final effectiveRadius = borderRadius ?? radius;
     return BoxDecoration(
-      color: const Color(0x4704060B),
+      color: backgroundColor ?? obsidianGlassWell,
       borderRadius: BorderRadius.circular(effectiveRadius),
       border: Border.all(
-        color: borderColor ?? const Color(0x26FFFFFF),
+        color: borderColor ?? const Color(0x2EFFFFFF),
         width: 1.0,
       ),
       boxShadow: const [],
@@ -771,168 +783,205 @@ class AppTheme {
   /// [ArmSphereThemeTokens] attached as a [ThemeExtension].
   static ThemeData get darkTheme => themeFor(kDefaultArmSphereVisualTheme);
 
+  /// Independently calibrated warm-stone Light Theme with [ArmSphereThemeTokens.lightArena]
+  /// attached as a [ThemeExtension].
+  static ThemeData get lightTheme => themeFor(
+        kDefaultArmSphereVisualTheme,
+        brightness: Brightness.light,
+      );
+
   /// Builds the full Material 3 [ThemeData] for [visualTheme]
-  /// (`classicArena` or `forgedMythic`), attaching [ArmSphereThemeTokens] as the
-  /// canonical dynamic token source of truth.
-  static ThemeData themeFor(ArmSphereVisualTheme visualTheme) {
-    final tokens = ArmSphereThemeTokens.forTheme(visualTheme);
+  /// (`classicArena` or `forgedMythic`) and [brightness], attaching
+  /// [ArmSphereThemeTokens] as the canonical dynamic token source of truth.
+  static ThemeData themeFor(
+    ArmSphereVisualTheme visualTheme, {
+    Brightness brightness = Brightness.dark,
+  }) {
+    final tokens = ArmSphereThemeTokens.forTheme(
+      visualTheme,
+      brightness: brightness,
+    );
+    final bool isLight = tokens.isLight;
     final Color accentPrimary = tokens.primaryAccent;
     final Color modalFill = tokens.modalSurface;
     final Color canvasFill = tokens.canvas;
-    final Color accentBorder = accentPrimary.withValues(alpha: 0.45);
+    final Color accentBorder = accentPrimary.withValues(alpha: isLight ? 0.42 : 0.45);
     final Color accentTrack = accentPrimary.withValues(alpha: 0.16);
+    final List<Shadow>? textShadows = tokens.adaptiveTextShadows;
+    final Color dividerTint = isLight ? tokens.cardBorder : const Color(0x26FFFFFF);
+
+    final ColorScheme colorScheme = isLight
+        ? ColorScheme.light(
+            surface: modalFill,
+            surfaceContainerLowest: canvasFill,
+            surfaceContainerLow: tokens.cardSurface,
+            surfaceContainer: modalFill,
+            surfaceContainerHigh: tokens.denseCardSurface,
+            surfaceContainerHighest: tokens.recessedSurface,
+            primary: accentPrimary,
+            secondary: tokens.primaryAccentLight,
+            error: tokens.combatCrimson,
+            onSurface: tokens.textPrimary,
+            onSurfaceVariant: tokens.textSecondary,
+            onPrimary: const Color(0xFFFFFFFF),
+            onSecondary: const Color(0xFFFFFFFF),
+            onError: const Color(0xFFFFFFFF),
+            outline: tokens.cardBorder,
+            outlineVariant: tokens.cardBorderBottom,
+          )
+        : ColorScheme.dark(
+            surface: modalFill,
+            surfaceContainerLowest: canvasFill,
+            surfaceContainerLow: tokens.cardSurface,
+            surfaceContainer: modalFill,
+            surfaceContainerHigh: tokens.denseCardSurface,
+            surfaceContainerHighest: tokens.appBarSurface,
+            primary: accentPrimary,
+            secondary: tokens.primaryAccentLight,
+            error: error,
+            onSurface: tokens.textPure,
+            onSurfaceVariant: tokens.textSecondary,
+            onPrimary: canvasFill,
+            onSecondary: canvasFill,
+            onError: tokens.textPure,
+            outline: tokens.cardBorder,
+            outlineVariant: overlayG6Border,
+          );
 
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: brightness,
       extensions: <ThemeExtension<dynamic>>[tokens],
       scaffoldBackgroundColor: canvasFill,
       canvasColor: modalFill,
       primaryColor: accentPrimary,
-      colorScheme: ColorScheme.dark(
-        surface: modalFill,
-        surfaceContainerLowest: canvasFill,
-        surfaceContainerLow: tokens.cardSurface,
-        surfaceContainer: modalFill,
-        surfaceContainerHigh: tokens.cardSurface,
-        surfaceContainerHighest: tokens.appBarSurface,
-        primary: accentPrimary,
-        secondary: tokens.primaryAccentLight,
-        error: error,
-        onSurface: tokens.textPure,
-        onSurfaceVariant: tokens.textSecondary,
-        onPrimary: canvasFill,
-        onSecondary: canvasFill,
-        onError: tokens.textPure,
-        outline: tokens.cardBorder,
-        outlineVariant: overlayG6Border,
-      ),
+      colorScheme: colorScheme,
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: accentPrimary,
         circularTrackColor: accentTrack,
         linearTrackColor: accentTrack,
       ),
-      dividerColor: const Color(0x22FFFFFF),
-      dividerTheme: const DividerThemeData(
-        color: Color(0x22FFFFFF),
+      dividerColor: dividerTint,
+      dividerTheme: DividerThemeData(
+        color: dividerTint,
         thickness: 1.0,
         space: 1.0,
       ),
-      textTheme: const TextTheme(
+      textTheme: TextTheme(
         displayLarge: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.bold,
           fontSize: 32.0,
-          color: textPrimary,
+          color: tokens.textPrimary,
           letterSpacing: -0.5,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         displayMedium: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.bold,
           fontSize: 28.0,
-          color: textPrimary,
+          color: tokens.textPrimary,
           letterSpacing: -0.5,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         displaySmall: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.bold,
           fontSize: 24.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         headlineLarge: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.w700,
           fontSize: 22.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         headlineMedium: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.w600,
           fontSize: 20.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         headlineSmall: TextStyle(
           fontFamily: fontDisplay,
           fontWeight: FontWeight.w600,
           fontSize: 18.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         titleLarge: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w600,
           fontSize: 16.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         titleMedium: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w500,
           fontSize: 15.0,
-          color: textPrimary,
-          shadows: crystalTextShadows,
+          color: tokens.textPrimary,
+          shadows: textShadows,
         ),
         titleSmall: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w500,
           fontSize: 13.0,
-          color: textSecondary,
-          shadows: crystalTextShadows,
+          color: tokens.textSecondary,
+          shadows: textShadows,
         ),
         bodyLarge: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.normal,
           fontSize: 16.0,
-          color: textPrimary,
+          color: tokens.textPrimary,
           height: 1.5,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         bodyMedium: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.normal,
           fontSize: 14.0,
-          color: textSecondary,
+          color: tokens.textSecondary,
           height: 1.4,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         bodySmall: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.normal,
           fontSize: 12.0,
-          color: textMuted,
+          color: tokens.textMuted,
           height: 1.3,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         labelLarge: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w600,
           fontSize: 14.0,
-          color: textPrimary,
+          color: tokens.textPrimary,
           letterSpacing: 0.1,
-          shadows: crystalTextShadows,
+          shadows: textShadows,
         ),
         labelMedium: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.w500,
           fontSize: 12.0,
-          color: textSecondary,
-          shadows: crystalTextShadows,
+          color: tokens.textSecondary,
+          shadows: textShadows,
         ),
         labelSmall: TextStyle(
           fontFamily: fontBody,
           fontWeight: FontWeight.normal,
           fontSize: 11.0,
-          color: textMuted,
-          shadows: crystalTextShadows,
+          color: tokens.textMuted,
+          shadows: textShadows,
         ),
       ),
       cardTheme: CardThemeData(
-        color: Colors.transparent,
+        color: tokens.cardSurface,
         surfaceTintColor: Colors.transparent,
         shadowColor: Colors.transparent,
         elevation: 0,

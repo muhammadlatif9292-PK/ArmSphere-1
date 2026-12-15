@@ -155,6 +155,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
     final hasRulebookUrl = rulebookUrl != null;
 
     return ForgedSurfaceCard(
+      dense: true,
       padding: const EdgeInsets.all(16.0),
       borderRadius: 20,
       borderColor: tokens.primaryAccent.withValues(alpha: 0.35),
@@ -250,7 +251,7 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
 
               return Container(
                 decoration: BoxDecoration(
-                  color: tokens.canvas.withValues(alpha: 0.72),
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: isExpanded ? accent : tokens.cardBorder,

@@ -747,81 +747,116 @@ class _MainShellScreenState extends State<MainShellScreen> {
             _stepBackTab();
           }
         },
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light.copyWith(
-            statusBarColor: Colors.transparent,
-            statusBarIconBrightness: Brightness.light,
-            statusBarBrightness: Brightness.dark,
-            systemNavigationBarColor: ArmSphereThemeTokens.of(context).canvas,
-            systemNavigationBarIconBrightness: Brightness.light,
-          ),
-          child: Scaffold(
-            backgroundColor: ArmSphereThemeTokens.of(context).canvas,
-            extendBody: true,
-            resizeToAvoidBottomInset: false,
-            body: NotificationListener<ScrollNotification>(
-              onNotification: _handleScrollNotification,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AmbientParticleBackground(
-                    tabIndex: effectiveTabIndex,
-                    isAdminMode: isAdminMode,
+        child: Builder(
+          builder: (shellContext) {
+            final shellTokens = ArmSphereThemeTokens.of(shellContext);
+            final bool isLight = shellTokens.isLight;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: isLight
+                  ? SystemUiOverlayStyle.dark.copyWith(
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness: Brightness.dark,
+                      statusBarBrightness: Brightness.light,
+                      systemNavigationBarColor: shellTokens.canvas,
+                      systemNavigationBarIconBrightness: Brightness.dark,
+                    )
+                  : SystemUiOverlayStyle.light.copyWith(
+                      statusBarColor: Colors.transparent,
+                      statusBarIconBrightness: Brightness.light,
+                      statusBarBrightness: Brightness.dark,
+                      systemNavigationBarColor: shellTokens.canvas,
+                      systemNavigationBarIconBrightness: Brightness.light,
+                    ),
+              child: Scaffold(
+                backgroundColor: shellTokens.canvas,
+                extendBody: true,
+                resizeToAvoidBottomInset: false,
+                body: NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AmbientParticleBackground(
+                        tabIndex: effectiveTabIndex,
+                        isAdminMode: isAdminMode,
+                      ),
+                      widget.navigationShell,
+                    ],
                   ),
-                  widget.navigationShell,
-                ],
-              ),
-            ),
-          bottomNavigationBar: !isRootTab
-              ? null
-              : IgnorePointer(
-                  ignoring: !showDock,
-                  child: AnimatedSlide(
-                    key: const ValueKey('crystal_floating_nav_slide'),
-                    offset: showDock ? Offset.zero : const Offset(0.0, 1.35),
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    child: AnimatedOpacity(
-                      key: const ValueKey('crystal_floating_nav_opacity'),
-                      opacity: showDock ? 1.0 : 0.0,
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      child: SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            18,
-                            0,
-                            18,
-                            kFloatingDockBottomMargin,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: Builder(
-                              builder: (dockContext) {
-                                final tokens =
-                                    ArmSphereThemeTokens.of(dockContext);
-                                return Container(
-                                  key: const ValueKey(
-                                      'crystal_floating_nav_dock'),
-                                  height: kFloatingDockHeight,
-                                  decoration: BoxDecoration(
-                                    color: tokens.navCapsuleFill,
-                                    borderRadius: BorderRadius.circular(28),
-                                    border: Border.all(
-                                      color: tokens.navCapsuleBorder,
-                                      width: 1.0,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0x88000000),
-                                        blurRadius: 18,
-                                        offset: Offset(0, 8),
-                                      ),
-                                    ],
+                ),
+                bottomNavigationBar: !isRootTab
+                    ? null
+                    : IgnorePointer(
+                        ignoring: !showDock,
+                        child: AnimatedSlide(
+                          key: const ValueKey('crystal_floating_nav_slide'),
+                          offset: showDock ? Offset.zero : const Offset(0.0, 1.35),
+                          duration: const Duration(milliseconds: 240),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedOpacity(
+                            key: const ValueKey('crystal_floating_nav_opacity'),
+                            opacity: showDock ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0.0, 0.45, 1.0],
+                                  colors: [
+                                    shellTokens.scrimBase.withValues(alpha: 0.0),
+                                    shellTokens.scrimBase
+                                        .withValues(alpha: isLight ? 0.65 : 0.52),
+                                    shellTokens.scrimBase
+                                        .withValues(alpha: isLight ? 0.90 : 0.80),
+                                  ],
+                                ),
+                              ),
+                              child: SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    18,
+                                    4,
+                                    18,
+                                    kFloatingDockBottomMargin,
                                   ),
-                                  child: Stack(
-                                    children: [
+                                  child: Builder(
+                                    builder: (dockContext) {
+                                      final tokens =
+                                          ArmSphereThemeTokens.of(dockContext);
+                                      return Container(
+                                        key: const ValueKey(
+                                            'crystal_floating_nav_dock'),
+                                        height: kFloatingDockHeight,
+                                        decoration: BoxDecoration(
+                                          color: tokens.navCapsuleFill,
+                                          borderRadius:
+                                              BorderRadius.circular(28),
+                                          border: Border.all(
+                                            color: tokens.navCapsuleBorder,
+                                            width: 1.0,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: (tokens.isLight
+                                                      ? const Color(0xFF3A2D1D)
+                                                      : Colors.black)
+                                                  .withValues(
+                                                alpha:
+                                                    tokens.isLight ? 0.14 : 0.58,
+                                              ),
+                                              blurRadius: 20,
+                                              offset: const Offset(0, 8),
+                                            ),
+                                          ],
+                                        ),
+                                        child: ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(27),
+                                          child: Stack(
+                                            children: [
                                       // Subtle top metallic hairline along the capsule crown
                                       Positioned(
                                         top: 0,
@@ -939,17 +974,20 @@ class _MainShellScreenState extends State<MainShellScreen> {
                                   ),
                                 ],
                               ),
-                            );
-                              },
+                            ),
+                          );
+                                    },
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
+              ),
+            );
+          },
         ),
-      ),
       ),
     );
   }
@@ -1006,13 +1044,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   color: isSelected
                       ? tokens.navActiveIcon
                       : tokens.navInactiveIcon,
-                  shadows: const [
-                    Shadow(
-                      color: Color(0xB3000000),
-                      blurRadius: 4,
-                      offset: Offset(0, 1),
-                    ),
-                  ],
+                  shadows: tokens.adaptiveTextShadows,
                 ),
               ),
               const SizedBox(height: 3),
@@ -1029,15 +1061,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
                           isSelected ? FontWeight.w700 : FontWeight.w600,
                       letterSpacing: 0.3,
                       color: isSelected
-                          ? tokens.textPure
+                          ? (tokens.isLight ? tokens.navActiveIcon : tokens.textPure)
                           : tokens.navInactiveIcon,
-                      shadows: const [
-                        Shadow(
-                          color: Color(0xB3000000),
-                          blurRadius: 4,
-                          offset: Offset(0, 1),
-                        ),
-                      ],
+                      shadows: tokens.adaptiveTextShadows,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

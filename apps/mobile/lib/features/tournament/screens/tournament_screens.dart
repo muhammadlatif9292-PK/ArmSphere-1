@@ -1008,7 +1008,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
+      backdropMode: MythicBackdropMode.hero,
       extendBodyBehindAppBar: true,
+      extendBody: false,
       enableEmberVignette: true,
       body: CustomScrollView(
         slivers: [
@@ -1101,11 +1103,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         gradient: LinearGradient(
                                           begin: Alignment.topCenter,
                                           end: Alignment.bottomCenter,
-                                          stops: const [0.0, 0.48, 1.0],
+                                          stops: const [0.0, 0.45, 1.0],
                                           colors: [
-                                            tokens.scrimBase.withValues(alpha: 0.16),
-                                            tokens.scrimBase.withValues(alpha: 0.36),
-                                            tokens.scrimBase.withValues(alpha: 0.90),
+                                            const Color(0xFF090705).withValues(alpha: 0.24),
+                                            const Color(0xFF090705).withValues(alpha: 0.56),
+                                            const Color(0xFF090705).withValues(alpha: 0.92),
                                           ],
                                         ),
                                       ),
@@ -1138,32 +1140,32 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                                   vertical: 3,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: tokens.canvas.withValues(alpha: 0.72),
+                                                  color: const Color(0xD90E0A07),
                                                   borderRadius: BorderRadius.circular(
                                                     AppTheme.radiusSmall,
                                                   ),
                                                   border: Border.all(
-                                                    color: tokens.primaryAccent
-                                                        .withValues(alpha: 0.50),
+                                                    color: const Color(0xFFD4AF5A)
+                                                        .withValues(alpha: 0.65),
                                                     width: 1.0,
                                                   ),
                                                 ),
                                                 child: Row(
                                                   mainAxisSize: MainAxisSize.min,
                                                   children: [
-                                                    Icon(
+                                                    const Icon(
                                                       Icons.timer_outlined,
                                                       size: 12,
-                                                      color: tokens.primaryAccent,
+                                                      color: Color(0xFFF2CE7E),
                                                     ),
                                                     const SizedBox(width: 4),
                                                     TabularMetricText(
                                                       countdownText,
-                                                      style: TextStyle(
+                                                      style: const TextStyle(
                                                         fontFamily: 'Space Grotesk',
                                                         fontSize: 11,
                                                         fontWeight: FontWeight.w700,
-                                                        color: tokens.primaryAccentLight,
+                                                        color: Color(0xFFF2CE7E),
                                                       ),
                                                     ),
                                                   ],
@@ -1175,13 +1177,13 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         StaticSafeNameText(
                                           eventTitle,
                                           maxLines: 2,
-                                          style: TextStyle(
+                                          style: const TextStyle(
                                             fontFamily: 'Space Grotesk',
                                             fontSize: 22,
                                             fontWeight: FontWeight.w800,
-                                            color: tokens.textPure,
+                                            color: Colors.white,
                                             letterSpacing: -0.4,
-                                            shadows: const [
+                                            shadows: [
                                               Shadow(
                                                 color: Colors.black,
                                                 blurRadius: 8,
@@ -1194,10 +1196,10 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                           const SizedBox(height: 4),
                                           Row(
                                             children: [
-                                              Icon(
+                                              const Icon(
                                                 Icons.location_on,
                                                 size: 14,
-                                                color: tokens.primaryAccent,
+                                                color: Color(0xFFF2CE7E),
                                               ),
                                               const SizedBox(width: 4),
                                               Expanded(
@@ -1205,9 +1207,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                                   location,
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(
+                                                  style: const TextStyle(
                                                     fontSize: 13,
-                                                    color: tokens.textSecondary,
+                                                    color: Color(0xFFE7DFD3),
                                                     fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
@@ -1262,7 +1264,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         fontWeight: FontWeight.w800,
                                         color: tokens.textPure,
                                         letterSpacing: -0.2,
-                                        shadows: AppTheme.crystalTextShadows,
+                                        shadows: tokens.adaptiveTextShadows,
                                       ),
                                     ),
                                   ),
@@ -1289,11 +1291,12 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                       Container(
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: tokens.cardSurface,
+                          color: tokens.denseCardSurface,
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: tokens.primaryAccent.withValues(alpha: 0.4),
+                            color: tokens.primaryAccent.withValues(alpha: 0.40),
                           ),
+                          boxShadow: tokens.cardElevationShadows,
                         ),
                         child: Row(
                           children: [
@@ -1417,7 +1420,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
                       if (_activeAthleteTab == 1) ...[
                         _buildAthleteReadOnlyMatchupsAndPodiumTab(context, event),
-                        const SizedBox(height: 96),
+                        const SizedBox(height: 36),
                       ] else ...[
                         // 2. Weight & Division Tactical Filter Tray (Cat N)
                         _buildCategoryFilterTray(event),
@@ -1603,22 +1606,23 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
                         // 4. Event Description Card (if available)
                         if ((event['description']?.toString() ?? '').isNotEmpty) ...[
-                          ElevatedActionCard(
+                          ForgedSurfaceCard(
+                            dense: true,
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
-                                    Icon(Icons.info_outline, size: 16, color: AppTheme.goldPrimary),
-                                    SizedBox(width: 8),
+                                    Icon(Icons.info_outline, size: 16, color: tokens.primaryAccent),
+                                    const SizedBox(width: 8),
                                     Text(
                                       'Event Overview',
                                       style: TextStyle(
                                         fontFamily: 'Space Grotesk',
                                         fontWeight: FontWeight.w700,
                                         fontSize: 14,
-                                        color: AppTheme.textPrimary,
+                                        color: tokens.textPrimary,
                                       ),
                                     ),
                                   ],
@@ -1626,10 +1630,10 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 const SizedBox(height: 10),
                                 Text(
                                   event['description'].toString(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     height: 1.6,
-                                    color: AppTheme.textSecondary,
+                                    color: tokens.textSecondary,
                                   ),
                                 ),
                               ],
@@ -1642,7 +1646,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         // 3. Organizer / Operations Console Access (strictly gated by Invariant 1 & 2)
                         if (canOperate) ...[
                           ElevatedActionCard(
-                            borderColor: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                            borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
                             onTap: () {
                               HapticFeedback.selectionClick();
                               context.push('/tournament/${widget.tournamentId}/operations');
@@ -1653,14 +1657,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
-                                    color: Colors.transparent,
+                                    color: tokens.recessedSurface,
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                                    border: Border.all(
+                                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                      width: 1.0,
+                                    ),
                                   ),
-                                  child: const Icon(Icons.admin_panel_settings_outlined, color: AppTheme.goldPrimary, size: 22),
+                                  child: Icon(Icons.admin_panel_settings_outlined, color: tokens.primaryAccent, size: 22),
                                 ),
                                 const SizedBox(width: 14),
-                                const Expanded(
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
@@ -1670,18 +1677,18 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                           fontFamily: 'Space Grotesk',
                                           fontWeight: FontWeight.w700,
                                           fontSize: 14,
-                                          color: AppTheme.textPrimary,
+                                          color: tokens.textPrimary,
                                         ),
                                       ),
-                                      SizedBox(height: 2),
+                                      const SizedBox(height: 2),
                                       Text(
                                         'Weigh-ins, bracket seeds & scorekeeping',
-                                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                                        style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const Icon(Icons.chevron_right, color: AppTheme.textMuted, size: 20),
+                                Icon(Icons.chevron_right, color: tokens.textMuted, size: 20),
                               ],
                             ),
                           ),
@@ -1691,7 +1698,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         // Championship Awards Ceremony Card (Canary 10)
                         if (status == 'COMPLETED') ...[
                           ElevatedActionCard(
-                            borderColor: AppTheme.goldPrimary,
+                            borderColor: tokens.primaryAccent,
                             onTap: () {
                               HapticFeedback.selectionClick();
                               context.push('/tournament/${widget.tournamentId}/awards');
@@ -1702,14 +1709,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
-                                    color: Colors.transparent,
+                                    color: tokens.recessedSurface,
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                                    border: Border.all(
+                                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                      width: 1.0,
+                                    ),
                                   ),
-                                  child: const Icon(Icons.workspace_premium_rounded, color: AppTheme.goldPrimary, size: 24),
+                                  child: Icon(Icons.workspace_premium_rounded, color: tokens.primaryAccent, size: 24),
                                 ),
                                 const SizedBox(width: 14),
-                                const Expanded(
+                                Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
@@ -1719,18 +1729,18 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                           fontFamily: 'Space Grotesk',
                                           fontWeight: FontWeight.w700,
                                           fontSize: 14,
-                                          color: AppTheme.textPrimary,
+                                          color: tokens.textPrimary,
                                         ),
                                       ),
-                                      SizedBox(height: 2),
+                                      const SizedBox(height: 2),
                                       Text(
                                         'Official gold, silver & bronze medalist ceremony',
-                                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                                        style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const Icon(Icons.chevron_right, color: AppTheme.goldPrimary, size: 20),
+                                Icon(Icons.chevron_right, color: tokens.primaryAccent, size: 20),
                               ],
                             ),
                           ),
@@ -1868,8 +1878,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           const SizedBox(height: 16),
                         ],
 
-                        // Extra bottom padding to avoid sticky bar occlusion
-                        const SizedBox(height: 96),
+                        // Comfortable breathing room above grounded non-overlapping StickyBottomActionBar
+                        const SizedBox(height: 36),
                       ],
                     ],
                   ),
@@ -1878,7 +1888,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             ],
       ),
       bottomNavigationBar: StickyBottomActionBar(
-        disclaimerText: _formatActiveRegistrationSummary(activeRegistration),
+        disclaimerText: activeRegistration == null
+            ? null
+            : (weighInQrEligible
+                ? 'Update division, arm, or entry details before lock'
+                : _formatActiveRegistrationSummary(activeRegistration)),
         primaryActionLabel: canRegister
             ? (activeRegistration != null
                 ? 'Update Division'
@@ -2064,33 +2078,33 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       defaultPrize: 'Bronze Medal',
     );
 
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0x7A101520), Color(0x59060910)],
-        ),
+        color: tokens.denseCardSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+          color: tokens.primaryAccent.withValues(alpha: 0.45),
         ),
+        boxShadow: tokens.cardElevationShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.emoji_events_rounded,
-                  size: 16, color: AppTheme.goldPrimary),
+              Icon(Icons.emoji_events_rounded,
+                  size: 16, color: tokens.primaryAccent),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'DIVISIONS & CHAMPIONSHIP PURSE (PKR)',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontWeight: FontWeight.w900,
                     fontSize: 12,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2108,30 +2122,30 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassWell,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                        color: tokens.primaryAccent.withValues(alpha: 0.45),
                       ),
                     ),
                     child: Text(
                       (div['label'] ?? '').toString(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
               ],
             )
           else
-            const Text(
+            Text(
               'Official divisions configured by tournament host.',
               style: TextStyle(
                 fontSize: 12,
-                color: AppTheme.textSecondary,
+                color: tokens.textSecondary,
               ),
             ),
           const SizedBox(height: 12),
@@ -2141,7 +2155,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 child: _buildPursePod(
                   medal: '1ST GOLD',
                   prize: firstPrize,
-                  color: const Color(0xFFD4AF37),
+                  color: tokens.primaryAccent,
                 ),
               ),
               const SizedBox(width: 8),
@@ -2149,7 +2163,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 child: _buildPursePod(
                   medal: '2ND SILVER',
                   prize: secondPrize,
-                  color: const Color(0xFFE2E8F0),
+                  color: tokens.isLight
+                      ? const Color(0xFF64748B)
+                      : const Color(0xFFE2E8F0),
                 ),
               ),
               const SizedBox(width: 8),
@@ -2157,7 +2173,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 child: _buildPursePod(
                   medal: '3RD BRONZE',
                   prize: thirdPrize,
-                  color: const Color(0xFFCD7F32),
+                  color: tokens.isLight
+                      ? const Color(0xFF9A5B20)
+                      : const Color(0xFFCD7F32),
                 ),
               ),
             ],
@@ -2172,10 +2190,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     required String prize,
     required Color color,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(9),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassWell,
+        color: tokens.recessedSurface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: color.withValues(alpha: 0.55)),
       ),
@@ -2196,11 +2215,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             prize,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary,
+              color: tokens.textPrimary,
             ),
           ),
         ],
@@ -2253,6 +2272,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
           (m['winnerName'] ?? '').toString().isNotEmpty;
     }).toList();
 
+    final tokens = ArmSphereThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2260,23 +2280,22 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
         Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xA6282010), Color(0x73100E09)],
-            ),
+            color: tokens.denseCardSurface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: AppTheme.goldPrimary.withValues(alpha: 0.7),
-              width: 1.3,
+              color: tokens.primaryAccent.withValues(alpha: 0.65),
+              width: 1.2,
             ),
+            boxShadow: tokens.cardElevationShadows,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(Icons.emoji_events_rounded,
-                      color: AppTheme.goldPrimary, size: 20),
-                  SizedBox(width: 8),
+                      color: tokens.primaryAccent, size: 20),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'LIVE PODIUM & CHAMPIONSHIP WINNERS',
@@ -2284,22 +2303,22 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         fontFamily: AppTheme.fontDisplay,
                         fontWeight: FontWeight.w900,
                         fontSize: 12.5,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         letterSpacing: 0.5,
                       ),
                     ),
                   ),
                   StatusChip(
                     label: 'BROADCAST VIEW',
-                    color: AppTheme.emerald,
+                    color: tokens.semanticEmerald,
                   ),
                 ],
               ),
               const SizedBox(height: 10),
               if (completedFinals.isEmpty)
-                const Text(
+                Text(
                   '1st Gold, 2nd Silver & 3rd Bronze podium winners appear automatically as division finals complete.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                 )
               else
                 for (int i = 0; i < completedFinals.take(3).length; i++)
@@ -2313,9 +2332,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.18),
+                            color: tokens.primaryAccent.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppTheme.goldPrimary),
+                            border: Border.all(color: tokens.primaryAccent),
                           ),
                           child: Text(
                             i == 0
@@ -2323,11 +2342,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                 : i == 1
                                     ? '2ND SILVER'
                                     : '3RD BRONZE',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w900,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                             ),
                           ),
                         ),
@@ -2335,11 +2354,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         Expanded(
                           child: Text(
                             '${completedFinals[i]['categoryLabel'] ?? 'Division'} • ${completedFinals[i]['winnerName']}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.textPrimary,
+                              color: tokens.textPrimary,
                             ),
                           ),
                         ),
@@ -2361,11 +2380,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     selected: _selectedMatchupCategoryFilter == cat,
-                    selectedColor: AppTheme.goldPrimary.withValues(alpha: 0.22),
+                    selectedColor: tokens.primaryAccent.withValues(alpha: 0.22),
+                    backgroundColor: tokens.denseCardSurface,
                     label: Text(
                       cat,
-                      style: const TextStyle(
-                          fontSize: 11.5, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: _selectedMatchupCategoryFilter == cat
+                            ? tokens.primaryAccent
+                            : tokens.textPrimary,
+                      ),
                     ),
                     onSelected: (_) =>
                         setState(() => _selectedMatchupCategoryFilter = cat),
@@ -2384,11 +2409,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     selected: _selectedMatchupRoundFilter == r,
-                    selectedColor: AppTheme.emerald.withValues(alpha: 0.22),
+                    selectedColor: tokens.semanticEmerald.withValues(alpha: 0.22),
+                    backgroundColor: tokens.denseCardSurface,
                     label: Text(
                       r == 0 ? 'All Rounds' : 'Round $r',
-                      style: const TextStyle(
-                          fontSize: 11, fontWeight: FontWeight.w800),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: _selectedMatchupRoundFilter == r
+                            ? tokens.semanticEmerald
+                            : tokens.textPrimary,
+                      ),
                     ),
                     onSelected: (_) =>
                         setState(() => _selectedMatchupRoundFilter = r),
@@ -2414,15 +2445,14 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 return Container(
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0x7A101520), Color(0x59060910)],
-                    ),
+                    color: tokens.denseCardSurface,
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
                       color: isDone
-                          ? AppTheme.emerald.withValues(alpha: 0.55)
-                          : AppTheme.goldPrimary.withValues(alpha: 0.35),
+                          ? tokens.semanticEmerald.withValues(alpha: 0.55)
+                          : tokens.primaryAccent.withValues(alpha: 0.35),
                     ),
+                    boxShadow: tokens.cardElevationShadows,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -2431,29 +2461,29 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         children: [
                           StatusChip(
                             label: 'TABLE ${m['tableNumber'] ?? 1}',
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                             icon: Icons.table_restaurant_rounded,
                           ),
                           const SizedBox(width: 6),
                           StatusChip(
                             label: 'ROUND ${m['roundNumber'] ?? 1}',
-                            color: AppTheme.cyan,
+                            color: tokens.combatSteelBlue,
                           ),
                           const Spacer(),
                           StatusChip(
                             label: status,
-                            color: isDone ? AppTheme.emerald : AppTheme.warning,
+                            color: isDone ? tokens.semanticEmerald : tokens.semanticAmber,
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(
                         (m['categoryLabel'] ?? 'Open Division').toString(),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -2463,11 +2493,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             child: Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                color: AppTheme.obsidianGlassWell,
+                                color: tokens.recessedSurface,
                                 borderRadius: BorderRadius.circular(10),
-                                border: const Border(
+                                border: Border(
                                   left: BorderSide(
-                                    color: Color(0xFFE23B3B),
+                                    color: tokens.combatCrimson,
                                     width: 3.0,
                                   ),
                                 ),
@@ -2479,11 +2509,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     (m['player1Name'] ?? 'Athlete 1').toString(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13.5,
-                                      color: AppTheme.textPrimary,
+                                      color: tokens.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
@@ -2494,23 +2524,23 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
                                       color: p1Losses == 0
-                                          ? AppTheme.emerald
-                                          : AppTheme.warning,
+                                          ? tokens.semanticEmerald
+                                          : tokens.semanticAmber,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Text(
                               'VS',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 11.5,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ),
@@ -2518,11 +2548,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             child: Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                color: AppTheme.obsidianGlassWell,
+                                color: tokens.recessedSurface,
                                 borderRadius: BorderRadius.circular(10),
-                                border: const Border(
+                                border: Border(
                                   right: BorderSide(
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     width: 3.0,
                                   ),
                                 ),
@@ -2535,11 +2565,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.right,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontWeight: FontWeight.w900,
                                       fontSize: 13.5,
-                                      color: AppTheme.textPrimary,
+                                      color: tokens.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(height: 3),
@@ -2550,8 +2580,8 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
                                       color: p2Losses == 0
-                                          ? AppTheme.emerald
-                                          : AppTheme.warning,
+                                          ? tokens.semanticEmerald
+                                          : tokens.semanticAmber,
                                     ),
                                   ),
                                 ],
@@ -2566,21 +2596,21 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                            color: AppTheme.emerald.withValues(alpha: 0.14),
+                            color: tokens.semanticEmerald.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.emoji_events_rounded,
-                                  size: 15, color: AppTheme.emerald),
+                              Icon(Icons.emoji_events_rounded,
+                                  size: 15, color: tokens.semanticEmerald),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   'Winner: ${m['winnerName']} (${m['scoreLine'] ?? 'Official Result'})',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.emerald,
+                                    color: tokens.semanticEmerald,
                                   ),
                                 ),
                               ),
@@ -2657,6 +2687,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   }
 
   Widget _buildCategoryFilterTray(Map<String, dynamic> event) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final chips = _resolveDynamicFilterChips(event);
     final effectiveSelected =
         chips.contains(_selectedCategory) ? _selectedCategory : 'ALL';
@@ -2666,17 +2697,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           children: [
-            Icon(Icons.tune, size: 14, color: AppTheme.goldPrimary),
-            SizedBox(width: 6),
+            Icon(Icons.tune, size: 14, color: tokens.primaryAccent),
+            const SizedBox(width: 6),
             Text(
               'Weight & Division Filter',
               style: TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textSecondary,
+                color: tokens.textSecondary,
               ),
             ),
           ],
@@ -2701,10 +2732,17 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   curve: Curves.easeOutCubic,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: isSelected
+                        ? Color.alphaBlend(
+                            tokens.primaryAccent.withValues(alpha: 0.16),
+                            tokens.denseCardSurface,
+                          )
+                        : tokens.denseCardSurface,
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                     border: Border.all(
-                      color: isSelected ? const Color(0x73D4AF37) : const Color(0x2EFFFFFF),
+                      color: isSelected
+                          ? tokens.primaryAccent.withValues(alpha: 0.72)
+                          : tokens.cardBorder,
                       width: isSelected ? 1.2 : 1.0,
                     ),
                   ),
@@ -2716,7 +2754,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         fontSize: 12,
                         fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isSelected ? AppTheme.goldPrimary : const Color(0xFFCBD5E1),
+                        color: isSelected ? tokens.primaryAccent : tokens.textPrimary,
                         letterSpacing: 0.3,
                       ),
                     ),
@@ -2731,6 +2769,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   }
 
   Widget _buildLiveArenaTables(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final liveTablesAsync = ref.watch(eventLiveArenaTablesProvider(widget.tournamentId));
 
     return liveTablesAsync.when(
@@ -2743,17 +2782,18 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             Container(
               height: 110,
               decoration: BoxDecoration(
-                color: Colors.transparent,
+                color: tokens.denseCardSurface,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                border: Border.all(color: tokens.cardBorder, width: 1.0),
+                boxShadow: tokens.cardElevationShadows,
               ),
-              child: const Center(
+              child: Center(
                 child: SizedBox(
                   width: 24,
                   height: 24,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                   ),
                 ),
               ),
@@ -2770,23 +2810,24 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.transparent,
+                color: tokens.denseCardSurface,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                border: Border.all(color: tokens.cardBorder, width: 1.0),
+                boxShadow: tokens.cardElevationShadows,
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.error_outline, color: AppTheme.error, size: 20),
+                  Icon(Icons.error_outline, color: tokens.combatCrimson, size: 20),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Could not load live arena tables',
-                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                     ),
                   ),
                   TextButton(
                     onPressed: () => ref.invalidate(eventLiveArenaTablesProvider(widget.tournamentId)),
-                    child: const Text('Retry', style: TextStyle(color: AppTheme.goldPrimary, fontSize: 12)),
+                    child: Text('Retry', style: TextStyle(color: tokens.primaryAccent, fontSize: 12)),
                   ),
                 ],
               ),
@@ -2815,30 +2856,31 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
               if (tables.isEmpty) ...[
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                  padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: tokens.denseCardSurface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                    border: Border.all(color: tokens.cardBorder, width: 1.0),
+                    boxShadow: tokens.cardElevationShadows,
                   ),
                   child: Column(
                     children: [
-                      Icon(Icons.sports_kabaddi, size: 36, color: AppTheme.textMuted.withValues(alpha: 0.5)),
+                      Icon(Icons.sports_kabaddi, size: 34, color: tokens.textMuted.withValues(alpha: 0.7)),
                       const SizedBox(height: 10),
-                      const Text(
+                      Text(
                         'No Live Arena Tables Active',
                         style: TextStyle(
                           fontFamily: 'Space Grotesk',
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Arena tables will appear here once matches are called to the table.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                       ),
                     ],
                   ),
@@ -2848,28 +2890,29 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: tokens.denseCardSurface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                    border: Border.all(color: tokens.cardBorder, width: 1.0),
+                    boxShadow: tokens.cardElevationShadows,
                   ),
                   child: Column(
                     children: [
-                      Icon(Icons.tune, size: 32, color: AppTheme.textMuted.withValues(alpha: 0.5)),
+                      Icon(Icons.tune, size: 32, color: tokens.textMuted.withValues(alpha: 0.7)),
                       const SizedBox(height: 10),
                       Text(
                         'No Live Tables in $_selectedCategory',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Space Grotesk',
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Select "ALL" to view active tables across all divisions.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                        style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                       ),
                     ],
                   ),
@@ -2900,8 +2943,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   }
 
   Widget _buildArenaTableHeader({required int? activeCount, bool isLoading = false}) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final hasActive = (activeCount ?? 0) > 0;
-    final badgeColor = hasActive ? AppTheme.verifiedEmerald : AppTheme.textMuted;
+    final badgeColor = hasActive ? tokens.semanticEmerald : tokens.textSecondary;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2909,7 +2953,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
         Flexible(
           child: Row(
             children: [
-              const Icon(Icons.sports_kabaddi, size: 16, color: AppTheme.goldPrimary),
+              Icon(Icons.sports_kabaddi, size: 16, color: tokens.primaryAccent),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -2920,7 +2964,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                     fontFamily: 'Space Grotesk',
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
               ),
@@ -2928,9 +2972,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
           ),
         ),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
-            color: Colors.transparent,
+            color: tokens.recessedSurface,
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             border: Border.all(
               color: badgeColor.withValues(alpha: 0.45),
@@ -2989,15 +3033,16 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   }
 
   Color _resolveArenaStatusColor(String status) {
+    final tokens = ArmSphereThemeTokens.of(context);
     switch (status.toUpperCase()) {
       case 'IN BOUT':
-        return AppTheme.verifiedEmerald;
+        return tokens.semanticEmerald;
       case 'ON DECK':
-        return AppTheme.goldLight; // Soft Gold
+        return tokens.primaryAccentLight;
       case 'READY':
-        return AppTheme.goldPrimary; // Gold
+        return tokens.primaryAccent;
       default:
-        return AppTheme.textMuted;
+        return tokens.textSecondary;
     }
   }
 
@@ -3014,6 +3059,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     required String blueCornerCountry,
     required bool isLive,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final semanticLabel = '$tableNumber, $stageName, $status, $weightClass. Red corner: $redCornerName. Blue corner: $blueCornerName.';
     return Semantics(
       label: semanticLabel,
@@ -3023,173 +3069,178 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
           HapticFeedback.selectionClick();
           context.push('/tournament/${widget.tournamentId}/brackets');
         },
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isLive ? const Color(0x6610B981) : const Color(0x38FFFFFF),
-            width: isLive ? 1.2 : 1.0,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: tokens.denseCardSurface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isLive
+                  ? tokens.semanticEmerald.withValues(alpha: 0.55)
+                  : tokens.cardBorder,
+              width: isLive ? 1.2 : 1.0,
+            ),
+            boxShadow: tokens.cardElevationShadows,
           ),
-          boxShadow: const [],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                        border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
-                      ),
-                      child: Text(
-                        tableNumber,
-                        style: const TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.goldPrimary,
-                          letterSpacing: 0.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: tokens.recessedSurface,
+                          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                          border: Border.all(
+                            color: tokens.primaryAccent.withValues(alpha: 0.50),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Text(
+                          tableNumber,
+                          style: TextStyle(
+                            fontFamily: 'Space Grotesk',
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: tokens.primaryAccent,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      stageName,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textMuted,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    border: Border.all(color: statusColor.withValues(alpha: 0.55), width: 1.0),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isLive) ...[
-                        const Icon(Icons.circle, size: 6, color: AppTheme.verifiedEmerald),
-                        const SizedBox(width: 4),
-                      ],
+                      const SizedBox(width: 8),
                       Text(
-                        status,
+                        stageName,
                         style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: statusColor,
-                          letterSpacing: 0.5,
+                          fontSize: 12,
+                          color: tokens.textSecondary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              weightClass,
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.competitionCrimson,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          redCornerCountry.isNotEmpty
-                              ? '$redCornerName ($redCornerCountry)'
-                              : redCornerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSecondary,
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: tokens.recessedSurface,
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      border: Border.all(color: statusColor.withValues(alpha: 0.55), width: 1.0),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isLive) ...[
+                          Icon(Icons.circle, size: 6, color: tokens.semanticEmerald),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          status,
+                          style: TextStyle(
+                            fontFamily: 'Space Grotesk',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: statusColor,
+                            letterSpacing: 0.5,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 8),
-                  child: Text(
-                    'VS',
-                    style: TextStyle(
-                      fontFamily: 'Space Grotesk',
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textMuted,
+                      ],
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                weightClass,
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPrimary,
                 ),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.electricCyan,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          blueCornerCountry.isNotEmpty
-                              ? '$blueCornerName ($blueCornerCountry)'
-                              : blueCornerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppTheme.textSecondary,
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: tokens.combatCrimson,
+                            shape: BoxShape.circle,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            redCornerCountry.isNotEmpty
+                                ? '$redCornerName ($redCornerCountry)'
+                                : redCornerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(Icons.chevron_right, size: 16, color: AppTheme.textMuted),
-              ],
-            ),
-          ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      'VS',
+                      style: TextStyle(
+                        fontFamily: 'Space Grotesk',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: tokens.combatSteelBlue,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            blueCornerCountry.isNotEmpty
+                                ? '$blueCornerName ($blueCornerCountry)'
+                                : blueCornerName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, size: 16, color: tokens.textMuted),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }

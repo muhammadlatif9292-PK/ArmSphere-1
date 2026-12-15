@@ -85,6 +85,7 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
             color: effectiveBg,
             gradient: tokens.cardGlassGradient,
             borderRadius: radius,
+            boxShadow: tokens.cardElevationShadows,
             border: useMoltenGradientRim
                 ? null
                 : Border.all(
@@ -138,14 +139,8 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
                         ? widget.padding.add(const EdgeInsets.only(left: 3.0))
                         : widget.padding,
                     child: DefaultTextStyle.merge(
-                      style: const TextStyle(
-                        shadows: <Shadow>[
-                          Shadow(
-                            color: Color(0x8A000000),
-                            blurRadius: 3.0,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
+                      style: TextStyle(
+                        shadows: tokens.adaptiveTextShadows,
                       ),
                       child: widget.child,
                     ),

@@ -12,8 +12,9 @@ enum StatusType {
 
 /// Standardized StatusChip
 ///
-/// Grounded in `docs/design/09_COMPONENT_SYSTEM.md` Section 2.3 and `39_DESIGN_DEBT_MAP.md`.
-/// Enforces WCAG AA compliant semantic colors with compact 8dp radii.
+/// Grounded in `docs/design/09_COMPONENT_SYSTEM.md` Section 2.3 and refined
+/// with theme-aware tinted substrates so semantic status labels remain crisp
+/// over dramatic championship artwork in both dark and light themes.
 class StatusChip extends StatelessWidget {
   final String label;
   final StatusType type;
@@ -49,58 +50,55 @@ class StatusChip extends StatelessWidget {
   const StatusChip.live({super.key, required this.label, this.color, this.icon, this.onTap})
       : type = StatusType.live;
 
-  Color _getForegroundColor() {
+  Color _getForegroundColor(ArmSphereThemeTokens tokens) {
     if (color != null) return color!;
     switch (type) {
       case StatusType.success:
-        return AppTheme.verifiedEmerald;
+        return tokens.semanticEmerald;
       case StatusType.warning:
-        return AppTheme.championshipGold;
+        return tokens.primaryAccent;
       case StatusType.error:
-        return AppTheme.competitionCrimson;
-      case StatusType.info:
-        return AppTheme.electricCyan;
-      case StatusType.neutral:
-        return AppTheme.textSecondary;
       case StatusType.live:
-        return AppTheme.competitionCrimson;
+        return tokens.combatCrimson;
+      case StatusType.info:
+        return tokens.combatSteelBlue;
+      case StatusType.neutral:
+        return tokens.textSecondary;
     }
   }
 
-  Color _getBackgroundColor() {
-    return Colors.transparent;
+  Color _getBackgroundColor(ArmSphereThemeTokens tokens, Color fgColor) {
+    final double tintAlpha = tokens.isLight ? 0.12 : 0.16;
+    if (type == StatusType.neutral && color == null) {
+      return tokens.recessedSurface;
+    }
+    return Color.alphaBlend(
+      fgColor.withValues(alpha: tintAlpha),
+      tokens.recessedSurface,
+    );
   }
 
-  Color _getBorderColor() {
-    if (color != null) return color!.withValues(alpha: 0.45);
-    switch (type) {
-      case StatusType.success:
-        return const Color(0x6610B981);
-      case StatusType.warning:
-        return const Color(0x73D4AF37);
-      case StatusType.error:
-      case StatusType.live:
-        return const Color(0x80E23B3B);
-      case StatusType.info:
-        return const Color(0x6638BDF8);
-      case StatusType.neutral:
-        return const Color(0x38FFFFFF);
+  Color _getBorderColor(ArmSphereThemeTokens tokens, Color fgColor) {
+    if (type == StatusType.neutral && color == null) {
+      return tokens.cardBorder;
     }
+    return fgColor.withValues(alpha: tokens.isLight ? 0.36 : 0.50);
   }
 
   @override
   Widget build(BuildContext context) {
-    final fgColor = _getForegroundColor();
-    final borderColor = _getBorderColor();
+    final tokens = ArmSphereThemeTokens.of(context);
+    final fgColor = _getForegroundColor(tokens);
+    final bgColor = _getBackgroundColor(tokens, fgColor);
+    final borderColor = _getBorderColor(tokens, fgColor);
     final isLive = type == StatusType.live;
 
     Widget chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.5),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: bgColor,
         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
         border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: const [],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -111,9 +109,9 @@ class StatusChip extends StatelessWidget {
               width: 6.0,
               height: 6.0,
               margin: const EdgeInsets.only(right: 5.0),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppTheme.competitionCrimson,
+                color: tokens.combatCrimson,
               ),
             ),
           ] else if (icon != null) ...[
@@ -131,7 +129,7 @@ class StatusChip extends StatelessWidget {
                 fontSize: 10.0,
                 color: fgColor,
                 letterSpacing: 0.6,
-                shadows: AppTheme.crystalTextShadows,
+                shadows: tokens.adaptiveTextShadows,
               ),
             ),
           ),
@@ -161,18 +159,21 @@ class ArmIndicatorPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isRightArm ? AppTheme.electricCyan : AppTheme.championshipGold;
-    final borderColor =
-        isRightArm ? const Color(0x6638BDF8) : const Color(0x73D4AF37);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final color = isRightArm ? tokens.combatSteelBlue : tokens.primaryAccent;
+    final bgColor = Color.alphaBlend(
+      color.withValues(alpha: tokens.isLight ? 0.12 : 0.16),
+      tokens.recessedSurface,
+    );
+    final borderColor = color.withValues(alpha: tokens.isLight ? 0.36 : 0.50);
     final label = isRightArm ? 'RIGHT ARM' : 'LEFT ARM';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.5),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: bgColor,
         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
         border: Border.all(color: borderColor, width: 1.0),
-        boxShadow: const [],
       ),
       child: Text(
         label,
@@ -182,7 +183,7 @@ class ArmIndicatorPill extends StatelessWidget {
           fontSize: 9.5,
           color: color,
           letterSpacing: 0.6,
-          shadows: AppTheme.crystalTextShadows,
+          shadows: tokens.adaptiveTextShadows,
         ),
       ),
     );

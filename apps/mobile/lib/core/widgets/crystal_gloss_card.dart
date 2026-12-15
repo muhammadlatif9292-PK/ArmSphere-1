@@ -1,20 +1,17 @@
 // lib/core/widgets/crystal_gloss_card.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../theme/app_theme.dart';
 
 /// Reusable "Crystal Glassmorphism / Glossmorphism" Container Widget.
 ///
-/// Enforces the 5 strict Crystal Glossmorphic pillars across ArmSphere:
-/// 1. NO BLUR: Zero [BackdropFilter] or [ImageFilter.blur]. The full-screen
-///    background behind the card remains 100% sharp, clear, and undistorted.
-/// 2. HIGH TRANSPARENCY: Ultra-faint white surface tint (`0.03` to `0.05` alpha)
-///    with a subtle diagonal gloss sheen so the background artwork shines through.
-/// 3. SPECULAR BORDER: Crisp `1.0px` semi-transparent white border (`Border.all`)
-///    acting as a light-catching edge that defines card boundaries cleanly.
-/// 4. ELEVATION & FLOATING EFFECT: Prominent soft Y-axis drop shadow (`BoxShadow`)
-///    making the clear card look like it is levitating over water.
-/// 5. FOREGROUND CONTRAST: High-opacity foreground typography and icon envelope
-///    with subtle optical shadow for guaranteed legibility over any background.
+/// Refined for Cinematic Clarity:
+/// 1. NO BLUR: Zero [BackdropFilter] or [ImageFilter.blur] for locked 60fps scrolling.
+/// 2. GROUNDED SURFACE: Uses `tokens.cardSurface` so text and metrics never mix
+///    into bright background artwork while preserving subtle glass sheen.
+/// 3. SPECULAR BORDER: Crisp `1.0px` theme-aware rim border (`tokens.cardBorder`).
+/// 4. ELEVATION: Restrained drop shadow (`tokens.cardElevationShadows`) for clear separation.
+/// 5. FOREGROUND CONTRAST: Theme-aware foreground ink & adaptive shadows.
 class CrystalGlossCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -45,22 +42,24 @@ class CrystalGlossCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveRadius = BorderRadius.circular(borderRadius);
     final effectiveBorderColor = (borderColor != null &&
             borderColor != Colors.transparent)
         ? borderColor!
-        : const Color(0x38FFFFFF);
+        : tokens.cardBorder;
 
     Widget cardBody = Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.cardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: effectiveRadius,
         border: Border.all(
           color: effectiveBorderColor,
           width: borderWidth,
         ),
-        boxShadow: const [],
+        boxShadow: customShadows ?? tokens.cardElevationShadows,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(
@@ -74,23 +73,17 @@ class CrystalGlossCard extends StatelessWidget {
                 child: IgnorePointer(child: backgroundArt!),
               ),
 
-            // High-Contrast Foreground Envelope with Crisp Text Shadow
+            // High-Contrast Foreground Envelope
             Padding(
               padding: padding,
               child: DefaultTextStyle.merge(
-                style: const TextStyle(
-                  color: Color(0xFFFFFFFF),
-                  shadows: [
-                    Shadow(
-                      color: Color(0xE6000000),
-                      offset: Offset(0, 1),
-                      blurRadius: 6.0,
-                    ),
-                  ],
+                style: TextStyle(
+                  color: tokens.textPure,
+                  shadows: tokens.adaptiveTextShadows,
                 ),
                 child: IconTheme.merge(
-                  data: const IconThemeData(
-                    color: Color(0xFFFFFFFF),
+                  data: IconThemeData(
+                    color: tokens.textPure,
                   ),
                   child: child,
                 ),

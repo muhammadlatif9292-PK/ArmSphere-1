@@ -80,34 +80,40 @@ class _GlassCardState extends State<GlassCard> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveBorder = (widget.borderColor != null &&
             widget.borderColor != Colors.transparent)
         ? widget.borderColor!
-        : const Color(0x38FFFFFF);
+        : tokens.cardBorder;
+    final effectiveBackground = (widget.backgroundColor != null &&
+            widget.backgroundColor != Colors.transparent)
+        ? widget.backgroundColor!
+        : tokens.cardSurface;
 
     Widget content = Container(
       margin: widget.margin,
       padding: widget.padding,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: effectiveBackground,
+        gradient: widget.backgroundColor == null ? tokens.cardGlassGradient : null,
         borderRadius: BorderRadius.circular(widget.borderRadius),
         border: Border.all(
           color: effectiveBorder,
           width: 1.0,
         ),
-        boxShadow: widget.enableGlow && widget.glowColor != null
-            ? [
-                BoxShadow(
-                  color: widget.glowColor!.withValues(alpha: 0.25),
-                  blurRadius: 14,
-                  blurStyle: BlurStyle.outer,
-                ),
-              ]
-            : const [],
+        boxShadow: [
+          ...tokens.cardElevationShadows,
+          if (widget.enableGlow && widget.glowColor != null)
+            BoxShadow(
+              color: widget.glowColor!.withValues(alpha: 0.22),
+              blurRadius: 14,
+              blurStyle: BlurStyle.outer,
+            ),
+        ],
       ),
       child: DefaultTextStyle.merge(
-        style: const TextStyle(
-          shadows: AppTheme.crystalTextShadows,
+        style: TextStyle(
+          shadows: tokens.adaptiveTextShadows,
         ),
         child: widget.child,
       ),

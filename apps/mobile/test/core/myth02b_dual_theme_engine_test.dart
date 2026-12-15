@@ -38,11 +38,13 @@ void main() {
       expect(mythic.isForgedMythic, isTrue);
       expect(mythic.isClassicArena, isFalse);
 
-      // MYTH-VISUAL-RESCUE: Warm volcanic obsidian Forged Mythic + neutral jet-obsidian Classic Arena
+      // Cinematic Clarity: Warm volcanic obsidian Forged Mythic + neutral titanium-obsidian Classic Arena
       expect(mythic.canvas, equals(const Color(0xFF090705)));
-      expect(mythic.cardSurface, equals(const Color(0x750C0805)));
-      expect(mythic.denseCardSurface, equals(const Color(0xC20E0A07)));
-      expect(mythic.modalSurface, equals(const Color(0xF00E0A07)));
+      expect(mythic.cardSurface, equals(const Color(0xC7140E0A)));
+      expect(mythic.denseCardSurface, equals(const Color(0xE016100C)));
+      expect(mythic.recessedSurface, equals(const Color(0xD90E0A07)));
+      expect(mythic.actionBarSurface, equals(const Color(0xF5120D09)));
+      expect(mythic.modalSurface, equals(const Color(0xF5120D09)));
       expect(mythic.warmEmberAccent, equals(const Color(0xFF2A180D)));
       expect(mythic.primaryAccentLight, equals(const Color(0xFFF2CE7E)));
       expect(mythic.primaryAccent, equals(const Color(0xFFD4AF5A)));
@@ -50,17 +52,22 @@ void main() {
       expect(mythic.combatCrimson, equals(const Color(0xFFDC2626)));
       expect(mythic.combatSteelBlue, equals(const Color(0xFF38BDF8)));
 
-      expect(classic.canvas, equals(const Color(0xFF050507)));
-      expect(classic.cardSurface, equals(const Color(0x80060608)));
-      expect(classic.denseCardSurface, equals(const Color(0xC7060608)));
-      expect(classic.modalSurface, equals(const Color(0xF00A0A0D)));
+      expect(classic.canvas, equals(const Color(0xFF060608)));
+      expect(classic.cardSurface, equals(const Color(0xC7101116)));
+      expect(classic.denseCardSurface, equals(const Color(0xE013141A)));
+      expect(classic.recessedSurface, equals(const Color(0xD90A0B0F)));
+      expect(classic.actionBarSurface, equals(const Color(0xF50E0F14)));
+      expect(classic.modalSurface, equals(const Color(0xF50E0F14)));
 
-      // Both themes maintain crystal smoked-glass translucency, opaque modals (>= 0.94),
-      // zero navy-blue slab tints, and >= 4.5:1 WCAG-AA text contrast over composited surfaces.
+      // Both dark themes maintain grounded smoked-glass separation, opaque modals/action bars (>= 0.94),
+      // zero cold navy-blue slab tints, and >= 4.5:1 WCAG-AA text contrast over composited surfaces.
       for (final tokens in <ArmSphereThemeTokens>[classic, mythic]) {
-        expect(tokens.cardSurface.a, inInclusiveRange(0.38, 0.56));
-        expect(tokens.denseCardSurface.a, inInclusiveRange(0.72, 0.80));
+        expect(tokens.brightness, equals(Brightness.dark));
+        expect(tokens.isLight, isFalse);
+        expect(tokens.cardSurface.a, inInclusiveRange(0.72, 0.85));
+        expect(tokens.denseCardSurface.a, inInclusiveRange(0.84, 0.94));
         expect(tokens.modalSurface.a, greaterThanOrEqualTo(0.94));
+        expect(tokens.actionBarSurface.a, greaterThanOrEqualTo(0.94));
         final compositedCard =
             Color.alphaBlend(tokens.cardSurface, tokens.canvas);
         final compositedModal =
@@ -72,6 +79,19 @@ void main() {
         expect(AppTheme.meetsWcagAa(tokens.textSecondary, compositedCard), isTrue);
         expect(AppTheme.meetsWcagAa(tokens.textSecondary, compositedModal), isTrue);
       }
+
+      // Independently designed warm-stone Light Arena theme meets WCAG-AA contrast across all surfaces.
+      final light = ArmSphereThemeTokens.lightArena();
+      expect(light.brightness, equals(Brightness.light));
+      expect(light.isLight, isTrue);
+      expect(AppTheme.lightTheme.brightness, equals(Brightness.light));
+      final lightCard = Color.alphaBlend(light.cardSurface, light.canvas);
+      expect(AppTheme.meetsWcagAa(light.textPure, light.canvas), isTrue);
+      expect(AppTheme.meetsWcagAa(light.textPrimary, lightCard), isTrue);
+      expect(AppTheme.meetsWcagAa(light.textSecondary, lightCard), isTrue);
+      expect(AppTheme.meetsWcagAa(light.textMuted, lightCard), isTrue);
+      expect(AppTheme.meetsWcagAa(light.primaryAccent, lightCard), isTrue);
+      expect(AppTheme.meetsWcagAa(light.semanticEmerald, lightCard), isTrue);
     });
 
     test('supports copyWith and lerp across classicArena <-> forgedMythic', () {

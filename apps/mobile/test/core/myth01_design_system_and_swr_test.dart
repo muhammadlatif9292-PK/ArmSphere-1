@@ -34,9 +34,9 @@ void main() {
     test('canonical tokens and compatibility aliases align without navy-blue tint', () {
       expect(AppTheme.mythicCanvas, const Color(0xFF090705));
       expect(AppTheme.voidBackground, AppTheme.mythicCanvas);
-      expect(AppTheme.forgedCard, const Color(0x750C0805));
-      expect(AppTheme.forgedDenseCard, const Color(0xC20E0A07));
-      expect(AppTheme.forgedModalSurface, const Color(0xF00E0A07));
+      expect(AppTheme.forgedCard, const Color(0xC7140E0A));
+      expect(AppTheme.forgedDenseCard, const Color(0xE016100C));
+      expect(AppTheme.forgedModalSurface, const Color(0xF5120D09));
       expect(AppTheme.warmEmber, const Color(0xFF2A180D));
       expect(AppTheme.mythicGoldLight, const Color(0xFFF2CE7E));
       expect(AppTheme.mythicGold, const Color(0xFFD4AF5A));
@@ -46,11 +46,12 @@ void main() {
       // Verifies P0 blocker resolution for match_detail_screen.dart references.
       expect(AppTheme.amber, const Color(0xFFF59E0B));
       expect(AppTheme.provisionalAmber, AppTheme.amber);
-      // MYTH-VISUAL-RESCUE: default backdrop uses edge-only showcase scrim (middle <= 12%)
+      // Cinematic Clarity: default backdrop uses balanced ambient compositional scrim
       const defaultScaffold = MythicBackdropScaffold(body: SizedBox.shrink());
-      expect(defaultScaffold.topScrimOpacity, closeTo(0.72, 0.01));
-      expect(defaultScaffold.midScrimOpacity, lessThanOrEqualTo(0.12));
-      expect(defaultScaffold.bottomScrimOpacity, closeTo(0.68, 0.01));
+      expect(defaultScaffold.backdropMode, MythicBackdropMode.ambient);
+      expect(defaultScaffold.topScrimOpacity, closeTo(0.74, 0.01));
+      expect(defaultScaffold.midScrimOpacity, closeTo(0.42, 0.01));
+      expect(defaultScaffold.bottomScrimOpacity, closeTo(0.86, 0.01));
     });
 
     test('WCAG-AA contrast holds on obsidian canvas, composited smoked-glass card, and modal surfaces', () {

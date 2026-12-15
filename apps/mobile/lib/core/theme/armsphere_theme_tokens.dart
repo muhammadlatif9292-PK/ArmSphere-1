@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 /// WCAG-AA legibility, opaque modal, zero-marquee, and reduced-motion guardrails.
 enum ArmSphereVisualTheme {
   /// Original Titanium Luxe / Premium Combat Slate visual family with original
-  /// championship photography, cool slate borders, and crisp crimson/gold balance.
+  /// championship photography, cool titanium borders, and crisp crimson/gold balance.
   classicArena,
 
-  /// Forged Mythic visual family with warm volcanic obsidian (`#090A0E`),
+  /// Forged Mythic visual family with warm volcanic obsidian (`#090705`),
   /// furnace-amber undertone (`#2A180D`), molten champagne-gold metallic gradient,
   /// and dedicated `assets/mythic/*.webp` artwork pack.
   forgedMythic;
@@ -50,19 +50,25 @@ enum ArmSphereVisualTheme {
 const ArmSphereVisualTheme kDefaultArmSphereVisualTheme =
     ArmSphereVisualTheme.forgedMythic;
 
-/// Canonical Dynamic Design Tokens for the ArmSphere Dual Visual Theme Engine.
+/// Canonical Dynamic Design Tokens for the ArmSphere Visual Theme Engine.
 ///
 /// Attached to `ThemeData.extensions` so every screen and shared widget reads
 /// from ONE single source of truth via `ArmSphereThemeTokens.of(context)`
 /// without duplicating screens or hardcoding a single theme family.
+///
+/// Supports both dark visual families ([classicArena], [forgedMythic]) and
+/// an independently calibrated warm-stone Light Theme ([lightArena]).
 @immutable
 class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   final ArmSphereVisualTheme visualTheme;
+  final Brightness brightness;
 
-  // Canvas & Surfaces (Zero cold navy-blue tint)
+  // Canvas & Surface Elevation Ladder
   final Color canvas;
   final Color cardSurface;
   final Color denseCardSurface;
+  final Color recessedSurface;
+  final Color actionBarSurface;
   final Color cardBorder;
   final Color cardBorderBottom;
   final Color cardTopHairline;
@@ -106,9 +112,12 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
 
   const ArmSphereThemeTokens({
     required this.visualTheme,
+    this.brightness = Brightness.dark,
     required this.canvas,
     required this.cardSurface,
     required this.denseCardSurface,
+    required this.recessedSurface,
+    required this.actionBarSurface,
     required this.cardBorder,
     required this.cardBorderBottom,
     required this.cardTopHairline,
@@ -141,26 +150,29 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
     required this.textMuted,
   });
 
-  /// Classic Arena preset — Pure Neutral Jet-Obsidian Crystal Smoked Glass.
+  /// Classic Arena preset — Refined Neutral Titanium-Obsidian Smoked Glass.
   ///
-  /// Zero blue channel tint: neutral jet-obsidian (`#060608` @ 50%) with
-  /// subtle top-to-bottom crystal sheen (`white @ 0.05` -> `black @ 0.18`),
-  /// crisp 1px silver-white rims (`white @ 0.13`), and refined crimson active
-  /// floating dock pill.
+  /// Grounded neutral graphite-obsidian (`#101116` @ 78% standard / `#13141A`
+  /// @ 88% dense) keeps championship photography atmospheric around edges while
+  /// delivering crisp card separation, clean titanium borders, and WCAG-AA
+  /// typography across every density tier.
   factory ArmSphereThemeTokens.classicArena() => const ArmSphereThemeTokens(
         visualTheme: ArmSphereVisualTheme.classicArena,
-        canvas: Color(0xFF050507),
-        cardSurface: Color(0x80060608),
-        denseCardSurface: Color(0xC7060608),
-        cardBorder: Color(0x21FFFFFF),
-        cardBorderBottom: Color(0x21FFFFFF),
-        cardTopHairline: Color(0x3DFFFFFF),
-        cardSheenTop: Color(0x0DFFFFFF),
-        cardSheenBottom: Color(0x2E000000),
-        modalSurface: Color(0xF00A0A0D),
-        appBarSurface: Color(0xB8050507),
+        brightness: Brightness.dark,
+        canvas: Color(0xFF060608),
+        cardSurface: Color(0xC7101116),
+        denseCardSurface: Color(0xE013141A),
+        recessedSurface: Color(0xD90A0B0F),
+        actionBarSurface: Color(0xF50E0F14),
+        cardBorder: Color(0x2EFFFFFF),
+        cardBorderBottom: Color(0x18FFFFFF),
+        cardTopHairline: Color(0x42FFFFFF),
+        cardSheenTop: Color(0x0BFFFFFF),
+        cardSheenBottom: Color(0x36000000),
+        modalSurface: Color(0xF50E0F14),
+        appBarSurface: Color(0xDB08090C),
         warmEmberAccent: Color(0xFF18181D),
-        emberVignetteOpacity: 0.10,
+        emberVignetteOpacity: 0.12,
         scrimBase: Color(0xFF050507),
         primaryAccent: Color(0xFFD4AF5A),
         primaryAccentLight: Color(0xFFF5E096),
@@ -169,39 +181,42 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         combatSteelBlue: Color(0xFF38BDF8),
         semanticEmerald: Color(0xFF10B981),
         semanticAmber: Color(0xFFF59E0B),
-        navCapsuleFill: Color(0xCC070709),
-        navCapsuleBorder: Color(0x24FFFFFF),
-        navTopHairline: Color(0x38FFFFFF),
-        navActiveFill: Color(0x38E23B3B),
+        navCapsuleFill: Color(0xEB0B0C10),
+        navCapsuleBorder: Color(0x30FFFFFF),
+        navTopHairline: Color(0x40FFFFFF),
+        navActiveFill: Color(0x3DE23B3B),
         navActiveBorder: Color(0xFFE23B3B),
         navActiveIcon: Color(0xFFFFFFFF),
-        navInactiveIcon: Color(0xFFD4D4D8),
-        shimmerBase: Color(0x990A0A0D),
-        shimmerHighlight: Color(0xCC1E1E24),
+        navInactiveIcon: Color(0xFFD6D6DC),
+        shimmerBase: Color(0xB30C0D12),
+        shimmerHighlight: Color(0xD91E2028),
         textPure: Color(0xFFFFFFFF),
-        textPrimary: Color(0xFFF6F6F8),
-        textSecondary: Color(0xFFB4B4BC),
-        textMuted: Color(0xFF90909A),
+        textPrimary: Color(0xFFF5F5F8),
+        textSecondary: Color(0xFFC8C8D2),
+        textMuted: Color(0xFFA2A2AE),
       );
 
-  /// Forged Mythic preset — Warm Supernatural Molten-Obsidian Crystal Glass.
+  /// Forged Mythic preset — Warm Volcanic Obsidian & Brushed Championship Gold.
   ///
-  /// Deep warm volcanic ember-obsidian (`#0C0805` @ 46%, zero cold blue) with
-  /// delicate warm-gold sheen (`#F2C96B @ 0.06` -> `#090604 @ 0.22`), molten
-  /// champagne-gold gradient hairlines (`#F5D27F @ 0.36` -> `#9C6D22 @ 0.14`),
-  /// and radiant champagne-gold floating dock capsule.
+  /// Deep warm roasted-charcoal surfaces (`#140E0A` @ 78% standard / `#16100C`
+  /// @ 88% dense, zero cold navy tint) harmonize with molten ember and gold
+  /// championship artwork while preventing background interference behind
+  /// dense information, biometrics, schedules, and action bars.
   factory ArmSphereThemeTokens.forgedMythic() => const ArmSphereThemeTokens(
         visualTheme: ArmSphereVisualTheme.forgedMythic,
+        brightness: Brightness.dark,
         canvas: Color(0xFF090705),
-        cardSurface: Color(0x750C0805),
-        denseCardSurface: Color(0xC20E0A07),
-        cardBorder: Color(0x5CF5D27F),
+        cardSurface: Color(0xC7140E0A),
+        denseCardSurface: Color(0xE016100C),
+        recessedSurface: Color(0xD90E0A07),
+        actionBarSurface: Color(0xF5120D09),
+        cardBorder: Color(0x47E6C274),
         cardBorderBottom: Color(0x249C6D22),
-        cardTopHairline: Color(0x80F5D27F),
-        cardSheenTop: Color(0x0FF2C96B),
-        cardSheenBottom: Color(0x38090604),
-        modalSurface: Color(0xF00E0A07),
-        appBarSurface: Color(0xB8090705),
+        cardTopHairline: Color(0x5CEAD090),
+        cardSheenTop: Color(0x0CF2C96B),
+        cardSheenBottom: Color(0x3D080503),
+        modalSurface: Color(0xF5120D09),
+        appBarSurface: Color(0xDB0B0806),
         warmEmberAccent: Color(0xFF2A180D),
         emberVignetteOpacity: 0.22,
         scrimBase: Color(0xFF070504),
@@ -212,23 +227,78 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         combatSteelBlue: Color(0xFF38BDF8),
         semanticEmerald: Color(0xFF10B981),
         semanticAmber: Color(0xFFF59E0B),
-        navCapsuleFill: Color(0xCC0C0806),
-        navCapsuleBorder: Color(0x47D4AF5A),
-        navTopHairline: Color(0x5CF5D27F),
-        navActiveFill: Color(0x47D4AF5A),
+        navCapsuleFill: Color(0xEB100B08),
+        navCapsuleBorder: Color(0x52D4AF5A),
+        navTopHairline: Color(0x61F5D27F),
+        navActiveFill: Color(0x3DD4AF5A),
         navActiveBorder: Color(0xFFF2CE7E),
         navActiveIcon: Color(0xFFFFE4A0),
-        navInactiveIcon: Color(0xFFE7DFD3),
-        shimmerBase: Color(0x99120C08),
-        shimmerHighlight: Color(0xCC2A1C12),
+        navInactiveIcon: Color(0xFFD8CFC2),
+        shimmerBase: Color(0xB3140E0A),
+        shimmerHighlight: Color(0xD92B1D12),
         textPure: Color(0xFFFFFFFF),
-        textPrimary: Color(0xFFF8F4EE),
-        textSecondary: Color(0xFFC2B7A8),
-        textMuted: Color(0xFF9C9080),
+        textPrimary: Color(0xFFF7F2EA),
+        textSecondary: Color(0xFFD0C5B6),
+        textMuted: Color(0xFFA99D8E),
       );
 
-  /// Returns the canonical token preset matching [visualTheme].
-  factory ArmSphereThemeTokens.forTheme(ArmSphereVisualTheme visualTheme) {
+  /// Light Arena preset — Independently Designed Warm Championship Ivory & Stone.
+  ///
+  /// Never an inverted dark theme: pairs a calm warm-stone canvas (`#F4F0E8`)
+  /// with elevated warm alabaster cards (`#FCF9F4`), sandstone hairline borders,
+  /// deep obsidian ink (`#1E1915`), and WCAG-AA antique championship bronze
+  /// (`#8F6518`) accents so every card, chip, and bar reads cleanly in daylight.
+  factory ArmSphereThemeTokens.lightArena({
+    ArmSphereVisualTheme visualTheme = ArmSphereVisualTheme.forgedMythic,
+  }) =>
+      ArmSphereThemeTokens(
+        visualTheme: visualTheme,
+        brightness: Brightness.light,
+        canvas: const Color(0xFFF4F0E8),
+        cardSurface: const Color(0xFAFCF9F4),
+        denseCardSurface: const Color(0xFFFFFFFF),
+        recessedSurface: const Color(0xFFECE5D8),
+        actionBarSurface: const Color(0xFAFAF6EE),
+        cardBorder: const Color(0xFFD9CEBC),
+        cardBorderBottom: const Color(0xFFC9BBA6),
+        cardTopHairline: const Color(0xFFFFFFFF),
+        cardSheenTop: const Color(0x40FFFFFF),
+        cardSheenBottom: const Color(0x0A8C7A60),
+        modalSurface: const Color(0xFFFCF9F4),
+        appBarSurface: const Color(0xF2F4F0E8),
+        warmEmberAccent: const Color(0xFFE7DAC6),
+        emberVignetteOpacity: 0.06,
+        scrimBase: const Color(0xFFF4F0E8),
+        primaryAccent: const Color(0xFF7D540D),
+        primaryAccentLight: const Color(0xFFA06E1B),
+        primaryAccentDeep: const Color(0xFF5E3E08),
+        combatCrimson: const Color(0xFFB91C1C),
+        combatSteelBlue: const Color(0xFF0369A1),
+        semanticEmerald: const Color(0xFF046A4D),
+        semanticAmber: const Color(0xFF9A4606),
+        navCapsuleFill: const Color(0xF5FAF6EE),
+        navCapsuleBorder: const Color(0xFFD4C6B0),
+        navTopHairline: const Color(0xFFFFFFFF),
+        navActiveFill: const Color(0x267D540D),
+        navActiveBorder: const Color(0xFF7D540D),
+        navActiveIcon: const Color(0xFF66440A),
+        navInactiveIcon: const Color(0xFF5A5145),
+        shimmerBase: const Color(0xFFE6DEC8),
+        shimmerHighlight: const Color(0xFFF5EFE3),
+        textPure: const Color(0xFF14110E),
+        textPrimary: const Color(0xFF1E1915),
+        textSecondary: const Color(0xFF4B4238),
+        textMuted: const Color(0xFF63584B),
+      );
+
+  /// Returns the canonical token preset matching [visualTheme] and [brightness].
+  factory ArmSphereThemeTokens.forTheme(
+    ArmSphereVisualTheme visualTheme, {
+    Brightness brightness = Brightness.dark,
+  }) {
+    if (brightness == Brightness.light) {
+      return ArmSphereThemeTokens.lightArena(visualTheme: visualTheme);
+    }
     return switch (visualTheme) {
       ArmSphereVisualTheme.classicArena => ArmSphereThemeTokens.classicArena(),
       ArmSphereVisualTheme.forgedMythic => ArmSphereThemeTokens.forgedMythic(),
@@ -236,11 +306,15 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   }
 
   /// Safe context accessor — returns the active [ArmSphereThemeTokens] extension
-  /// or falls back to [kDefaultArmSphereVisualTheme] when mounted inside a
-  /// minimal test `MaterialApp` without explicit theme extensions.
+  /// or falls back to [kDefaultArmSphereVisualTheme] matching the ambient theme
+  /// brightness when mounted inside a minimal test `MaterialApp`.
   static ArmSphereThemeTokens of(BuildContext context) {
-    return Theme.of(context).extension<ArmSphereThemeTokens>() ??
-        ArmSphereThemeTokens.forTheme(kDefaultArmSphereVisualTheme);
+    final theme = Theme.of(context);
+    return theme.extension<ArmSphereThemeTokens>() ??
+        ArmSphereThemeTokens.forTheme(
+          kDefaultArmSphereVisualTheme,
+          brightness: theme.brightness,
+        );
   }
 
   /// Metallic primary gradient matching the active theme family.
@@ -254,7 +328,7 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         ],
       );
 
-  /// Subtle vertical crystal glass sheen layered over smoked-glass cards.
+  /// Subtle vertical crystal glass sheen layered over cards.
   LinearGradient get cardGlassGradient => LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
@@ -266,11 +340,47 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         ],
       );
 
+  /// Subtle theme-aware surface elevation shadows for clean card separation.
+  List<BoxShadow> get cardElevationShadows => isLight
+      ? <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xFF3A2D1D).withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: const Color(0xFF3A2D1D).withValues(alpha: 0.04),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ]
+      : <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.36),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ];
+
+  /// Crisp text shadow in dark themes; omitted in light mode to prevent muddy halos.
+  List<Shadow>? get adaptiveTextShadows => isLight
+      ? null
+      : const <Shadow>[
+          Shadow(
+            color: Color(0xCC000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ];
+
   /// Whether the active theme family is [ArmSphereVisualTheme.forgedMythic].
   bool get isForgedMythic => visualTheme == ArmSphereVisualTheme.forgedMythic;
 
   /// Whether the active theme family is [ArmSphereVisualTheme.classicArena].
   bool get isClassicArena => visualTheme == ArmSphereVisualTheme.classicArena;
+
+  /// Whether the active theme uses [Brightness.light].
+  bool get isLight => brightness == Brightness.light;
 
   /// Semantic shorthand aliases for MYTH-03..06A surface compatibility.
   Color get emerald => semanticEmerald;
@@ -283,9 +393,12 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   @override
   ArmSphereThemeTokens copyWith({
     ArmSphereVisualTheme? visualTheme,
+    Brightness? brightness,
     Color? canvas,
     Color? cardSurface,
     Color? denseCardSurface,
+    Color? recessedSurface,
+    Color? actionBarSurface,
     Color? cardBorder,
     Color? cardBorderBottom,
     Color? cardTopHairline,
@@ -319,9 +432,12 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   }) {
     return ArmSphereThemeTokens(
       visualTheme: visualTheme ?? this.visualTheme,
+      brightness: brightness ?? this.brightness,
       canvas: canvas ?? this.canvas,
       cardSurface: cardSurface ?? this.cardSurface,
       denseCardSurface: denseCardSurface ?? this.denseCardSurface,
+      recessedSurface: recessedSurface ?? this.recessedSurface,
+      actionBarSurface: actionBarSurface ?? this.actionBarSurface,
       cardBorder: cardBorder ?? this.cardBorder,
       cardBorderBottom: cardBorderBottom ?? this.cardBorderBottom,
       cardTopHairline: cardTopHairline ?? this.cardTopHairline,
@@ -363,11 +479,18 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
     if (other is! ArmSphereThemeTokens) return this;
     return ArmSphereThemeTokens(
       visualTheme: t < 0.5 ? visualTheme : other.visualTheme,
+      brightness: t < 0.5 ? brightness : other.brightness,
       canvas: Color.lerp(canvas, other.canvas, t) ?? canvas,
       cardSurface: Color.lerp(cardSurface, other.cardSurface, t) ?? cardSurface,
       denseCardSurface:
           Color.lerp(denseCardSurface, other.denseCardSurface, t) ??
               denseCardSurface,
+      recessedSurface:
+          Color.lerp(recessedSurface, other.recessedSurface, t) ??
+              recessedSurface,
+      actionBarSurface:
+          Color.lerp(actionBarSurface, other.actionBarSurface, t) ??
+              actionBarSurface,
       cardBorder: Color.lerp(cardBorder, other.cardBorder, t) ?? cardBorder,
       cardBorderBottom:
           Color.lerp(cardBorderBottom, other.cardBorderBottom, t) ??
