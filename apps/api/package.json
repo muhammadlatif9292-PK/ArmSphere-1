@@ -61,5 +61,10 @@
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^3.2.6"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muhammadlatif9292-PK/ArmSphere-1.git"
   }
 }

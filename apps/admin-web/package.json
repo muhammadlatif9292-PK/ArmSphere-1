@@ -30,5 +30,10 @@
     "typescript": "~5.9.3",
     "vite": "^6.2.3",
     "vitest": "^3.2.7"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muhammadlatif9292-PK/ArmSphere-1.git"
   }
 }
