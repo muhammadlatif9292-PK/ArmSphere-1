@@ -62,6 +62,10 @@ Future<GoRouter> _pumpShell(
   await tester.pumpWidget(
     MaterialApp.router(
       routerConfig: router,
+      // Pump the app's real Forged Mythic (dark) theme: the dock resolves
+      // colors from ArmSphereThemeTokens via ambient brightness, and a bare
+      // MaterialApp falls back to the Light Arena preset.
+      theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
             .copyWith(textScaler: TextScaler.linear(textScale)),
