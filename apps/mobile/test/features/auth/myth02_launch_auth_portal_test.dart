@@ -145,9 +145,11 @@ void main() {
           await _setViewport(tester, viewport);
 
           await tester.pumpWidget(
-            MaterialApp(
-              theme: AppTheme.darkTheme,
-              home: const WelcomeScreen(),
+            ProviderScope(
+              child: MaterialApp(
+                theme: AppTheme.darkTheme,
+                home: const WelcomeScreen(),
+              ),
             ),
           );
           await tester.pumpAndSettle();
@@ -249,18 +251,20 @@ void main() {
         await _setViewport(tester, const Size(360, 800));
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.darkTheme,
-            builder: (context, child) {
-              return MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  disableAnimations: true,
-                  textScaler: const TextScaler.linear(1.45),
-                ),
-                child: child!,
-              );
-            },
-            home: const WelcomeScreen(),
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              builder: (context, child) {
+                return MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    disableAnimations: true,
+                    textScaler: const TextScaler.linear(1.45),
+                  ),
+                  child: child!,
+                );
+              },
+              home: const WelcomeScreen(),
+            ),
           ),
         );
         await tester.pumpAndSettle();

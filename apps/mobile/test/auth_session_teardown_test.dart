@@ -243,7 +243,7 @@ void main() {
   });
 
   group('Auth Session Teardown - Navigation & Widget Awaiting Tests', () {
-    testWidgets('A: Logout is awaited before navigation to /login occurs', (WidgetTester tester) async {
+    testWidgets('A: Logout shows confirmation dialog and is awaited before navigation to /welcome occurs', (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() {
@@ -297,25 +297,33 @@ void main() {
       final logoutFinder = find.text('Log Out');
       expect(logoutFinder, findsOneWidget);
 
-      // Tap Log Out
+      // Tap Log Out -> confirmation dialog appears; logout() NOT called yet.
       await tester.tap(logoutFinder);
+      await tester.pumpAndSettle();
+      expect(find.text('Log Out of ArmSphere?'), findsOneWidget);
+      expect(controlledNotifier.logoutCalled, isFalse);
+
+      // Confirm in the dialog -> logout() is triggered.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('logout_dialog_confirm_btn')),
+      );
       await tester.pump();
 
       // Verify logout() has been triggered
       expect(controlledNotifier.logoutCalled, isTrue);
 
       // Verify that while logout() is still in-flight (completer not completed),
-      // navigation to /login has NOT completed yet!
+      // navigation to /welcome has NOT completed yet!
       expect(controlledNotifier.logoutFinished, isFalse);
-      expect(navigatedRoutes.contains('/login'), isFalse);
+      expect(navigatedRoutes.contains('/welcome'), isFalse);
 
       // Now complete the logout operation
       completer.complete();
       await tester.pumpAndSettle();
 
-      // Verify logout finished and navigation to /login succeeded
+      // Verify logout finished and navigation to /welcome succeeded
       expect(controlledNotifier.logoutFinished, isTrue);
-      expect(navigatedRoutes.contains('/login'), isTrue);
+      expect(navigatedRoutes.contains('/welcome'), isTrue);
     });
   });
 }
