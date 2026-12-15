@@ -582,8 +582,9 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
         if (mounted) _stopAllActiveVideos();
       });
     }
-    final double bottomDockGap =
-        insideRootShell ? (kFloatingDockTotalHeight - 34.0) : 0.0;
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
+    final double scrollBottomPadding =
+        MainShellScope.dockedScrollBottomPadding(context);
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
@@ -837,10 +838,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                             16,
                             10,
                             16,
-                            MainShellScope.bottomClearance(
-                              context,
-                              additionalPadding: 44,
-                            ),
+                            scrollBottomPadding,
                           ),
                           itemCount: 4,
                           separatorBuilder: (_, __) =>
@@ -872,10 +870,7 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                                 8,
                                 24,
                                 8,
-                                MainShellScope.bottomClearance(
-                                  context,
-                                  additionalPadding: 44,
-                                ),
+                                scrollBottomPadding,
                               ),
                               child: AppEmptyState(
                                 icon: Icons.videocam_off_outlined,
@@ -915,15 +910,15 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                               },
                               child: ListView.separated(
                                 key: const PageStorageKey<String>(
-                                    'community_feed_list_view'),
+                                    'community_tab_scroll'),
+                                controller:
+                                    MainShellScope.scrollControllerForTab(
+                                        context, 3),
                                 padding: EdgeInsets.fromLTRB(
                                   16,
                                   10,
                                   16,
-                                  MainShellScope.bottomClearance(
-                                    context,
-                                    additionalPadding: 44,
-                                  ),
+                                  scrollBottomPadding,
                                 ),
                                 itemCount: posts.length,
                                 separatorBuilder: (_, __) =>

@@ -179,7 +179,7 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         primaryAccentDeep: Color(0xFF997A15),
         combatCrimson: Color(0xFFE23B3B),
         combatSteelBlue: Color(0xFF38BDF8),
-        semanticEmerald: Color(0xFF10B981),
+        semanticEmerald: Color(0xFF7CD4AE),
         semanticAmber: Color(0xFFF59E0B),
         navCapsuleFill: Color(0xEB0B0C10),
         navCapsuleBorder: Color(0x30FFFFFF),
@@ -225,7 +225,7 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
         primaryAccentDeep: Color(0xFF9E7424),
         combatCrimson: Color(0xFFDC2626),
         combatSteelBlue: Color(0xFF38BDF8),
-        semanticEmerald: Color(0xFF10B981),
+        semanticEmerald: Color(0xFF7CD4AE),
         semanticAmber: Color(0xFFF59E0B),
         navCapsuleFill: Color(0xEB100B08),
         navCapsuleBorder: Color(0x52D4AF5A),
@@ -389,6 +389,13 @@ class ArmSphereThemeTokens extends ThemeExtension<ArmSphereThemeTokens> {
   Color get surfaceElevated => cardSurface;
   Color get denseReadableCard => denseCardSurface;
   Color get borderSubtle => cardBorder;
+
+  /// Refined Championship Jade / Deep Pine Emerald badge substrate & rim
+  /// (`#0D261E @ 0.48` fill, `#3B8266 @ 0.38` rim in dark themes; calm pine tint in light mode).
+  Color get jadeBadgeSurface =>
+      isLight ? const Color(0x1F046A4D) : const Color(0x7A0D261E);
+  Color get jadeBadgeBorder =>
+      isLight ? const Color(0x5C046A4D) : const Color(0x613B8266);
 
   @override
   ArmSphereThemeTokens copyWith({

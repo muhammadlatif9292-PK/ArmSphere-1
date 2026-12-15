@@ -18,6 +18,7 @@ import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_modal_sheet.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
@@ -273,10 +274,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ? ref.watch(discoverFilteredAthletesProvider)
             : null;
 
-    final double bottomClearance = MainShellScope.bottomClearance(
-      context,
-      additionalPadding: 44.0,
-    );
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
+    final double bottomClearance =
+        MainShellScope.dockedScrollBottomPadding(context);
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
@@ -293,14 +293,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: _buildTopSearchAndActionBar(context, tokens),
           ),
-          // Scrollable Discover Hub Body
+          // Scrollable Discover Hub Body clipped cleanly above floating dock
           Expanded(
-            child: RefreshIndicator(
-              color: tokens.primaryAccent,
-              backgroundColor: tokens.cardSurface,
-              onRefresh: _handleRefresh,
-              child: CustomScrollView(
-                key: const PageStorageKey<String>('discover_scroll_view'),
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: _handleRefresh,
+                child: CustomScrollView(
+                key: const PageStorageKey<String>('discover_tab_scroll'),
+                controller: MainShellScope.scrollControllerForTab(context, 1),
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverToBoxAdapter(
@@ -385,6 +388,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ],

@@ -292,13 +292,17 @@ class AppTheme {
   /// Restrained 12% Cyan glow.
   static const Color cyanGlow = Color(0x1F38BDF8);
 
-  /// Verified Emerald (#10B981) - Reserved for truthful verified/victory states.
-  static const Color emerald = Color(0xFF10B981);
+  /// Championship Jade (#7CD4AE) - Refined muted emerald for truthful verified/active states.
+  static const Color emerald = Color(0xFF7CD4AE);
   static const Color success = emerald;
   static const Color verifiedEmerald = emerald;
 
-  /// Restrained 12% Emerald glow.
-  static const Color emeraldGlow = Color(0x1F10B981);
+  /// Championship Jade badge fill (#0D261E @ 48%) and border (#3B8266 @ 38%).
+  static const Color jadeBadgeSurface = Color(0x7A0D261E);
+  static const Color jadeBadgeBorder = Color(0x613B8266);
+
+  /// Restrained 12% Championship Jade glow.
+  static const Color emeraldGlow = Color(0x1F3B8266);
 
   /// Semantic Provisional Amber (#F59E0B) - Reserved for pending, provisional, or diagnostic mismatch states.
   static const Color amber = Color(0xFFF59E0B);
@@ -633,12 +637,12 @@ class AppTheme {
     ],
   );
 
-  /// Verified Emerald status gradient.
+  /// Championship Jade status gradient.
   static const LinearGradient verifiedEmeraldGradient = LinearGradient(
     colors: [
-      Color(0xFF34D399),
-      Color(0xFF10B981),
-      Color(0xFF047857),
+      Color(0xFF9BE3C4),
+      Color(0xFF7CD4AE),
+      Color(0xFF3B8266),
     ],
   );
 

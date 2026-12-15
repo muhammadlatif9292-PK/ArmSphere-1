@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/dio_client.dart';
 import '../cache/mythic_swr_cache.dart';
@@ -6,6 +7,19 @@ import 'dependency_providers.dart';
 import 'state_providers.dart';
 import '../../features/athlete/models/physical_biometrics.dart';
 import '../../features/auth/providers/auth_provider.dart';
+
+/// Result returned by athlete profile photo upload or removal operations.
+class AvatarUploadResult {
+  final bool success;
+  final String? photoUrl;
+  final String? message;
+
+  const AvatarUploadResult({
+    required this.success,
+    this.photoUrl,
+    this.message,
+  });
+}
 
 class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynamic>> {
   StreamSubscription<Map<String, dynamic>>? _syncSub;
@@ -327,6 +341,140 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
       return BiometricsSaveResult(
         status: BiometricsSaveStatus.failed,
         message: 'Could not update profile measurements: ${e.toString()}',
+      );
+    }
+  }
+
+  /// Validates (<= 2MB, JPEG/PNG), uploads via `POST /athletes/upload`, persists
+  /// `profilePhoto` via `PATCH /athletes/:id`, and refreshes the athlete profile state.
+  Future<AvatarUploadResult> uploadAndSaveProfilePhoto({
+    required String athleteId,
+    required String fileName,
+    required String mimeType,
+    required List<int> bytes,
+  }) async {
+    const int maxBytes = 2 * 1024 * 1024;
+    if (bytes.isEmpty) {
+      return const AvatarUploadResult(
+        success: false,
+        message: 'Selected image file is empty.',
+      );
+    }
+    if (bytes.length > maxBytes) {
+      return const AvatarUploadResult(
+        success: false,
+        message: 'Profile photo must be 2 MB or smaller.',
+      );
+    }
+    final normalizedMime = mimeType.trim().toLowerCase();
+    if (normalizedMime != 'image/jpeg' &&
+        normalizedMime != 'image/jpg' &&
+        normalizedMime != 'image/png') {
+      return const AvatarUploadResult(
+        success: false,
+        message: 'Please choose a JPEG or PNG photo.',
+      );
+    }
+
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      final uploaded = await repo.uploadAvatarDirect(
+        fileName: fileName.trim().isEmpty ? 'avatar.jpg' : fileName.trim(),
+        mimeType: normalizedMime == 'image/jpg' ? 'image/jpeg' : normalizedMime,
+        base64Data: base64Encode(bytes),
+      );
+      final fileKey = uploaded['fileKey']?.toString().trim() ?? '';
+      if (fileKey.isEmpty) {
+        return const AvatarUploadResult(
+          success: false,
+          message: 'Upload completed without a valid photo key. Please retry.',
+        );
+      }
+
+      final updated = await repo.updateProfile(
+        athleteId,
+        <String, dynamic>{'profilePhoto': fileKey},
+      );
+      final refreshed = updated.isNotEmpty
+          ? updated
+          : await repo.getProfile(athleteId);
+      final scope = resolveSwrUserScope(ref);
+      final store = ref.read(mythicSwrStoreProvider);
+      await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
+      await store.writeRaw(
+        scope,
+        MythicSwrKeys.arenaProfile(athleteId),
+        refreshed,
+      );
+      state = AsyncData(_overlayPendingBiometricsIfAny(refreshed));
+      final signedUrl = refreshed['profilePhoto']?.toString().trim();
+      return AvatarUploadResult(
+        success: true,
+        photoUrl: (signedUrl != null && signedUrl.isNotEmpty) ? signedUrl : null,
+        message: 'Profile photo updated.',
+      );
+    } on OfflineException {
+      return const AvatarUploadResult(
+        success: false,
+        message: 'Photo upload requires an active internet connection.',
+      );
+    } on ApiException catch (e) {
+      return AvatarUploadResult(
+        success: false,
+        message: e.detail,
+      );
+    } catch (e) {
+      return AvatarUploadResult(
+        success: false,
+        message: 'Could not upload profile photo: $e',
+      );
+    }
+  }
+
+  /// Clears the athlete's stored `profilePhoto` on the server so the fighter
+  /// silhouette fallback is restored cleanly across all views.
+  Future<AvatarUploadResult> removeProfilePhoto({
+    required String athleteId,
+  }) async {
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      final updated = await repo.updateProfile(
+        athleteId,
+        <String, dynamic>{'profilePhoto': ''},
+      );
+      final refreshed = <String, dynamic>{
+        ...(state.value ?? const <String, dynamic>{}),
+        ...updated,
+        'profilePhoto': null,
+      };
+      final scope = resolveSwrUserScope(ref);
+      final store = ref.read(mythicSwrStoreProvider);
+      await MythicSwrInvalidation.afterProfileOrBiometricsUpdate(ref);
+      await store.writeRaw(
+        scope,
+        MythicSwrKeys.arenaProfile(athleteId),
+        refreshed,
+      );
+      state = AsyncData(_overlayPendingBiometricsIfAny(refreshed));
+      return const AvatarUploadResult(
+        success: true,
+        photoUrl: null,
+        message: 'Profile photo removed.',
+      );
+    } on OfflineException {
+      return const AvatarUploadResult(
+        success: false,
+        message: 'Removing profile photo requires an active internet connection.',
+      );
+    } on ApiException catch (e) {
+      return AvatarUploadResult(
+        success: false,
+        message: e.detail,
+      );
+    } catch (e) {
+      return AvatarUploadResult(
+        success: false,
+        message: 'Could not remove profile photo: $e',
       );
     }
   }

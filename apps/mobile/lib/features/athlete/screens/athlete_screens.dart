@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/config/map_config.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
@@ -231,10 +232,9 @@ class _AthleteDashboardScreenState
     final bool isEmptyFirstError =
         profileAsync.hasError && !profileAsync.hasValue && profile.isEmpty;
 
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
+    final double scrollBottomPadding =
+        MainShellScope.dockedScrollBottomPadding(context);
 
     return Scaffold(
       backgroundColor: tokens.canvas,
@@ -291,17 +291,15 @@ class _AthleteDashboardScreenState
                         }
                       },
                       child: SingleChildScrollView(
-                        key: const PageStorageKey<String>(
-                            'athlete_dashboard_scroll_view'),
+                        key: const PageStorageKey<String>('arena_tab_scroll'),
+                        controller:
+                            MainShellScope.scrollControllerForTab(context, 0),
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.fromLTRB(
                           16,
                           12,
                           16,
-                          MainShellScope.bottomClearance(
-                            context,
-                            additionalPadding: 44.0,
-                          ),
+                          scrollBottomPadding,
                         ),
                         child: isEmptyFirstLoad
                             ? _buildArenaFirstLoadSkeleton(tokens)
@@ -3469,22 +3467,54 @@ class AthleteProfileScreen extends ConsumerWidget {
         : '';
 
     final tokens = ArmSphereThemeTokens.of(context);
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double statusBarTop = MediaQuery.paddingOf(context).top;
+    const double compactAppBarHeight = 48.0;
+    final double topBarBottom = statusBarTop + compactAppBarHeight;
+    final double viewportHeight = MediaQuery.sizeOf(context).height;
+    // Align the 112x112 circular fighter avatar dead-center inside the circular
+    // medal/laurel halo in BOTH Forged Mythic (~17.2% Y) and Classic Arena (~19.5% Y).
+    final double targetHaloCenterY =
+        viewportHeight * (tokens.isForgedMythic ? 0.172 : 0.195);
+    final double haloTopPadding =
+        (targetHaloCenterY - topBarBottom - 58.0).clamp(4.0, 28.0);
+    final double passportDockBoundary = MainShellScope.dockTopBoundary(context);
+    final double passportBottomPadding =
+        MainShellScope.dockedScrollBottomPadding(context);
+    final String? activeAvatarUrl = visualPrefs.customPortraitImage ??
+        (mergedProfile['profilePhoto'] ?? mergedProfile['avatarUrl'])
+            ?.toString();
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.passportSanctum,
+      backdropMode: MythicBackdropMode.hero,
+      backdropDimming: 0.18,
       enableEmberVignette: true,
       extendBodyBehindAppBar: true,
       appBar: MythicAppBar(
         automaticallyImplyLeading: false,
-        leading: CrystalBackButton.maybeForInnerScreen(context),
-        title: 'Passport',
+        toolbarHeight: compactAppBarHeight,
+        showBottomBorder: false,
+        title: null,
+        leadingWidth: insideRootShell ? 128.0 : 172.0,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!insideRootShell) ...[
+              const SizedBox(width: 4),
+              const CrystalBackButton(),
+            ] else
+              const SizedBox(width: 14),
+            CrystalHeaderActionPill(
+              key: const ValueKey<String>('passport_qr_pass_pill'),
+              label: 'QR Pass',
+              icon: Icons.qr_code_2_rounded,
+              accentColor: tokens.primaryAccent,
+              onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+            ),
+          ],
+        ),
         actions: [
-          CrystalHeaderActionPill(
-            label: 'QR Pass',
-            icon: Icons.qr_code_2_rounded,
-            accentColor: tokens.primaryAccent,
-            onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
-          ),
           CrystalIconPillButton(
             key: const ValueKey<String>('passport_share_fighter_card_btn'),
             icon: Icons.ios_share_rounded,
@@ -3529,15 +3559,17 @@ class AthleteProfileScreen extends ConsumerWidget {
           ),
           if (myProfileId != null && myProfileId.isNotEmpty)
             CrystalIconPillButton(
+              key: const ValueKey<String>('passport_edit_profile_btn'),
               icon: Icons.edit_outlined,
               iconColor: tokens.primaryAccent,
-              tooltip: 'Edit Profile & Biometrics',
+              tooltip: 'Edit Athlete Profile',
               onPressed: () {
                 HapticFeedback.selectionClick();
                 _showEditProfileSheet(context, ref, mergedProfile, myProfileId);
               },
             ),
           CrystalIconPillButton(
+            key: const ValueKey<String>('passport_settings_btn'),
             icon: Icons.settings_outlined,
             iconColor: tokens.textSecondary,
             tooltip: 'Settings',
@@ -3546,123 +3578,165 @@ class AthleteProfileScreen extends ConsumerWidget {
               context.push('/settings');
             },
           ),
-          if (!MainShellScope.isInsideShell(context)) const CrystalHomeButton(),
-          const SizedBox(width: 6),
+          if (!insideRootShell) const CrystalHomeButton(),
+          const SizedBox(width: 8),
         ],
       ),
-      body: SafeArea(
-        bottom: false,
+      body: Padding(
+        padding: EdgeInsets.only(top: topBarBottom),
         child: CrystalVaporDissolve(
-          bottomMargin: MainShellScope.isInsideShell(context)
-              ? (kFloatingDockTotalHeight - 34.0)
-              : 0.0,
+          bottomMargin: passportDockBoundary,
           child: SingleChildScrollView(
-            key: const PageStorageKey<String>('athlete_profile_scroll_view'),
+            key: const PageStorageKey<String>('passport_tab_scroll'),
+            controller: MainShellScope.scrollControllerForTab(context, 4),
             padding: EdgeInsets.fromLTRB(
               16,
-              8,
+              0,
               16,
-              MainShellScope.bottomClearance(
-                context,
-                additionalPadding: 44.0,
-              ),
+              passportBottomPadding,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            // 1. Top Sanctuary & Trophy Hall Header (height: 300px)
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 300),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  const SizedBox(height: 38),
-                  // Circular Athlete Avatar (112x112) inside Passport Sanctum halo
-                  MythicFighterAvatar(
-                    imageUrl: visualPrefs.customPortraitImage ??
-                        (mergedProfile['profilePhoto'] ??
-                                mergedProfile['avatarUrl'])
-                            ?.toString(),
-                    initial: displayName,
-                    size: 112,
-                    padding: const EdgeInsets.all(2),
-                    borderColor: tokens.primaryAccent,
-                    borderWidth: 1.5,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.65),
-                        blurRadius: 20,
-                        spreadRadius: 2,
-                      ),
-                      BoxShadow(
-                        color: tokens.primaryAccent.withValues(alpha: 0.18),
-                        blurRadius: 18,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                    semanticLabel: 'Athlete Avatar for $displayName',
-                  ),
-                  const SizedBox(height: 20),
-                  // Athlete full name in 22sp bold white (maxLines: 2, centered, never truncated)
-                  StaticSafeNameText(
-                    displayName,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 22,
-                      color: tokens.textPure,
-                      height: 1.15,
-                      shadows: const [
-                        Shadow(
-                          color: Color(0xE6000000),
-                          blurRadius: 12,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Role & location subtitle + compact SYSTEM ADMIN / CERTIFIED OFFICIAL pill badge in gold/crimson
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 6,
+            // 1. Top Sanctuary & Trophy Hall Header — Avatar Dead-Center in Medal Halo
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(height: haloTopPadding),
+                // Circular Athlete Avatar (112x112) dead-center inside medal halo + camera badge
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: (myProfileId != null && myProfileId.isNotEmpty)
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          _showEditProfileSheet(
+                            context,
+                            ref,
+                            mergedProfile,
+                            myProfileId,
+                          );
+                        }
+                      : null,
+                  child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      Text(
-                        [
-                          if (clubName != null && clubName.isNotEmpty) clubName,
-                          if (location.isNotEmpty) location,
-                          if ((clubName == null || clubName.isEmpty) &&
-                              location.isEmpty)
-                            (email.isEmpty ? 'Federation Member' : email),
-                        ].join(' • '),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                          color: tokens.textSecondary,
-                        ),
+                      MythicFighterAvatar(
+                        key: const ValueKey<String>('passport_halo_avatar'),
+                        imageUrl: activeAvatarUrl,
+                        initial: displayName,
+                        size: 112,
+                        padding: const EdgeInsets.all(2),
+                        borderColor: tokens.primaryAccent,
+                        borderWidth: 1.5,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.65),
+                            blurRadius: 20,
+                            spreadRadius: 2,
+                          ),
+                          BoxShadow(
+                            color: tokens.primaryAccent.withValues(alpha: 0.18),
+                            blurRadius: 18,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                        semanticLabel: 'Athlete Avatar for $displayName',
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 3.5),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: (isOfficial
-                                    ? tokens.combatCrimson
-                                    : tokens.primaryAccent)
-                                .withValues(alpha: 0.5),
-                            width: 1.0,
+                      if (myProfileId != null && myProfileId.isNotEmpty)
+                        Positioned(
+                          right: 0,
+                          bottom: 2,
+                          child: Semantics(
+                            button: true,
+                            label: 'Edit Profile Photo',
+                            child: Container(
+                              key: const ValueKey<String>(
+                                'passport_avatar_edit_badge',
+                              ),
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: tokens.modalSurface,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.85),
+                                  width: 1.25,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.55),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Icon(
+                                Icons.camera_alt_rounded,
+                                size: 15,
+                                color: tokens.primaryAccentLight,
+                              ),
+                            ),
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // Athlete full name in 22sp bold white (maxLines: 2, centered, never truncated)
+                StaticSafeNameText(
+                  displayName,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 22,
+                    color: tokens.textPure,
+                    height: 1.15,
+                    shadows: tokens.adaptiveTextShadows,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // Role & location subtitle + compact SYSTEM ADMIN / CERTIFIED OFFICIAL pill badge
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Text(
+                      [
+                        if (clubName != null && clubName.isNotEmpty) clubName,
+                        if (location.isNotEmpty) location,
+                        if ((clubName == null || clubName.isEmpty) &&
+                            location.isEmpty)
+                          (email.isEmpty ? 'Federation Member' : email),
+                      ].join(' • '),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: tokens.recessedSurface,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: (isOfficial
+                                  ? tokens.combatCrimson
+                                  : tokens.primaryAccent)
+                              .withValues(alpha: 0.5),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               isOfficial
@@ -3750,7 +3824,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-            ),
             const SizedBox(height: 12),
             // Official Weigh-In QR Pass Hero Strip (accessible offline in 1 tap)
             ElevatedActionCard(
@@ -4117,7 +4190,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 32),
                   ],
                 ),
               ),
@@ -4916,13 +4988,40 @@ class AthleteProfileScreen extends ConsumerWidget {
       selectedLocationVisibility = 'AREA';
     }
     String selectedCity = profile['city']?.toString() ?? '';
-    String selectedProvince = profile['province']?.toString() ?? 'Punjab';
+    final TextEditingController cityCtrl =
+        TextEditingController(text: selectedCity);
+    const provinces = <String>[
+      'Punjab',
+      'Sindh',
+      'KPK',
+      'Balochistan',
+      'Islamabad',
+      'AJK',
+      'Gilgit-Baltistan',
+    ];
+    String selectedProvince = ArmSphereMapConfig.normalizeProvince(
+      profile['province']?.toString() ?? 'Punjab',
+      fallbackCity: selectedCity,
+    );
+    if (!provinces.contains(selectedProvince)) {
+      selectedProvince = 'Punjab';
+    }
     double? selectedLat = (profile['latitude'] as num?)?.toDouble();
     double? selectedLng = (profile['longitude'] as num?)?.toDouble();
     String? resolvedAddress = selectedCity.trim().isNotEmpty
         ? '$selectedCity, $selectedProvince'
         : null;
 
+    final visualPrefsAtOpen = ref.read(visualPreferencesProvider);
+    String? currentAvatarUrl = visualPrefsAtOpen.customPortraitImage ??
+        (profile['profilePhoto'] ?? profile['avatarUrl'])?.toString();
+    if (currentAvatarUrl != null && currentAvatarUrl.trim().isEmpty) {
+      currentAvatarUrl = null;
+    }
+    bool uploadingPhoto = false;
+    String? photoError;
+    String? photoStatusMessage;
+    final GlobalKey biometricsSectionKey = GlobalKey();
     bool saving = false;
 
     await showModalBottomSheet<void>(
@@ -4934,16 +5033,118 @@ class AthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final sheetTokens = ArmSphereThemeTokens.of(ctx);
             if (!initialFocusScheduled &&
                 initialFocusField != null &&
                 fieldFocusNodes.containsKey(initialFocusField)) {
               initialFocusScheduled = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {
+                final bioCtx = biometricsSectionKey.currentContext;
+                if (bioCtx != null) {
+                  Scrollable.ensureVisible(
+                    bioCtx,
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
                 final node = fieldFocusNodes[initialFocusField];
                 if (node != null && node.canRequestFocus) {
                   node.requestFocus();
                 }
               });
+            }
+
+            Future<void> pickAndUploadPhoto(ImageSource source) async {
+              if (uploadingPhoto || saving) return;
+              CrystalModalSheet.unfocusActiveInput(ctx);
+              setSheetState(() {
+                uploadingPhoto = true;
+                photoError = null;
+                photoStatusMessage = null;
+              });
+              try {
+                final picker = ImagePicker();
+                final picked = await picker.pickImage(
+                  source: source,
+                  maxWidth: 1080,
+                  maxHeight: 1080,
+                  imageQuality: 85,
+                );
+                if (picked == null) {
+                  if (ctx.mounted) {
+                    setSheetState(() => uploadingPhoto = false);
+                  }
+                  return;
+                }
+                final bytes = await picked.readAsBytes();
+                final lowerName = picked.name.toLowerCase();
+                final mimeType =
+                    lowerName.endsWith('.png') ? 'image/png' : 'image/jpeg';
+                final result = await ref
+                    .read(athleteProfileProvider.notifier)
+                    .uploadAndSaveProfilePhoto(
+                      athleteId: athleteId,
+                      fileName: picked.name.isNotEmpty
+                          ? picked.name
+                          : 'athlete_avatar.jpg',
+                      mimeType: mimeType,
+                      bytes: bytes,
+                    );
+                if (!ctx.mounted) return;
+                if (result.success) {
+                  await ref
+                      .read(visualPreferencesProvider.notifier)
+                      .setPortraitPresetOrUrl(null);
+                  setSheetState(() {
+                    uploadingPhoto = false;
+                    currentAvatarUrl = result.photoUrl;
+                    photoStatusMessage =
+                        result.message ?? 'Profile photo updated.';
+                  });
+                } else {
+                  setSheetState(() {
+                    uploadingPhoto = false;
+                    photoError =
+                        result.message ?? 'Could not upload profile photo.';
+                  });
+                }
+              } catch (e) {
+                if (!ctx.mounted) return;
+                setSheetState(() {
+                  uploadingPhoto = false;
+                  photoError = 'Could not access photo picker: $e';
+                });
+              }
+            }
+
+            Future<void> removeCurrentPhoto() async {
+              if (uploadingPhoto || saving) return;
+              CrystalModalSheet.unfocusActiveInput(ctx);
+              setSheetState(() {
+                uploadingPhoto = true;
+                photoError = null;
+                photoStatusMessage = null;
+              });
+              final result = await ref
+                  .read(athleteProfileProvider.notifier)
+                  .removeProfilePhoto(athleteId: athleteId);
+              if (!ctx.mounted) return;
+              if (result.success) {
+                await ref
+                    .read(visualPreferencesProvider.notifier)
+                    .setPortraitPresetOrUrl(null);
+                setSheetState(() {
+                  uploadingPhoto = false;
+                  currentAvatarUrl = null;
+                  photoStatusMessage = 'Profile photo removed.';
+                });
+              } else {
+                setSheetState(() {
+                  uploadingPhoto = false;
+                  photoError =
+                      result.message ?? 'Could not remove profile photo.';
+                });
+              }
             }
             final lenSuffix = PhysicalUnitConverter.lengthUnitLabel(activeUnit);
             final wtSuffix = PhysicalUnitConverter.weightUnitLabel(activeUnit);
@@ -5141,8 +5342,8 @@ class AthleteProfileScreen extends ConsumerWidget {
             }
 
             return CrystalModalSheet(
-              title: 'EDIT PROFILE & BIOMETRICS',
-              subtitle: 'Official Competitor Dossier & Scale Measurements',
+              title: 'EDIT ATHLETE PROFILE',
+              subtitle: 'Photo, Identity, Division & Biometrics',
               headerIcon: Icons.tune_rounded,
               secondaryActionLabel: 'Cancel',
               primaryActionLabel: 'Save Changes',
@@ -5153,14 +5354,213 @@ class AthleteProfileScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  // 1. REAL ATHLETE PROFILE PHOTO EDITOR
+                  Container(
+                    key: const ValueKey<String>('edit_profile_photo_section'),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: sheetTokens.recessedSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: sheetTokens.cardBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                MythicFighterAvatar(
+                                  key: const ValueKey<String>(
+                                    'edit_profile_avatar_preview',
+                                  ),
+                                  imageUrl: currentAvatarUrl,
+                                  initial: nameCtrl.text.trim().isNotEmpty
+                                      ? nameCtrl.text.trim()
+                                      : (profile['displayName']?.toString() ??
+                                          'A'),
+                                  size: 72,
+                                  borderColor: sheetTokens.primaryAccent,
+                                  borderWidth: 1.5,
+                                ),
+                                if (uploadingPhoto)
+                                  Container(
+                                    width: 72,
+                                    height: 72,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.black.withValues(alpha: 0.55),
+                                    ),
+                                    child: Center(
+                                      child: SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.4,
+                                          color: sheetTokens.primaryAccentLight,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'PROFILE PHOTO',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.9,
+                                      color: sheetTokens.primaryAccent,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'JPEG or PNG • up to 2 MB',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: sheetTokens.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      OutlinedButton.icon(
+                                        key: const ValueKey<String>(
+                                          'edit_profile_photo_gallery_btn',
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          foregroundColor:
+                                              sheetTokens.primaryAccentLight,
+                                          side: BorderSide(
+                                            color: sheetTokens.primaryAccent
+                                                .withValues(alpha: 0.65),
+                                          ),
+                                        ),
+                                        onPressed: uploadingPhoto
+                                            ? null
+                                            : () => pickAndUploadPhoto(
+                                                  ImageSource.gallery,
+                                                ),
+                                        icon: const Icon(
+                                          Icons.photo_library_outlined,
+                                          size: 15,
+                                        ),
+                                        label: const Text(
+                                          'Gallery',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      OutlinedButton.icon(
+                                        key: const ValueKey<String>(
+                                          'edit_profile_photo_camera_btn',
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 36),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          foregroundColor:
+                                              sheetTokens.textPrimary,
+                                          side: BorderSide(
+                                            color: sheetTokens.cardBorder,
+                                          ),
+                                        ),
+                                        onPressed: uploadingPhoto
+                                            ? null
+                                            : () => pickAndUploadPhoto(
+                                                  ImageSource.camera,
+                                                ),
+                                        icon: const Icon(
+                                          Icons.camera_alt_outlined,
+                                          size: 15,
+                                        ),
+                                        label: const Text(
+                                          'Camera',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                      if (currentAvatarUrl != null &&
+                                          currentAvatarUrl!.isNotEmpty)
+                                        TextButton.icon(
+                                          key: const ValueKey<String>(
+                                            'edit_profile_photo_remove_btn',
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            minimumSize: const Size(0, 36),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 6,
+                                            ),
+                                            foregroundColor:
+                                                sheetTokens.combatCrimson,
+                                          ),
+                                          onPressed: uploadingPhoto
+                                              ? null
+                                              : removeCurrentPhoto,
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 15,
+                                          ),
+                                          label: const Text(
+                                            'Remove',
+                                            style: TextStyle(fontSize: 12),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (photoError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            photoError!,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: sheetTokens.combatCrimson,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ] else if (photoStatusMessage != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            photoStatusMessage!,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: sheetTokens.semanticEmerald,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
                     'COMPETITOR IDENTITY & DIVISION',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.9,
-                      color: AppTheme.textMuted,
+                      color: sheetTokens.textMuted,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -5168,10 +5568,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                     controller: nameCtrl,
                     onTapOutside: (_) =>
                         CrystalModalSheet.unfocusActiveInput(ctx),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontBody,
                       fontSize: 15,
-                      color: AppTheme.textPrimary,
+                      color: sheetTokens.textPrimary,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Display Name',
@@ -5183,10 +5583,77 @@ class AthleteProfileScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         flex: 5,
+                        child: TextField(
+                          controller: cityCtrl,
+                          onTapOutside: (_) =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
+                          onChanged: (v) {
+                            selectedCity = v.trim();
+                            if (selectedCity.isNotEmpty) {
+                              resolvedAddress =
+                                  '$selectedCity, $selectedProvince';
+                            }
+                          },
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontBody,
+                            fontSize: 14,
+                            color: sheetTokens.textPrimary,
+                          ),
+                          decoration: CrystalModalSheet.inputDecoration(
+                            labelText: 'City',
+                            prefixIcon: Icons.location_city_outlined,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 5,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: selectedProvince,
+                          isExpanded: true,
+                          dropdownColor: sheetTokens.modalSurface,
+                          onTap: () =>
+                              CrystalModalSheet.unfocusActiveInput(ctx),
+                          decoration: CrystalModalSheet.inputDecoration(
+                            labelText: 'Province / Region',
+                          ),
+                          items: provinces
+                              .map(
+                                (p) => DropdownMenuItem(
+                                  value: p,
+                                  child: Text(
+                                    p,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) {
+                            CrystalModalSheet.unfocusActiveInput(ctx);
+                            if (v != null) {
+                              setSheetState(() {
+                                selectedProvince = v;
+                                if (selectedCity.trim().isNotEmpty) {
+                                  resolvedAddress =
+                                      '${selectedCity.trim()}, $selectedProvince';
+                                }
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 5,
                         child: DropdownButtonFormField<String>(
                           initialValue: selectedWeightClass,
                           isExpanded: true,
-                          dropdownColor: const Color(0xF50E1525),
+                          dropdownColor: sheetTokens.modalSurface,
                           onTap: () =>
                               CrystalModalSheet.unfocusActiveInput(ctx),
                           decoration: CrystalModalSheet.inputDecoration(
@@ -5218,7 +5685,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                         child: DropdownButtonFormField<String>(
                           initialValue: selectedArm,
                           isExpanded: true,
-                          dropdownColor: const Color(0xF50E1525),
+                          dropdownColor: sheetTokens.modalSurface,
                           onTap: () =>
                               CrystalModalSheet.unfocusActiveInput(ctx),
                           decoration: CrystalModalSheet.inputDecoration(
@@ -5249,8 +5716,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 16),
                   Row(
+                    key: biometricsSectionKey,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'SCALE & ANTHROPOMETRIC BIOMETRICS',
                           style: TextStyle(
@@ -5258,7 +5726,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.9,
-                            color: AppTheme.textMuted,
+                            color: sheetTokens.textMuted,
                           ),
                         ),
                       ),
@@ -5268,10 +5736,10 @@ class AthleteProfileScreen extends ConsumerWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                          color: sheetTokens.primaryAccent.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                            color: sheetTokens.primaryAccent.withValues(alpha: 0.35),
                           ),
                         ),
                         child: Text(
@@ -5518,6 +5986,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                         selectedLng = picked.longitude;
                         if (picked.city.trim().isNotEmpty) {
                           selectedCity = picked.city.trim();
+                          cityCtrl.text = selectedCity;
                         }
                         selectedProvince = ArmSphereMapConfig.normalizeProvince(
                           picked.province,
@@ -5540,7 +6009,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                   DropdownButtonFormField<String>(
                     initialValue: selectedLocationVisibility,
                     isExpanded: true,
-                    dropdownColor: const Color(0xF50E1525),
+                    dropdownColor: sheetTokens.modalSurface,
                     onTap: () => CrystalModalSheet.unfocusActiveInput(ctx),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Radar Location Visibility',
@@ -5573,6 +6042,7 @@ class AthleteProfileScreen extends ConsumerWidget {
       },
     ).whenComplete(() {
       nameCtrl.dispose();
+      cityCtrl.dispose();
       bioCtrl.dispose();
       weightCtrl.dispose();
       heightCtrl.dispose();

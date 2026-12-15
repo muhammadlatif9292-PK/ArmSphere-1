@@ -1,33 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/storage/device_account_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
+import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/mythic_asset_image.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
+import '../providers/auth_provider.dart';
+import '../widgets/account_switcher_sheet.dart';
 
-/// MYTH-02: Role Selection & Entry Screen (`/welcome`)
+/// MYTH-02 / POLISH-02: Role Selection & Entry Screen (`/welcome`)
 ///
 /// - Obsidian canvas (`#090A0E`) with `hero_role_grip_forged.webp` wired via
 ///   [MythicAssetImage] over the verified bundled grip hero and guaranteed
 ///   obsidian-ember gradient fallback (zero double-background bleed).
 /// - Responsive vertical rhythm fits Athlete, Referee (with concise accurate
-///   descriptions), Enter Arena, Existing Account, and Organization Portal in
-///   the first viewport at 360x800 and 412x915 without clipping.
-/// - Clean Forged Mythic Slate selected/unselected cards (zero unexplained red
-///   edge on unselected Referee) and restrained selection haptics.
-class WelcomeScreen extends StatefulWidget {
+///   descriptions), Enter Arena, Existing Account / Saved Accounts, and
+///   Organization Portal without clipping.
+/// - Root double-back-to-exit guard (2-second window) prevents accidental exits.
+class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
   @override
-  State<WelcomeScreen> createState() => _WelcomeScreenState();
+  ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
 
-class _WelcomeScreenState extends State<WelcomeScreen>
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
     with SingleTickerProviderStateMixin {
+  DateTime? _lastBackPressAt;
+  bool _isQuickResuming = false;
   late final AnimationController _ingressController;
   late final Animation<double> _heroFadeAnimation;
   late final Animation<double> _contentSlideAnimation;
@@ -88,16 +95,75 @@ class _WelcomeScreenState extends State<WelcomeScreen>
     super.dispose();
   }
 
+  void _handleRootBackPressed() {
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    HapticFeedback.selectionClick();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      CrystalSnackBar(
+        content: const Text('Press back again to exit ArmSphere'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _quickContinueSavedAccount(SavedDeviceAccount account) async {
+    if (_isQuickResuming) return;
+    HapticFeedback.selectionClick();
+    setState(() => _isQuickResuming = true);
+    try {
+      final result = await ref
+          .read(authProvider.notifier)
+          .switchToSavedAccount(account.userId);
+      if (!mounted) return;
+      if (result.isSwitched) {
+        final nextStatus = ref.read(authProvider).status;
+        context.go(
+          nextStatus == AuthStatus.onboardingRequired
+              ? '/onboarding'
+              : '/home',
+        );
+      } else if (result.needsReauth) {
+        final email = result.prefillEmail ?? account.email;
+        context.push('/login?email=${Uri.encodeQueryComponent(email)}');
+      } else {
+        CrystalToast.error(
+          context,
+          result.message ?? 'Please sign in to continue.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isQuickResuming = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
+    final savedAccounts = ref.watch(savedDeviceAccountsProvider);
     final bool reducedMotion = ReducedMotion.isReduced(context);
     final double viewportHeight = MediaQuery.sizeOf(context).height;
     final bool isCompactViewport = viewportHeight <= 820;
     final double heroHeight =
         (viewportHeight * (isCompactViewport ? 0.27 : 0.30)).clamp(185.0, 275.0);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleRootBackPressed();
+        }
+      },
+      child: Scaffold(
       backgroundColor: tokens.canvas,
       resizeToAvoidBottomInset: false,
       body: Stack(
@@ -241,17 +307,132 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       compact: compact,
                       onTap: () {
                         HapticFeedback.selectionClick();
-                        context.go('/register', extra: {'role': _selectedRole});
+                        context.push(
+                          '/register',
+                          extra: {'role': _selectedRole},
+                        );
                       },
                     ),
 
                     SizedBox(height: compact ? 8 : 10),
 
-                    // ── Secondary Action: Existing Account ───────────────
+                    // ── Saved Accounts Quick-Resume (if remembered on device) ──
+                    if (savedAccounts.isNotEmpty) ...[
+                      ForgedSurfaceCard(
+                        key: const ValueKey<String>(
+                          'welcome_saved_account_quick_card',
+                        ),
+                        dense: true,
+                        borderColor:
+                            tokens.verifiedJade.withValues(alpha: 0.55),
+                        edgeAccentColor: tokens.verifiedJade,
+                        borderRadius: 14,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: compact ? 8 : 10,
+                        ),
+                        onTap: _isQuickResuming
+                            ? null
+                            : () => _quickContinueSavedAccount(
+                                  savedAccounts.first,
+                                ),
+                        child: Row(
+                          children: [
+                            MythicFighterAvatar(
+                              imageUrl: savedAccounts.first.avatarUrl,
+                              initial: savedAccounts.first.displayName,
+                              size: 36,
+                              ringColor: tokens.verifiedJade,
+                              enableRingGlow: false,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'CONTINUE AS ${savedAccounts.first.displayName.toUpperCase()}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11.5,
+                                      letterSpacing: 0.4,
+                                      color: tokens.textPure,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    savedAccounts.first.email,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontBody,
+                                      fontSize: 11,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            if (_isQuickResuming)
+                              SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: tokens.primaryAccentLight,
+                                ),
+                              )
+                            else if (savedAccounts.length > 1)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  AccountSwitcherSheet.show(context, ref);
+                                },
+                                child: Text(
+                                  'ALL (${savedAccounts.length})',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: tokens.primaryAccentLight,
+                                  ),
+                                ),
+                              )
+                            else
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 18,
+                                color: tokens.verifiedJade,
+                              ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: compact ? 8 : 10),
+                    ],
+
+                    // ── Secondary Action: Existing Account / Saved Switcher ──
                     OutlinedButton(
                       onPressed: () {
                         HapticFeedback.selectionClick();
-                        context.go('/login');
+                        if (savedAccounts.isNotEmpty) {
+                          AccountSwitcherSheet.show(context, ref);
+                        } else {
+                          context.push('/login');
+                        }
                       },
                       style: OutlinedButton.styleFrom(
                         backgroundColor: tokens.cardSurface,
@@ -272,7 +453,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                           letterSpacing: 0.3,
                         ),
                       ),
-                      child: const Text('I ALREADY HAVE AN ACCOUNT'),
+                      child: Text(
+                        savedAccounts.isNotEmpty
+                            ? 'SAVED ACCOUNTS & SIGN IN'
+                            : 'I ALREADY HAVE AN ACCOUNT',
+                      ),
                     ),
 
                     SizedBox(height: compact ? 10 : 12),
@@ -426,6 +611,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
           ),
         ],
+      ),
       ),
     );
   }

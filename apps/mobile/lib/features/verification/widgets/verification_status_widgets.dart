@@ -146,6 +146,11 @@ class AthletePassportVerificationCard extends ConsumerWidget {
       primaryCtaLabel = 'Verify Athlete';
     }
 
+    final bool isVerifiedSurface = eligible;
+    final Color cardBorderColor = isVerifiedSurface
+        ? tokens.jadeBadgeBorder
+        : accentColor.withValues(alpha: 0.36);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -153,7 +158,7 @@ class AthletePassportVerificationCard extends ConsumerWidget {
         gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
         boxShadow: tokens.cardElevationShadows,
-        border: Border.all(color: accentColor.withValues(alpha: 0.42)),
+        border: Border.all(color: cardBorderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,8 +168,13 @@ class AthletePassportVerificationCard extends ConsumerWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.16),
+                  color: isVerifiedSurface
+                      ? tokens.jadeBadgeSurface
+                      : accentColor.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
+                  border: isVerifiedSurface
+                      ? Border.all(color: tokens.jadeBadgeBorder)
+                      : null,
                 ),
                 child: Icon(
                   eligible
@@ -333,12 +343,17 @@ class _TierStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
+    final bool isJade = accentColor == tokens.semanticEmerald;
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: tokens.recessedSurface,
+        color: isJade ? tokens.jadeBadgeSurface : tokens.recessedSurface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: accentColor.withValues(alpha: 0.38)),
+        border: Border.all(
+          color: isJade
+              ? tokens.jadeBadgeBorder
+              : accentColor.withValues(alpha: 0.34),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -370,9 +385,9 @@ class _TierStatusChip extends StatelessWidget {
             subText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
-              color: AppTheme.textSecondary,
+              color: tokens.textSecondary,
             ),
           ),
         ],
@@ -383,84 +398,110 @@ class _TierStatusChip extends StatelessWidget {
 
 /// Clear privacy, protection, deletion, and recovery notice for athletes.
 Future<void> showVerificationPrivacySheet(BuildContext context) async {
+  final tokens = ArmSphereThemeTokens.of(context);
   await showModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
     isScrollControlled: true,
-    backgroundColor: const Color(0xF50B101B),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      side: BorderSide(color: Color(0x38FFFFFF)),
+    backgroundColor: tokens.modalSurface,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      side: BorderSide(color: tokens.cardBorder),
     ),
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.privacy_tip_rounded, color: AppTheme.goldPrimary),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Identity Verification Privacy & Data Protection',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textPure,
-                    ),
+    builder: (ctx) {
+      final sheetTokens = ArmSphereThemeTokens.of(ctx);
+      final Color ctaForeground =
+          sheetTokens.primaryAccent.computeLuminance() > 0.34
+              ? const Color(0xFF140E08)
+              : const Color(0xFFFFFFFF);
+      return SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: sheetTokens.textMuted.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const _PrivacyPoint(
-              title: 'Why verification is needed',
-              body:
-                  'Prevents duplicate competition accounts, confirms age eligibility for official events, and protects fair bracket seeding. Non-event features (Arena, Discover, Community, Teams, Training Log, Friendly Matches) remain open without verification.',
-            ),
-            const _PrivacyPoint(
-              title: 'What is collected',
-              body:
-                  'Your Pakistani WhatsApp number (for OTP confirmation), CNIC front photo, live front-camera selfie, legal name, CNIC number (stored only as a keyed hash + last 4 digits), and date of birth.',
-            ),
-            const _PrivacyPoint(
-              title: 'Who reviews your submission',
-              body:
-                  'Only authorized ArmSphere Administrators review submissions via encrypted, private, short-lived signed image links. ArmSphere does NOT claim NADRA government authentication or automated facial recognition.',
-            ),
-            const _PrivacyPoint(
-              title: 'Automatic image deletion',
-              body:
-                  'Raw CNIC and selfie images are automatically deleted from private storage once an Admin completes your final review decision. Only your verification status, masked CNIC, keyed anti-duplicate hash, DOB, and audit record are retained.',
-            ),
-            const _PrivacyPoint(
-              title: 'Corrections & phone changes',
-              body:
-                  'If your submission is rejected or flagged for resubmission, you will see the Admin reason and can resubmit fresh photos. If you change your SIM or phone number, you can release your old number and verify a new one without losing your account.',
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.goldPrimary,
-                  foregroundColor: Colors.black,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'Understood',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+              Row(
+                children: [
+                  Icon(
+                    Icons.privacy_tip_rounded,
+                    color: sheetTokens.primaryAccent,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Identity Verification Privacy & Data Protection',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: sheetTokens.textPure,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const _PrivacyPoint(
+                title: 'Why verification is needed',
+                body:
+                    'Prevents duplicate competition accounts, confirms age eligibility for official events, and protects fair bracket seeding. Non-event features (Arena, Discover, Community, Teams, Training Log, Friendly Matches) remain open without verification.',
+              ),
+              const _PrivacyPoint(
+                title: 'What is collected',
+                body:
+                    'Your Pakistani WhatsApp number (for OTP confirmation), CNIC front photo, live front-camera selfie, legal name, CNIC number (stored only as a keyed hash + last 4 digits), and date of birth.',
+              ),
+              const _PrivacyPoint(
+                title: 'Who reviews your submission',
+                body:
+                    'Only authorized ArmSphere Administrators review submissions via encrypted, private, short-lived signed image links. ArmSphere does NOT claim NADRA government authentication or automated facial recognition.',
+              ),
+              const _PrivacyPoint(
+                title: 'Automatic image deletion',
+                body:
+                    'Raw CNIC and selfie images are automatically deleted from private storage once an Admin completes your final review decision. Only your verification status, masked CNIC, keyed anti-duplicate hash, DOB, and audit record are retained.',
+              ),
+              const _PrivacyPoint(
+                title: 'Corrections & phone changes',
+                body:
+                    'If your submission is rejected or flagged for resubmission, you will see the Admin reason and can resubmit fresh photos. If you change your SIM or phone number, you can release your old number and verify a new one without losing your account.',
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: sheetTokens.primaryAccent,
+                    foregroundColor: ctaForeground,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text(
+                    'Understood',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -471,6 +512,7 @@ class _PrivacyPoint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -478,19 +520,19 @@ class _PrivacyPoint extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              color: AppTheme.goldPrimary,
+              color: tokens.primaryAccent,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: AppTheme.textSecondary,
+              color: tokens.textSecondary,
               height: 1.4,
             ),
           ),
@@ -531,91 +573,98 @@ Future<void> showOfficialEventVerificationGateDialog({
 
   await showDialog<void>(
     context: context,
-    builder: (dialogCtx) => AlertDialog(
-      backgroundColor: const Color(0xFF101622),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.45)),
-      ),
-      title: Row(
-        children: [
-          Icon(
-            isPending
-                ? Icons.hourglass_top_rounded
-                : Icons.verified_user_outlined,
-            color: AppTheme.goldPrimary,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textPure,
-              ),
+    barrierColor: AppTheme.overlayG6Barrier,
+    builder: (dialogCtx) {
+      final tokens = ArmSphereThemeTokens.of(dialogCtx);
+      final Color ctaForeground = tokens.primaryAccent.computeLuminance() > 0.34
+          ? const Color(0xFF140E08)
+          : const Color(0xFFFFFFFF);
+      return AlertDialog(
+        backgroundColor: tokens.modalSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.42)),
+        ),
+        title: Row(
+          children: [
+            Icon(
+              isPending
+                  ? Icons.hourglass_top_rounded
+                  : Icons.verified_user_outlined,
+              color: tokens.primaryAccent,
             ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            message,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppTheme.textSecondary,
-              height: 1.45,
-            ),
-          ),
-          if (status.rejectionReason != null &&
-              status.rejectionReason!.trim().isNotEmpty &&
-              (status.identityVerificationStatus ==
-                      IdentityVerificationStatus.rejected ||
-                  status.identityVerificationStatus ==
-                      IdentityVerificationStatus.needsResubmission)) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Previous Admin note: ${status.rejectionReason}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.crimson,
-                fontWeight: FontWeight.w600,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.textPure,
+                ),
               ),
             ),
           ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message,
+              style: TextStyle(
+                fontSize: 13,
+                color: tokens.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            if (status.rejectionReason != null &&
+                status.rejectionReason!.trim().isNotEmpty &&
+                (status.identityVerificationStatus ==
+                        IdentityVerificationStatus.rejected ||
+                    status.identityVerificationStatus ==
+                        IdentityVerificationStatus.needsResubmission)) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Previous Admin note: ${status.rejectionReason}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: tokens.combatCrimson,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: Text(
+              'Not Now',
+              style: TextStyle(color: tokens.textMuted),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: tokens.primaryAccent,
+              foregroundColor: ctaForeground,
+            ),
+            onPressed: () {
+              Navigator.of(dialogCtx).pop();
+              ref.read(pendingVerificationReturnRouteProvider.notifier).state =
+                  returnRoute;
+              final encoded = Uri.encodeQueryComponent(returnRoute);
+              context.push('/verification?returnTo=$encoded');
+            },
+            child: Text(
+              ctaLabel,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
         ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogCtx).pop(),
-          child: const Text(
-            'Not Now',
-            style: TextStyle(color: AppTheme.textMuted),
-          ),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.goldPrimary,
-            foregroundColor: Colors.black,
-          ),
-          onPressed: () {
-            Navigator.of(dialogCtx).pop();
-            ref.read(pendingVerificationReturnRouteProvider.notifier).state =
-                returnRoute;
-            final encoded = Uri.encodeQueryComponent(returnRoute);
-            context.push('/verification?returnTo=$encoded');
-          },
-          child: Text(
-            ctaLabel,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-        ),
-      ],
-    ),
+      );
+    },
   );
 }
 
@@ -839,16 +888,28 @@ class AthleteVerificationBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool isJadeBadge =
+        info.isTier2Sanctioned && info.color == AppTheme.emerald;
+    final Color resolvedColor =
+        isJadeBadge ? tokens.semanticEmerald : info.color;
+    final Color fillColor = isJadeBadge
+        ? tokens.jadeBadgeSurface
+        : resolvedColor.withValues(alpha: 0.12);
+    final Color borderColor = isJadeBadge
+        ? tokens.jadeBadgeBorder
+        : resolvedColor.withValues(alpha: 0.45);
+
     final badge = Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 8 : 10,
         vertical: compact ? 4 : 5,
       ),
       decoration: ShapeDecoration(
-        color: info.color.withValues(alpha: 0.10),
+        color: fillColor,
         shape: BeveledRectangleBorder(
           side: BorderSide(
-            color: info.color.withValues(alpha: 0.55),
+            color: borderColor,
             width: 1.0,
           ),
           borderRadius: BorderRadius.circular(4.0),
@@ -859,7 +920,7 @@ class AthleteVerificationBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(info.icon, size: compact ? 11 : 12, color: info.color),
+            Icon(info.icon, size: compact ? 11 : 12, color: resolvedColor),
             const SizedBox(width: 4),
             Text(
               info.label,
@@ -868,7 +929,7 @@ class AthleteVerificationBadge extends StatelessWidget {
                 fontSize: compact ? 8.5 : 9.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.7,
-                color: info.color,
+                color: resolvedColor,
               ),
             ),
             if (onTap != null && info.requiresAction) ...[
@@ -876,7 +937,7 @@ class AthleteVerificationBadge extends StatelessWidget {
               Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: compact ? 8 : 9,
-                color: info.color,
+                color: resolvedColor,
               ),
             ],
           ],

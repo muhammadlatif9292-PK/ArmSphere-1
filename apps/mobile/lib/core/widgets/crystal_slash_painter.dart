@@ -758,22 +758,24 @@ class CrystalVaporDissolve extends StatelessWidget {
 
     if (!enabled) return scrollAwareChild;
 
-    Widget masked = ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (Rect bounds) {
-        return const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: <double>[0.0, 0.015, 0.965, 1.0],
-          colors: <Color>[
-            Color(0x00FFFFFF),
-            Color(0xFFFFFFFF),
-            Color(0xFFFFFFFF),
-            Color(0x00FFFFFF),
-          ],
-        ).createShader(bounds);
-      },
-      child: scrollAwareChild,
+    Widget masked = ClipRect(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (Rect bounds) {
+          return const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: <double>[0.0, 0.02, 0.955, 1.0],
+            colors: <Color>[
+              Color(0x00FFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0xFFFFFFFF),
+              Color(0x00FFFFFF),
+            ],
+          ).createShader(bounds);
+        },
+        child: scrollAwareChild,
+      ),
     );
 
     // When soft keyboard is visible, suppress bottom margin completely

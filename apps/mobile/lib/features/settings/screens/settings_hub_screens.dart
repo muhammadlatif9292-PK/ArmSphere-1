@@ -13,6 +13,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/widgets/account_switcher_sheet.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../../core/widgets/profile_qr_matrix_view.dart';
 import '../widgets/arena_theme_switcher_card.dart';
@@ -330,14 +331,13 @@ class SettingsHubScreen extends ConsumerWidget {
                             icon: Icons.switch_account_outlined,
                             iconColor: AppTheme.textSecondary,
                             title: 'Switch Account',
-                            onTap: () async {
-                              HapticFeedback.mediumImpact();
-                              await ref
-                                  .read(authProvider.notifier)
-                                  .switchAccount();
-                              if (context.mounted) {
-                                context.go('/login');
-                              }
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              AccountSwitcherSheet.show(
+                                context,
+                                ref,
+                                isFromSettings: true,
+                              );
                             },
                           ),
                           const Divider(
@@ -351,13 +351,7 @@ class SettingsHubScreen extends ConsumerWidget {
                             iconColor: AppTheme.error,
                             title: 'Log Out',
                             titleColor: AppTheme.error,
-                            onTap: () async {
-                              HapticFeedback.mediumImpact();
-                              await ref.read(authProvider.notifier).logout();
-                              if (context.mounted) {
-                                context.go('/login');
-                              }
-                            },
+                            onTap: () => _confirmAndLogout(context, ref),
                           ),
                         ],
                       ),
@@ -369,6 +363,80 @@ class SettingsHubScreen extends ConsumerWidget {
             ),
           ),
         );
+  }
+
+  Future<void> _confirmAndLogout(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.selectionClick();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogTokens = ArmSphereThemeTokens.of(dialogContext);
+        return AlertDialog(
+          key: const ValueKey<String>('logout_confirmation_dialog'),
+          backgroundColor: dialogTokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: dialogTokens.cardBorder),
+          ),
+          title: Text(
+            'Log Out of ArmSphere?',
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.w800,
+              fontSize: 17,
+              color: dialogTokens.textPure,
+            ),
+          ),
+          content: Text(
+            'You can sign back in anytime from your saved accounts on this device.',
+            style: TextStyle(
+              fontFamily: AppTheme.fontBody,
+              fontSize: 13.5,
+              height: 1.45,
+              color: dialogTokens.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey<String>('logout_dialog_cancel_btn'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(
+                  color: dialogTokens.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            FilledButton(
+              key: const ValueKey<String>('logout_dialog_confirm_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFC81E1E),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'Log Out',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !context.mounted) return;
+    HapticFeedback.mediumImpact();
+    await ref.read(authProvider.notifier).logout();
+    if (context.mounted) {
+      context.go('/welcome');
+    }
   }
 
   void _showSupportModal(BuildContext context) {
@@ -712,28 +780,88 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
               ),
             ),
             const SizedBox(height: AppTheme.space16),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                disabledBackgroundColor: Colors.transparent,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shadowColor: Colors.transparent,
-                side: BorderSide(
-                  color: (_acknowledged && !_deleting)
-                      ? tokens.combatCrimson.withValues(alpha: 0.65)
-                      : tokens.cardBorder,
-                  width: (_acknowledged && !_deleting) ? 1.2 : 1.0,
-                ),
-              ),
-              onPressed: (_acknowledged && !_deleting) ? _confirmAndDeleteAccount : null,
-              child: _deleting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Permanently Delete My Account'),
+            Builder(
+              builder: (context) {
+                final bool isEnabled = _acknowledged && !_deleting;
+                return AnimatedContainer(
+                  key: const ValueKey<String>('delete_account_cta_container'),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    gradient: isEnabled
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0xFFC81E1E),
+                              Color(0xFF991B1B),
+                            ],
+                          )
+                        : null,
+                    color: isEnabled
+                        ? null
+                        : tokens.cardSurface.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: isEnabled
+                          ? Colors.white.withValues(alpha: 0.28)
+                          : tokens.cardBorder.withValues(alpha: 0.55),
+                      width: isEnabled ? 1.2 : 1.0,
+                    ),
+                    boxShadow: isEnabled
+                        ? [
+                            BoxShadow(
+                              color: const Color(0xFFC81E1E)
+                                  .withValues(alpha: 0.35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : const [],
+                  ),
+                  child: ElevatedButton(
+                    key: const ValueKey<String>('delete_account_submit_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      disabledBackgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      disabledForegroundColor:
+                          tokens.textMuted.withValues(alpha: 0.65),
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: isEnabled ? _confirmAndDeleteAccount : null,
+                    child: _deleting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            'Permanently Delete My Account',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                              color: isEnabled
+                                  ? Colors.white
+                                  : tokens.textMuted.withValues(alpha: 0.68),
+                            ),
+                          ),
+                  ),
+                );
+              },
             ),
           ],
         ),

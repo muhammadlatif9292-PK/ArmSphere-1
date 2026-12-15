@@ -160,6 +160,7 @@ class EventStatusBadge extends StatelessWidget {
       registrationOpen: registrationOpen,
       tokens: tokens,
     );
+    final bool isJadeBadge = spec.canonicalKey == 'REGISTRATION_OPEN';
     return Semantics(
       label: 'Event status: ${spec.label}',
       // Isolate the badge into its own semantics node: with the default
@@ -174,10 +175,14 @@ class EventStatusBadge extends StatelessWidget {
           vertical: compact ? 3 : 4,
         ),
         decoration: BoxDecoration(
-          color: spec.color.withValues(alpha: 0.14),
+          color: isJadeBadge
+              ? tokens.jadeBadgeSurface
+              : spec.color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(compact ? 6 : 8),
           border: Border.all(
-            color: spec.color.withValues(alpha: 0.55),
+            color: isJadeBadge
+                ? tokens.jadeBadgeBorder
+                : spec.color.withValues(alpha: 0.55),
             width: 1.0,
           ),
         ),

@@ -286,10 +286,9 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
     final athleteProf = ref.watch(athleteProfileProvider).valueOrNull;
     final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
 
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
+    final double scrollBottomPadding =
+        MainShellScope.dockedScrollBottomPadding(context);
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
@@ -347,15 +346,15 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                     await ref.read(tournamentProvider.notifier).refresh();
                   },
                   child: ListView(
+                    key: const PageStorageKey<String>('events_tab_scroll'),
+                    controller:
+                        MainShellScope.scrollControllerForTab(context, 2),
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
                       16,
                       20,
                       16,
-                      MainShellScope.bottomClearance(
-                        context,
-                        additionalPadding: 44,
-                      ),
+                      scrollBottomPadding,
                     ),
                     children: [
                       MythicSwrStatusBanner(
@@ -415,16 +414,14 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                   await ref.read(tournamentProvider.notifier).refresh();
                 },
                 child: ListView(
-                  key: const PageStorageKey<String>('tournaments_list_view'),
+                  key: const PageStorageKey<String>('events_tab_scroll'),
+                  controller: MainShellScope.scrollControllerForTab(context, 2),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(
                     16,
                     AppTheme.space12,
                     16,
-                    MainShellScope.bottomClearance(
-                      context,
-                      additionalPadding: 44,
-                    ),
+                    scrollBottomPadding,
                   ),
                   children: [
                     MythicSwrStatusBanner(
@@ -624,12 +621,12 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
     return ForgedSurfaceCard(
       padding: const EdgeInsets.all(16),
       borderColor: registration != null
-          ? tokens.semanticEmerald.withValues(alpha: 0.55)
+          ? tokens.primaryAccent.withValues(alpha: 0.58)
           : (isLive
               ? tokens.combatCrimson.withValues(alpha: 0.65)
               : tokens.cardBorder),
       edgeAccentColor: registration != null
-          ? tokens.semanticEmerald
+          ? tokens.primaryAccent
           : (isLive ? tokens.combatCrimson : null),
       onTap: () {
         HapticFeedback.selectionClick();
@@ -753,10 +750,10 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: tokens.semanticEmerald.withValues(alpha: 0.14),
+                    color: tokens.jadeBadgeSurface,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: tokens.semanticEmerald.withValues(alpha: 0.55),
+                      color: tokens.jadeBadgeBorder,
                     ),
                   ),
                   child: Row(
@@ -1009,6 +1006,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       backdropMode: MythicBackdropMode.hero,
+      backdropDimming: 0.21,
       extendBodyBehindAppBar: true,
       extendBody: false,
       enableEmberVignette: true,
@@ -1372,12 +1370,12 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   padding: const EdgeInsets.symmetric(vertical: 11),
                                   decoration: BoxDecoration(
                                     color: _activeAthleteTab == 1
-                                        ? tokens.semanticEmerald.withValues(alpha: 0.14)
+                                        ? tokens.primaryAccent.withValues(alpha: 0.16)
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: _activeAthleteTab == 1
-                                          ? tokens.semanticEmerald
+                                          ? tokens.primaryAccent
                                           : Colors.transparent,
                                       width: 1.3,
                                     ),
@@ -1389,7 +1387,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                         Icons.account_tree_rounded,
                                         size: 15,
                                         color: _activeAthleteTab == 1
-                                            ? tokens.semanticEmerald
+                                            ? tokens.primaryAccent
                                             : tokens.textSecondary,
                                       ),
                                       const SizedBox(width: 6),
@@ -1403,7 +1401,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                             fontWeight: FontWeight.w900,
                                             fontSize: 11.5,
                                             color: _activeAthleteTab == 1
-                                                ? tokens.semanticEmerald
+                                                ? tokens.primaryAccent
                                                 : tokens.textSecondary,
                                           ),
                                         ),
@@ -1488,26 +1486,26 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                             ),
                             padding: const EdgeInsets.all(14),
                             borderColor: weighInQrEligible
-                                ? tokens.semanticEmerald.withValues(alpha: 0.55)
+                                ? tokens.primaryAccent.withValues(alpha: 0.55)
                                 : tokens.cardBorder,
                             edgeAccentColor: weighInQrEligible
-                                ? tokens.semanticEmerald
+                                ? tokens.primaryAccent
                                 : tokens.semanticAmber,
                             child: Row(
                               children: [
                                 Container(
                                   padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
-                                    color: (weighInQrEligible
-                                            ? tokens.semanticEmerald
-                                            : tokens.semanticAmber)
-                                        .withValues(alpha: 0.14),
+                                    color: weighInQrEligible
+                                        ? tokens.jadeBadgeSurface
+                                        : tokens.semanticAmber
+                                            .withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: (weighInQrEligible
-                                              ? tokens.semanticEmerald
-                                              : tokens.semanticAmber)
-                                          .withValues(alpha: 0.45),
+                                      color: weighInQrEligible
+                                          ? tokens.jadeBadgeBorder
+                                          : tokens.semanticAmber
+                                              .withValues(alpha: 0.45),
                                     ),
                                   ),
                                   child: Icon(
@@ -2409,7 +2407,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     selected: _selectedMatchupRoundFilter == r,
-                    selectedColor: tokens.semanticEmerald.withValues(alpha: 0.22),
+                    selectedColor: tokens.primaryAccent.withValues(alpha: 0.20),
                     backgroundColor: tokens.denseCardSurface,
                     label: Text(
                       r == 0 ? 'All Rounds' : 'Round $r',
@@ -2417,7 +2415,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         color: _selectedMatchupRoundFilter == r
-                            ? tokens.semanticEmerald
+                            ? tokens.primaryAccent
                             : tokens.textPrimary,
                       ),
                     ),
@@ -2449,7 +2447,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
                       color: isDone
-                          ? tokens.semanticEmerald.withValues(alpha: 0.55)
+                          ? tokens.jadeBadgeBorder
                           : tokens.primaryAccent.withValues(alpha: 0.35),
                     ),
                     boxShadow: tokens.cardElevationShadows,

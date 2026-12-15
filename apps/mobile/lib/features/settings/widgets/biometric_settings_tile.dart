@@ -32,37 +32,56 @@ class BiometricSettingsTile extends ConsumerWidget {
     showDialog<void>(
       context: context,
       barrierColor: AppTheme.overlayG6Barrier,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.overlayG6Surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: AppTheme.overlayG6Border),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.fingerprint, color: AppTheme.crimson),
-            SizedBox(width: 8),
-            Expanded(child: Text('No Biometrics Enrolled')),
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: tokens.cardBorder),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.fingerprint, color: tokens.combatCrimson),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'No Biometrics Enrolled',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPure,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Your device supports biometric security, but no fingerprint or face '
+            'is enrolled in system settings.\n\nEnroll a biometric in your device '
+            'Settings first, then return here to enable App Lock. You can always '
+            'sign in with your ArmSphere account password.',
+            style: TextStyle(
+              fontSize: 13,
+              color: tokens.textSecondary,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Understood',
+                style: TextStyle(
+                  color: tokens.primaryAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
-        ),
-        content: const Text(
-          'Your device supports biometric security, but no fingerprint or face '
-          'is enrolled in system settings.\n\nEnroll a biometric in your device '
-          'Settings first, then return here to enable App Lock. You can always '
-          'sign in with your ArmSphere account password.',
-          style: TextStyle(
-            fontSize: 13,
-            color: AppTheme.textSecondary,
-            height: 1.45,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Understood'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -70,36 +89,55 @@ class BiometricSettingsTile extends ConsumerWidget {
     showDialog<void>(
       context: context,
       barrierColor: AppTheme.overlayG6Barrier,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.overlayG6Surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: AppTheme.overlayG6Border),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.fingerprint, color: AppTheme.textMuted),
-            SizedBox(width: 8),
-            Expanded(child: Text('Biometrics Unavailable')),
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: tokens.cardBorder),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.fingerprint, color: tokens.textMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Biometrics Unavailable',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPure,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Biometric hardware is not available on this device or platform. '
+            'App Lock remains off, and your account continues to be protected by '
+            'your password and server-side session security.',
+            style: TextStyle(
+              fontSize: 13,
+              color: tokens.textSecondary,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(
+                'Close',
+                style: TextStyle(
+                  color: tokens.primaryAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
           ],
-        ),
-        content: const Text(
-          'Biometric hardware is not available on this device or platform. '
-          'App Lock remains off, and your account continues to be protected by '
-          'your password and server-side session security.',
-          style: TextStyle(
-            fontSize: 13,
-            color: AppTheme.textSecondary,
-            height: 1.45,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -110,80 +148,87 @@ class BiometricSettingsTile extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       barrierColor: AppTheme.overlayG6Barrier,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.overlayG6Surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: AppTheme.overlayG6Border),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.shield_outlined, color: AppTheme.crimson, size: 22),
-            SizedBox(width: 10),
-            Expanded(
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: tokens.cardBorder),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.shield_outlined, color: tokens.primaryAccent, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Enable Biometric App Lock',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPure,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'App Lock protects this account when ArmSphere opens or returns '
+                'from the background after 30 seconds, using your device\'s $biometricLabel.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: tokens.textPrimary,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: tokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.32),
+                  ),
+                ),
+                child: Text(
+                  'Important: Your device operating system manages biometric enrollment. '
+                  'Any fingerprint or face enrolled on this device can unlock ArmSphere. '
+                  'You can always recover access using your ArmSphere account password.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
               child: Text(
-                'Enable Biometric App Lock',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                'Cancel',
+                style: TextStyle(color: tokens.textSecondary),
               ),
+            ),
+            FilledButton(
+              key: const ValueKey('biometric_enable_confirm_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.combatCrimson,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Verify & Enable'),
             ),
           ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'App Lock protects this account when ArmSphere opens or returns '
-              'from the background after 30 seconds, using your device\'s $biometricLabel.',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppTheme.textPrimary,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppTheme.crimson.withValues(alpha: 0.09),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: AppTheme.crimson.withValues(alpha: 0.35),
-                ),
-              ),
-              child: const Text(
-                'Important: Your device operating system manages biometric enrollment. '
-                'Any fingerprint or face enrolled on this device can unlock ArmSphere. '
-                'You can always recover access using your ArmSphere account password.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const ValueKey('biometric_enable_confirm_btn'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.crimson,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Verify & Enable'),
-          ),
-        ],
-      ),
+        );
+      },
     );
     return confirmed == true;
   }
@@ -237,6 +282,7 @@ class BiometricSettingsTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final capabilityAsync = ref.watch(biometricCapabilityProvider);
     final enabledAsync = ref.watch(biometricEnabledProvider);
     final enrolledAsync = ref.watch(enrolledBiometricsProvider);
@@ -251,12 +297,15 @@ class BiometricSettingsTile extends ConsumerWidget {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
       ),
-      error: (_, __) => const ListTile(
-        leading: Icon(Icons.fingerprint, color: AppTheme.textMuted),
-        title: Text('Biometric App Lock'),
+      error: (_, __) => ListTile(
+        leading: Icon(Icons.fingerprint, color: tokens.textMuted),
+        title: Text(
+          'Biometric App Lock',
+          style: TextStyle(color: tokens.textPrimary),
+        ),
         subtitle: Text(
           'Unavailable on this device',
-          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+          style: TextStyle(fontSize: 12, color: tokens.textMuted),
         ),
       ),
       data: (capability) {
@@ -287,25 +336,28 @@ class BiometricSettingsTile extends ConsumerWidget {
         }
 
         final Color iconColor = isUnsupported
-            ? AppTheme.textMuted
-            : (isEnabled ? AppTheme.crimson : AppTheme.textSecondary);
+            ? tokens.textMuted
+            : (isEnabled ? tokens.primaryAccent : tokens.textSecondary);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
               leading: Icon(Icons.fingerprint, color: iconColor),
-              title: const Text(
+              title: Text(
                 'Biometric App Lock',
-                style: TextStyle(fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: tokens.textPrimary,
+                ),
               ),
               subtitle: Text(
                 subtitleText,
                 style: TextStyle(
                   fontSize: 11.5,
                   color: hasStorageError
-                      ? AppTheme.crimson
-                      : AppTheme.textMuted,
+                      ? tokens.combatCrimson
+                      : tokens.textMuted,
                 ),
               ),
               onTap: hasStorageError
@@ -325,21 +377,21 @@ class BiometricSettingsTile extends ConsumerWidget {
                         onChanged: null,
                         trackColor: WidgetStateProperty.all(Colors.transparent),
                         trackOutlineColor: WidgetStateProperty.all(
-                          const Color(0x59FFFFFF),
+                          tokens.borderSubtle,
                         ),
                       ),
                     )
                   : Switch(
                       key: const ValueKey('biometric_app_lock_switch'),
                       value: isEnabled,
-                      activeColor: AppTheme.crimson,
+                      activeColor: tokens.primaryAccent,
                       trackColor: WidgetStateProperty.all(Colors.transparent),
                       trackOutlineColor:
                           WidgetStateProperty.resolveWith((states) {
                         if (states.contains(WidgetState.selected)) {
-                          return AppTheme.crimson.withValues(alpha: 0.65);
+                          return tokens.primaryAccent.withValues(alpha: 0.65);
                         }
-                        return const Color(0x59FFFFFF);
+                        return tokens.borderSubtle;
                       }),
                       onChanged: isBusy
                           ? null
@@ -347,35 +399,35 @@ class BiometricSettingsTile extends ConsumerWidget {
                     ),
             ),
             if (isEnabled && !isUnsupported && !isNotEnrolled) ...[
-              const Divider(
+              Divider(
                 height: 1,
                 thickness: 1,
-                color: Color(0x18FFFFFF),
+                color: tokens.borderSubtle,
               ),
               ListTile(
                 key: const ValueKey('settings_lock_app_now_tile'),
                 dense: true,
-                leading: const Icon(
+                leading: Icon(
                   Icons.lock_clock_outlined,
                   size: 20,
-                  color: AppTheme.crimson,
+                  color: tokens.primaryAccent,
                 ),
-                title: const Text(
+                title: Text(
                   'Lock App Now',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Keep session signed in, require biometric unlock immediately',
-                  style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                  style: TextStyle(fontSize: 11, color: tokens.textMuted),
                 ),
-                trailing: const Icon(
+                trailing: Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
-                  color: AppTheme.textMuted,
+                  color: tokens.textMuted,
                 ),
                 onTap: () async {
                   HapticFeedback.mediumImpact();

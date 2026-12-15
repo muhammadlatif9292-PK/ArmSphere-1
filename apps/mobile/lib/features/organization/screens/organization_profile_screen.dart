@@ -517,8 +517,8 @@ class _OrganizationProfileScreenState
       extendBodyBehindAppBar: true,
       safeAreaTop: true,
       appBar: MythicAppBar(
-        title: 'Organization Dossier',
-        subtitle: 'Sanctioned Events, Archives & Officials',
+        title: 'Organization',
+        subtitle: 'Sanctioned Events & Archive',
         leading: const CrystalBackButton(),
         actions: [
           IconButton(

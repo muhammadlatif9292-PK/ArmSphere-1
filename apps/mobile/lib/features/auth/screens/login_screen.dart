@@ -5,15 +5,22 @@ import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/storage/device_account_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../widgets/account_switcher_sheet.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final String? initialEmail;
+
+  const LoginScreen({
+    super.key,
+    this.initialEmail,
+  });
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -23,14 +30,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _passwordFocusNode = FocusNode();
   bool _obscurePassword = true;
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final prefill = widget.initialEmail?.trim() ?? '';
+    if (prefill.isNotEmpty) {
+      _emailController.text = prefill;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _passwordFocusNode.requestFocus();
+        }
+      });
+    }
+  }
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
+  }
+
+  void _handleBackToWelcome() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/welcome');
+    }
   }
 
   Future<void> _submit() async {
@@ -66,9 +97,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
+    final savedAccounts = ref.watch(savedDeviceAccountsProvider);
     final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return MythicBackdropScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _handleBackToWelcome();
+        }
+      },
+      child: MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
       enableEmberVignette: true,
@@ -121,7 +160,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           color: AppTheme.textSecondary,
                         ),
                       ),
-                      SizedBox(height: compact ? 18 : 26),
+                      SizedBox(height: compact ? 16 : 22),
+
+                      if (savedAccounts.isNotEmpty) ...[
+                        Align(
+                          alignment: Alignment.center,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey<String>(
+                              'login_saved_accounts_btn',
+                            ),
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              AccountSwitcherSheet.show(context, ref);
+                            },
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: tokens.cardSurface,
+                              foregroundColor: tokens.primaryAccentLight,
+                              side: BorderSide(
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.55),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.switch_account_outlined,
+                              size: 17,
+                            ),
+                            label: Text(
+                              'Saved Accounts on This Device (${savedAccounts.length})',
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
 
                       Form(
                         key: _formKey,
@@ -160,6 +242,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               // Password Field
                               TextFormField(
                                 controller: _passwordController,
+                                focusNode: _passwordFocusNode,
                                 obscureText: _obscurePassword,
                                 autofillHints: const [AutofillHints.password],
                                 textInputAction: TextInputAction.done,
@@ -288,7 +371,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           TextButton(
                             onPressed: () {
                               HapticFeedback.selectionClick();
-                              context.go('/register');
+                              context.push('/register');
                             },
                             child: const Text(
                               'Sign Up',
@@ -307,6 +390,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             );
           },
         ),
+      ),
       ),
     );
   }

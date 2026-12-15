@@ -238,10 +238,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final authState = ref.read(authProvider);
       final status = authState.status;
       final location = state.uri.toString();
+      final path = state.uri.path;
 
       // Hold everyone on the splash until session restore resolves.
       if (status == AuthStatus.unknown) {
-        return location == '/' ? null : '/';
+        return path == '/' ? null : '/';
       }
 
       const publicRoutes = <String>{
@@ -261,21 +262,21 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       switch (status) {
         case AuthStatus.unauthenticated:
-          if (publicRoutes.contains(location) || location.startsWith('/organization/')) {
+          if (publicRoutes.contains(path) || path.startsWith('/organization/')) {
             return null;
           }
           if (isOrgAuthenticated &&
-              (location.startsWith('/tournament') || location.startsWith('/weigh-in'))) {
+              (path.startsWith('/tournament') || path.startsWith('/weigh-in'))) {
             return null;
           }
           return '/welcome';
 
         case AuthStatus.mfaRequired:
-          return location.startsWith('/mfa/verify') ? null : '/mfa/verify';
+          return path.startsWith('/mfa/verify') ? null : '/mfa/verify';
 
         case AuthStatus.onboardingRequired:
           const setupRoutes = <String>{'/role-intent', '/onboarding'};
-          return setupRoutes.contains(location) ? null : '/role-intent';
+          return setupRoutes.contains(path) ? null : '/role-intent';
 
         case AuthStatus.authenticated:
           const entryRoutes = <String>{
@@ -289,7 +290,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             '/onboarding',
           };
           final atEntry =
-              location == '/' || entryRoutes.contains(location) || location.startsWith('/mfa/verify');
+              path == '/' || entryRoutes.contains(path) || path.startsWith('/mfa/verify');
           
           if (atEntry) {
             // Check active client persona first; if only 1 role exists use that, otherwise default to ATHLETE
@@ -375,10 +376,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         name: 'login',
-        pageBuilder: (context, state) => AppTransitionPage(
-          key: state.pageKey,
-          child: const LoginScreen(),
-        ),
+        pageBuilder: (context, state) {
+          final queryEmail = state.uri.queryParameters['email'];
+          final extraEmail = state.extra is Map
+              ? (state.extra as Map)['email']?.toString()
+              : null;
+          return AppTransitionPage(
+            key: state.pageKey,
+            child: LoginScreen(
+              initialEmail: queryEmail ?? extraEmail,
+            ),
+          );
+        },
       ),
       GoRoute(
         path: '/register',

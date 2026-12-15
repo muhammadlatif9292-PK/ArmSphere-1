@@ -509,7 +509,7 @@ class VisualPreferencesNotifier extends StateNotifier<VisualPreferencesState> {
   }
 
   /// Picks an image from the device gallery/filesystem and applies it as the
-  /// Athlete Portrait (`profilePhoto`), syncing to the backend when available.
+  /// Athlete Portrait (`profilePhoto`), uploading cleanly through `POST /athletes/upload`.
   Future<bool> pickAndUploadPortrait() async {
     try {
       state = state.copyWith(isUploading: true);
@@ -526,27 +526,40 @@ class VisualPreferencesNotifier extends StateNotifier<VisualPreferencesState> {
       }
 
       final bytes = await picked.readAsBytes();
-      final base64Str = base64Encode(bytes);
-      final dataUri = 'data:image/jpeg;base64,$base64Str';
+      final lowerName = picked.name.toLowerCase();
+      final mimeType =
+          lowerName.endsWith('.png') ? 'image/png' : 'image/jpeg';
 
+      // Prefer real backend upload through POST /athletes/upload -> PATCH /athletes/:id
+      try {
+        final profile = _ref.read(athleteProfileProvider).value;
+        final athleteId = profile?['id']?.toString();
+        if (athleteId != null && athleteId.isNotEmpty) {
+          final uploadRes = await _ref
+              .read(athleteProfileProvider.notifier)
+              .uploadAndSaveProfilePhoto(
+                athleteId: athleteId,
+                fileName: picked.name.isNotEmpty ? picked.name : 'avatar.jpg',
+                mimeType: mimeType,
+                bytes: bytes,
+              );
+          if (uploadRes.success) {
+            state = state.copyWith(clearPortrait: true, isUploading: false);
+            await _saveToBox();
+            return true;
+          }
+        }
+      } catch (_) {
+        // Fallback to local portrait preview when offline
+      }
+
+      final base64Str = base64Encode(bytes);
+      final dataUri = 'data:$mimeType;base64,$base64Str';
       state = state.copyWith(
         customPortraitImage: dataUri,
         isUploading: false,
       );
       await _saveToBox();
-
-      // Best-effort sync to backend profilePhoto
-      try {
-        final profile = _ref.read(athleteProfileProvider).value;
-        final athleteId = profile?['id']?.toString();
-        final repo = _ref.read(athleteRepositoryProvider);
-        if (athleteId != null && athleteId.isNotEmpty) {
-          await repo.updateProfile(athleteId, {'profilePhoto': dataUri});
-          _ref.invalidate(athleteProfileProvider);
-        }
-      } catch (_) {
-        // Local dataUri remains active even if offline
-      }
       return true;
     } catch (_) {
       state = state.copyWith(isUploading: false);

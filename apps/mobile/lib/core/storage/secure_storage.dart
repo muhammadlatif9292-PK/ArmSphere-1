@@ -71,6 +71,12 @@ class SecureStorage {
   static const String _appLockKeyBoundPrefix = 'app_lock_key_bound_v2::';
   static const String _appInstallIdKey = 'armsphere_app_install_id_v1';
 
+  // Multi-account device switcher storage (metadata index + encrypted per-user
+  // token vault). NEVER stores plaintext passwords and NEVER touched by
+  // clearSession().
+  static const String _savedAccountsIndexKey = 'saved_device_accounts_index_v1';
+  static const String _savedAccountSessionPrefix = 'saved_account_session_v1::';
+
   String _scopedKey(String prefix, String userId) {
     final normalized = userId.trim();
     if (normalized.isEmpty) {
@@ -342,10 +348,50 @@ class SecureStorage {
   Future<void> writeAppInstallId(String installId) =>
       _safeWrite(_appInstallIdKey, installId);
 
+  // ---------------------------------------------------------------------------
+  // Multi-Account Device Switcher Vault (Encrypted, Never Plaintext Passwords)
+  // ---------------------------------------------------------------------------
+
+  Future<String?> getSavedAccountsIndexJson() =>
+      _safeRead(_savedAccountsIndexKey);
+
+  Future<SecureStorageResult<void>> setSavedAccountsIndexJson(String jsonStr) =>
+      _writeKey(_savedAccountsIndexKey, jsonStr);
+
+  Future<SecureStorageResult<void>> clearSavedAccountsIndex() =>
+      _deleteKey(_savedAccountsIndexKey);
+
+  Future<String?> getSavedAccountSessionJson(String userId) async {
+    if (userId.trim().isEmpty) return null;
+    return _safeRead(_scopedKey(_savedAccountSessionPrefix, userId));
+  }
+
+  Future<SecureStorageResult<void>> setSavedAccountSessionJson(
+    String userId,
+    String jsonStr,
+  ) async {
+    if (userId.trim().isEmpty) {
+      return const SecureStorageResult<void>.failure(
+        'Cannot store saved account session without userId.',
+      );
+    }
+    return _writeKey(_scopedKey(_savedAccountSessionPrefix, userId), jsonStr);
+  }
+
+  Future<SecureStorageResult<void>> deleteSavedAccountSession(
+    String userId,
+  ) async {
+    if (userId.trim().isEmpty) {
+      return const SecureStorageResult<void>.ok(null);
+    }
+    return _deleteKey(_scopedKey(_savedAccountSessionPrefix, userId));
+  }
+
   /// Clears ONLY active session credentials individually.
   ///
   /// NEVER calls `deleteAll()`, preserving:
   /// - Hive encryption key
+  /// - Saved device accounts index & other accounts' encrypted session vaults
   /// - Per-account App Lock preferences (so User A's preference restores on re-login
   ///   while User B never inherits it)
   Future<void> clearSession() async {

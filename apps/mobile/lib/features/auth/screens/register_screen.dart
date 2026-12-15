@@ -101,7 +101,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final tokens = ArmSphereThemeTokens.of(context);
     final bool keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return MythicBackdropScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/welcome');
+          }
+        }
+      },
+      child: MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
       enableEmberVignette: true,
@@ -385,7 +396,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           TextButton(
                             onPressed: () {
                               HapticFeedback.selectionClick();
-                              context.go('/login');
+                              context.push('/login');
                             },
                             child: const Text(
                               'Sign In',
@@ -404,6 +415,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             );
           },
         ),
+      ),
       ),
     );
   }

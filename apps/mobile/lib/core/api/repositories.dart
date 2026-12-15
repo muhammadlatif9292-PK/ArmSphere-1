@@ -287,6 +287,50 @@ class AuthRepository extends BaseRepository {
       _rethrowAuthError(e);
     }
   }
+
+  /// Validates and rotates a saved account's refresh token via a clean
+  /// standalone request (does not rely on or overwrite active interceptor state).
+  ///
+  /// Returns `{accessToken, refreshToken}` on HTTP 200, or `null` when the
+  /// server explicitly rejects the token (401/403). Rethrows on transient
+  /// network/offline errors so callers can distinguish expired vs. offline.
+  Future<Map<String, String>?> refreshSessionTokens(String refreshToken) async {
+    final trimmed = refreshToken.trim();
+    if (trimmed.isEmpty) return null;
+    final refreshDio = Dio(BaseOptions(
+      baseUrl: dioClient.dio.options.baseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 15),
+      contentType: 'application/json',
+    ));
+    try {
+      final response = await refreshDio.post('/auth/refresh', data: {
+        'refreshToken': trimmed,
+      });
+      if (response.statusCode == 200 && response.data is Map) {
+        final payload = Map<String, dynamic>.from(response.data as Map);
+        final tokenMap = payload['data'] is Map
+            ? Map<String, dynamic>.from(payload['data'] as Map)
+            : payload;
+        final newAccess = tokenMap['accessToken']?.toString().trim() ?? '';
+        final newRefresh = tokenMap['refreshToken']?.toString().trim() ?? '';
+        if (newAccess.isNotEmpty) {
+          return <String, String>{
+            'accessToken': newAccess,
+            'refreshToken': newRefresh.isNotEmpty ? newRefresh : trimmed,
+          };
+        }
+      }
+      return null;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 401 || status == 403 || status == 400) {
+        return null;
+      }
+      rethrow;
+    }
+  }
 }
 
 class AthleteRepository extends BaseRepository {
@@ -320,6 +364,35 @@ class AthleteRepository extends BaseRepository {
       request: (token) => dioClient.dio.patch(
         '/athletes/$athleteId',
         data: data,
+        cancelToken: token,
+      ),
+      parse: (res) {
+        final payload = (res is Map && res['data'] is Map) ? res['data'] : res;
+        return Map<String, dynamic>.from(payload as Map);
+      },
+    );
+  }
+
+  /// Uploads a sanitized JPEG/PNG athlete avatar directly to `POST /athletes/upload`
+  /// (`fileType: 'AVATAR'`, max 2MB) and returns the server storage descriptor (`fileKey`).
+  Future<Map<String, dynamic>> uploadAvatarDirect({
+    required String fileName,
+    required String mimeType,
+    required String base64Data,
+    CancelToken? cancelToken,
+  }) async {
+    return executeRequest(
+      cacheKey: 'athlete_avatar_upload',
+      cancelToken: cancelToken,
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/athletes/upload',
+        data: <String, dynamic>{
+          'fileType': 'AVATAR',
+          'fileName': fileName,
+          'mimeType': mimeType,
+          'base64Data': base64Data,
+        },
         cancelToken: token,
       ),
       parse: (res) {

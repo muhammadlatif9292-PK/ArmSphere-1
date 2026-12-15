@@ -141,19 +141,23 @@ class MythicBackdropScaffold extends StatelessWidget {
         (backdropDimming ?? midScrimOpacity).clamp(0.0, 0.78);
     final double effectiveBottom = bottomScrimOpacity.clamp(0.0, 0.95);
 
+    final double heroMid = backdropDimming != null
+        ? backdropDimming!.clamp(0.12, 0.72)
+        : 0.22;
+
     return switch (backdropMode) {
       MythicBackdropMode.hero => LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          stops: const [0.0, 0.14, 0.28, 0.46, 0.72, 1.0],
+          stops: const [0.0, 0.14, 0.30, 0.50, 0.74, 1.0],
           colors: [
-            tokens.scrimBase.withValues(alpha: 0.50),
-            tokens.scrimBase.withValues(alpha: 0.22),
-            tokens.scrimBase.withValues(alpha: 0.34),
+            tokens.scrimBase.withValues(alpha: 0.48),
+            tokens.scrimBase.withValues(alpha: heroMid),
+            tokens.scrimBase.withValues(alpha: (heroMid + 0.08).clamp(0.18, 0.72)),
             tokens.scrimBase
-                .withValues(alpha: (effectiveMid + 0.26).clamp(0.58, 0.82)),
-            tokens.scrimBase.withValues(alpha: 0.86),
-            tokens.scrimBase.withValues(alpha: effectiveBottom.clamp(0.86, 0.94)),
+                .withValues(alpha: (heroMid + 0.36).clamp(0.52, 0.80)),
+            tokens.scrimBase.withValues(alpha: 0.84),
+            tokens.scrimBase.withValues(alpha: effectiveBottom.clamp(0.84, 0.94)),
           ],
         ),
       MythicBackdropMode.section => LinearGradient(
@@ -350,6 +354,8 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool centerTitle;
   final bool automaticallyImplyLeading;
   final double? toolbarHeight;
+  final double? leadingWidth;
+  final bool showBottomBorder;
 
   const MythicAppBar({
     super.key,
@@ -361,6 +367,8 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.centerTitle = false,
     this.automaticallyImplyLeading = true,
     this.toolbarHeight,
+    this.leadingWidth,
+    this.showBottomBorder = true,
   });
 
   @override
@@ -436,6 +444,7 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: centerTitle,
       automaticallyImplyLeading: automaticallyImplyLeading,
       toolbarHeight: toolbarHeight,
+      leadingWidth: leadingWidth,
       leading: leading,
       actions: actions,
       bottom: bottom,
@@ -447,17 +456,20 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
             end: Alignment.bottomCenter,
             stops: const [0.0, 0.72, 1.0],
             colors: [
-              tokens.scrimBase.withValues(alpha: isLight ? 0.94 : 0.84),
-              tokens.scrimBase.withValues(alpha: isLight ? 0.72 : 0.52),
+              tokens.scrimBase.withValues(alpha: isLight ? 0.94 : 0.80),
+              tokens.scrimBase.withValues(alpha: isLight ? 0.72 : 0.44),
               tokens.scrimBase.withValues(alpha: 0.0),
             ],
           ),
-          border: Border(
-            bottom: BorderSide(
-              color: tokens.cardBorder.withValues(alpha: isLight ? 0.75 : 0.40),
-              width: 0.75,
-            ),
-          ),
+          border: showBottomBorder
+              ? Border(
+                  bottom: BorderSide(
+                    color: tokens.cardBorder
+                        .withValues(alpha: isLight ? 0.75 : 0.40),
+                    width: 0.75,
+                  ),
+                )
+              : null,
         ),
       ),
     );

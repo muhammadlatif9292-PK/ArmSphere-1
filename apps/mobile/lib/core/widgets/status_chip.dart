@@ -68,6 +68,9 @@ class StatusChip extends StatelessWidget {
   }
 
   Color _getBackgroundColor(ArmSphereThemeTokens tokens, Color fgColor) {
+    if (type == StatusType.success && color == null) {
+      return tokens.jadeBadgeSurface;
+    }
     final double tintAlpha = tokens.isLight ? 0.12 : 0.16;
     if (type == StatusType.neutral && color == null) {
       return tokens.recessedSurface;
@@ -79,6 +82,9 @@ class StatusChip extends StatelessWidget {
   }
 
   Color _getBorderColor(ArmSphereThemeTokens tokens, Color fgColor) {
+    if (type == StatusType.success && color == null) {
+      return tokens.jadeBadgeBorder;
+    }
     if (type == StatusType.neutral && color == null) {
       return tokens.cardBorder;
     }

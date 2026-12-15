@@ -1,4 +1,5 @@
 // lib/features/verification/screens/identity_verification_screen.dart
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -8,9 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
+import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/verification_models.dart';
 import '../providers/verification_provider.dart';
@@ -23,11 +26,14 @@ typedef VerificationCameraCaptureFn = Future<XFile?> Function({
   required bool useFrontCamera,
 });
 
-/// Tier 1 + Tier 2 Guided Athlete Verification Flow.
+/// Unified Tier 1 (Inline Pakistani WhatsApp OTP) + Tier 2 (CNIC + Live Selfie
+/// Admin Review) Guided Athlete Verification Flow.
 ///
 /// Enforces:
 /// - Explicit separation of Account Auth, Tier 1 WhatsApp Phone, Tier 2 CNIC +
 ///   Live Selfie Admin Review, and Official Event Eligibility.
+/// - Inline Tier 1 WhatsApp OTP inside the Tier 1 card so athletes complete
+///   both steps seamlessly without bouncing across redundant screens.
 /// - Camera-only capture for both CNIC front and live selfie (NO gallery picker).
 /// - Front-camera-only live selfie with honest human-Admin-review copy (never
 ///   claiming automated liveness, facial recognition, or NADRA verification).
@@ -56,6 +62,20 @@ class _IdentityVerificationScreenState
   final TextEditingController _fullNameCtrl = TextEditingController();
   final TextEditingController _cnicCtrl = TextEditingController();
 
+  // Inline Tier 1 WhatsApp OTP state
+  final TextEditingController _phoneCtrl = TextEditingController();
+  final TextEditingController _otpCtrl = TextEditingController();
+  PhoneOtpChallengeResponse? _phoneChallenge;
+  bool _showInlinePhoneEditor = false;
+  bool _isSendingPhoneOtp = false;
+  bool _isVerifyingPhoneOtp = false;
+  bool _isReleasingPhone = false;
+  bool _duplicatePhoneConflict = false;
+  String? _phoneErrorMessage;
+  int _phoneCooldownSeconds = 0;
+  Timer? _phoneCooldownTimer;
+
+  // Tier 2 CNIC + Selfie state
   DateTime? _dateOfBirth;
   XFile? _cnicFrontFile;
   Uint8List? _cnicPreviewBytes;
@@ -81,9 +101,180 @@ class _IdentityVerificationScreenState
 
   @override
   void dispose() {
+    _phoneCooldownTimer?.cancel();
+    _phoneCtrl.dispose();
+    _otpCtrl.dispose();
     _fullNameCtrl.dispose();
     _cnicCtrl.dispose();
     super.dispose();
+  }
+
+  void _startPhoneCooldown(int seconds) {
+    _phoneCooldownTimer?.cancel();
+    setState(() => _phoneCooldownSeconds = seconds);
+    _phoneCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_phoneCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _phoneCooldownSeconds = 0);
+      } else {
+        setState(() => _phoneCooldownSeconds -= 1);
+      }
+    });
+  }
+
+  Future<void> _requestInlinePhoneOtp() async {
+    final normalized = normalizePakistaniPhone(_phoneCtrl.text);
+    if (normalized == null) {
+      setState(() {
+        _phoneErrorMessage =
+            'Enter a valid Pakistani mobile number (e.g. 03001234567 or +923001234567).';
+        _duplicatePhoneConflict = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSendingPhoneOtp = true;
+      _phoneErrorMessage = null;
+      _duplicatePhoneConflict = false;
+    });
+
+    try {
+      final challenge = await ref
+          .read(verificationRepositoryProvider)
+          .requestPhoneOtp(phoneNumber: normalized);
+      if (!mounted) return;
+      final tokens = ArmSphereThemeTokens.of(context);
+      setState(() {
+        _phoneChallenge = challenge;
+        _isSendingPhoneOtp = false;
+      });
+      _startPhoneCooldown(challenge.resendCooldownSeconds);
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: Text(
+            'WhatsApp verification code sent to ${challenge.maskedPhoneNumber}.',
+          ),
+          backgroundColor: tokens.semanticEmerald,
+        ),
+      );
+    } on VerificationApiException catch (e) {
+      if (!mounted) return;
+      final retry = (e.details?['retryAfterSeconds'] as num?)?.toInt();
+      if (retry != null && retry > 0) {
+        _startPhoneCooldown(retry);
+      }
+      setState(() {
+        _isSendingPhoneOtp = false;
+        _phoneErrorMessage = e.message;
+        _duplicatePhoneConflict =
+            e.code == 'PHONE_ALREADY_VERIFIED_ON_ANOTHER_ACCOUNT';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSendingPhoneOtp = false;
+        _phoneErrorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> _verifyInlinePhoneOtp() async {
+    final challenge = _phoneChallenge;
+    if (challenge == null) return;
+
+    final normalized = normalizePakistaniPhone(_phoneCtrl.text);
+    final code = _otpCtrl.text.trim();
+    if (normalized == null || !RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() {
+        _phoneErrorMessage = 'Enter the 6-digit code sent to your WhatsApp.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isVerifyingPhoneOtp = true;
+      _phoneErrorMessage = null;
+    });
+
+    try {
+      await ref.read(verificationRepositoryProvider).verifyPhoneOtp(
+            challengeId: challenge.challengeId,
+            phoneNumber: normalized,
+            otpCode: code,
+          );
+      ref.invalidate(verificationStatusProvider);
+      if (!mounted) return;
+      final tokens = ArmSphereThemeTokens.of(context);
+      setState(() {
+        _isVerifyingPhoneOtp = false;
+        _phoneChallenge = null;
+        _showInlinePhoneEditor = false;
+        _otpCtrl.clear();
+        _phoneCtrl.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text(
+            'WhatsApp number verified — Tier 1 complete.',
+          ),
+          backgroundColor: tokens.semanticEmerald,
+        ),
+      );
+    } on VerificationApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingPhoneOtp = false;
+        _phoneErrorMessage = e.message;
+        _duplicatePhoneConflict =
+            e.code == 'PHONE_ALREADY_VERIFIED_ON_ANOTHER_ACCOUNT';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifyingPhoneOtp = false;
+        _phoneErrorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> _releaseCurrentPhoneInline() async {
+    setState(() {
+      _isReleasingPhone = true;
+      _phoneErrorMessage = null;
+    });
+    try {
+      await ref.read(verificationRepositoryProvider).releaseVerifiedPhone(
+            reason: 'USER_INITIATED_PHONE_OR_SIM_CHANGE',
+          );
+      ref.invalidate(verificationStatusProvider);
+      if (!mounted) return;
+      final tokens = ArmSphereThemeTokens.of(context);
+      setState(() {
+        _isReleasingPhone = false;
+        _phoneChallenge = null;
+        _showInlinePhoneEditor = true;
+        _otpCtrl.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text(
+            'Previous number released. Enter your new Pakistani WhatsApp number below.',
+          ),
+          backgroundColor: tokens.primaryAccent,
+        ),
+      );
+    } on VerificationApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isReleasingPhone = false;
+        _phoneErrorMessage = e.message;
+      });
+    }
   }
 
   Future<bool> _ensureCameraPermission() async {
@@ -103,7 +294,7 @@ class _IdentityVerificationScreenState
     if (widget.capturePhotoOverride != null) {
       return widget.capturePhotoOverride!(useFrontCamera: useFrontCamera);
     }
-    // Strictly ImageSource.camera — gallery is NEVER permitted for CNIC or selfie.
+    // Strictly ImageSource.camera — device photo uploads are NEVER permitted for CNIC or selfie.
     return _picker.pickImage(
       source: ImageSource.camera,
       preferredCameraDevice:
@@ -183,11 +374,28 @@ class _IdentityVerificationScreenState
   Future<void> _pickDateOfBirth() async {
     final now = DateTime.now();
     final initial = _dateOfBirth ?? DateTime(now.year - 22, 1, 1);
+    final tokens = ArmSphereThemeTokens.of(context);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
       firstDate: DateTime(1920, 1, 1),
       lastDate: DateTime(now.year - 8, now.month, now.day),
+      builder: (ctx, child) {
+        final baseTheme = Theme.of(ctx);
+        return Theme(
+          data: baseTheme.copyWith(
+            colorScheme: baseTheme.colorScheme.copyWith(
+              primary: tokens.primaryAccent,
+              surface: tokens.modalSurface,
+              onSurface: tokens.textPure,
+            ),
+            dialogTheme: DialogThemeData(
+              backgroundColor: tokens.modalSurface,
+            ),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
     if (picked != null && mounted) {
       setState(() => _dateOfBirth = picked);
@@ -274,6 +482,7 @@ class _IdentityVerificationScreenState
       ref.invalidate(verificationStatusProvider);
 
       if (!mounted) return;
+      final tokens = ArmSphereThemeTokens.of(context);
       setState(() {
         _isSubmitting = false;
         _cnicFrontFile = null;
@@ -283,10 +492,10 @@ class _IdentityVerificationScreenState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
-          content: Text(
+          content: const Text(
             'Identity submitted for Admin review. Temporary local photos cleared.',
           ),
-          backgroundColor: AppTheme.emerald,
+          backgroundColor: tokens.semanticEmerald,
         ),
       );
     } on VerificationApiException catch (e) {
@@ -306,6 +515,7 @@ class _IdentityVerificationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final statusAsync = ref.watch(verificationStatusProvider);
     final pendingReturnRoute =
         widget.returnTo ?? ref.watch(pendingVerificationReturnRouteProvider);
@@ -315,73 +525,68 @@ class _IdentityVerificationScreenState
             .toString()
             .trim();
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Athlete Identity Verification',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      backdropMode: MythicBackdropMode.section,
+      enableEmberVignette: true,
+      appBar: MythicAppBar(
+        title: 'Athlete Verification',
+        subtitle: 'WhatsApp & CNIC Eligibility',
+        leading: const CrystalBackButton(),
         actions: [
           IconButton(
-            tooltip: 'Privacy & Retention',
-            icon: const Icon(Icons.privacy_tip_outlined),
+            key: const Key('verification_privacy_info_button'),
+            tooltip: 'Privacy & Data Retention',
+            icon: Icon(
+              Icons.info_outline_rounded,
+              color: tokens.textSecondary,
+              size: 21,
+            ),
             onPressed: () => showVerificationPrivacySheet(context),
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.governance),
+      body: SafeArea(
+        top: false,
+        child: statusAsync.when(
+          loading: () => Center(
+            child: CircularProgressIndicator(color: tokens.primaryAccent),
           ),
-          SafeArea(
-            child: statusAsync.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(color: AppTheme.goldPrimary),
-              ),
-              error: (err, _) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Could not load verification status: $err',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppTheme.textSecondary),
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton(
-                        onPressed: () => ref.invalidate(verificationStatusProvider),
-                        child: const Text('Retry'),
-                      ),
-                    ],
+          error: (err, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Could not load verification status: $err',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: tokens.textSecondary),
                   ),
-                ),
-              ),
-              data: (status) => _buildContent(
-                context: context,
-                status: status,
-                pendingReturnRoute: pendingReturnRoute,
-                profileDisplayName: profileDisplayName,
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: () => ref.invalidate(verificationStatusProvider),
+                    child: const Text('Retry'),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+          data: (status) => _buildContent(
+            context: context,
+            tokens: tokens,
+            status: status,
+            pendingReturnRoute: pendingReturnRoute,
+            profileDisplayName: profileDisplayName,
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildContent({
     required BuildContext context,
+    required ArmSphereThemeTokens tokens,
     required VerificationStatusSummary status,
     required String? pendingReturnRoute,
     required String profileDisplayName,
@@ -399,8 +604,18 @@ class _IdentityVerificationScreenState
         _fullNameCtrl.text.trim().toLowerCase() !=
             profileDisplayName.toLowerCase();
 
+    final Color primaryForeground =
+        tokens.primaryAccent.computeLuminance() > 0.34
+            ? const Color(0xFF140E08)
+            : const Color(0xFFFFFFFF);
+    final Color jadeForeground =
+        tokens.semanticEmerald.computeLuminance() > 0.34
+            ? const Color(0xFF0D261E)
+            : const Color(0xFFFFFFFF);
+    final normalizedPhonePreview = normalizePakistaniPhone(_phoneCtrl.text);
+
     return RefreshIndicator(
-      color: AppTheme.goldPrimary,
+      color: tokens.primaryAccent,
       onRefresh: () async => ref.invalidate(verificationStatusProvider),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
@@ -412,19 +627,17 @@ class _IdentityVerificationScreenState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppTheme.emerald.withValues(alpha: 0.14),
+                color: tokens.jadeBadgeSurface,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: AppTheme.emerald.withValues(alpha: 0.55),
-                ),
+                border: Border.all(color: tokens.jadeBadgeBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.verified_rounded, color: AppTheme.emerald),
-                      SizedBox(width: 8),
+                      Icon(Icons.verified_rounded, color: tokens.semanticEmerald),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           'Verification Approved — Ready to Compete',
@@ -432,19 +645,19 @@ class _IdentityVerificationScreenState
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 13.5,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.emerald,
+                            color: tokens.semanticEmerald,
                           ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'An authorized ArmSphere Administrator approved your identity. Return to your official event application now.',
+                  const SizedBox(height: 6),
+                  Text(
+                    'Your identity is approved for official events.',
                     style: TextStyle(
                       fontSize: 12,
-                      color: AppTheme.textPure,
-                      height: 1.4,
+                      color: tokens.textPrimary,
+                      height: 1.35,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -453,8 +666,8 @@ class _IdentityVerificationScreenState
                     child: ElevatedButton.icon(
                       key: const Key('resume_event_application_button'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.emerald,
-                        foregroundColor: Colors.black,
+                        backgroundColor: tokens.semanticEmerald,
+                        foregroundColor: jadeForeground,
                       ),
                       onPressed: () {
                         ref
@@ -475,15 +688,18 @@ class _IdentityVerificationScreenState
             const SizedBox(height: 16),
           ],
 
-          // Tier 1 Status Card (Pakistani WhatsApp Phone)
+          // TIER 1 — Unified Inline Pakistani WhatsApp OTP Card
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.denseCardSurface,
+              gradient: tokens.cardGlassGradient,
               borderRadius: BorderRadius.circular(18),
+              boxShadow: tokens.cardElevationShadows,
               border: Border.all(
-                color: (phoneOk ? AppTheme.emerald : AppTheme.goldPrimary)
-                    .withValues(alpha: 0.45),
+                color: phoneOk
+                    ? tokens.jadeBadgeBorder
+                    : tokens.primaryAccent.withValues(alpha: 0.38),
               ),
             ),
             child: Column(
@@ -491,121 +707,452 @@ class _IdentityVerificationScreenState
               children: [
                 Row(
                   children: [
-                    Icon(
-                      phoneOk
-                          ? Icons.check_circle_rounded
-                          : Icons.phone_android_rounded,
-                      color: phoneOk ? AppTheme.emerald : AppTheme.goldPrimary,
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: phoneOk
+                            ? tokens.jadeBadgeSurface
+                            : tokens.primaryAccent.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                        border: phoneOk
+                            ? Border.all(color: tokens.jadeBadgeBorder)
+                            : null,
+                      ),
+                      child: Icon(
+                        phoneOk
+                            ? Icons.check_circle_rounded
+                            : Icons.phone_android_rounded,
+                        size: 18,
+                        color: phoneOk
+                            ? tokens.semanticEmerald
+                            : tokens.primaryAccent,
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'TIER 1 • PAKISTANI WHATSAPP PHONE',
+                          Text(
+                            'TIER 1 • WHATSAPP PHONE',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
+                              letterSpacing: 0.4,
                             ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             phoneOk
-                                ? 'Verified (${status.maskedPhoneNumber ?? 'Linked'})'
-                                : 'Unverified — confirm your Pakistani WhatsApp number via OTP',
-                            style: const TextStyle(
+                                ? '✓ WhatsApp Verified • ${status.maskedPhoneNumber ?? 'Linked'}'
+                                : 'Confirm your Pakistani WhatsApp number via 6-digit code',
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: phoneOk
+                                  ? tokens.semanticEmerald
+                                  : tokens.textSecondary,
+                              fontWeight:
+                                  phoneOk ? FontWeight.w600 : FontWeight.w400,
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (phoneOk)
+                      TextButton(
+                        key: const Key('toggle_inline_phone_change_button'),
+                        onPressed: () => setState(
+                          () => _showInlinePhoneEditor = !_showInlinePhoneEditor,
+                        ),
+                        child: Text(
+                          _showInlinePhoneEditor ? 'Hide' : 'Change SIM',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.primaryAccent,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final returnParam = pendingReturnRoute != null &&
-                              pendingReturnRoute.isNotEmpty
-                          ? '?returnTo=${Uri.encodeQueryComponent(pendingReturnRoute)}'
-                          : '';
-                      await context.push('/verification/phone$returnParam');
-                      ref.invalidate(verificationStatusProvider);
-                    },
-                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
-                    label: Text(
-                      phoneOk
-                          ? 'Manage / Change WhatsApp Number'
-                          : 'Verify Pakistani WhatsApp Number',
+
+                if (!phoneOk || _showInlinePhoneEditor) ...[
+                  const SizedBox(height: 14),
+                  if (phoneOk) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Release your current number first to link a new SIM.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton(
+                          onPressed: _isReleasingPhone
+                              ? null
+                              : _releaseCurrentPhoneInline,
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                              color: tokens.primaryAccent.withValues(alpha: 0.45),
+                            ),
+                            foregroundColor: tokens.primaryAccent,
+                          ),
+                          child: _isReleasingPhone
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: tokens.primaryAccent,
+                                  ),
+                                )
+                              : const Text(
+                                  'Release Number',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    key: const Key('inline_whatsapp_phone_field'),
+                    controller: _phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    onChanged: (_) => setState(() {}),
+                    style: TextStyle(
+                      color: tokens.textPure,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Pakistani WhatsApp Number',
+                      hintText: '03001234567 or +923001234567',
+                      prefixIcon: Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: tokens.primaryAccent,
+                        size: 19,
+                      ),
+                      filled: true,
+                      fillColor: tokens.recessedSurface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Text(
+                    normalizedPhonePreview != null
+                        ? 'Normalized E.164: $normalizedPhonePreview'
+                        : 'Format: 03XXXXXXXXX or +923XXXXXXXXX',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: normalizedPhonePreview != null
+                          ? tokens.semanticEmerald
+                          : tokens.textMuted,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      key: const Key('inline_send_whatsapp_otp_button'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: tokens.primaryAccent,
+                        foregroundColor: primaryForeground,
+                        padding: const EdgeInsets.symmetric(vertical: 12.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed:
+                          (_isSendingPhoneOtp || _phoneCooldownSeconds > 0)
+                              ? null
+                              : _requestInlinePhoneOtp,
+                      icon: _isSendingPhoneOtp
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: primaryForeground,
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded, size: 17),
+                      label: Text(
+                        _phoneCooldownSeconds > 0
+                            ? 'Resend in ${_phoneCooldownSeconds}s'
+                            : (_phoneChallenge == null
+                                ? 'Send WhatsApp Code'
+                                : 'Resend WhatsApp Code'),
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  if (_phoneChallenge != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      '6-DIGIT CODE SENT TO ${_phoneChallenge!.maskedPhoneNumber}',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.semanticEmerald,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('inline_whatsapp_otp_field'),
+                      controller: _otpCtrl,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      style: TextStyle(
+                        color: tokens.textPure,
+                        fontSize: 19,
+                        letterSpacing: 8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: '000000',
+                        counterText: '',
+                        filled: true,
+                        fillColor: tokens.recessedSurface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        key: const Key('inline_verify_whatsapp_otp_button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: tokens.semanticEmerald,
+                          foregroundColor: jadeForeground,
+                          padding: const EdgeInsets.symmetric(vertical: 12.5),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed:
+                            _isVerifyingPhoneOtp ? null : _verifyInlinePhoneOtp,
+                        icon: _isVerifyingPhoneOtp
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: jadeForeground,
+                                ),
+                              )
+                            : const Icon(Icons.verified_rounded, size: 17),
+                        label: const Text(
+                          'Confirm WhatsApp Code',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  if (_phoneErrorMessage != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: tokens.combatCrimson.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: tokens.combatCrimson.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _phoneErrorMessage!,
+                            style: TextStyle(
+                              color: tokens.textPure,
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                          if (_duplicatePhoneConflict) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () => context.push('/login'),
+                                  child: const Text('Sign In to Existing Account'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => context.push('/support'),
+                                  child: const Text('SIM Reassignment / Recovery'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Tier 2 Status Banner when Pending or Verified
+          // TIER 2 — Locked preview when Tier 1 is not yet verified
+          if (!phoneOk && !identityApproved && !identityPending) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: tokens.denseCardSurface,
+                gradient: tokens.cardGlassGradient,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: tokens.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 20,
+                    color: tokens.textMuted,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'TIER 2 • CNIC & LIVE SELFIE',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Unlocks automatically as soon as your WhatsApp number is verified above.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // TIER 2 — Concise Verified / Pending Card with (i) Privacy Sheet Trigger
           if (identityPending || identityApproved) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: tokens.denseCardSurface,
+                gradient: tokens.cardGlassGradient,
                 borderRadius: BorderRadius.circular(18),
+                boxShadow: tokens.cardElevationShadows,
                 border: Border.all(
-                  color: (identityApproved
-                          ? AppTheme.emerald
-                          : AppTheme.goldPrimary)
-                      .withValues(alpha: 0.45),
+                  color: identityApproved
+                      ? tokens.jadeBadgeBorder
+                      : tokens.primaryAccent.withValues(alpha: 0.4),
                 ),
               ),
-              child: Column(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        identityApproved
-                            ? Icons.verified_user_rounded
-                            : Icons.hourglass_top_rounded,
-                        color: identityApproved
-                            ? AppTheme.emerald
-                            : AppTheme.goldPrimary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: identityApproved
+                          ? tokens.jadeBadgeSurface
+                          : tokens.primaryAccent.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                      border: identityApproved
+                          ? Border.all(color: tokens.jadeBadgeBorder)
+                          : null,
+                    ),
+                    child: Icon(
+                      identityApproved
+                          ? Icons.verified_user_rounded
+                          : Icons.hourglass_top_rounded,
+                      size: 18,
+                      color: identityApproved
+                          ? tokens.semanticEmerald
+                          : tokens.primaryAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
                           identityApproved
-                              ? 'TIER 2 • IDENTITY APPROVED BY ARMSPHERE ADMIN'
+                              ? '✓ Identity Verified • CNIC Approved'
                               : 'TIER 2 • PENDING ADMIN REVIEW',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
-                            fontSize: 12,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w800,
                             color: identityApproved
-                                ? AppTheme.emerald
-                                : AppTheme.goldPrimary,
+                                ? tokens.semanticEmerald
+                                : tokens.primaryAccent,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    identityApproved
-                        ? 'Reviewed and approved by an authorized ArmSphere Administrator. Masked CNIC: ${status.maskedCnic ?? 'On file'}. Raw CNIC and selfie photos were purged from storage per retention policy.'
-                        : 'Your CNIC front image and live selfie are encrypted in private storage awaiting review by an authorized ArmSphere Administrator. Pull to refresh once reviewed.',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: AppTheme.textSecondary,
-                      height: 1.45,
+                        const SizedBox(height: 4),
+                        Text(
+                          identityApproved
+                              ? 'CNIC on file: ${status.maskedCnic ?? 'Verified'} • Official event eligible'
+                              : 'Encrypted CNIC & live selfie awaiting Admin review. Pull to refresh.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: tokens.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Privacy & Data Deletion Policy',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    icon: Icon(
+                      Icons.info_outline_rounded,
+                      size: 18,
+                      color: tokens.textMuted,
+                    ),
+                    onPressed: () => showVerificationPrivacySheet(context),
                   ),
                 ],
               ),
@@ -623,10 +1170,10 @@ class _IdentityVerificationScreenState
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppTheme.crimson.withValues(alpha: 0.14),
+                color: tokens.combatCrimson.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: AppTheme.crimson.withValues(alpha: 0.5),
+                  color: tokens.combatCrimson.withValues(alpha: 0.5),
                 ),
               ),
               child: Column(
@@ -637,19 +1184,19 @@ class _IdentityVerificationScreenState
                             IdentityVerificationStatus.needsResubmission
                         ? 'RESUBMISSION REQUESTED BY ADMIN'
                         : 'PREVIOUS SUBMISSION REJECTED',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.crimson,
+                      color: tokens.combatCrimson,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     status.rejectionReason!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
-                      color: AppTheme.textPure,
+                      color: tokens.textPure,
                       height: 1.4,
                     ),
                   ),
@@ -657,9 +1204,9 @@ class _IdentityVerificationScreenState
                     const SizedBox(height: 6),
                     Text(
                       'Requested updates: ${status.resubmissionRequestedFields.join(', ')}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -675,22 +1222,23 @@ class _IdentityVerificationScreenState
 
             // STEP 1: Camera-Only CNIC Front Capture
             _buildStepCard(
+              tokens: tokens,
               stepNumber: 'STEP 1',
               title: 'Capture CNIC Front (Camera Only)',
               subtitle:
-                  'Place your Pakistani CNIC inside a well-lit flat surface. Avoid flash glare, keep all 4 corners inside frame, and hold steady. Uploading photos from your device is disabled.',
+                  'Place your Pakistani CNIC on a flat, well-lit surface with all 4 corners inside frame. Device file uploads are disabled.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
                     height: 170,
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassWell,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: _cnicPreviewBytes != null
-                            ? AppTheme.emerald.withValues(alpha: 0.55)
-                            : AppTheme.goldPrimary.withValues(alpha: 0.4),
+                            ? tokens.jadeBadgeBorder
+                            : tokens.primaryAccent.withValues(alpha: 0.36),
                         width: 1.4,
                       ),
                     ),
@@ -702,29 +1250,29 @@ class _IdentityVerificationScreenState
                               fit: BoxFit.cover,
                             ),
                           )
-                        : const Column(
+                        : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
                                 Icons.credit_card_rounded,
                                 size: 40,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
-                              SizedBox(height: 8),
+                              const SizedBox(height: 8),
                               Text(
                                 'Align CNIC Front Inside Camera Frame',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPure,
+                                  color: tokens.textPure,
                                 ),
                               ),
-                              SizedBox(height: 4),
+                              const SizedBox(height: 4),
                               Text(
                                 'No glare • Clear text • Landscape orientation',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.textMuted,
+                                  color: tokens.textMuted,
                                 ),
                               ),
                             ],
@@ -732,15 +1280,15 @@ class _IdentityVerificationScreenState
                   ),
                   if (_isRunningOcr) ...[
                     const SizedBox(height: 8),
-                    const LinearProgressIndicator(color: AppTheme.goldPrimary),
+                    LinearProgressIndicator(color: tokens.primaryAccent),
                   ],
                   if (_ocrResult?.note != null) ...[
                     const SizedBox(height: 8),
                     Text(
                       _ocrResult!.note!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ],
@@ -748,8 +1296,8 @@ class _IdentityVerificationScreenState
                   ElevatedButton.icon(
                     key: const Key('capture_cnic_camera_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.goldPrimary,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.primaryAccent,
+                      foregroundColor: primaryForeground,
                     ),
                     onPressed: _captureCnicFront,
                     icon: const Icon(Icons.camera_alt_rounded, size: 18),
@@ -768,10 +1316,11 @@ class _IdentityVerificationScreenState
 
             // STEP 2: Confirm Personal Details (OCR pre-fill + manual edit)
             _buildStepCard(
+              tokens: tokens,
               stepNumber: 'STEP 2',
-              title: 'Confirm Personal Details as on CNIC',
+              title: 'Confirm Details as on CNIC',
               subtitle:
-                  'OCR assists with form entry only and does not authenticate government records. Verify every field matches your CNIC.',
+                  'Verify every field matches your CNIC exactly before Admin review.',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -779,11 +1328,11 @@ class _IdentityVerificationScreenState
                     key: const Key('identity_full_name_field'),
                     controller: _fullNameCtrl,
                     onChanged: (_) => setState(() {}),
-                    style: const TextStyle(color: AppTheme.textPure),
+                    style: TextStyle(color: tokens.textPure),
                     decoration: InputDecoration(
                       labelText: 'Full Legal Name (as on CNIC)',
                       filled: true,
-                      fillColor: AppTheme.obsidianGlassWell,
+                      fillColor: tokens.recessedSurface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -794,17 +1343,17 @@ class _IdentityVerificationScreenState
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.12),
+                        color: tokens.primaryAccent.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                          color: tokens.primaryAccent.withValues(alpha: 0.4),
                         ),
                       ),
                       child: Text(
-                        'Notice: Your legal name differs from your profile display name ("$profileDisplayName"). Your profile name will not be overwritten automatically, and an Admin will review the difference.',
-                        style: const TextStyle(
+                        'Notice: Legal name differs from your profile display name ("$profileDisplayName"). An Admin will review the difference.',
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                           height: 1.35,
                         ),
                       ),
@@ -815,12 +1364,12 @@ class _IdentityVerificationScreenState
                     key: const Key('identity_cnic_number_field'),
                     controller: _cnicCtrl,
                     keyboardType: TextInputType.number,
-                    style: const TextStyle(color: AppTheme.textPure),
+                    style: TextStyle(color: tokens.textPure),
                     decoration: InputDecoration(
                       labelText: '13-Digit Pakistani CNIC Number',
                       hintText: '35202-1234567-1',
                       filled: true,
-                      fillColor: AppTheme.obsidianGlassWell,
+                      fillColor: tokens.recessedSurface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -837,16 +1386,16 @@ class _IdentityVerificationScreenState
                         vertical: 15,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.obsidianGlassWell,
+                        color: tokens.recessedSurface,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white24),
+                        border: Border.all(color: tokens.cardBorder),
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.calendar_today_rounded,
                             size: 18,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -856,8 +1405,8 @@ class _IdentityVerificationScreenState
                                   : 'DOB: ${_dateOfBirth!.year}-${_dateOfBirth!.month.toString().padLeft(2, '0')}-${_dateOfBirth!.day.toString().padLeft(2, '0')}',
                               style: TextStyle(
                                 color: _dateOfBirth == null
-                                    ? AppTheme.textMuted
-                                    : AppTheme.textPure,
+                                    ? tokens.textMuted
+                                    : tokens.textPure,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -872,24 +1421,25 @@ class _IdentityVerificationScreenState
 
             const SizedBox(height: 14),
 
-            // STEP 3: Front-Camera-Only Live Selfie Capture (NO gallery)
+            // STEP 3: Front-Camera-Only Live Selfie Capture (NO device photo upload)
             _buildStepCard(
+              tokens: tokens,
               stepNumber: 'STEP 3',
               title: 'Live Selfie Capture (Front Camera Only)',
               subtitle:
-                  'Your live selfie is reviewed by an authorized ArmSphere Administrator alongside your CNIC photo. ArmSphere does not perform automated facial recognition or biometric liveness scoring. Selecting a photo from your device is disabled.',
+                  'Reviewed by an authorized ArmSphere Administrator alongside your CNIC photo (no automated facial recognition).',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
                     height: 190,
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassWell,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: _selfiePreviewBytes != null
-                            ? AppTheme.emerald.withValues(alpha: 0.55)
-                            : AppTheme.goldPrimary.withValues(alpha: 0.4),
+                            ? tokens.jadeBadgeBorder
+                            : tokens.primaryAccent.withValues(alpha: 0.36),
                         width: 1.4,
                       ),
                     ),
@@ -901,29 +1451,29 @@ class _IdentityVerificationScreenState
                               fit: BoxFit.cover,
                             ),
                           )
-                        : const Column(
+                        : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
                                 Icons.face_retouching_natural_rounded,
                                 size: 42,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
-                              SizedBox(height: 8),
+                              const SizedBox(height: 8),
                               Text(
                                 'Center Your Face in Even Lighting',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.textPure,
+                                  color: tokens.textPure,
                                 ),
                               ),
-                              SizedBox(height: 4),
+                              const SizedBox(height: 4),
                               Text(
-                                'Front camera only • Not saved to phone gallery',
+                                'Front camera only • Purged after review',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.textMuted,
+                                  color: tokens.textMuted,
                                 ),
                               ),
                             ],
@@ -933,8 +1483,8 @@ class _IdentityVerificationScreenState
                   ElevatedButton.icon(
                     key: const Key('capture_selfie_camera_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.goldPrimary,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.primaryAccent,
+                      foregroundColor: primaryForeground,
                     ),
                     onPressed: _captureLiveSelfie,
                     icon: const Icon(Icons.camera_front_rounded, size: 18),
@@ -955,9 +1505,10 @@ class _IdentityVerificationScreenState
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: tokens.denseCardSurface,
+                gradient: tokens.cardGlassGradient,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppTheme.obsidianGlassBorder),
+                border: Border.all(color: tokens.cardBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -969,16 +1520,16 @@ class _IdentityVerificationScreenState
                     child: CheckboxListTile(
                       key: const Key('privacy_consent_checkbox'),
                       contentPadding: EdgeInsets.zero,
-                      activeColor: AppTheme.emerald,
-                      checkColor: Colors.black,
+                      activeColor: tokens.semanticEmerald,
+                      checkColor: jadeForeground,
                       value: _privacyConsentAccepted,
                       onChanged: (v) =>
                           setState(() => _privacyConsentAccepted = v ?? false),
-                      title: const Text(
-                        'I consent to authorized ArmSphere Administrators reviewing my CNIC photo and live selfie for official-event eligibility. Raw photos are stored privately and automatically deleted after the final review decision.',
+                      title: Text(
+                        'I consent to ArmSphere Admin identity review. Raw photos are automatically deleted after the final decision.',
                         style: TextStyle(
                           fontSize: 11.5,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                           height: 1.35,
                         ),
                       ),
@@ -986,12 +1537,17 @@ class _IdentityVerificationScreenState
                   ),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: TextButton.icon(
                       onPressed: () => showVerificationPrivacySheet(context),
-                      child: const Text(
-                        'Read Full Privacy & Deletion Policy',
+                      icon: Icon(
+                        Icons.info_outline_rounded,
+                        size: 15,
+                        color: tokens.primaryAccent,
+                      ),
+                      label: Text(
+                        'Privacy & Data Deletion Policy',
                         style: TextStyle(
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           fontSize: 12,
                         ),
                       ),
@@ -1001,8 +1557,8 @@ class _IdentityVerificationScreenState
                     const SizedBox(height: 6),
                     Text(
                       _errorMessage!,
-                      style: const TextStyle(
-                        color: AppTheme.crimson,
+                      style: TextStyle(
+                        color: tokens.combatCrimson,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1012,8 +1568,8 @@ class _IdentityVerificationScreenState
                   ElevatedButton.icon(
                     key: const Key('submit_identity_verification_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.emerald,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.semanticEmerald,
+                      foregroundColor: jadeForeground,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -1021,12 +1577,12 @@ class _IdentityVerificationScreenState
                     ),
                     onPressed: _isSubmitting ? null : _submitIdentity,
                     icon: _isSubmitting
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 16,
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.black,
+                              color: jadeForeground,
                             ),
                           )
                         : const Icon(Icons.verified_user_rounded, size: 18),
@@ -1048,6 +1604,7 @@ class _IdentityVerificationScreenState
   }
 
   Widget _buildStepCard({
+    required ArmSphereThemeTokens tokens,
     required String stepNumber,
     required String title,
     required String subtitle,
@@ -1056,39 +1613,41 @@ class _IdentityVerificationScreenState
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.denseCardSurface,
+        gradient: tokens.cardGlassGradient,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.obsidianGlassBorder),
+        boxShadow: tokens.cardElevationShadows,
+        border: Border.all(color: tokens.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             stepNumber,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 10,
               fontWeight: FontWeight.w800,
-              color: AppTheme.goldPrimary,
+              color: tokens.primaryAccent,
               letterSpacing: 0.8,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 14.5,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPure,
+              color: tokens.textPure,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
-              color: AppTheme.textSecondary,
+              color: tokens.textSecondary,
               height: 1.4,
             ),
           ),

@@ -8,6 +8,7 @@ import '../security/admin_permissions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ambient_particle_background.dart';
 import '../widgets/crystal_slash_painter.dart';
+import '../widgets/crystal_toast.dart';
 
 /// Dimensions and footprint metrics for the floating bottom navigation dock.
 const double kFloatingDockHeight = 64.0;
@@ -70,6 +71,7 @@ class MainShellScope extends InheritedWidget {
   final int activeTabIndex;
   final bool canStepBackTab;
   final int discoverResetEpoch;
+  final List<ScrollController>? tabScrollControllers;
   final ValueChanged<int>? onNavigateToTab;
   final bool Function()? onStepBackTab;
 
@@ -81,6 +83,7 @@ class MainShellScope extends InheritedWidget {
     this.activeTabIndex = 0,
     this.canStepBackTab = false,
     this.discoverResetEpoch = 0,
+    this.tabScrollControllers,
     this.onNavigateToTab,
     this.onStepBackTab,
     required super.child,
@@ -88,6 +91,20 @@ class MainShellScope extends InheritedWidget {
 
   static MainShellScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<MainShellScope>();
+  }
+
+  /// Returns the dedicated, isolated [ScrollController] owned by [MainShellScreen]
+  /// for root tab [tabIndex] (`0..4`), or `null` when rendered standalone outside
+  /// the shell. Guarantees zero cross-tab scroll bleed and true per-tab memory.
+  static ScrollController? scrollControllerForTab(
+    BuildContext context,
+    int tabIndex,
+  ) {
+    final controllers = maybeOf(context)?.tabScrollControllers;
+    if (controllers == null || tabIndex < 0 || tabIndex >= controllers.length) {
+      return null;
+    }
+    return controllers[tabIndex];
   }
 
   static bool isInsideShell(BuildContext context) {
@@ -147,6 +164,34 @@ class MainShellScope extends InheritedWidget {
           additionalPadding;
     }
     return bottomInset + additionalPadding;
+  }
+
+  /// Exact distance from the screen bottom to the top rim of the floating
+  /// bottom navigation dock (`dockHeight + dockBottomMargin + 4.0 + safeBottom`,
+  /// or `0.0` outside the root shell). Pass to [CrystalVaporDissolve.bottomMargin]
+  /// so scrolled content clips & fades cleanly above the dock with zero bleed.
+  static double dockTopBoundary(BuildContext context) {
+    final scope = maybeOf(context);
+    if (scope != null && scope.isRootTab) {
+      return scope.dockHeight +
+          scope.dockBottomMargin +
+          4.0 +
+          MediaQuery.paddingOf(context).bottom;
+    }
+    return 0.0;
+  }
+
+  /// Natural resting bottom padding inside a scrollable already clipped at
+  /// [dockTopBoundary]. Keeps the final card resting `20dp` above the dock's
+  /// top rim with zero awkward empty gap.
+  static double dockedScrollBottomPadding(
+    BuildContext context, {
+    double restingGap = 20.0,
+  }) {
+    if (isInsideShell(context)) {
+      return restingGap;
+    }
+    return MediaQuery.paddingOf(context).bottom + restingGap;
   }
 
   /// Returns a [FloatingActionButtonLocation] that lifts the button above the floating dock
@@ -275,10 +320,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
   RouteInformationProvider? _routeInfoProvider;
   RouterDelegate<Object>? _routerDelegate;
 
+  /// Five dedicated, completely independent [ScrollController]s — one per
+  /// root bottom-navigation tab (`0: Arena`, `1: Discover`, `2: Events`,
+  /// `3: Community`, `4: Passport`). Never shared across tabs.
+  final List<ScrollController> _tabScrollControllers =
+      List<ScrollController>.generate(5, (_) => ScrollController());
+
   /// Chronological stack of previously visited root tab indices (`0..4`).
   final List<int> _tabHistory = <int>[];
   late int _lastRecordedTabIndex;
   int _discoverResetEpoch = 0;
+  DateTime? _lastBackPressAt;
   String? _lastObservedTopPath;
   bool? _lastObservedAdminMode;
   String? _lastObservedRole;
@@ -401,6 +453,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void dispose() {
     _routeInfoProvider?.removeListener(_onRouteChanged);
     _routerDelegate?.removeListener(_onRouteChanged);
+    for (final controller in _tabScrollControllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -484,27 +539,56 @@ class _MainShellScreenState extends State<MainShellScreen> {
         if (_tabHistory.isEmpty || _tabHistory.last != _lastRecordedTabIndex) {
           _tabHistory.add(_lastRecordedTabIndex);
         }
-        if (newIndex == 1 || _lastRecordedTabIndex == 1) {
-          _discoverResetEpoch++;
-        }
       }
       _lastRecordedTabIndex = newIndex;
       _isDockVisible = true;
       _scrollDeltaAccumulator = 0.0;
-      if (!_isSteppingBackTab) {
-        _resetScrollPositionsToTop(activeTabOnly: true);
+      // Preserve each tab's independent scroll position across tab switches.
+    }
+  }
+
+  /// Smoothly scrolls ONLY the dedicated [ScrollController] for [tabIndex]
+  /// back to offset `0.0` (used strictly when re-tapping the already-active tab).
+  void _scrollActiveTabToTop(int tabIndex) {
+    if (!mounted || tabIndex < 0 || tabIndex >= _tabScrollControllers.length) {
+      return;
+    }
+    final controller = _tabScrollControllers[tabIndex];
+    if (!controller.hasClients) return;
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
+    for (final position in controller.positions) {
+      if (position.hasPixels && position.pixels > 0.0) {
+        try {
+          if (reduced) {
+            position.jumpTo(0.0);
+          } else {
+            position.animateTo(
+              0.0,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            );
+          }
+        } catch (_) {}
       }
     }
   }
 
-  /// Resets vertical [ScrollPosition]s to offset `0.0`.
-  ///
-  /// When [activeTabOnly] is `true` (default for forward tab switches), skips
-  /// `Offstage(offstage: true)` subtrees inside `IndexedStack` so that previous
-  /// tabs preserve their scroll history when the user navigates back, while the
-  /// newly entered (next) tab starts cleanly from the top.
-  void _resetScrollPositionsToTop({bool activeTabOnly = true}) {
+  /// Resets vertical [ScrollPosition]s to offset `0.0` (used ONLY on full
+  /// account/role transitions, NEVER on normal tab switching).
+  void _resetScrollPositionsToTop({bool activeTabOnly = false}) {
     if (!mounted) return;
+    for (int i = 0; i < _tabScrollControllers.length; i++) {
+      if (activeTabOnly && i != widget.navigationShell.currentIndex) continue;
+      final controller = _tabScrollControllers[i];
+      if (!controller.hasClients) continue;
+      for (final position in controller.positions) {
+        if (position.hasPixels && position.pixels > 0.0) {
+          try {
+            position.jumpTo(0.0);
+          } catch (_) {}
+        }
+      }
+    }
     void visitor(Element element) {
       if (activeTabOnly &&
           element.widget is Offstage &&
@@ -516,29 +600,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
           element.state as ScaffoldState,
         );
       }
-      if (element is StatefulElement && element.state is ScrollableState) {
-        final scrollableState = element.state as ScrollableState;
-        final position = scrollableState.position;
-        if (position.axis == Axis.vertical &&
-            position.hasPixels &&
-            position.pixels > 0.0) {
-          try {
-            position.jumpTo(0.0);
-          } catch (_) {}
-        }
-      }
       element.visitChildren(visitor);
     }
 
     try {
       context.visitChildElements(visitor);
     } catch (_) {}
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        context.visitChildElements(visitor);
-      } catch (_) {}
-    });
   }
 
   /// Resolves the top-most active route path, prioritizing
@@ -605,16 +672,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _navigateToTabInternal(
     int index, {
     required bool recordHistory,
-    bool resetTargetToTop = true,
+    bool resetTargetToTop = false,
   }) {
     final int currentIdx = widget.navigationShell.currentIndex;
-    if (recordHistory && index != currentIdx && !_isResettingForRoleChange) {
+    final bool isReTapActiveTab = index == currentIdx;
+
+    if (recordHistory && !isReTapActiveTab && !_isResettingForRoleChange) {
       if (_tabHistory.isEmpty || _tabHistory.last != currentIdx) {
         _tabHistory.add(currentIdx);
       }
-    }
-    if (resetTargetToTop && (index == 1 || currentIdx == 1)) {
-      _discoverResetEpoch++;
     }
     _lastRecordedTabIndex = index;
     if (!_isDockVisible) {
@@ -626,42 +692,57 @@ class _MainShellScreenState extends State<MainShellScreen> {
       _scrollDeltaAccumulator = 0.0;
     }
 
-    // Clear any stale imperative routes or branch sub-routes so tapping a bottom
-    // navigation tab always lands cleanly on that tab's canonical root screen.
+    // Pop any top-level imperative overlay routes (e.g. /settings), while
+    // preserving each branch's own stack & scroll position when switching tabs.
     _popAllImperativeRoutes(GoRouter.maybeOf(context));
-    _resetAllBranchNavigators();
 
     widget.navigationShell.goBranch(
       index,
-      initialLocation: true,
+      // Only reset to branch initialLocation when re-tapping the ALREADY-ACTIVE
+      // tab; switching to a different tab preserves its exact scroll & state!
+      initialLocation: isReTapActiveTab,
     );
-    if (resetTargetToTop) {
-      _resetScrollPositionsToTop(activeTabOnly: true);
+
+    if (isReTapActiveTab || resetTargetToTop) {
+      _scrollActiveTabToTop(index);
     }
     setState(() {});
   }
 
-  /// Steps back one tab in `_tabHistory`. Returns `true` if a step back was performed.
+  /// Attempts to pop the active branch's nested [NavigatorState] if it has
+  /// pushed sub-routes.
+  bool _popActiveBranchIfPossible() {
+    bool popped = false;
+    void visitor(Element element) {
+      if (popped) return;
+      if (element.widget is Offstage && (element.widget as Offstage).offstage) {
+        return;
+      }
+      if (element is StatefulElement && element.state is NavigatorState) {
+        final nav = element.state as NavigatorState;
+        if (nav.canPop()) {
+          nav.pop();
+          popped = true;
+          return;
+        }
+      }
+      element.visitChildren(visitor);
+    }
+
+    try {
+      context.visitChildElements(visitor);
+    } catch (_) {}
+    return popped;
+  }
+
+  /// Steps back one tab in `_tabHistory` or returns to Arena (`index 0`).
   bool _stepBackTab() {
     final router = GoRouter.maybeOf(context);
     if (router != null && router.canPop()) {
       router.pop();
       return true;
     }
-    if (_tabHistory.isNotEmpty) {
-      final int previousTab = _tabHistory.removeLast();
-      _isSteppingBackTab = true;
-      try {
-        HapticFeedback.selectionClick();
-        _navigateToTabInternal(
-          previousTab,
-          recordHistory: false,
-          resetTargetToTop: false,
-        );
-      } finally {
-        _isSteppingBackTab = false;
-      }
-      setState(() {});
+    if (_popActiveBranchIfPossible()) {
       return true;
     }
     if (widget.navigationShell.currentIndex != 0) {
@@ -682,14 +763,42 @@ class _MainShellScreenState extends State<MainShellScreen> {
     return false;
   }
 
-  void _onTap(BuildContext context, int index) {
-    if (index != widget.navigationShell.currentIndex) {
-      HapticFeedback.selectionClick();
+  /// Bulletproof Android system Back handler at the shell root:
+  /// 1. Pop any pushed detail/modal route first.
+  /// 2. If on a non-Arena bottom tab (`1..4`), switch cleanly to Arena (`0`)
+  ///    without losing Arena's scroll offset.
+  /// 3. If already at Arena root (`0`), require a second Back press within
+  ///    2 seconds (`Press back again to exit ArmSphere`) before exiting.
+  void _handleSystemBack() {
+    if (_stepBackTab()) {
+      _lastBackPressAt = null;
+      return;
     }
+    final now = DateTime.now();
+    if (_lastBackPressAt != null &&
+        now.difference(_lastBackPressAt!) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastBackPressAt = now;
+    HapticFeedback.selectionClick();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      CrystalSnackBar(
+        content: const Text('Press back again to exit ArmSphere'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _onTap(BuildContext context, int index) {
+    final bool isSameTab = index == widget.navigationShell.currentIndex;
+    HapticFeedback.selectionClick();
     _navigateToTabInternal(
       index,
-      recordHistory: true,
-      resetTargetToTop: true,
+      recordHistory: !isSameTab,
+      resetTargetToTop: isSameTab,
     );
   }
 
@@ -734,17 +843,18 @@ class _MainShellScreenState extends State<MainShellScreen> {
       activeTabIndex: effectiveTabIndex,
       canStepBackTab: canInterceptBack,
       discoverResetEpoch: _discoverResetEpoch,
+      tabScrollControllers: _tabScrollControllers,
       onNavigateToTab: (index) => _navigateToTabInternal(
         index,
-        recordHistory: true,
-        resetTargetToTop: true,
+        recordHistory: index != widget.navigationShell.currentIndex,
+        resetTargetToTop: index == widget.navigationShell.currentIndex,
       ),
       onStepBackTab: _stepBackTab,
       child: PopScope(
-        canPop: !canInterceptBack,
+        canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) {
-            _stepBackTab();
+            _handleSystemBack();
           }
         },
         child: Builder(

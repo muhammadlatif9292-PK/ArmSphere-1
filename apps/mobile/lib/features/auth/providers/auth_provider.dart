@@ -5,10 +5,36 @@ import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/biometric_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
+import '../../../core/storage/device_account_store.dart';
 import '../../../core/storage/hive_storage.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/notifications/push_notification_manager.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
+
+/// Result of attempting to switch to a saved account on this device.
+enum AccountSwitchOutcome {
+  switched,
+  alreadyActive,
+  reauthRequired,
+  failed,
+}
+
+class AccountSwitchResult {
+  final AccountSwitchOutcome outcome;
+  final String? prefillEmail;
+  final String? displayName;
+  final String? message;
+
+  const AccountSwitchResult({
+    required this.outcome,
+    this.prefillEmail,
+    this.displayName,
+    this.message,
+  });
+
+  bool get isSwitched => outcome == AccountSwitchOutcome.switched;
+  bool get needsReauth => outcome == AccountSwitchOutcome.reauthRequired;
+}
 
 enum AuthStatus {
   unknown,
@@ -173,6 +199,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
         activeRole: activeRole,
         sessionOrigin: SessionOrigin.restored,
       );
+      // Ensure the restored account is recorded in DeviceAccountStore so
+      // Settings -> Switch Account and Start-Screen Saved Accounts always list it.
+      try {
+        final accessToken = await secureStorage.getAccessToken();
+        await ref.read(savedDeviceAccountsProvider.notifier).saveSession(
+              profile: profile,
+              accessToken: accessToken,
+              refreshToken: refreshToken,
+              activeRole: activeRole,
+            );
+      } catch (_) {}
       if (onboarded) {
         _initializeSync();
       }
@@ -309,8 +346,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> _persistSession(
     Map<String, dynamic> profile,
     String? accessToken,
-    String? refreshToken,
-  ) async {
+    String? refreshToken, {
+    String? activeRole,
+  }) async {
     final secureStorage = ref.read(secureStorageProvider);
     final hiveStorage = ref.read(hiveStorageProvider);
 
@@ -326,7 +364,49 @@ class AuthNotifier extends StateNotifier<AuthState> {
     safeCopy.remove('accessToken');
     safeCopy.remove('refreshToken');
     safeCopy.remove('deviceTrustToken');
+    safeCopy.remove('passwordHash');
     await hiveStorage.cacheData('auth_session_user', safeCopy);
+
+    // Keep the multi-account device vault synced with the active tokens.
+    try {
+      final effectiveAccess =
+          (accessToken != null && accessToken.isNotEmpty)
+              ? accessToken
+              : await secureStorage.getAccessToken();
+      final effectiveRefresh =
+          (refreshToken != null && refreshToken.isNotEmpty)
+              ? refreshToken
+              : await secureStorage.getRefreshToken();
+      await ref.read(savedDeviceAccountsProvider.notifier).saveSession(
+            profile: safeCopy,
+            accessToken: effectiveAccess,
+            refreshToken: effectiveRefresh,
+            activeRole: activeRole ?? state.activeRole,
+          );
+    } catch (_) {}
+  }
+
+  /// Snapshots the currently active authenticated account into
+  /// [DeviceAccountStore] so switching away or adding another account preserves
+  /// seamless return without retyping credentials.
+  Future<void> _snapshotActiveAccountSession() async {
+    final currentProfile = state.userProfile;
+    if (currentProfile == null ||
+        (state.status != AuthStatus.authenticated &&
+            state.status != AuthStatus.onboardingRequired)) {
+      return;
+    }
+    try {
+      final secureStorage = ref.read(secureStorageProvider);
+      final accessToken = await secureStorage.getAccessToken();
+      final refreshToken = await secureStorage.getRefreshToken();
+      await ref.read(savedDeviceAccountsProvider.notifier).saveSession(
+            profile: currentProfile,
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+            activeRole: state.activeRole,
+          );
+    } catch (_) {}
   }
 
   void _bumpSessionScope(String? userId, String? activeRole) {
@@ -705,16 +785,23 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Clear active session credentials individually (never deleteAll), and
       // clear transient lock runtime markers for the outgoing user while
       // keeping their per-user App Lock preference isolated to their userId.
+      // Per security policy, clear the logged-out user's active session token
+      // from DeviceAccountStore while preserving their lightweight saved-account
+      // card on this device for quick email-prefilled sign-in.
       try {
         final secureStorage = ref.read(secureStorageProvider);
         await secureStorage.clearSession();
         if (outgoingUserId != null) {
           await secureStorage.clearAppLockRuntimeStateForUser(outgoingUserId);
+          await ref
+              .read(savedDeviceAccountsProvider.notifier)
+              .clearSessionToken(outgoingUserId);
         }
       } catch (_) {}
 
       try {
         final hiveStorage = ref.read(hiveStorageProvider);
+        await OfflineQrPassCache.revokeAndClear(hiveStorage);
         await _clearAccountScopedCaches(hiveStorage);
       } catch (_) {}
 
@@ -724,13 +811,197 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  /// Atomically switches to a saved account on this device without forcing
+  /// full credential re-entry when a valid encrypted token bundle exists.
+  ///
+  /// Guarantees:
+  /// - Snapshots the outgoing active account first so switching back is seamless.
+  /// - Purges ALL private user providers, SWR caches, Hive caches, and
+  ///   [OfflineQrPassCache] before hydrating the target user.
+  /// - Validates/rotates the target account's refresh token against `/auth/refresh`
+  ///   when online; if expired/revoked or missing, clears the stale token and
+  ///   returns [AccountSwitchOutcome.reauthRequired] with [prefillEmail].
+  Future<AccountSwitchResult> switchToSavedAccount(String targetUserId) async {
+    final normalizedId = targetUserId.trim();
+    if (normalizedId.isEmpty) {
+      return const AccountSwitchResult(
+        outcome: AccountSwitchOutcome.failed,
+        message: 'Invalid account selected.',
+      );
+    }
+
+    final currentUserId = resolveAuthenticatedUserId(state);
+    if (currentUserId != null &&
+        currentUserId == normalizedId &&
+        (state.status == AuthStatus.authenticated ||
+            state.status == AuthStatus.onboardingRequired)) {
+      return const AccountSwitchResult(
+        outcome: AccountSwitchOutcome.alreadyActive,
+      );
+    }
+
+    final store = ref.read(deviceAccountStoreProvider);
+    final accounts = await store.loadAccounts();
+    final targetMeta = accounts.cast<SavedDeviceAccount?>().firstWhere(
+          (a) => a?.userId == normalizedId,
+          orElse: () => null,
+        );
+    final bundle = await store.readAccountSession(normalizedId);
+
+    // Snapshot outgoing account before clearing active session so User A can
+    // switch right back later.
+    await _snapshotActiveAccountSession();
+
+    // Tear down outgoing listeners and purge ALL user-scoped caches & QR pass.
+    try {
+      _disposeSync();
+    } catch (_) {}
+    try {
+      await ref.read(differentialSyncManagerProvider).resetCache();
+    } catch (_) {}
+
+    final secureStorage = ref.read(secureStorageProvider);
+    final hiveStorage = ref.read(hiveStorageProvider);
+    try {
+      if (currentUserId != null) {
+        await secureStorage.clearAppLockRuntimeStateForUser(currentUserId);
+      }
+      await secureStorage.clearSession();
+    } catch (_) {}
+    try {
+      await OfflineQrPassCache.revokeAndClear(hiveStorage);
+      await _clearAccountScopedCaches(hiveStorage);
+    } catch (_) {}
+
+    if (bundle == null || !bundle.hasUsableToken) {
+      state = AuthState(status: AuthStatus.unauthenticated);
+      _bumpSessionScope(null, null);
+      return AccountSwitchResult(
+        outcome: AccountSwitchOutcome.reauthRequired,
+        prefillEmail: targetMeta?.email,
+        displayName: targetMeta?.displayName,
+        message: 'Please sign in to continue with this account.',
+      );
+    }
+
+    String? effectiveAccess = bundle.accessToken;
+    String? effectiveRefresh = bundle.refreshToken;
+
+    // Validate/rotate refresh token with backend when present.
+    if (effectiveRefresh != null && effectiveRefresh.isNotEmpty) {
+      try {
+        final refreshed = await ref
+            .read(authRepositoryProvider)
+            .refreshSessionTokens(effectiveRefresh);
+        if (refreshed == null) {
+          // Server explicitly rejected/expired this account's refresh token.
+          await ref
+              .read(savedDeviceAccountsProvider.notifier)
+              .clearSessionToken(normalizedId);
+          state = AuthState(status: AuthStatus.unauthenticated);
+          _bumpSessionScope(null, null);
+          return AccountSwitchResult(
+            outcome: AccountSwitchOutcome.reauthRequired,
+            prefillEmail: targetMeta?.email ??
+                bundle.userProfile['email']?.toString().trim(),
+            displayName: targetMeta?.displayName,
+            message: 'Session expired. Please sign in again.',
+          );
+        }
+        effectiveAccess = refreshed['accessToken'];
+        effectiveRefresh = refreshed['refreshToken'];
+      } catch (_) {
+        // Offline / transient network error: proceed with encrypted local
+        // session if we still hold a refresh token so offline access works.
+      }
+    }
+
+    final profile = _normalizeProfile(Map<String, dynamic>.from(bundle.userProfile));
+    if ((profile['id']?.toString().trim() ?? '').isEmpty) {
+      profile['id'] = normalizedId;
+    }
+    if ((profile['email']?.toString().trim() ?? '').isEmpty &&
+        targetMeta != null) {
+      profile['email'] = targetMeta.email;
+    }
+    if ((profile['displayName']?.toString().trim() ?? '').isEmpty &&
+        targetMeta != null) {
+      profile['displayName'] = targetMeta.displayName;
+    }
+
+    final onboarded = profile['isOnboarded'] as bool? ?? true;
+    final verified = _extractVerifiedRoles(profile);
+    final pending = _extractPendingApplications(profile);
+    final activeRole = _resolveActiveRoleOnLaunch(
+      verified,
+      bundle.activeRole ?? targetMeta?.role,
+    );
+
+    await hiveStorage.cacheData('auth_active_role', {'activeRole': activeRole});
+    await _persistSession(
+      profile,
+      effectiveAccess,
+      effectiveRefresh,
+      activeRole: activeRole,
+    );
+
+    state = AuthState(
+      status: onboarded ? AuthStatus.authenticated : AuthStatus.onboardingRequired,
+      userProfile: profile,
+      roleIntent: state.roleIntent,
+      verifiedRoles: verified,
+      pendingRoleApplications: pending,
+      activeRole: activeRole,
+      sessionOrigin: SessionOrigin.interactive,
+    );
+    _bumpSessionScope(normalizedId, activeRole);
+    if (onboarded) {
+      _initializeSync();
+    }
+
+    return AccountSwitchResult(
+      outcome: AccountSwitchOutcome.switched,
+      prefillEmail: targetMeta?.email,
+      displayName: targetMeta?.displayName ?? profile['displayName']?.toString(),
+    );
+  }
+
+  /// Prepares to add/sign in to another account while keeping the currently
+  /// signed-in account safely saved in [DeviceAccountStore].
+  Future<void> prepareAddAnotherAccount() async {
+    final outgoingUserId = resolveAuthenticatedUserId(state);
+    await _snapshotActiveAccountSession();
+    try {
+      _disposeSync();
+    } catch (_) {}
+    try {
+      await ref.read(differentialSyncManagerProvider).resetCache();
+    } catch (_) {}
+    try {
+      final secureStorage = ref.read(secureStorageProvider);
+      await secureStorage.clearSession();
+      if (outgoingUserId != null) {
+        await secureStorage.clearAppLockRuntimeStateForUser(outgoingUserId);
+      }
+    } catch (_) {}
+    try {
+      final hiveStorage = ref.read(hiveStorageProvider);
+      await OfflineQrPassCache.revokeAndClear(hiveStorage);
+      await _clearAccountScopedCaches(hiveStorage);
+    } catch (_) {}
+
+    state = AuthState(status: AuthStatus.unauthenticated);
+    _bumpSessionScope(null, null);
+  }
+
   /// Performs a full account switch by revoking and clearing the active session
   /// so no credentials or biometric authorization carry over to the next user.
   Future<void> switchAccount() => logout();
 
   /// Phase 12: real in-app account deletion (DELETE /auth/me).
   /// Server deactivates + anonymizes the account and revokes every session;
-  /// local session material and per-user App Lock state are cleared unconditionally.
+  /// local session material, saved device shortcut, and per-user App Lock state
+  /// are cleared unconditionally.
   Future<void> deleteAccount() async {
     final outgoingUserId = resolveAuthenticatedUserId(state);
     try {
@@ -751,11 +1022,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
           await ref
               .read(biometricServiceProvider)
               .clearEnrollmentBinding(userId: outgoingUserId);
+          await ref
+              .read(savedDeviceAccountsProvider.notifier)
+              .removeAccount(outgoingUserId);
         }
       } catch (_) {}
 
       try {
         final hiveStorage = ref.read(hiveStorageProvider);
+        await OfflineQrPassCache.revokeAndClear(hiveStorage);
         await _clearAccountScopedCaches(hiveStorage);
       } catch (_) {}
 

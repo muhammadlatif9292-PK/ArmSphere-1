@@ -401,7 +401,18 @@ class _OrganizationPortalEntryScreenState
       _selectedOrganization?['province']?.toString(),
     ]);
 
-    return MythicBackdropScaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/welcome');
+          }
+        }
+      },
+      child: MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
       enableEmberVignette: true,
@@ -817,6 +828,7 @@ class _OrganizationPortalEntryScreenState
             ),
           ],
         ),
+      ),
       ),
     );
   }
