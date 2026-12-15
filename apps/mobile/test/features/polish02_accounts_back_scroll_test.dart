@@ -7,6 +7,7 @@ import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/storage/device_account_store.dart';
 import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/official_qr_pass_sheet.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
@@ -218,7 +219,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: const AccountDeletionScreen(),
             ),
           ),
@@ -315,7 +316,7 @@ void main() {
               }),
             ],
             child: MaterialApp.router(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               routerConfig: router,
             ),
           ),
@@ -399,7 +400,7 @@ void main() {
               secureStorageProvider.overrideWithValue(secureStorage),
             ],
             child: MaterialApp.router(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               routerConfig: router,
             ),
           ),
@@ -513,7 +514,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp.router(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               routerConfig: router,
             ),
           ),

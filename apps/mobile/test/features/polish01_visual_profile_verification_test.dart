@@ -1,13 +1,21 @@
 import 'dart:typed_data';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 
+import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
+import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
+import 'package:mobile/core/storage/hive_storage.dart';
+import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/status_chip.dart';
 import 'package:mobile/features/organization/screens/organization_profile_screen.dart';
@@ -15,15 +23,51 @@ import 'package:mobile/features/verification/models/verification_models.dart';
 import 'package:mobile/features/verification/providers/verification_provider.dart';
 import 'package:mobile/features/verification/screens/identity_verification_screen.dart';
 
+class MockSecureStorage extends Mock implements SecureStorage {}
+
+class MockConnectivity extends Mock implements Connectivity {}
+
+class _FakeHiveStorage extends HiveStorage {
+  final Map<String, dynamic> _store = <String, dynamic>{};
+
+  @override
+  Future<void> cacheData(String key, dynamic value) async {
+    _store[key] = value;
+  }
+
+  @override
+  dynamic getCachedData(String key) => _store[key];
+
+  @override
+  Future<void> evictCache(String key) async {
+    _store.remove(key);
+  }
+
+  @override
+  Future<void> evictByPrefix(String prefix) async {
+    _store.removeWhere((k, _) => k.startsWith(prefix));
+  }
+}
+
 class _FakeAvatarAthleteRepository extends AthleteRepository {
   int uploadCallCount = 0;
   int updateProfileCallCount = 0;
   Map<String, dynamic>? lastUpdatePayload;
 
-  _FakeAvatarAthleteRepository() : super(null as dynamic);
+  _FakeAvatarAthleteRepository()
+      : super(
+          dioClient: DioClient(
+            secureStorage: MockSecureStorage(),
+            connectivity: MockConnectivity(),
+          ),
+          hiveStorage: _FakeHiveStorage(),
+        );
 
   @override
-  Future<Map<String, dynamic>> getProfile(String athleteId) async {
+  Future<Map<String, dynamic>> getProfile(
+    String athleteId, {
+    CancelToken? cancelToken,
+  }) async {
     return <String, dynamic>{
       'id': athleteId,
       'displayName': 'Hamza Khan',
@@ -36,6 +80,7 @@ class _FakeAvatarAthleteRepository extends AthleteRepository {
     required String fileName,
     required String mimeType,
     required String base64Data,
+    CancelToken? cancelToken,
   }) async {
     uploadCallCount++;
     return <String, dynamic>{
@@ -48,8 +93,9 @@ class _FakeAvatarAthleteRepository extends AthleteRepository {
   @override
   Future<Map<String, dynamic>> updateProfile(
     String athleteId,
-    Map<String, dynamic> data,
-  ) async {
+    Map<String, dynamic> data, {
+    CancelToken? cancelToken,
+  }) async {
     updateProfileCallCount++;
     lastUpdatePayload = Map<String, dynamic>.from(data);
     final rawPhoto = data['profilePhoto']?.toString() ?? '';
@@ -99,7 +145,7 @@ void main() {
     testWidgets('StatusChip success renders refined Championship Jade styling', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.forgedMythicTheme,
+          theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
           home: const Scaffold(
             body: Center(
               child: StatusChip(
@@ -245,7 +291,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: const IdentityVerificationScreen(),
           ),
         ),
@@ -274,7 +320,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: const IdentityVerificationScreen(),
           ),
         ),
@@ -302,7 +348,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: const OrganizationProfileScreen(organizationId: 'org-1'),
           ),
         ),
