@@ -63,5 +63,10 @@
     "test-exclude": {
       "glob": "^10.5.0"
     }
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muhammadlatif9292-PK/ArmSphere-1.git"
   }
 }

@@ -5,6 +5,17 @@ import { openapiDefinition } from "../config/openapi/index.js";
 
 export const docsRouter = Router();
 
+// Production gate: the full API surface (every route + schema) must not be
+// publicly downloadable from production. Docs stay available in development,
+// test, and staging. Read lazily so tests can exercise both branches.
+docsRouter.use((req: Request, res: Response, next: NextFunction) => {
+  if (process.env.NODE_ENV === "production") {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  next();
+});
+
 // Configure swagger-jsdoc
 const swaggerOptions: swaggerJSDoc.Options = {
   swaggerDefinition: openapiDefinition as any,
