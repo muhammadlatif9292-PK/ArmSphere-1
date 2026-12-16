@@ -34,7 +34,7 @@ jobs:
             -X POST \
             -H "X-Cron-Secret: ${CRON_SECRET}" \
             -H "Accept: application/json" \
-            --retry 2 --retry-delay 3 --max-time 30 \
+            --retry 2 --retry-delay 3 --max-time 90 \
             "${API_GATEWAY_URL}/api/v1/internal/scheduled-jobs/run")
 
           echo "HTTP Status: $STATUS"
