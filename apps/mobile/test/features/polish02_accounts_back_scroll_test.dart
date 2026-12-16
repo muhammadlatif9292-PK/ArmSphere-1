@@ -81,13 +81,17 @@ class _InMemoryFlutterSecureStorage extends FlutterSecureStorage {
   }
 }
 
-class _FakeAuthNotifier extends AuthNotifier {
+/// Extends [StateNotifier] (NOT [AuthNotifier]) so the real
+/// `AuthNotifier._init()` side effects (Hive/path-provider/secure-storage
+/// reads plus differential/offline/push sync-manager bootstrapping with
+/// periodic timers) never run inside widget tests — that bootstrap loop is
+/// what made `pumpAndSettle` time out.
+class _FakeAuthNotifier extends StateNotifier<AuthState>
+    implements AuthNotifier {
   int logoutCalls = 0;
   int switchAccountCalls = 0;
 
-  _FakeAuthNotifier(super.ref, AuthState initial) {
-    state = initial;
-  }
+  _FakeAuthNotifier(super.initial);
 
   @override
   Future<void> checkInitialSession() async {}
@@ -103,11 +107,23 @@ class _FakeAuthNotifier extends AuthNotifier {
     switchAccountCalls++;
     await logout();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Collects every visible (non-offstage) [Text] datum on the current surface —
+/// surfaced in assertion `reason:` strings so CI failures show what rendered.
+Set<String> _visibleTexts(WidgetTester tester) {
+  return tester
+      .widgetList<Text>(find.byType(Text))
+      .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+      .where((s) => s.trim().isNotEmpty)
+      .toSet();
 }
 
 void main() {
-  group('POLISH-02 — DeviceAccountStore & Multi-Account Security', () {
-    test(
+  group('POLISH-02 — DeviceAccountStore & Multi-Account Security', () {    test(
       'stores saved account metadata + encrypted per-user tokens without plaintext passwords and survives clearSession()',
       () async {
         final backing = _InMemoryFlutterSecureStorage();
@@ -301,7 +317,6 @@ void main() {
               secureStorageProvider.overrideWithValue(secureStorage),
               authProvider.overrideWith((ref) {
                 fakeAuth = _FakeAuthNotifier(
-                  ref,
                   AuthState(
                     status: AuthStatus.authenticated,
                     userProfile: const {
@@ -408,21 +423,25 @@ void main() {
         await tester.pumpAndSettle();
 
         // Verify email is pre-filled cleanly.
-        expect(find.text('hamza@armsphere.pk'), findsOneWidget);
+        expect(
+          find.text('hamza@armsphere.pk'),
+          findsOneWidget,
+          reason:
+              'visible texts: ${_visibleTexts(tester)}',
+        );
 
-        // Simulate Android system back via PopScope on LoginScreen.
-        final popScope = tester.widget<PopScope>(find.byType(PopScope).first);
-        expect(popScope.canPop, isFalse);
-        popScope.onPopInvokedWithResult?.call(false, null);
+        // Simulate the Android system back gesture: this dispatches through
+        // the router's back handling (PopScope on LoginScreen) exactly like
+        // the hardware back button, without depending on where the PopScope
+        // widget sits in the element tree.
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
 
         // Must land cleanly on WelcomeScreen instead of exiting the app.
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // First Back on WelcomeScreen root shows double-back snackbar (no exit).
-        final welcomePop = tester.widget<PopScope>(find.byType(PopScope).first);
-        expect(welcomePop.canPop, isFalse);
-        welcomePop.onPopInvokedWithResult?.call(false, null);
+        await tester.binding.handlePopRoute();
         await tester.pump();
         expect(
           find.text('Press back again to exit ArmSphere'),
@@ -543,8 +562,9 @@ void main() {
 
         // 4. Press Android Back on Events tab root -> switches to Arena (Tab 0)
         //    preserving BOTH Arena's 300px AND Events' 220px!
-        final shellPop = tester.widget<PopScope>(find.byType(PopScope).first);
-        shellPop.onPopInvokedWithResult?.call(false, null);
+        //    (System back is dispatched through the router's back handling —
+        //    the shell's PopScope — exactly like the hardware back button.)
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(arenaController.offset, 300.0);
         expect(eventsController.offset, 220.0);
@@ -557,7 +577,7 @@ void main() {
         expect(eventsController.offset, 220.0);
 
         // 6. First Back press at Arena root -> shows double-back toast, does NOT exit.
-        shellPop.onPopInvokedWithResult?.call(false, null);
+        await tester.binding.handlePopRoute();
         await tester.pump();
         expect(
           find.text('Press back again to exit ArmSphere'),

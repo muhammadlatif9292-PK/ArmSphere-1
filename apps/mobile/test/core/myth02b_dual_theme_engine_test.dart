@@ -391,10 +391,14 @@ void main() {
         );
 
         // 3. WelcomeScreen resolves heroWelcomeGrip in Classic Arena with zero clipping
+        //    (WelcomeScreen is a ConsumerStatefulWidget since POLISH-02 — it
+        //    watches savedDeviceAccountsProvider — so it needs a ProviderScope).
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
-            home: const WelcomeScreen(),
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
+              home: const WelcomeScreen(),
+            ),
           ),
         );
         await tester.pumpAndSettle();

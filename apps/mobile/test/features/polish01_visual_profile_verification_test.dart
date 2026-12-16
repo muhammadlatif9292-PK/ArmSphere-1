@@ -18,6 +18,7 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/status_chip.dart';
+import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/organization/screens/organization_profile_screen.dart';
 import 'package:mobile/features/verification/models/verification_models.dart';
 import 'package:mobile/features/verification/providers/verification_provider.dart';
@@ -26,6 +27,17 @@ import 'package:mobile/features/verification/screens/identity_verification_scree
 class MockSecureStorage extends Mock implements SecureStorage {}
 
 class MockConnectivity extends Mock implements Connectivity {}
+
+/// Riverpod-safe fake auth: extends [StateNotifier] (NOT [AuthNotifier]) so the
+/// real `AuthNotifier._init()` side effects (Hive/path-provider/secure-storage
+/// reads plus sync-manager bootstrapping) never run inside plain Dart tests.
+class _FakeAuthStateNotifier extends StateNotifier<AuthState>
+    implements AuthNotifier {
+  _FakeAuthStateNotifier(super.state);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FakeHiveStorage extends HiveStorage {
   final Map<String, dynamic> _store = <String, dynamic>{};
@@ -212,6 +224,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           athleteRepositoryProvider.overrideWithValue(fakeRepo),
+          authProvider.overrideWith(
+            (ref) => _FakeAuthStateNotifier(
+              AuthState(status: AuthStatus.authenticated),
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -246,6 +263,11 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           athleteRepositoryProvider.overrideWithValue(fakeRepo),
+          authProvider.overrideWith(
+            (ref) => _FakeAuthStateNotifier(
+              AuthState(status: AuthStatus.authenticated),
+            ),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -346,6 +368,16 @@ void main() {
                 'championships': <dynamic>[],
               },
             ),
+            // The companion org providers hit the real repository — Dio
+            // sockets hang forever inside the test fake-async zone and their
+            // indeterminate CircularProgressIndicator never lets
+            // pumpAndSettle settle — so pin them to immediate empty data.
+            organizationEventsProvider('org-1')
+                .overrideWith((ref) async => <Map<String, dynamic>>[]),
+            organizationChampionsProvider('org-1')
+                .overrideWith((ref) async => <Map<String, dynamic>>[]),
+            organizationOfficialsProvider('org-1')
+                .overrideWith((ref) async => <Map<String, dynamic>>[]),
           ],
           child: MaterialApp(
             theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),

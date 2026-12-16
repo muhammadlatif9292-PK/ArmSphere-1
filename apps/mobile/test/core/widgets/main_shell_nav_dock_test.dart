@@ -870,7 +870,13 @@ void main() {
       // 4. Tap the 5th bottom navigation button (Dossier) -> must show Admin Dossier Root, never Stale Athlete Settings
       await tester.tap(find.text('Dossier'));
       await tester.pumpAndSettle();
-      expect(find.text('Admin Dossier Root'), findsOneWidget);
+      expect(
+        find.text('Admin Dossier Root'),
+        findsOneWidget,
+        reason:
+            'After tapping the Dossier dock item, the visible texts were: '
+            '${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText() ?? '').where((s) => s.trim().isNotEmpty).toSet()}',
+      );
       expect(find.text('Stale Athlete Settings'), findsNothing);
     });
   });
