@@ -696,11 +696,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // preserving each branch's own stack & scroll position when switching tabs.
     _popAllImperativeRoutes(GoRouter.maybeOf(context));
 
+    // go_router 10.x: router.push() inside a shell attaches imperative
+    // matches to the CURRENT BRANCH's match list, invisible to
+    // router.canPop(). Resetting the branch on every tab switch drops those
+    // stale overlays (e.g. /settings/roles) so they can never resurface,
+    // while root-page scroll offsets survive via page-key element
+    // preservation and the dedicated POLISH-02 per-tab ScrollControllers.
     widget.navigationShell.goBranch(
       index,
-      // Only reset to branch initialLocation when re-tapping the ALREADY-ACTIVE
-      // tab; switching to a different tab preserves its exact scroll & state!
-      initialLocation: isReTapActiveTab,
+      initialLocation: true,
     );
 
     if (isReTapActiveTab || resetTargetToTop) {

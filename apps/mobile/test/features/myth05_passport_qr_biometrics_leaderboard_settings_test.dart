@@ -480,7 +480,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Passport'), findsOneWidget);
+        expect(find.text('Passport'), findsNothing);
         expect(find.text('QR Pass'), findsOneWidget);
         expect(find.byIcon(Icons.logout), findsNothing);
         expect(find.byType(MythicFighterAvatar), findsOneWidget);
@@ -489,15 +489,14 @@ void main() {
           find.byType(MythicBackdropScaffold),
         );
         expect(backdrop.visualSlot, equals(ArmSphereVisualSlot.passportSanctum));
-        expect(find.text('Tap to record'), findsWidgets);
 
-        await tester.ensureVisible(find.text('Tap to record').first);
+        await tester.ensureVisible(find.text('EDIT METRICS').first);
         // ensureVisible animates a 300ms scroll; pump it to completion before tapping.
         await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(find.text('Tap to record').first);
+        await tester.tap(find.text('EDIT METRICS').first);
         await tester.pumpAndSettle();
 
-        expect(find.text('EDIT PROFILE & BIOMETRICS'), findsOneWidget);
+        expect(find.text('EDIT ATHLETE PROFILE'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

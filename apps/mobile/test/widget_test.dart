@@ -417,7 +417,7 @@ void main() {
 
         await tester.pumpAndSettle();
 
-        expect(find.text('Passport'), findsOneWidget);
+        expect(find.text('Passport'), findsNothing);
         expect(find.text('Athlete Mode'), findsNothing);
         expect(find.text('Official Mode'), findsNothing);
         expect(find.text('Referee & Operations Console'), findsNothing);

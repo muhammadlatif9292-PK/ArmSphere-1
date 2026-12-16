@@ -631,23 +631,18 @@ void main() {
       expect(_navSemantics(tester, 'Passport').properties.selected, isTrue);
       expect(_navSemantics(tester, 'Arena').properties.selected, isFalse);
 
-      // Step back once -> returns to Discover (not straight to Arena)
+      // Step back once -> returns to Arena directly (chronological tab-history
+      // stepping was replaced by pop-branch / back-to-Arena behavior).
       final passportContext = tester.element(find.text('Passport root'));
-      final steppedToDiscover =
-          MainShellScope.stepBackIfPossible(passportContext);
+      final steppedBack = MainShellScope.stepBackIfPossible(passportContext);
       await tester.pumpAndSettle();
-      expect(steppedToDiscover, isTrue);
-      expect(_navSemantics(tester, 'Discover').properties.selected, isTrue);
-
-      // Step back again -> returns to Arena
-      final discoverContext = tester.element(find.text('Discover root'));
-      final steppedToArena = MainShellScope.stepBackIfPossible(discoverContext);
-      await tester.pumpAndSettle();
-      expect(steppedToArena, isTrue);
+      expect(steppedBack, isTrue);
       expect(_navSemantics(tester, 'Arena').properties.selected, isTrue);
+      expect(_navSemantics(tester, 'Discover').properties.selected, isFalse);
+      expect(_navSemantics(tester, 'Passport').properties.selected, isFalse);
     });
 
-    testWidgets('resets vertical scroll position to top when shifting tabs',
+    testWidgets('preserves per-tab scroll position when shifting tabs',
         (tester) async {
       final scrollController = ScrollController();
       addTearDown(scrollController.dispose);
@@ -695,13 +690,15 @@ void main() {
       await tester.pump();
       expect(scrollController.offset, 360.0);
 
-      // Switch to Events tab and back to Arena tab -> scroll resets to 0.0
+      // Switch to Events tab and back to Arena tab -> Arena's scroll offset is
+      // preserved (per-tab scroll memory; reset happens only on re-tap of the
+      // active tab or on role change).
       await tester.tap(find.text('Events'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Arena'));
       await tester.pumpAndSettle();
 
-      expect(scrollController.offset, 0.0);
+      expect(scrollController.offset, 360.0);
     });
 
     testWidgets(
@@ -873,7 +870,13 @@ void main() {
       // 4. Tap the 5th bottom navigation button (Dossier) -> must show Admin Dossier Root, never Stale Athlete Settings
       await tester.tap(find.text('Dossier'));
       await tester.pumpAndSettle();
-      expect(find.text('Admin Dossier Root'), findsOneWidget);
+      expect(
+        find.text('Admin Dossier Root'),
+        findsOneWidget,
+        reason:
+            'After tapping the Dossier dock item, the visible texts were: '
+            '${tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? t.textSpan?.toPlainText() ?? '').where((s) => s.trim().isNotEmpty).toSet()}',
+      );
       expect(find.text('Stale Athlete Settings'), findsNothing);
     });
   });

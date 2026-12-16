@@ -33,7 +33,21 @@ __pycache__/
 *.pyc
 
 # AI/session debris (never commit)
-_p*.txt
+_*.txt
 _p8_logs/
 .aistudio/
 *.patch
+
+# AI/session debris round 2 (AI Studio push 2026-12-15 re-added root debris)
+_*.ps1
+_*.json
+_p*_logs/
+Screen_Recording_*.mp4
+Screenshot_*.png
+/handoff/
+/design around them/
+arm_wrestling_*.webp
+cinematic_*.webp
+diff_*.txt
+armsphere_tests.txt
+flutter_analyze_errors_report.md

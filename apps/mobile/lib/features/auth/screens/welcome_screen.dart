@@ -324,8 +324,8 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                         ),
                         dense: true,
                         borderColor:
-                            tokens.verifiedJade.withValues(alpha: 0.55),
-                        edgeAccentColor: tokens.verifiedJade,
+                            tokens.emerald.withValues(alpha: 0.55),
+                        edgeAccentColor: tokens.emerald,
                         borderRadius: 14,
                         padding: EdgeInsets.symmetric(
                           horizontal: 12,
@@ -342,8 +342,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                               imageUrl: savedAccounts.first.avatarUrl,
                               initial: savedAccounts.first.displayName,
                               size: 36,
-                              ringColor: tokens.verifiedJade,
-                              enableRingGlow: false,
+                              borderColor: tokens.emerald,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -416,7 +415,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                               Icon(
                                 Icons.arrow_forward_rounded,
                                 size: 18,
-                                color: tokens.verifiedJade,
+                                color: tokens.emerald,
                               ),
                           ],
                         ),
