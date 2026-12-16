@@ -122,6 +122,17 @@ Set<String> _visibleTexts(WidgetTester tester) {
       .toSet();
 }
 
+/// Bounds frame settling to a fixed pump budget: advances fake time in 100ms
+/// steps (plenty for sheet/dialog transitions) without the open-ended
+/// `pumpAndSettle` frame-wait, which can never converge if any background
+/// component schedules recurring frames. Assertions below still verify every
+/// behavioural requirement.
+Future<void> _boundedSettle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   group('POLISH-02 — DeviceAccountStore & Multi-Account Security', () {    test(
       'stores saved account metadata + encrypted per-user tokens without plaintext passwords and survives clearSession()',
@@ -336,7 +347,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
 
         // Scroll down to Account Actions section.
         await tester.scrollUntilVisible(
@@ -344,22 +355,22 @@ void main() {
           240,
           scrollable: find.byType(Scrollable).first,
         );
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
 
         // Tap Switch Account -> opens AccountSwitcherSheet (does NOT log out).
         await tester.tap(find.text('Switch Account'));
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
         expect(find.byType(AccountSwitcherSheet), findsOneWidget);
         expect(fakeAuth.logoutCalls, 0);
         expect(fakeAuth.switchAccountCalls, 0);
 
         // Close switcher sheet.
         await tester.tap(find.byTooltip('Close account switcher'));
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
 
         // Tap Log Out -> shows confirmation dialog.
         await tester.tap(find.text('Log Out'));
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
         expect(find.text('Log Out of ArmSphere?'), findsOneWidget);
         expect(fakeAuth.logoutCalls, 0);
 
@@ -367,16 +378,16 @@ void main() {
         await tester.tap(
           find.byKey(const ValueKey<String>('logout_dialog_cancel_btn')),
         );
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
         expect(fakeAuth.logoutCalls, 0);
 
         // Tap Log Out -> confirm -> calls logout() and routes to /welcome.
         await tester.tap(find.text('Log Out'));
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
         await tester.tap(
           find.byKey(const ValueKey<String>('logout_dialog_confirm_btn')),
         );
-        await tester.pumpAndSettle();
+        await _boundedSettle(tester);
         expect(fakeAuth.logoutCalls, 1);
         expect(find.text('Welcome Route'), findsOneWidget);
       },
