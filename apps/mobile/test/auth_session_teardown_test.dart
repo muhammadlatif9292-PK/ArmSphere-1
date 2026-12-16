@@ -317,8 +317,12 @@ void main() {
       expect(controlledNotifier.logoutFinished, isFalse);
       expect(navigatedRoutes.contains('/welcome'), isFalse);
 
-      // Now complete the logout operation
+      // Now complete the logout operation. A plain pump() is required: the
+      // awaited logout() resumes as a microtask, and pumpAndSettle()'s
+      // hasScheduledFrame check runs before that microtask schedules the
+      // /welcome navigation frame — so settle alone would return too early.
       completer.complete();
+      await tester.pump();
       await tester.pumpAndSettle();
 
       // Verify logout finished and navigation to /welcome succeeded
