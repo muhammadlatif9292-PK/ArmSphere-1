@@ -271,7 +271,10 @@ void main() {
           ),
           GoRoute(
             path: '/welcome',
-            builder: (context, state) => const Scaffold(body: Text('Welcome Screen')),
+            builder: (context, state) {
+              navigatedRoutes.add('/welcome');
+              return const Scaffold(body: Text('Welcome Screen'));
+            },
           ),
         ],
       );
@@ -317,25 +320,11 @@ void main() {
       expect(controlledNotifier.logoutFinished, isFalse);
       expect(navigatedRoutes.contains('/welcome'), isFalse);
 
-      // Now complete the logout operation. A plain pump() is required: the
-      // awaited logout() resumes as a microtask, and pumpAndSettle()'s
-      // hasScheduledFrame check runs before that microtask schedules the
-      // /welcome navigation frame — so settle alone would return too early.
+      // Now complete the logout operation and pump so the awaited logout()
+      // resumes and the /welcome navigation frame is built.
       completer.complete();
       await tester.pump();
       await tester.pumpAndSettle();
-
-      // DIAGNOSTICS (temporary — POLISH CI debugging)
-      // ignore: avoid_print
-      print('DIAG dialogStillOpen='
-          '${find.text('Log Out of ArmSphere?').evaluate().isNotEmpty}');
-      // ignore: avoid_print
-      print('DIAG welcomeVisible='
-          '${find.text('Welcome Screen').evaluate().isNotEmpty}');
-      // ignore: avoid_print
-      print('DIAG routes=$navigatedRoutes');
-      // ignore: avoid_print
-      print('DIAG takeException=${tester.takeException()}');
 
       // Verify logout finished and navigation to /welcome succeeded
       expect(controlledNotifier.logoutFinished, isTrue);
