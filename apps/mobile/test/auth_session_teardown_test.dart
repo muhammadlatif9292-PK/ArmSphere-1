@@ -325,6 +325,18 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
 
+      // DIAGNOSTICS (temporary — POLISH CI debugging)
+      // ignore: avoid_print
+      print('DIAG dialogStillOpen='
+          '${find.text('Log Out of ArmSphere?').evaluate().isNotEmpty}');
+      // ignore: avoid_print
+      print('DIAG welcomeVisible='
+          '${find.text('Welcome Screen').evaluate().isNotEmpty}');
+      // ignore: avoid_print
+      print('DIAG routes=$navigatedRoutes');
+      // ignore: avoid_print
+      print('DIAG takeException=${tester.takeException()}');
+
       // Verify logout finished and navigation to /welcome succeeded
       expect(controlledNotifier.logoutFinished, isTrue);
       expect(navigatedRoutes.contains('/welcome'), isTrue);
