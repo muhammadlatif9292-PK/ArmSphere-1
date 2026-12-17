@@ -324,6 +324,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           final hasRefereeAccess = allUserRoles.any((r) => _canAccessReferee(r));
           final hasGovernanceAccess = allUserRoles.any((r) => _canAccessGovernance(r));
 
+          if (_isRefereeLandingRole(effectiveRole) &&
+              (path == '/home' || path == '/athlete/dashboard')) {
+            return '/referee/dashboard';
+          }
           if (location.startsWith('/referee') && !hasRefereeAccess) {
             return '/home';
           }

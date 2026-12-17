@@ -367,6 +367,40 @@ function buildNormalizedScheduleMilestones(
   };
 }
 
+export function resolveAllowedGuestsPerAthlete(source: Record<string, any> | null | undefined): number {
+  if (!source || typeof source !== "object") return 2;
+  const step1 = source.step1Config && typeof source.step1Config === "object" ? source.step1Config : undefined;
+  const step1Gate =
+    step1?.spectatorGateConfig && typeof step1.spectatorGateConfig === "object"
+      ? step1.spectatorGateConfig
+      : undefined;
+  const topGate =
+    source.spectatorGateConfig && typeof source.spectatorGateConfig === "object"
+      ? source.spectatorGateConfig
+      : undefined;
+  const candidates = [
+    step1Gate?.allowedGuestsPerAthlete,
+    step1?.maxGuestsPerAthlete,
+    step1?.athleteGuestPassAllowance,
+    topGate?.allowedGuestsPerAthlete,
+    source.maxGuestsPerAthlete,
+    source.athleteGuestPassAllowance,
+    source.guestsPerCompetingAthlete,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "number" && Number.isFinite(c)) {
+      return Math.max(0, Math.min(3, Math.round(c)));
+    }
+    if (typeof c === "string" && c.trim() !== "") {
+      const parsed = Number(c.trim());
+      if (Number.isFinite(parsed)) {
+        return Math.max(0, Math.min(3, Math.round(parsed)));
+      }
+    }
+  }
+  return 2;
+}
+
 function buildNormalizedStep1Config(
   existing: Record<string, any> | undefined,
   incoming: Record<string, any> | undefined
@@ -388,6 +422,12 @@ function buildNormalizedStep1Config(
     "entryFeeConfigured",
     "awardsConfig",
     "spectatorGateConfig",
+    "maxGuestsPerAthlete",
+    "athleteGuestPassAllowance",
+    "spectatorEnabled",
+    "spectatorMode",
+    "spectatorTicketPricePkr",
+    "organizationName",
     "scheduleMilestones",
     "tableCount",
     "tableAssignmentMode",
@@ -413,6 +453,43 @@ function buildNormalizedStep1Config(
         base[k] = incoming[k];
       }
     }
+  }
+
+  // Synchronize spectator gate guest cap (0..3) across spectatorGateConfig and top-level aliases
+  const incomingRawGuests =
+    incoming?.spectatorGateConfig?.allowedGuestsPerAthlete ??
+    incomingStep1?.spectatorGateConfig?.allowedGuestsPerAthlete ??
+    incoming?.maxGuestsPerAthlete ??
+    incoming?.athleteGuestPassAllowance ??
+    incomingStep1?.maxGuestsPerAthlete ??
+    incomingStep1?.athleteGuestPassAllowance;
+  const existingRawGuests =
+    existing?.spectatorGateConfig?.allowedGuestsPerAthlete ??
+    existing?.maxGuestsPerAthlete ??
+    existing?.athleteGuestPassAllowance;
+  const rawGuestCap = incomingRawGuests ?? existingRawGuests;
+  if (rawGuestCap !== undefined && rawGuestCap !== null && Number.isFinite(Number(rawGuestCap))) {
+    const clampedGuests = Math.max(0, Math.min(3, Math.round(Number(rawGuestCap))));
+    const existingGate =
+      existing?.spectatorGateConfig && typeof existing.spectatorGateConfig === "object"
+        ? existing.spectatorGateConfig
+        : {};
+    const step1Gate =
+      incomingStep1?.spectatorGateConfig && typeof incomingStep1.spectatorGateConfig === "object"
+        ? incomingStep1.spectatorGateConfig
+        : {};
+    const incomingGate =
+      incoming?.spectatorGateConfig && typeof incoming.spectatorGateConfig === "object"
+        ? incoming.spectatorGateConfig
+        : {};
+    base.spectatorGateConfig = {
+      ...existingGate,
+      ...step1Gate,
+      ...incomingGate,
+      allowedGuestsPerAthlete: clampedGuests,
+    };
+    base.maxGuestsPerAthlete = clampedGuests;
+    base.athleteGuestPassAllowance = clampedGuests;
   }
 
   // Normalize tables array so each table retains tableNumber, tableName, assignedRefereeIds & assignedReferees cleanly
@@ -747,7 +824,7 @@ export class TournamentService {
       if (enrichedStep1.awardsConfig !== undefined && event.awardsConfig === undefined) {
         event.awardsConfig = enrichedStep1.awardsConfig;
       }
-      if (enrichedStep1.spectatorGateConfig !== undefined && event.spectatorGateConfig === undefined) {
+      if (enrichedStep1.spectatorGateConfig !== undefined) {
         event.spectatorGateConfig = enrichedStep1.spectatorGateConfig;
       }
       if (enrichedStep1.tableCount !== undefined && event.tableCount === undefined) {
@@ -759,6 +836,24 @@ export class TournamentService {
       if (Array.isArray(enrichedStep1.tables)) {
         event.tables = enrichedStep1.tables;
       }
+    }
+
+    const allowedGuests = resolveAllowedGuestsPerAthlete(event);
+    event.maxGuestsPerAthlete = allowedGuests;
+    event.athleteGuestPassAllowance = allowedGuests;
+    event.spectatorGateConfig = {
+      ...(event.spectatorGateConfig && typeof event.spectatorGateConfig === "object"
+        ? event.spectatorGateConfig
+        : { spectatorAccessMode: "FREE", spectatorFeePkr: 0 }),
+      allowedGuestsPerAthlete: allowedGuests,
+    };
+    if (event.step1Config && typeof event.step1Config === "object") {
+      event.step1Config = {
+        ...event.step1Config,
+        spectatorGateConfig: event.spectatorGateConfig,
+        maxGuestsPerAthlete: allowedGuests,
+        athleteGuestPassAllowance: allowedGuests,
+      };
     }
 
     // Hydrate canonical 5 schedule milestones onto both top-level event and step1Config
@@ -1032,7 +1127,11 @@ export class TournamentService {
         }
       }
       const hostOrg = event.organizationId ? orgMap.get(event.organizationId) : null;
-      (event as any).organizationName = hostOrg?.name ?? null;
+      const step1OrgName =
+        event.step1Config && typeof (event.step1Config as any).organizationName === "string"
+          ? ((event.step1Config as any).organizationName as string).trim() || null
+          : null;
+      (event as any).organizationName = hostOrg?.name ?? step1OrgName;
       (event as any).organizationSlug = hostOrg?.slug ?? null;
       await this.enrichEventPayload(event, viewerUserId);
     }
@@ -1544,6 +1643,12 @@ export class TournamentService {
       assignedRefereeIds: _assignedRefereeIds,
       assignedReferees: _assignedReferees,
       appliedAthletes: _appliedAthletes,
+      maxGuestsPerAthlete: _maxGuestsPerAthlete,
+      athleteGuestPassAllowance: _athleteGuestPassAllowance,
+      spectatorEnabled: _spectatorEnabled,
+      spectatorMode: _spectatorMode,
+      spectatorTicketPricePkr: _spectatorTicketPricePkr,
+      organizationName: _organizationName,
       ...dbColumns
     } = data as any;
 
@@ -1921,10 +2026,22 @@ export class TournamentService {
           )
         )
         .limit(1);
-      const normalizedGuestCount =
-        typeof data.guestCount === "number" && Number.isFinite(data.guestCount)
-          ? Math.max(0, Math.min(2, Math.round(data.guestCount)))
-          : undefined;
+      const allowedGuestsPerAthlete = resolveAllowedGuestsPerAthlete({
+        ...(event as any),
+        step1Config: persistedStep1,
+      });
+      let normalizedGuestCount: number | undefined;
+      if (typeof data.guestCount === "number" && Number.isFinite(data.guestCount)) {
+        const roundedGuests = Math.max(0, Math.round(data.guestCount));
+        if (roundedGuests > allowedGuestsPerAthlete) {
+          throw new BadRequestError(
+            allowedGuestsPerAthlete === 0
+              ? "Accompanied guests are not permitted for this tournament (organizer set allowance to 0)."
+              : `This tournament allows up to ${allowedGuestsPerAthlete} accompanied guest${allowedGuestsPerAthlete === 1 ? "" : "s"} per athlete.`
+          );
+        }
+        normalizedGuestCount = roundedGuests;
+      }
 
       if (existingReg) {
         if (

@@ -17,6 +17,7 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/state_providers.dart';
@@ -34,7 +35,13 @@ import '../../tournament/services/tournament_offline_store.dart';
 import '../widgets/live_scorepad_controller.dart';
 import '../../../core/widgets/crystal_toast.dart';
 
-const List<String> _kScoreOptions = ['3-0', '3-1', '3-2', '2-3', '1-3', '0-3'];
+const List<String> _kWinnerPerspectiveScoreOptions = [
+  '3-0',
+  '3-1',
+  '3-2',
+  '2-0',
+  '2-1',
+];
 
 class RefereeMatchConflictResolution {
   final String submissionMode; // 'OVERRIDE' | 'NEXT_ROUND' | 'CANCEL'
@@ -539,7 +546,7 @@ class _RefereeOfflineConflictNoticeBannerState
           .toString(),
       fallbackAthleteBName: (payload['opponentName'] ??
               payload['athleteBName'] ??
-              'Corner White')
+              'Corner Blue')
           .toString(),
       fallbackArm: (payload['arm'] ?? 'RIGHT').toString(),
       conflictMessage: (conflictData['detail'] ?? conflictData['message'])
@@ -786,6 +793,7 @@ class _RefereeDashboardScreenState
   final Set<String> _localSubmittedMatchLocks = <String>{};
   String? _lastConfirmedSubmissionMessage;
   String? _lastUserId;
+  DateTime? _lastBackPressAt;
 
   void _resetScannedAthletes({bool keepConfirmation = false}) {
     setState(() {
@@ -802,6 +810,44 @@ class _RefereeDashboardScreenState
         _lastConfirmedSubmissionMessage = null;
       }
     });
+  }
+
+  bool _isSameScannedAthlete(
+    Map<String, dynamic>? slot1Athlete,
+    String? slot1Raw,
+    Map<String, dynamic>? candidateAthlete,
+    String candidateRaw,
+  ) {
+    final cleanCandidate = candidateRaw.trim();
+    final cleanSlot1 = (slot1Raw ?? '').trim();
+    if (cleanSlot1.isNotEmpty && cleanSlot1 == cleanCandidate) {
+      return true;
+    }
+    if (slot1Athlete == null || candidateAthlete == null) return false;
+    final slot1Keys = <String>{
+      for (final key in const ['id', 'athleteId', 'userId'])
+        if ((slot1Athlete[key] ?? '').toString().trim().isNotEmpty)
+          slot1Athlete[key].toString().trim().toLowerCase(),
+    };
+    final candidateKeys = <String>{
+      for (final key in const ['id', 'athleteId', 'userId'])
+        if ((candidateAthlete[key] ?? '').toString().trim().isNotEmpty)
+          candidateAthlete[key].toString().trim().toLowerCase(),
+    };
+    if (slot1Keys.any(candidateKeys.contains)) {
+      return true;
+    }
+    final slot1Name =
+        (slot1Athlete['athleteName'] ?? slot1Athlete['name'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+    final candidateName =
+        (candidateAthlete['athleteName'] ?? candidateAthlete['name'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+    return slot1Name.isNotEmpty && slot1Name == candidateName;
   }
 
   void _handleSingleAthleteQrScanned({
@@ -832,6 +878,19 @@ class _RefereeDashboardScreenState
         _scannedRaw2 = null;
         _validationResult = null;
       });
+      return;
+    }
+
+    if (_isSameScannedAthlete(_scannedAthlete1, _scannedRaw1, resolved, clean)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text(
+            'Slot 1 athlete cannot be scanned again for Slot 2.',
+          ),
+          backgroundColor: AppTheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       return;
     }
 
@@ -905,38 +964,49 @@ class _RefereeDashboardScreenState
                     ))
                 .toString();
             final isAlreadySlot1 = slotNumber == 2 &&
-                (_scannedAthlete1?['id']?.toString() ==
-                        ath['id']?.toString() ||
-                    _scannedAthlete1?['athleteName']?.toString() == athName);
+                _isSameScannedAthlete(
+                  _scannedAthlete1,
+                  _scannedRaw1,
+                  ath,
+                  qrPayload,
+                );
 
             final chipTokens = ArmSphereThemeTokens.of(chipCtx);
             return ActionChip(
               backgroundColor: isAlreadySlot1
-                  ? chipTokens.primaryAccent.withValues(alpha: 0.16)
+                  ? chipTokens.recessedSurface.withValues(alpha: 0.45)
                   : chipTokens.recessedSurface,
+              disabledColor:
+                  chipTokens.recessedSurface.withValues(alpha: 0.45),
               side: BorderSide(
-                color: isAlreadySlot1
-                    ? chipTokens.primaryAccent
-                    : chipTokens.cardBorder,
+                color: chipTokens.cardBorder,
               ),
               avatar: Icon(
-                Icons.qr_code_2_rounded,
+                isAlreadySlot1
+                    ? Icons.lock_outline_rounded
+                    : Icons.qr_code_2_rounded,
                 size: 15,
-                color: chipTokens.primaryAccent,
+                color: isAlreadySlot1
+                    ? chipTokens.textMuted
+                    : chipTokens.primaryAccent,
               ),
               label: Text(
-                isAlreadySlot1 ? '$athName (1st)' : athName,
+                isAlreadySlot1 ? '$athName (1st Slot)' : athName,
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: chipTokens.textPure,
+                  color: isAlreadySlot1
+                      ? chipTokens.textMuted
+                      : chipTokens.textPure,
                 ),
               ),
-              onPressed: () {
-                HapticFeedback.selectionClick();
-                Navigator.of(chipCtx).pop<String>(qrPayload);
-              },
+              onPressed: isAlreadySlot1
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(chipCtx).pop<String>(qrPayload);
+                    },
             );
           },
         ),
@@ -962,6 +1032,22 @@ class _RefereeDashboardScreenState
           return const QrScanValidationResult<String>.invalid(
             'Scan or enter a valid Athlete Profile QR code.',
           );
+        }
+        if (slotNumber == 2) {
+          final candidate = TournamentOfflineStore.resolveAthleteFromQrOrQuery(
+            tournament: tournament,
+            rawInput: clean,
+          );
+          if (_isSameScannedAthlete(
+            _scannedAthlete1,
+            _scannedRaw1,
+            candidate,
+            clean,
+          )) {
+            return const QrScanValidationResult<String>.invalid(
+              'Slot 1 athlete cannot be scanned again for Slot 2.',
+            );
+          }
         }
         return QrScanValidationResult<String>.valid(clean);
       },
@@ -2195,6 +2281,10 @@ class _RefereeDashboardScreenState
 
     final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final router = GoRouter.maybeOf(context);
+    final bool canRouterPop = router?.canPop() ?? false;
+    final bool isStandaloneRoot =
+        !insideRootShell && !canRouterPop && _activeAssignment == null;
     final double bottomDockGap =
         insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
     final double listBottomPadding = insideRootShell
@@ -2204,28 +2294,82 @@ class _RefereeDashboardScreenState
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-      child: MythicBackdropScaffold(
-        visualSlot: ArmSphereVisualSlot.refereeTable,
-        backdropMode: MythicBackdropMode.ambient,
-        extendBody: true,
-        appBar: MythicAppBar(
-          leading: _activeAssignment != null
-              ? IconButton(
-                  icon: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: tokens.primaryAccent,
-                    size: 18,
-                  ),
+      child: PopScope(
+        canPop: _activeAssignment == null && !isStandaloneRoot,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          if (_activeAssignment != null) {
+            setState(() {
+              _activeAssignment = null;
+              _resetScannedAthletes();
+            });
+            return;
+          }
+          if (isStandaloneRoot) {
+            final now = DateTime.now();
+            if (_lastBackPressAt != null &&
+                now.difference(_lastBackPressAt!) <= const Duration(seconds: 2)) {
+              SystemNavigator.pop();
+              return;
+            }
+            _lastBackPressAt = now;
+            HapticFeedback.selectionClick();
+            final messenger = ScaffoldMessenger.maybeOf(context);
+            messenger?.hideCurrentSnackBar();
+            messenger?.showSnackBar(
+              CrystalSnackBar(
+                content: const Text('Press back again to exit ArmSphere'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        },
+        child: MythicBackdropScaffold(
+          visualSlot: ArmSphereVisualSlot.refereeTable,
+          backdropMode: MythicBackdropMode.ambient,
+          extendBody: true,
+          appBar: MythicAppBar(
+            leading: _activeAssignment != null
+                ? CrystalBackButton(
+                    onPressed: () => setState(() {
+                      _activeAssignment = null;
+                      _resetScannedAthletes();
+                    }),
+                  )
+                : (canRouterPop && !insideRootShell
+                    ? const CrystalBackButton(fallbackRoute: '/referee/dashboard')
+                    : null),
+            title: _activeAssignment != null ? 'Referee Assignment' : 'Referee Panel',
+            actions: [
+              if (_activeAssignment == null) ...[
+                CrystalIconPillButton(
+                  tooltip: 'Switch Role',
+                  icon: Icons.swap_horiz_rounded,
+                  onPressed: () => context.push('/settings/roles'),
+                ),
+                const SizedBox(width: 4),
+                CrystalIconPillButton(
+                  tooltip: 'Settings',
+                  icon: Icons.settings_outlined,
+                  onPressed: () => context.push('/settings'),
+                ),
+                if (canRouterPop) ...[
+                  const SizedBox(width: 4),
+                  const CrystalHomeButton(homeRoute: '/referee/dashboard'),
+                ],
+              ] else
+                CrystalHomeButton(
+                  homeRoute: '/referee/dashboard',
+                  tooltip: 'Referee Panel',
                   onPressed: () => setState(() {
                     _activeAssignment = null;
                     _resetScannedAthletes();
                   }),
-                )
-              : CrystalBackButton.maybeForInnerScreen(context),
-          title: _activeAssignment != null ? 'Referee Assignment' : 'Referee Panel',
-        ),
-        body: CrystalVaporDissolve(
-          bottomMargin: bottomDockGap,
+                ),
+            ],
+          ),
+          body: CrystalVaporDissolve(
+            bottomMargin: bottomDockGap,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
@@ -2511,35 +2655,38 @@ class _RefereeDashboardScreenState
                     onTap: () => context.push('/referee/submit-scorepad'),
                   ),
                   const SizedBox(height: AppTheme.space12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _RefCard(
-                          icon: Icons.verified_outlined,
-                          label: 'Certifications',
-                          onTap: () =>
-                              context.push('/referee/certifications'),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _RefCard(
+                            icon: Icons.verified_outlined,
+                            label: 'Certifications',
+                            onTap: () =>
+                                context.push('/referee/certifications'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: AppTheme.space8),
-                      Expanded(
-                        child: _RefCard(
-                          icon: Icons.search,
-                          label: 'Search Athletes',
-                          onTap: () =>
-                              context.push('/referee/search-athletes'),
+                        const SizedBox(width: AppTheme.space8),
+                        Expanded(
+                          child: _RefCard(
+                            icon: Icons.search,
+                            label: 'Search Athletes',
+                            onTap: () =>
+                                context.push('/referee/search-athletes'),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: AppTheme.space8),
-                      Expanded(
-                        child: _RefCard(
-                          icon: Icons.cloud_upload_outlined,
-                          label: 'Upload Evidence',
-                          onTap: () =>
-                              context.push('/referee/upload-evidence'),
+                        const SizedBox(width: AppTheme.space8),
+                        Expanded(
+                          child: _RefCard(
+                            icon: Icons.cloud_upload_outlined,
+                            label: 'Upload Evidence',
+                            onTap: () =>
+                                context.push('/referee/upload-evidence'),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -2547,7 +2694,8 @@ class _RefereeDashboardScreenState
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 
   Future<void> _openClubWarBoutQrVerificationModal({
@@ -3972,12 +4120,36 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   Map<String, dynamic>? _opponent;
   String _arm = 'RIGHT';
   String _winnerSide = 'challenger';
+  String _winnerPerspectiveScore = '3-0';
+  String _quickResultMethod = 'SCORE_LINE';
   String _score = '3-0';
   int _formatRounds = 5;
   bool _isLoading = false;
   bool _isLiveScorepadMode = true;
 
   int get _targetWins => _formatRounds >= 99 ? 999 : (_formatRounds ~/ 2) + 1;
+
+  bool get _isTournamentMatchContext =>
+      widget.match != null &&
+      widget.match!['id'] != null &&
+      (widget.match!['bracketId'] != null ||
+          widget.match!['tournamentId'] != null ||
+          widget.match!['eventId'] != null ||
+          widget.match!['round'] != null ||
+          widget.match!['roundNumber'] != null);
+
+  String get _canonicalQuickScoreLine {
+    if (_quickResultMethod == 'FORFEIT_INJURY') {
+      return 'Forfeit / Injury';
+    }
+    if (_quickResultMethod == 'WALKOVER') {
+      return 'Walkover';
+    }
+    return MatchResultSemanticsHelper.toCornerOrderedScoreLine(
+      winnerPerspectiveScore: _winnerPerspectiveScore,
+      isWinnerAthleteA: _winnerSide == 'challenger',
+    );
+  }
 
   @override
   void initState() {
@@ -3998,13 +4170,55 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
       if ((bId != null && bId.isNotEmpty) || (bName != null && bName.isNotEmpty)) {
         _opponent = {
           'id': bId ?? '',
-          'displayName': (bName != null && bName.isNotEmpty) ? bName : 'Opponent (White)',
+          'displayName': (bName != null && bName.isNotEmpty) ? bName : 'Opponent (Blue)',
         };
       }
       if (m['arm'] != null && m['arm'].toString().isNotEmpty) {
-        _arm = m['arm'].toString().toUpperCase();
+        final rawArm = m['arm'].toString().trim().toUpperCase();
+        _arm = rawArm.contains('LEFT') ? 'LEFT' : 'RIGHT';
       }
     }
+    _score = _canonicalQuickScoreLine;
+  }
+
+  Widget _buildArmSegmentedToggle(ArmSphereThemeTokens tokens) {
+    return SegmentedButton<String>(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return tokens.primaryAccent.withValues(alpha: 0.14);
+          }
+          return Colors.transparent;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return tokens.textPure;
+          }
+          return tokens.textSecondary;
+        }),
+        iconColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return tokens.primaryAccent;
+          }
+          return tokens.textSecondary;
+        }),
+        side: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return BorderSide(color: tokens.primaryAccent, width: 1.2);
+          }
+          return BorderSide(color: tokens.cardBorder, width: 1.0);
+        }),
+      ),
+      segments: const [
+        ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
+        ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
+      ],
+      selected: {_arm},
+      onSelectionChanged: (v) {
+        HapticFeedback.lightImpact();
+        setState(() => _arm = v.first);
+      },
+    );
   }
 
   Future<void> _pickAthlete(bool forChallenger) async {
@@ -4028,6 +4242,100 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     });
   }
 
+  void _confirmAndSubmitQuickEntry() {
+    if (_isLoading) return;
+    final challengerId = _challenger?['id']?.toString() ?? '';
+    final opponentId = _opponent?['id']?.toString() ?? '';
+    if (challengerId.isEmpty || opponentId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: const Text('Select both the challenger and the opponent.'),
+          backgroundColor: AppTheme.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    final canonicalScore = _canonicalQuickScoreLine;
+    final redName = _challenger?['displayName']?.toString() ?? 'Corner Red';
+    final blueName = _opponent?['displayName']?.toString() ?? 'Corner Blue';
+    final winnerName = _winnerSide == 'challenger' ? redName : blueName;
+    final armLabel = _arm == 'LEFT' ? 'Left Arm' : 'Right Arm';
+    final outcomeSummary = _quickResultMethod == 'SCORE_LINE'
+        ? '$winnerName ($_winnerPerspectiveScore winner • Corner score $canonicalScore)'
+        : '$winnerName ($canonicalScore)';
+
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return CrystalModalSheet(
+          title: 'CONFIRM OFFICIAL RESULT',
+          subtitle: '$armLabel • Quick Entry Audit Lock',
+          headerIcon: Icons.verified_rounded,
+          accentColor: tokens.primaryAccent,
+          secondaryActionLabel: 'Edit Result',
+          onSecondaryAction: () => Navigator.of(ctx).pop(),
+          primaryActionLabel: 'Confirm & Submit Result',
+          primaryActionIcon: Icons.gavel_rounded,
+          isPrimaryLoading: _isLoading,
+          onPrimaryAction: _isLoading
+              ? null
+              : () {
+                  Navigator.of(ctx).pop();
+                  _submit();
+                },
+          child: Container(
+            padding: const EdgeInsets.all(AppTheme.space14),
+            decoration: BoxDecoration(
+              color: tokens.recessedSurface,
+              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+              border: Border.all(color: tokens.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$redName (Red)  vs  $blueName (Blue)',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: tokens.textPure,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Arm: $armLabel',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Official Outcome: $outcomeSummary',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.primaryAccent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _submit({
     String submissionMode = 'NORMAL',
     String? targetMatchId,
@@ -4037,7 +4345,10 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
 
     final challengerId = _challenger?['id']?.toString();
     final opponentId = _opponent?['id']?.toString();
-    if (challengerId == null || opponentId == null) {
+    if (challengerId == null ||
+        opponentId == null ||
+        challengerId.isEmpty ||
+        opponentId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: const Text('Select both the challenger and the opponent.'),
@@ -4069,25 +4380,49 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
       return;
     }
 
-    // Derive winner strictly from the scoreline so score and winner can never contradict
-    final scoreParts = _score.split('-').map((p) => int.tryParse(p.trim())).toList();
-    if (scoreParts.length != 2 || scoreParts[0] == null || scoreParts[1] == null || scoreParts[0] == scoreParts[1]) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        CrystalSnackBar(
-          content: const Text('Select a decisive non-tie scoreline before submitting.'),
-          backgroundColor: AppTheme.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
+    final isTournamentMatch = _isTournamentMatchContext;
+    final isQuickNonNumeric = !_isLiveScorepadMode &&
+        isTournamentMatch &&
+        (_quickResultMethod == 'FORFEIT_INJURY' ||
+            _quickResultMethod == 'WALKOVER');
+    final effectiveScoreLine = _isLiveScorepadMode
+        ? _score
+        : _canonicalQuickScoreLine;
+    if (!_isLiveScorepadMode) {
+      _score = effectiveScoreLine;
     }
-    final derivedWinnerSide = scoreParts[0]! > scoreParts[1]! ? 'challenger' : 'opponent';
-    final winnerId = derivedWinnerSide == 'challenger' ? challengerId : opponentId;
+
+    late final String derivedWinnerSide;
+    if (isQuickNonNumeric) {
+      derivedWinnerSide = _winnerSide == 'opponent' ? 'opponent' : 'challenger';
+    } else {
+      // Derive winner strictly from the canonical Corner-Ordered scoreline
+      // so score and winner can never contradict.
+      final scoreParts =
+          effectiveScoreLine.split('-').map((p) => int.tryParse(p.trim())).toList();
+      if (scoreParts.length != 2 ||
+          scoreParts[0] == null ||
+          scoreParts[1] == null ||
+          scoreParts[0] == scoreParts[1]) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text('Select a decisive non-tie scoreline before submitting.'),
+            backgroundColor: AppTheme.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      derivedWinnerSide =
+          scoreParts[0]! > scoreParts[1]! ? 'challenger' : 'opponent';
+    }
+    final winnerId =
+        derivedWinnerSide == 'challenger' ? challengerId : opponentId;
 
     final normalizedMode = submissionMode.trim().toUpperCase();
     final isOverrideMode = normalizedMode == 'OVERRIDE';
     final idempotencyKey =
-        'idem_scorepad_${challengerId}_${opponentId}_${_arm}_${_score}_${normalizedMode}_${DateTime.now().millisecondsSinceEpoch}';
+        'idem_scorepad_${challengerId}_${opponentId}_${_arm}_${effectiveScoreLine}_${normalizedMode}_${DateTime.now().millisecondsSinceEpoch}';
 
     setState(() => _isLoading = true);
 
@@ -4097,8 +4432,8 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
               ? HighStakesActionType.matchResultOverride48h
               : HighStakesActionType.refereeMatchSubmission,
           summary: isOverrideMode
-              ? 'Override official match result ($_score)'
-              : 'Submit official match result ($_score)',
+              ? 'Override official match result ($effectiveScoreLine)'
+              : 'Submit official match result ($effectiveScoreLine)',
         );
     if (!confirmation.confirmed) {
       if (mounted) {
@@ -4114,20 +4449,13 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
     if (!mounted) return;
 
     try {
-      final isTournamentMatch = widget.match != null &&
-          widget.match!['id'] != null &&
-          (widget.match!['bracketId'] != null ||
-              widget.match!['tournamentId'] != null ||
-              widget.match!['eventId'] != null ||
-              widget.match!['round'] != null ||
-              widget.match!['roundNumber'] != null);
-
       if (isTournamentMatch && normalizedMode != 'NEXT_ROUND') {
         await ref.read(tournamentRepositoryProvider).submitTournamentResult(
               matchId: widget.match!['id'].toString(),
               winnerId: winnerId,
-              scoreLine: _score,
+              scoreLine: effectiveScoreLine,
               scorePerspective: 'CORNER_ORDERED',
+              winMethod: isQuickNonNumeric ? _quickResultMethod : 'SCORE_LINE',
               submissionMode: normalizedMode,
               overrideReason: overrideReason,
               targetMatchId: targetMatchId,
@@ -4144,7 +4472,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
           'opponentId': opponentId,
           'arm': _arm,
           'winnerId': winnerId,
-          'scoreLine': _score,
+          'scoreLine': effectiveScoreLine,
           'scorePerspective': 'CORNER_ORDERED',
           'matchContext': matchContext,
           'submissionMode': normalizedMode,
@@ -4225,7 +4553,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
             fallbackAthleteAName:
                 _challenger?['displayName']?.toString() ?? 'Corner Red',
             fallbackAthleteBName:
-                _opponent?['displayName']?.toString() ?? 'Corner White',
+                _opponent?['displayName']?.toString() ?? 'Corner Blue',
             fallbackArm: _arm,
             conflictMessage: apiErr.detail,
             canOverride: apiErr.canOverride || apiErr.withinOverrideWindow,
@@ -4278,7 +4606,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
 
     final winnerName = winnerSide == 'challenger'
         ? (_challenger?['displayName'] ?? 'Corner Red')
-        : (_opponent?['displayName'] ?? 'Corner White');
+        : (_opponent?['displayName'] ?? 'Corner Blue');
 
     showModalBottomSheet(
       context: context,
@@ -4315,7 +4643,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final challengerDisplayName = _challenger?['displayName']?.toString() ?? 'Corner Red (Select)';
-    final opponentDisplayName = _opponent?['displayName']?.toString() ?? 'Corner White (Select)';
+    final opponentDisplayName = _opponent?['displayName']?.toString() ?? 'Corner Blue (Select)';
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.refereeTable,
@@ -4436,7 +4764,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                         ),
                         const SizedBox(height: AppTheme.space8),
                         Text(
-                          'Select athletes for Corner Red and Corner White to unlock the live interactive scorepad.',
+                          'Select athletes for Corner Red and Corner Blue to unlock the live interactive scorepad.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: tokens.textSecondary, fontSize: 13, height: 1.4),
                         ),
@@ -4464,13 +4792,13 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                  side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.45)),
+                                  side: BorderSide(color: tokens.combatSteelBlue.withValues(alpha: 0.65)),
                                 ),
                                 onPressed: () => _pickAthlete(false),
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    _opponent?['displayName']?.toString() ?? '+ White Corner',
+                                    _opponent?['displayName']?.toString() ?? '+ Blue Corner',
                                     maxLines: 1,
                                   ),
                                 ),
@@ -4493,6 +4821,11 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                           ),
                         ),
                         const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: _buildArmSegmentedToggle(tokens),
+                        ),
+                        const SizedBox(height: 10),
                         Wrap(
                           spacing: 6,
                           runSpacing: 6,
@@ -4534,7 +4867,31 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                       ],
                     ),
                   )
-                else
+                else ...[
+                  ElevatedActionCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTheme.space14,
+                      vertical: AppTheme.space12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'PRE-BOUT FORMAT & ARM CONFIGURATION',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildArmSegmentedToggle(tokens),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space12),
                   LiveScorepadController(
                     challengerName: challengerDisplayName,
                     opponentName: opponentDisplayName,
@@ -4544,8 +4901,9 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                     onFormatChanged: (r) => setState(() => _formatRounds = r),
                     onMatchFinished: _handleLiveMatchFinished,
                   ),
+                ],
               ] else ...[
-                // Standard Manual Result Form
+                // Standard Manual Result Form (Quick Entry with Winner-Score Parity Lock)
                 ElevatedActionCard(
                   watermark: ForgedWatermarkType.refereeStrap,
                   slashVariant: const CrystalSlashVariant.crossedCard(
@@ -4557,40 +4915,21 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                     children: [
                       _athleteTile(label: 'Challenger (Red Corner)', athlete: _challenger, onTap: () => _pickAthlete(true)),
                       const SizedBox(height: AppTheme.space12),
-                      _athleteTile(label: 'Opponent (White Corner)', athlete: _opponent, onTap: () => _pickAthlete(false)),
+                      _athleteTile(label: 'Opponent (Blue Corner)', athlete: _opponent, onTap: () => _pickAthlete(false)),
                       const SizedBox(height: AppTheme.space20),
-                      SegmentedButton<String>(
-                        style: ButtonStyle(
-                          backgroundColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return tokens.primaryAccent.withValues(alpha: 0.14);
-                            }
-                            return Colors.transparent;
-                          }),
-                          foregroundColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return tokens.textPure;
-                            }
-                            return tokens.textSecondary;
-                          }),
-                          side: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return BorderSide(color: tokens.primaryAccent, width: 1.2);
-                            }
-                            return BorderSide(color: tokens.cardBorder, width: 1.0);
-                          }),
-                        ),
-                        segments: const [
-                          ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
-                          ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
-                        ],
-                        selected: {_arm},
-                        onSelectionChanged: (v) {
-                          HapticFeedback.lightImpact();
-                          setState(() => _arm = v.first);
-                        },
-                      ),
+                      _buildArmSegmentedToggle(tokens),
                       const SizedBox(height: AppTheme.space16),
+                      Text(
+                        'WINNER',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       SegmentedButton<String>(
                         style: ButtonStyle(
                           backgroundColor: WidgetStateProperty.resolveWith((states) {
@@ -4613,73 +4952,188 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                           }),
                         ),
                         segments: [
-                          ButtonSegment(value: 'challenger', label: Text(_challenger?['displayName']?.toString() ?? 'Challenger wins')),
-                          ButtonSegment(value: 'opponent', label: Text(_opponent?['displayName']?.toString() ?? 'Opponent wins')),
+                          ButtonSegment(
+                            value: 'challenger',
+                            label: Text(
+                              _challenger?['displayName']?.toString() ?? 'Challenger wins',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          ButtonSegment(
+                            value: 'opponent',
+                            label: Text(
+                              _opponent?['displayName']?.toString() ?? 'Opponent wins',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                         ],
                         selected: {_winnerSide},
                         onSelectionChanged: (v) {
                           HapticFeedback.lightImpact();
-                          final nextSide = v.first;
-                          final parts = _score.split('-');
-                          String syncedScore = _score;
-                          if (parts.length == 2) {
-                            final a = int.tryParse(parts[0].trim()) ?? 3;
-                            final b = int.tryParse(parts[1].trim()) ?? 0;
-                            if (nextSide == 'challenger' && a < b) {
-                              syncedScore = '$b-$a';
-                            } else if (nextSide == 'opponent' && a > b) {
-                              syncedScore = '$b-$a';
-                            }
-                          }
                           setState(() {
-                            _winnerSide = nextSide;
-                            if (_kScoreOptions.contains(syncedScore)) {
-                              _score = syncedScore;
-                            }
+                            _winnerSide = v.first;
+                            _score = _canonicalQuickScoreLine;
                           });
                         },
                       ),
                       const SizedBox(height: AppTheme.space16),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey('quick_score_$_score'),
-                        initialValue: _score,
-                        dropdownColor: tokens.modalSurface,
-                        style: TextStyle(color: tokens.textPure),
-                        decoration: const InputDecoration(labelText: 'Outcome Score'),
-                        items: [
-                          for (final s in _kScoreOptions)
-                            DropdownMenuItem(
-                              value: s,
-                              child: Text(
+                      Text(
+                        'WINNER SCORE & OUTCOME',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final s in _kWinnerPerspectiveScoreOptions)
+                            ChoiceChip(
+                              key: ValueKey('quick_entry_score_$s'),
+                              label: Text(
                                 s,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.bold,
-                                  color: tokens.textPure,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                  color: _quickResultMethod == 'SCORE_LINE' &&
+                                          _winnerPerspectiveScore == s
+                                      ? tokens.primaryAccent
+                                      : tokens.textSecondary,
                                   fontFeatures: const [FontFeature.tabularFigures()],
                                 ),
                               ),
+                              selected: _quickResultMethod == 'SCORE_LINE' &&
+                                  _winnerPerspectiveScore == s,
+                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
+                              backgroundColor: Colors.transparent,
+                              side: BorderSide(
+                                color: _quickResultMethod == 'SCORE_LINE' &&
+                                        _winnerPerspectiveScore == s
+                                    ? tokens.primaryAccent
+                                    : tokens.cardBorder,
+                              ),
+                              onSelected: (_) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _quickResultMethod = 'SCORE_LINE';
+                                  _winnerPerspectiveScore = s;
+                                  _score = _canonicalQuickScoreLine;
+                                });
+                              },
                             ),
+                          if (_isTournamentMatchContext) ...[
+                            ChoiceChip(
+                              key: const ValueKey('quick_entry_forfeit_injury'),
+                              label: Text(
+                                'Forfeit / Injury',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                  color: _quickResultMethod == 'FORFEIT_INJURY'
+                                      ? tokens.primaryAccent
+                                      : tokens.textSecondary,
+                                ),
+                              ),
+                              selected: _quickResultMethod == 'FORFEIT_INJURY',
+                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
+                              backgroundColor: Colors.transparent,
+                              side: BorderSide(
+                                color: _quickResultMethod == 'FORFEIT_INJURY'
+                                    ? tokens.primaryAccent
+                                    : tokens.cardBorder,
+                              ),
+                              onSelected: (_) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _quickResultMethod = 'FORFEIT_INJURY';
+                                  _score = _canonicalQuickScoreLine;
+                                });
+                              },
+                            ),
+                            ChoiceChip(
+                              key: const ValueKey('quick_entry_walkover'),
+                              label: Text(
+                                'Walkover',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                  color: _quickResultMethod == 'WALKOVER'
+                                      ? tokens.primaryAccent
+                                      : tokens.textSecondary,
+                                ),
+                              ),
+                              selected: _quickResultMethod == 'WALKOVER',
+                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
+                              backgroundColor: Colors.transparent,
+                              side: BorderSide(
+                                color: _quickResultMethod == 'WALKOVER'
+                                    ? tokens.primaryAccent
+                                    : tokens.cardBorder,
+                              ),
+                              onSelected: (_) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _quickResultMethod = 'WALKOVER';
+                                  _score = _canonicalQuickScoreLine;
+                                });
+                              },
+                            ),
+                          ],
                         ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            final parts = val.split('-');
-                            final a = int.tryParse(parts.first.trim()) ?? 3;
-                            final b = int.tryParse(parts.last.trim()) ?? 0;
-                            setState(() {
-                              _score = val;
-                              if (a > b) {
-                                _winnerSide = 'challenger';
-                              } else if (b > a) {
-                                _winnerSide = 'opponent';
-                              }
-                            });
-                          }
-                        },
+                      ),
+                      const SizedBox(height: AppTheme.space12),
+                      Container(
+                        key: const ValueKey('quick_entry_canonical_preview'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.recessedSurface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: tokens.primaryAccent.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                _quickResultMethod == 'SCORE_LINE'
+                                    ? 'Canonical Corner Score (Red–Blue)'
+                                    : 'Recorded Result Method',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              _canonicalQuickScoreLine,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: tokens.primaryAccent,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: AppTheme.space24),
                       ElevatedButton(
-                        onPressed: _isLoading ? null : _submit,
+                        onPressed: _isLoading ? null : _confirmAndSubmitQuickEntry,
                         child: _isLoading
                             ? const CircularProgressIndicator()
                             : const Text('Submit Official Result'),
@@ -4831,22 +5285,22 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                               padding: const EdgeInsets.all(AppTheme.space12),
                               child: Row(
                                 children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: Colors.transparent,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: tokens.primaryAccent.withValues(alpha: 0.55),
-                                        width: 1.0,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      (item['displayName']?.toString() ?? 'A').substring(0, 1).toUpperCase(),
-                                      style: TextStyle(fontWeight: FontWeight.bold, color: tokens.primaryAccent),
-                                    ),
+                                  MythicFighterAvatar(
+                                    imageUrl: (item['avatarUrl'] ??
+                                            item['profileImageUrl'] ??
+                                            item['photoUrl'])
+                                        ?.toString(),
+                                    initial: (item['displayName']?.toString() ?? 'A')
+                                            .trim()
+                                            .isNotEmpty
+                                        ? item['displayName']
+                                            .toString()
+                                            .trim()
+                                            .substring(0, 1)
+                                            .toUpperCase()
+                                        : 'A',
+                                    size: 40,
+                                    borderColor: tokens.primaryAccent,
                                   ),
                                   const SizedBox(width: AppTheme.space12),
                                   Expanded(
@@ -4899,22 +5353,32 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
   final _searchController = TextEditingController();
   List<Map<String, dynamic>> _results = [];
   bool _isLoading = false;
+  String? _error;
 
   Future<void> _search() async {
     final query = _searchController.text.trim();
     if (query.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
 
     setState(() {
       _isLoading = true;
+      _error = null;
     });
 
     try {
       final repo = ref.read(athleteRepositoryProvider);
       final list = await repo.searchAthletes(query);
-      setState(() {
-        _results = list;
-      });
-    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _results = list;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not load athlete search results.';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -4922,6 +5386,162 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
         });
       }
     }
+  }
+
+  Future<void> _showEligibilityDossier(Map<String, dynamic> item) async {
+    HapticFeedback.lightImpact();
+    FocusManager.instance.primaryFocus?.unfocus();
+    final displayName =
+        (item['displayName'] ?? item['fullName'] ?? 'Athlete').toString().trim();
+    final athleteId =
+        (item['id'] ?? item['athleteId'] ?? item['userId'] ?? '').toString().trim();
+    final avatarUrl = (item['avatarUrl'] ?? item['profileImageUrl'] ?? item['photoUrl'])
+        ?.toString();
+    final weightClass = item['weightClass']?.toString().trim();
+    final province = item['province']?.toString().trim();
+    final rightElo = item['rightArmElo']?.toString();
+    final leftElo = item['leftArmElo']?.toString();
+    final isVerified = item['isVerified'] == true ||
+        item['identityVerified'] == true ||
+        item['verificationStatus']?.toString().toUpperCase() == 'VERIFIED';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final tokens = ArmSphereThemeTokens.of(sheetCtx);
+        return CrystalModalSheet(
+          title: 'ELIGIBILITY DOSSIER',
+          subtitle: 'Roster Identity & Sanctioned Standing',
+          headerIcon: Icons.badge_outlined,
+          accentColor: isVerified ? tokens.semanticEmerald : tokens.primaryAccent,
+          primaryActionLabel: athleteId.isNotEmpty ? 'View Athlete Profile' : null,
+          primaryActionIcon: Icons.open_in_new_rounded,
+          onPrimaryAction: athleteId.isNotEmpty
+              ? () {
+                  Navigator.of(sheetCtx).pop();
+                  context.push('/athlete/$athleteId');
+                }
+              : null,
+          secondaryActionLabel: 'Close',
+          onSecondaryAction: () => Navigator.of(sheetCtx).pop(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  MythicFighterAvatar(
+                    imageUrl: avatarUrl,
+                    initial: displayName.isNotEmpty
+                        ? displayName.substring(0, 1).toUpperCase()
+                        : 'A',
+                    size: 52,
+                    borderColor: isVerified
+                        ? tokens.semanticEmerald
+                        : tokens.primaryAccent,
+                  ),
+                  const SizedBox(width: AppTheme.space12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          displayName.isNotEmpty ? displayName : 'Athlete',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: tokens.textPure,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          [
+                            if (weightClass != null && weightClass.isNotEmpty) weightClass,
+                            if (province != null && province.isNotEmpty) province,
+                          ].join(' • '),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  isVerified
+                      ? const StatusChip.success(label: 'VERIFIED')
+                      : const StatusChip.warning(label: 'UNVERIFIED'),
+                ],
+              ),
+              const SizedBox(height: AppTheme.space16),
+              Container(
+                padding: const EdgeInsets.all(AppTheme.space12),
+                decoration: BoxDecoration(
+                  color: tokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  border: Border.all(color: tokens.cardBorder),
+                ),
+                child: Column(
+                  children: [
+                    if (rightElo != null || leftElo != null) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'ELO Rating (R / L)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          Text(
+                            '${rightElo ?? '—'} R  •  ${leftElo ?? '—'} L',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: tokens.primaryAccent,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Table Roster ID',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            athleteId.isNotEmpty ? athleteId : 'Not Issued',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontMono,
+                              fontSize: 11.5,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -4953,12 +5573,24 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
             const SizedBox(height: AppTheme.space8),
             TextField(
               controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               decoration: InputDecoration(
                 labelText: 'Enter Ring / Real Name',
-                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _search),
+                suffixIcon: IconButton(
+                  icon: Icon(Icons.search, color: tokens.primaryAccent),
+                  onPressed: _search,
+                ),
               ),
               onSubmitted: (_) => _search(),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: AppTheme.space10),
+              Text(
+                _error!,
+                style: TextStyle(color: tokens.combatCrimson, fontSize: 12.5),
+              ),
+            ],
             const SizedBox(height: AppTheme.space16),
             if (_isLoading)
               const Expanded(
@@ -4973,7 +5605,7 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                 child: _results.isEmpty
                     ? Center(
                         child: Text(
-                          _searchController.text.isEmpty
+                          _searchController.text.trim().isEmpty
                               ? 'Enter athlete name to verify roster eligibility.'
                               : 'No matching athletes found.',
                           style: TextStyle(color: tokens.textSecondary),
@@ -4987,30 +5619,41 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                           separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space10),
                           itemBuilder: (context, index) {
                             final item = _results[index];
+                            final displayName =
+                                (item['displayName'] ?? item['fullName'] ?? '').toString().trim();
                             final weightClass = item['weightClass']?.toString();
                             final province = item['province']?.toString();
+                            final avatarUrl = (item['avatarUrl'] ??
+                                    item['profileImageUrl'] ??
+                                    item['photoUrl'])
+                                ?.toString();
+                            final isVerified = item['isVerified'] == true ||
+                                item['identityVerified'] == true ||
+                                item['verificationStatus']?.toString().toUpperCase() ==
+                                    'VERIFIED';
+                            final subtitleParts = [
+                              if (weightClass != null && weightClass.isNotEmpty) weightClass,
+                              if (province != null && province.isNotEmpty) province,
+                              if (isVerified) 'Verified',
+                            ];
+
                             return RepaintBoundary(
                               child: ElevatedActionCard(
                                 slashVariant: CrystalSlashVariant.sequentialRow(index),
+                                onTap: () => _showEligibilityDossier(item),
                                 padding: const EdgeInsets.all(AppTheme.space14),
                                 child: Row(
                                   children: [
-                                    Container(
-                                      width: 40,
-                                      height: 40,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: Colors.transparent,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: tokens.primaryAccent.withValues(alpha: 0.55),
-                                          width: 1.0,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        (item['displayName']?.toString() ?? 'A').substring(0, 1).toUpperCase(),
-                                        style: TextStyle(fontWeight: FontWeight.bold, color: tokens.primaryAccent),
-                                      ),
+                                    MythicFighterAvatar(
+                                      imageUrl: avatarUrl,
+                                      initial: displayName.isNotEmpty
+                                          ? displayName.substring(0, 1).toUpperCase()
+                                          : 'A',
+                                      size: 42,
+                                      borderColor: isVerified
+                                          ? tokens.semanticEmerald.withValues(alpha: 0.75)
+                                          : tokens.primaryAccent.withValues(alpha: 0.55),
+                                      borderWidth: 1.2,
                                     ),
                                     const SizedBox(width: AppTheme.space14),
                                     Expanded(
@@ -5018,7 +5661,9 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            item['displayName'] ?? '',
+                                            displayName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontWeight: FontWeight.bold,
@@ -5026,11 +5671,18 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                                               color: tokens.textPrimary,
                                             ),
                                           ),
-                                          const SizedBox(height: AppTheme.space4),
-                                          Text(
-                                            [weightClass, province].where((p) => p != null && p.isNotEmpty).join(' • '),
-                                            style: TextStyle(fontSize: 12, color: tokens.textSecondary),
-                                          ),
+                                          if (subtitleParts.isNotEmpty) ...[
+                                            const SizedBox(height: AppTheme.space4),
+                                            Text(
+                                              subtitleParts.join(' • '),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: tokens.textSecondary,
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
@@ -5057,34 +5709,118 @@ class EvidenceUploadScreen extends StatelessWidget {
   const EvidenceUploadScreen({super.key});
 
   Future<void> _explainUnsupported(BuildContext context) {
-    final outerTokens = ArmSphereThemeTokens.of(context);
-    return showDialog<void>(
+    return showModalBottomSheet<void>(
       context: context,
-      barrierColor: outerTokens.scrimBase.withValues(alpha: 0.78),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         final tokens = ArmSphereThemeTokens.of(ctx);
-        return AlertDialog(
-          backgroundColor: tokens.modalSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            side: BorderSide(color: tokens.cardBorder),
+        return CrystalModalSheet(
+          title: 'Direct Evidence Protocol',
+          subtitle: 'Sanctioned Storage & Dispute Tiers',
+          headerIcon: Icons.policy_outlined,
+          accentColor: tokens.primaryAccent,
+          primaryActionLabel: 'Understood',
+          onPrimaryAction: () => Navigator.of(ctx).pop(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppTheme.space12),
+                decoration: BoxDecoration(
+                  color: tokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  border: Border.all(
+                    color: tokens.semanticEmerald.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.description_outlined,
+                      size: 18,
+                      color: tokens.semanticEmerald,
+                    ),
+                    const SizedBox(width: AppTheme.space10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Supported: Scorepad & Document Proof',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: tokens.textPure,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Attach photo/PDF scorepad logs directly inside an active match dispute submission.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTheme.space10),
+              Container(
+                padding: const EdgeInsets.all(AppTheme.space12),
+                decoration: BoxDecoration(
+                  color: tokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                  border: Border.all(
+                    color: tokens.combatCrimson.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.videocam_off_outlined,
+                      size: 18,
+                      color: tokens.combatCrimson,
+                    ),
+                    const SizedBox(width: AppTheme.space10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Restricted: Match Video Ingest',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              color: tokens.textPure,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'High-bandwidth video upload is enabled only for sanctioned head tables and broadcast feeds.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          title: Text(
-            'Direct Evidence Protocol',
-            style: TextStyle(fontFamily: AppTheme.fontDisplay, color: tokens.textPure),
-          ),
-          content: Text(
-            'Video evidence upload requires federation high-bandwidth storage tiers that have '
-            'not been enabled for this competition level yet. Document and scorepad evidence can be '
-            'attached directly through official match dispute submissions.',
-            style: TextStyle(color: tokens.textSecondary, height: 1.4),
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Understood'),
-            ),
-          ],
         );
       },
     );
@@ -5116,7 +5852,7 @@ class EvidenceUploadScreen extends StatelessWidget {
               const SizedBox(height: AppTheme.space16),
               ElevatedActionCard(
                 slashVariant: const CrystalSlashVariant.crossedCard(),
-                padding: const EdgeInsets.all(AppTheme.space28),
+                padding: const EdgeInsets.all(AppTheme.space24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -5124,7 +5860,7 @@ class EvidenceUploadScreen extends StatelessWidget {
                       padding: const EdgeInsets.all(AppTheme.space16),
                       decoration: BoxDecoration(
                         color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: tokens.combatCrimson.withValues(alpha: 0.55),
                           width: 1.0,
@@ -5132,11 +5868,11 @@ class EvidenceUploadScreen extends StatelessWidget {
                       ),
                       child: Icon(
                         Icons.videocam_off_outlined,
-                        size: 44,
+                        size: 42,
                         color: tokens.combatCrimson,
                       ),
                     ),
-                    const SizedBox(height: AppTheme.space20),
+                    const SizedBox(height: AppTheme.space16),
                     Text(
                       'Video Evidence Upload',
                       style: TextStyle(
@@ -5148,18 +5884,21 @@ class EvidenceUploadScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: AppTheme.space8),
                     Text(
-                      'High-bandwidth match video ingest is currently restricted to federation head tables and broadcast feeds.',
+                      'Match video ingest is restricted to head tables. Attach document or scorepad proof inside match disputes.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: tokens.textSecondary, height: 1.4),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: tokens.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
-                    const SizedBox(height: AppTheme.space24),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.info_outline, size: 18),
-                      label: const Text('Storage Policy & Protocol'),
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        _explainUnsupported(context);
-                      },
+                    const SizedBox(height: AppTheme.space20),
+                    CrystalActionButton(
+                      label: 'Storage Policy & Protocol',
+                      icon: Icons.info_outline,
+                      isPrimary: false,
+                      fullWidth: true,
+                      onTap: () => _explainUnsupported(context),
                     ),
                   ],
                 ),

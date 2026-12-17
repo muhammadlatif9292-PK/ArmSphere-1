@@ -185,6 +185,11 @@ void showCrystalSnackBar(
     );
 }
 
+/// Immediately dismisses any active top-anchored Crystal overlay toast.
+void dismissCrystalOverlayToast() {
+  _TopOverlayToastManager.dismiss();
+}
+
 /// Refractive Crystal Glassmorphic capsule rendered inside [CrystalSnackBar].
 class CrystalToastCapsule extends StatefulWidget {
   final Widget content;

@@ -18,6 +18,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../utils/admin_console_helpers.dart';
 import '../widgets/admin_crystal_widgets.dart';
 
 /// Tab 5 (`Dossier` — `/athlete/profile` in Admin Mode):
@@ -50,8 +51,6 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
   Future<void> _openAuditEventSheet(Map<String, dynamic> event) async {
     final String actionType =
         event['actionType']?.toString() ?? event['action']?.toString() ?? 'AUDIT_EVENT';
-    final String actorId =
-        event['actorId']?.toString() ?? event['userId']?.toString() ?? 'System';
     final String targetId =
         event['targetId']?.toString() ?? event['entityId']?.toString() ?? 'N/A';
     final String prevHash =
@@ -77,6 +76,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
         payloadMap = Map<String, dynamic>.from(jsonDecode(rawMeta) as Map);
       } catch (_) {}
     }
+    final String actorLabel = formatAuditActorLabel(event, payloadMap);
     final bool isMatchOverride =
         actionType.toUpperCase() == 'MATCH_OVERRIDE' ||
         actionType.toUpperCase() == 'MATCH_RESULT_CORRECTED';
@@ -90,7 +90,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
         final tokens = ArmSphereThemeTokens.of(sheetCtx);
         return CrystalModalSheet(
           title: 'IMMUTABLE AUDIT RECORD',
-          subtitle: '$actionType • Actor: $actorId',
+          subtitle: '$actionType • Actor: $actorLabel',
           headerIcon: Icons.fingerprint_rounded,
           secondaryActionLabel: 'Close Inspector',
           child: Column(
@@ -100,7 +100,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                 _buildMatchOverrideAuditDetailCard(
                   tokens: tokens,
                   payload: payloadMap,
-                  actorId: actorId,
+                  actorId: actorLabel,
                   createdAt: createdAt,
                 ),
                 const SizedBox(height: 14),
@@ -111,6 +111,8 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildHashRow(tokens, 'TIMESTAMP', createdAt),
+                    const SizedBox(height: 8),
+                    _buildHashRow(tokens, 'ACTOR', actorLabel),
                     const SizedBox(height: 8),
                     _buildHashRow(tokens, 'TARGET ENTITY', targetId),
                     const SizedBox(height: 8),
@@ -390,7 +392,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: AdminAuthorityHeader(
-              title: 'Official Dossier',
+              title: 'Audit Dossier',
               subtitle:
                   'Federation credential passport, persona switcher, and SHA-256 ledger',
               activeRole: activeRole,
@@ -771,11 +773,6 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
             ev['actionType']?.toString() ?? ev['action']?.toString() ?? 'EVENT';
         final readableTitle = _formatAuditActionLabel(actionType);
         final String categoryCode = _resolveAuditCategoryBadge(actionType);
-        final actorId =
-            ev['actorId']?.toString() ?? ev['userId']?.toString() ?? 'System';
-        final shortActor = actorId.length > 10
-            ? '${actorId.substring(0, 8)}…'
-            : actorId;
         final currentHash = ev['eventHash']?.toString() ??
             ev['currentHash']?.toString() ??
             ev['hash']?.toString() ??
@@ -797,6 +794,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                 Map<String, dynamic>.from(jsonDecode(rawPayload) as Map);
           } catch (_) {}
         }
+        final String actorLabel = formatAuditActorLabel(ev, payloadMap);
 
         if (isMatchOverride && payloadMap.isNotEmpty) {
           return Padding(
@@ -806,7 +804,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
               child: _buildMatchOverrideAuditDetailCard(
                 tokens: tokens,
                 payload: payloadMap,
-                actorId: shortActor,
+                actorId: actorLabel,
                 createdAt: ev['createdAt']?.toString() ?? 'Recorded',
               ),
             ),
@@ -868,7 +866,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                           ),
                           Expanded(
                             child: Text(
-                              ' • Actor: $shortActor • #$shortHash',
+                              ' • Actor: $actorLabel • #$shortHash',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

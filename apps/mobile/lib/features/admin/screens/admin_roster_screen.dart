@@ -17,6 +17,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../utils/admin_console_helpers.dart';
 import '../widgets/admin_crystal_widgets.dart';
 
 /// Tab 2 (`Roster` — `/discover` in Admin Mode):
@@ -235,138 +236,152 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       // TAB 0: IDENTITY VERIFICATION & FEDERATION STANDING
                       if (activeActionTab == 0) ...[
                         if (currentStatus == 'VERIFIED') ...[
-                          // Authoritative Verified Status Card
-                          ElevatedActionCard(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                          // Authoritative Verified Status Card (WO-02 Tier 1 vs Tier 2)
+                          Builder(
+                            builder: (context) {
+                              final verif = classifyAthleteVerification(athlete);
+                              final accent = verif.isFullyVerified
+                                  ? tokens.semanticEmerald
+                                  : tokens.combatSteelBlue;
+                              return ElevatedActionCard(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: tokens.semanticEmerald.withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: tokens.semanticEmerald.withValues(alpha: 0.4),
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        Icons.verified_rounded,
-                                        color: tokens.semanticEmerald,
-                                        size: 22,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'OFFICIALLY VERIFIED ATHLETE',
-                                            style: TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w900,
-                                              color: tokens.semanticEmerald,
-                                              letterSpacing: 0.5,
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: accent.withValues(alpha: 0.15),
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: accent.withValues(alpha: 0.4),
                                             ),
                                           ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'In good standing • Authorized to compete & officiate',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: tokens.textSecondary,
-                                            ),
+                                          child: Icon(
+                                            verif.isFullyVerified
+                                                ? Icons.verified_rounded
+                                                : Icons.badge_rounded,
+                                            color: accent,
+                                            size: 22,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                verif.isFullyVerified
+                                                    ? 'FULL VERIFIED (TIER 1 + TIER 2)'
+                                                    : 'TIER 2 IDENTITY APPROVED',
+                                                style: TextStyle(
+                                                  fontFamily: AppTheme.fontDisplay,
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: accent,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                verif.isFullyVerified
+                                                    ? 'Tier 1 Phone + Tier 2 Identity verified • Authorized to compete & officiate'
+                                                    : 'Tier 2 Identity approved • Tier 1 WhatsApp phone verification still pending',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: tokens.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: tokens.recessedSurface,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: tokens.cardBorder),
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                        children: [
+                                          Column(
+                                            children: [
+                                              Text(
+                                                'WEIGHT CLASS',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: tokens.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                weightCtrl.text,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: tokens.textPure,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Container(width: 1, height: 24, color: tokens.cardBorder),
+                                          Column(
+                                            children: [
+                                              Text(
+                                                'RIGHT ARM ELO',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: tokens.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                rightEloCtrl.text,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: tokens.primaryAccent,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Container(width: 1, height: 24, color: tokens.cardBorder),
+                                          Column(
+                                            children: [
+                                              Text(
+                                                'LEFT ARM ELO',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: tokens.textMuted,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                leftEloCtrl.text,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: tokens.primaryAccent,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ],
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 14),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: tokens.recessedSurface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: tokens.cardBorder),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                                    children: [
-                                      Column(
-                                        children: [
-                                          Text(
-                                            'WEIGHT CLASS',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              color: tokens.textMuted,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            weightCtrl.text,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
-                                              color: tokens.textPure,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Container(width: 1, height: 24, color: tokens.cardBorder),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            'RIGHT ARM ELO',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              color: tokens.textMuted,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            rightEloCtrl.text,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
-                                              color: tokens.primaryAccent,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Container(width: 1, height: 24, color: tokens.cardBorder),
-                                      Column(
-                                        children: [
-                                          Text(
-                                            'LEFT ARM ELO',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w700,
-                                              color: tokens.textMuted,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            leftEloCtrl.text,
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
-                                              color: tokens.primaryAccent,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 14),
 
@@ -1327,26 +1342,25 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             referee['name'] ??
             'Certified Official')
         .toString();
-    String selectedLevel = (referee['licenseLevel'] ??
-            referee['certificationLevel'] ??
-            'PROVINCIAL')
-        .toString()
-        .toUpperCase();
-    if (!const {'PROVINCIAL', 'NATIONAL', 'INTERNATIONAL'}
+    final String primaryTier = resolveRefereePrimaryTier(referee);
+    final String tierSummaryLabel = primaryTier == 'NONE'
+        ? 'Uncertified'
+        : '$primaryTier Certified';
+    String selectedLevel = primaryTier;
+    if (!const {'REGIONAL', 'PROVINCIAL', 'NATIONAL', 'INTERNATIONAL'}
         .contains(selectedLevel)) {
       selectedLevel = 'PROVINCIAL';
     }
     final regionCtrl = TextEditingController(
-      text: referee['regionalCoverage']?.toString() ??
-          referee['province']?.toString() ??
-          (jurisdiction ?? 'National'),
+      text: resolveRefereeCoverage(
+        referee,
+        fallback: jurisdiction ?? 'National',
+      ),
     );
     final suspendReasonCtrl = TextEditingController();
     bool isSubmitting = false;
 
-    final String issuingOrg = (referee['issuingOrganizationName'] ?? '')
-        .toString()
-        .trim();
+    final String issuingOrg = resolveRefereeIssuingOrg(referee);
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1360,8 +1374,8 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             return CrystalModalSheet(
               title: 'REFEREE LICENSE & JURISDICTION',
               subtitle: issuingOrg.isNotEmpty
-                  ? '$name • Issued by: $issuingOrg'
-                  : '$name • Official Officiating Credential',
+                  ? '$name • $tierSummaryLabel • Issued by: $issuingOrg'
+                  : '$name • $tierSummaryLabel',
               headerIcon: Icons.sports_rounded,
               primaryActionLabel: 'Save License & Region',
               primaryActionIcon: Icons.verified_rounded,
@@ -1421,6 +1435,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       tokens: tokens,
                     ),
                     items: const [
+                      DropdownMenuItem(
+                        value: 'REGIONAL',
+                        child: Text('REGIONAL LICENSE'),
+                      ),
                       DropdownMenuItem(
                         value: 'PROVINCIAL',
                         child: Text('PROVINCIAL LICENSE'),
@@ -1564,7 +1582,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: AdminAuthorityHeader(
-              title: 'Roster & Reviews',
+              title: 'Roster',
               subtitle:
                   'Athlete verification, referee licensing, and talent scouting',
               activeRole: activeRole,
@@ -1711,10 +1729,8 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             final rightElo =
                 athlete['rightArmElo'] ?? athlete['rightElo'] ?? 1200;
             final leftElo = athlete['leftArmElo'] ?? athlete['leftElo'] ?? 1200;
-            final status =
-                (athlete['verificationStatus'] ?? athlete['status'] ?? 'PENDING')
-                    .toString()
-                    .toUpperCase();
+            final verifDisplay = classifyAthleteVerification(athlete);
+            final status = verifDisplay.rawStatus;
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1778,7 +1794,12 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         ],
                       ),
                     ),
-                    _buildStatusChip(status),
+                    if (status == 'VERIFIED')
+                      (verifDisplay.isFullyVerified
+                          ? StatusChip.success(label: verifDisplay.badgeLabel)
+                          : StatusChip.info(label: verifDisplay.badgeLabel))
+                    else
+                      _buildStatusChip(status),
                     const SizedBox(width: 6),
                     Icon(
                       Icons.chevron_right_rounded,
@@ -1803,18 +1824,19 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
     final allReferees =
         refereesAsync.valueOrNull ?? const <Map<String, dynamic>>[];
     final filtered = allReferees.where((r) {
-      final name =
-          (r['displayName'] ?? r['name'] ?? '').toString().toLowerCase();
-      final region =
-          (r['regionalCoverage'] ?? r['province'] ?? '').toString().toLowerCase();
-      final level = (r['licenseLevel'] ?? r['certificationLevel'] ?? '')
+      final name = (r['fullName'] ?? r['displayName'] ?? r['name'] ?? '')
           .toString()
-          .toUpperCase();
-      final matchesSearch = _refereeSearch.isEmpty ||
-          name.contains(_refereeSearch.toLowerCase()) ||
-          region.contains(_refereeSearch.toLowerCase());
+          .toLowerCase();
+      final region = resolveRefereeCoverage(r, fallback: '').toLowerCase();
+      final issuingOrg = resolveRefereeIssuingOrg(r).toLowerCase();
+      final tiers = extractRefereeCertificationTiers(r);
+      final q = _refereeSearch.trim().toLowerCase();
+      final matchesSearch = q.isEmpty ||
+          name.contains(q) ||
+          region.contains(q) ||
+          issuingOrg.contains(q);
       final matchesLevel =
-          _refereeLicenseFilter.isEmpty || level == _refereeLicenseFilter;
+          _refereeLicenseFilter.isEmpty || tiers.contains(_refereeLicenseFilter);
       return matchesSearch && matchesLevel;
     }).toList();
 
@@ -1823,19 +1845,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
       children: [
         AdminCrystalSearchBar(
           controller: _refereeSearchCtrl,
-          hintText: 'Search referees by name or regional coverage...',
+          hintText: 'Search referees by name, org, or coverage...',
           onChanged: (v) => setState(() => _refereeSearch = v),
           onClear: () {
             _refereeSearchCtrl.clear();
             setState(() => _refereeSearch = '');
           },
-          filterOptions: const [
-            '',
-            'PROVINCIAL',
-            'NATIONAL',
-            'INTERNATIONAL',
-          ],
+          filterOptions: kAdminRefereeTierFilters,
           selectedFilter: _refereeLicenseFilter,
+          filterLabelBuilder: formatRefereeFilterLabel,
           onFilterSelected: (f) => setState(() => _refereeLicenseFilter = f),
         ),
         const SizedBox(height: 14),
@@ -1844,7 +1862,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             icon: Icons.sports_rounded,
             title: 'No Certified Referees Found',
             description:
-                'Referees appear here once granted officiating credentials or certifications.',
+                'No referees match this certification filter or search query.',
           )
         else
           ...filtered.map((referee) {
@@ -1853,17 +1871,16 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     referee['name'] ??
                     'Certified Official')
                 .toString();
-            final level = (referee['licenseLevel'] ??
-                    referee['certificationLevel'] ??
-                    'PROVINCIAL')
-                .toString()
-                .toUpperCase();
-            final region = referee['regionalCoverage']?.toString() ??
-                referee['province']?.toString() ??
-                'National';
-            final issuingOrg = (referee['issuingOrganizationName'] ?? '')
-                .toString()
-                .trim();
+            final primaryTier = resolveRefereePrimaryTier(referee);
+            final region =
+                resolveRefereeCoverage(referee, fallback: 'Unassigned');
+            final issuingOrg = resolveRefereeIssuingOrg(referee);
+
+            final Widget tierBadge = primaryTier == 'NONE'
+                ? const StatusChip.warning(label: 'UNCERTIFIED')
+                : (primaryTier == 'INTERNATIONAL' || primaryTier == 'NATIONAL'
+                    ? StatusChip.success(label: primaryTier)
+                    : StatusChip.info(label: primaryTier));
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1930,7 +1947,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         ],
                       ),
                     ),
-                    StatusChip.info(label: level),
+                    tierBadge,
                     const SizedBox(width: 6),
                     Icon(
                       Icons.chevron_right_rounded,

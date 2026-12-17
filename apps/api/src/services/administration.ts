@@ -164,11 +164,15 @@ export class AdministrationService {
     let list = profiles.map(profile => {
       const user = uRecords.find(u => u.id === profile.userId);
       const verif = verifs.find(v => v.athleteId === profile.userId);
+      const phoneVerificationStatus = user?.phoneVerificationStatus ?? "UNVERIFIED";
+      const phoneVerified = phoneVerificationStatus === "VERIFIED";
+      const identityVerificationStatus = verif ? verif.status : "UNVERIFIED";
 
       return {
         id: profile.id,
         userId: profile.userId,
         displayName: profile.displayName,
+        email: user?.email ?? null,
         province: profile.province,
         city: profile.city,
         handedness: profile.handedness,
@@ -177,7 +181,11 @@ export class AdministrationService {
         leftArmElo: profile.leftArmElo,
         rightArmElo: profile.rightArmElo,
         isActive: user ? user.isActive : true,
-        verificationStatus: verif ? verif.status : "UNVERIFIED",
+        phoneVerificationStatus,
+        phoneVerified,
+        identityVerificationStatus,
+        isFullyVerified: phoneVerified && identityVerificationStatus === "VERIFIED",
+        verificationStatus: identityVerificationStatus,
         rejectionReason: verif ? verif.rejectionReason : null,
       };
     });
@@ -185,8 +193,9 @@ export class AdministrationService {
     // Apply filtering in JS for DB independence
     if (filters.search) {
       const q = filters.search.toLowerCase();
-      list = list.filter(item => 
-        item.displayName.toLowerCase().includes(q) || 
+      list = list.filter(item =>
+        item.displayName.toLowerCase().includes(q) ||
+        (item.email && item.email.toLowerCase().includes(q)) ||
         item.province.toLowerCase().includes(q) ||
         item.city.toLowerCase().includes(q)
       );
@@ -1046,10 +1055,28 @@ export class AdministrationService {
     const filteredQuery =
       conditions.length > 0 ? baseQuery.where(and(...conditions)) : baseQuery;
     const orderedQuery = filteredQuery.orderBy(desc(auditEvents.createdAt));
-    if (filters?.limit && filters.limit > 0) {
-      return orderedQuery.limit(filters.limit);
+    const events =
+      filters?.limit && filters.limit > 0
+        ? await orderedQuery.limit(filters.limit)
+        : await orderedQuery;
+
+    if (events.length === 0) {
+      return events;
     }
-    return orderedQuery;
+
+    const uRecords = await db.select().from(users);
+    const actorLookup = new Map<string, string>();
+    for (const user of uRecords) {
+      const display = user.fullName?.trim() || user.username?.trim() || user.email?.trim() || "";
+      if (display) {
+        actorLookup.set(user.id, display);
+      }
+    }
+
+    return events.map(ev => ({
+      ...ev,
+      actorName: ev.actorId ? (actorLookup.get(ev.actorId) ?? null) : null,
+    }));
   }
 
   static async verifyImmutableAuditLedger() {

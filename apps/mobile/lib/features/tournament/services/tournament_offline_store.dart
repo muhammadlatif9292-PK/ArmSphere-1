@@ -1407,12 +1407,18 @@ class TournamentOfflineStore {
   ) {
     final aId = (raw['athleteAId'] ?? raw['player1Id'] ?? '').toString();
     final aName = (raw['athleteAName'] ?? raw['player1Name'] ?? 'Athlete A').toString();
-    final aElo = (raw['athleteAElo'] ?? raw['player1Elo'] as num?)?.toInt() ?? 1700;
+    final aUnrated = raw['athleteAIsWalkInUnrated'] == true;
+    final int? aElo = aUnrated
+        ? null
+        : ((raw['athleteAElo'] ?? raw['player1Elo'] as num?)?.toInt() ?? 1700);
     final aLosses = (raw['athleteALosses'] ?? raw['player1Losses'] as num?)?.toInt() ?? 0;
 
     final bId = (raw['athleteBId'] ?? raw['player2Id'] ?? '').toString();
     final bName = (raw['athleteBName'] ?? raw['player2Name'] ?? 'Athlete B').toString();
-    final bElo = (raw['athleteBElo'] ?? raw['player2Elo'] as num?)?.toInt() ?? 1700;
+    final bUnrated = raw['athleteBIsWalkInUnrated'] == true;
+    final int? bElo = bUnrated
+        ? null
+        : ((raw['athleteBElo'] ?? raw['player2Elo'] as num?)?.toInt() ?? 1700);
     final bLosses = (raw['athleteBLosses'] ?? raw['player2Losses'] as num?)?.toInt() ?? 0;
 
     final assignedTable = (raw['assignedTable'] ??
@@ -2090,6 +2096,20 @@ class TournamentOfflineStore {
             ? 1
             : (elimSub == 'THREE_LOSS_ELIMINATION' ? 3 : 2));
 
+    final rawAthletes = (tournament['appliedAthletes'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        <Map<String, dynamic>>[];
+
+    bool isUnratedEntry(Map<String, dynamic>? m) {
+      if (m == null) return false;
+      return m['isWalkInUnrated'] == true ||
+          m['excludeFromElo'] == true ||
+          (m['registrationMode'] ?? '').toString().toUpperCase() ==
+              'WALK_IN_UNRATED';
+    }
+
     final aId = resolvedMatch['athleteAId'].toString();
     final bId = resolvedMatch['athleteBId'].toString();
     final resolvedLoserId = loserId ?? ((winnerId == aId) ? bId : aId);
@@ -2102,31 +2122,42 @@ class TournamentOfflineStore {
             ? resolvedMatch['athleteBName']
             : resolvedMatch['athleteAName']);
 
-    final aElo = (resolvedMatch['athleteAElo'] as num?)?.toInt() ?? 1000;
-    final bElo = (resolvedMatch['athleteBElo'] as num?)?.toInt() ?? 1000;
+    final preAthA = rawAthletes.where((a) => a['id']?.toString() == aId).firstOrNull;
+    final preAthB = rawAthletes.where((a) => a['id']?.toString() == bId).firstOrNull;
+    final eloExcluded = resolvedMatch['excludeFromElo'] == true ||
+        resolvedMatch['isWalkInUnratedMatch'] == true ||
+        resolvedMatch['athleteAIsWalkInUnrated'] == true ||
+        resolvedMatch['athleteBIsWalkInUnrated'] == true ||
+        isUnratedEntry(preAthA) ||
+        isUnratedEntry(preAthB);
+
+    final rawAElo = (resolvedMatch['athleteAElo'] as num?)?.toInt();
+    final rawBElo = (resolvedMatch['athleteBElo'] as num?)?.toInt();
+    final aElo = rawAElo ?? 1000;
+    final bElo = rawBElo ?? 1000;
     final winnerElo = (winnerId == aId) ? aElo : bElo;
     final loserElo = (winnerId == aId) ? bElo : aElo;
-    final expectedWin =
-        1.0 / (1.0 + math.pow(10.0, (loserElo - winnerElo) / 400.0));
-    final eloDelta = (32 * (1.0 - expectedWin)).round().clamp(8, 28);
+    final int eloDelta;
+    if (eloExcluded) {
+      eloDelta = 0;
+    } else {
+      final expectedWin =
+          1.0 / (1.0 + math.pow(10.0, (loserElo - winnerElo) / 400.0));
+      eloDelta = (32 * (1.0 - expectedWin)).round().clamp(8, 28);
+    }
 
     final effectiveScoreLine = effectiveIsWalkover
         ? 'WALKOVER (${forfeitReason ?? "FORFEIT / INJURY"})'
         : scoreLine;
 
-    // 1. Update appliedAthletes Elo and Elimination Loss Counters (reversing prior result if OVERRIDE)
-    final rawAthletes = (tournament['appliedAthletes'] as List?)
-            ?.whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList() ??
-        <Map<String, dynamic>>[];
-
+    // 1. Update appliedAthletes Elo (when eligible) and Elimination Loss Counters
     final updatedAthletes = rawAthletes.map((a) {
       final id = a['id']?.toString() ?? '';
+      final athUnrated = isUnratedEntry(a);
       var currentElo = (a['eloRating'] as num?)?.toInt() ?? 1000;
       var currentLosses = (a['lossesCount'] as num?)?.toInt() ?? 0;
 
-      if (isOverride && wasAlreadyCompleted) {
+      if (isOverride && wasAlreadyCompleted && !eloExcluded && !athUnrated) {
         if (previousWinnerId != null && id == previousWinnerId) {
           currentElo = math.max(1000, currentElo - previousEloDelta);
         } else if (previousLoserId != null && id == previousLoserId) {
@@ -2135,9 +2166,19 @@ class TournamentOfflineStore {
             currentLosses -= 1;
           }
         }
+      } else if (isOverride && wasAlreadyCompleted && !isSuperfights) {
+        if (previousLoserId != null && id == previousLoserId && currentLosses > 0) {
+          currentLosses -= 1;
+        }
       }
 
       if (id == winnerId) {
+        if (eloExcluded || athUnrated) {
+          return <String, dynamic>{
+            ...a,
+            'lossesCount': currentLosses,
+          };
+        }
         return <String, dynamic>{
           ...a,
           'eloRating': currentElo + eloDelta,
@@ -2146,6 +2187,12 @@ class TournamentOfflineStore {
       }
       if (id == resolvedLoserId) {
         final nextLosses = isSuperfights ? currentLosses : (currentLosses + 1);
+        if (eloExcluded || athUnrated) {
+          return <String, dynamic>{
+            ...a,
+            'lossesCount': nextLosses,
+          };
+        }
         return <String, dynamic>{
           ...a,
           'eloRating': math.max(1000, currentElo - eloDelta),
@@ -2198,6 +2245,8 @@ class TournamentOfflineStore {
           'loserId': resolvedLoserId,
           'loserName': resolvedLoserName,
           'eloTransferDelta': eloDelta,
+          'excludeFromElo': eloExcluded,
+          if (eloExcluded) 'eloExcludedReason': 'WALK_IN_UNRATED_OPPONENT',
           'scoreLine': effectiveScoreLine,
           'idempotencyKey': idempotencyKey,
           if (isOverride) ...<String, dynamic>{
@@ -2209,8 +2258,12 @@ class TournamentOfflineStore {
             if (previousScoreLine != null) 'previousScore': previousScoreLine,
             if (previousWinnerId != null) 'previousWinnerId': previousWinnerId,
           },
-          'athleteAElo': (updatedAthA?['eloRating'] as num?)?.toInt() ?? aElo,
-          'athleteBElo': (updatedAthB?['eloRating'] as num?)?.toInt() ?? bElo,
+          'athleteAElo': isUnratedEntry(updatedAthA)
+              ? null
+              : ((updatedAthA?['eloRating'] as num?)?.toInt() ?? rawAElo),
+          'athleteBElo': isUnratedEntry(updatedAthB)
+              ? null
+              : ((updatedAthB?['eloRating'] as num?)?.toInt() ?? rawBElo),
           'athleteALosses':
               (updatedAthA?['lossesCount'] as num?)?.toInt() ?? 0,
           'athleteBLosses':
@@ -2882,9 +2935,13 @@ class TournamentOfflineStore {
             'spectatorFeePkr': 0,
             'allowedGuestsPerAthlete': 2,
           };
-    final maxGuestsPerAthlete =
-        ((gateConfig['allowedGuestsPerAthlete'] as num?)?.toInt() ?? 2)
-            .clamp(0, 4);
+    final rawGuests = (gateConfig['allowedGuestsPerAthlete'] ??
+        tournament['maxGuestsPerAthlete'] ??
+        tournament['athleteGuestPassAllowance'] ??
+        (tournament['step1Config'] is Map
+            ? (tournament['step1Config'] as Map)['maxGuestsPerAthlete']
+            : null)) as num?;
+    final maxGuestsPerAthlete = (rawGuests?.toInt() ?? 2).clamp(0, 3);
 
     // 1. Check if it matches a Registered Athlete by permanent Profile QR / Name / ID
     final matchedAthlete = resolveAthleteFromQrOrQuery(
@@ -2893,9 +2950,52 @@ class TournamentOfflineStore {
     );
 
     if (matchedAthlete != null) {
-      final guestsAllowed = accompanyingGuests <= maxGuestsPerAthlete;
       final holderName = matchedAthlete['athleteName'].toString();
       final regId = matchedAthlete['id'].toString();
+      final regStatus =
+          (matchedAthlete['status'] ?? '').toString().trim().toUpperCase();
+      if (regStatus == 'CANCELLED' ||
+          regStatus == 'WITHDRAWN' ||
+          regStatus == 'REJECTED') {
+        return <String, dynamic>{
+          'allowed': false,
+          'headline': 'RED-LIGHT • REGISTRATION $regStatus',
+          'badgeTitle': 'RED-LIGHT • REGISTRATION $regStatus',
+          'detail':
+              'Athlete $holderName has registration status $regStatus and is not eligible for arena gate check-in.',
+          'holderName': holderName,
+          'passType': 'NONE',
+        };
+      }
+
+      final entryFeeRaw = tournament['entryFeePkr'] ??
+          (tournament['step1Config'] is Map
+              ? (tournament['step1Config'] as Map)['entryFeePkr']
+              : null);
+      final entryFeePkr = (entryFeeRaw as num?)?.toInt() ?? 0;
+      final payStatus =
+          (matchedAthlete['paymentStatus'] ?? '').toString().trim().toUpperCase();
+      final isWalkInUnrated = matchedAthlete['isWalkInUnrated'] == true ||
+          payStatus == 'WALK_IN_UNRATED';
+      if (entryFeePkr > 0 &&
+          !isWalkInUnrated &&
+          matchedAthlete['paymentConfirmedByOrganizer'] != true &&
+          (payStatus == 'AWAITING_SUBMISSION' ||
+              payStatus == 'PENDING_VERIFICATION' ||
+              payStatus == 'REJECTED' ||
+              regStatus == 'PENDING_PAYMENT')) {
+        return <String, dynamic>{
+          'allowed': false,
+          'headline': 'RED-LIGHT • ENTRY PAYMENT NOT CLEARED',
+          'badgeTitle': 'RED-LIGHT • ENTRY PAYMENT NOT CLEARED',
+          'detail':
+              'Athlete $holderName has pending or rejected PKR entry payment ($payStatus). Clear payment in Athlete Registry first.',
+          'holderName': holderName,
+          'passType': 'NONE',
+        };
+      }
+
+      final guestsAllowed = accompanyingGuests <= maxGuestsPerAthlete;
       final profileQr = (matchedAthlete['profileQrCode'] ??
               matchedAthlete['settingsIdentityQr'] ??
               matchedAthlete['qrCode'] ??
@@ -2910,7 +3010,9 @@ class TournamentOfflineStore {
           'badgeTitle':
               'GUEST LIMIT EXCEEDED ($accompanyingGuests / MAX $maxGuestsPerAthlete GUESTS)',
           'detail':
-              'Verified Athlete $holderName ($regId), but accompanying guests ($accompanyingGuests) exceed the tournament limit of $maxGuestsPerAthlete guests per athlete.',
+              maxGuestsPerAthlete == 0
+                  ? 'Verified Athlete $holderName ($regId), but organizer set accompanied guests to 0 (no guests allowed).'
+                  : 'Verified Athlete $holderName ($regId), but accompanying guests ($accompanyingGuests) exceed the tournament limit of $maxGuestsPerAthlete guests per athlete.',
           'holderName': holderName,
           'passType': 'REGISTERED_ATHLETE',
         };

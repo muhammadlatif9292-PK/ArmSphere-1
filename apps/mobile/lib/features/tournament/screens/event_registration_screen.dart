@@ -251,14 +251,15 @@ class _EventRegistrationScreenState
         : (step1['spectatorGateConfig'] is Map)
         ? Map<String, dynamic>.from(step1['spectatorGateConfig'] as Map)
         : const <String, dynamic>{};
-    return ((event['maxGuestsPerAthlete'] ??
-                event['guestsPerCompetingAthlete'] ??
-                event['athleteGuestAllowance'] ??
-                step1['maxGuestsPerAthlete'] ??
-                gate['allowedGuestsPerAthlete'])
-            as num?)
-        ?.toInt() ??
-        2;
+    final raw = (gate['allowedGuestsPerAthlete'] ??
+            event['maxGuestsPerAthlete'] ??
+            event['athleteGuestPassAllowance'] ??
+            event['guestsPerCompetingAthlete'] ??
+            event['athleteGuestAllowance'] ??
+            step1['maxGuestsPerAthlete'] ??
+            step1['athleteGuestPassAllowance'])
+        as num?;
+    return (raw?.toInt() ?? 2).clamp(0, 3);
   }
 
   Future<void> _submit({
@@ -326,6 +327,10 @@ class _EventRegistrationScreenState
     final double? realPrKg = (athleteProf?['prKg'] as num?)?.toDouble() ??
         (authProfile?['prKg'] as num?)?.toDouble();
 
+    final currentEvent = ref.read(eventDetailProvider(widget.tournamentId)).valueOrNull;
+    final maxAllowedGuests = _resolveMaxGuests(currentEvent);
+    final effectiveGuests = _guestCount.clamp(0, maxAllowedGuests);
+
     bool backendSucceeded = false;
     Map<String, dynamic>? backendResponse;
     try {
@@ -336,7 +341,7 @@ class _EventRegistrationScreenState
             divisionId: _selectedDivisionId,
             weightClass: _selectedWeightClass,
             arm: _armChoice,
-            guestCount: _guestCount,
+            guestCount: effectiveGuests,
             paymentMethod: entryFeePkr > 0 ? 'PKR_MANUAL' : null,
           );
       backendSucceeded = true;
@@ -391,7 +396,7 @@ class _EventRegistrationScreenState
           arm: _armChoice,
           division: _selectedDivision,
           divisionId: _selectedDivisionId,
-          guestCount: _guestCount,
+          guestCount: effectiveGuests,
           elo: armAwareElo,
           prKg: realPrKg,
         );
@@ -1032,18 +1037,19 @@ class _EventRegistrationScreenState
                             Row(
                               children: [
                                 IconButton(
-                                  onPressed: _guestCount > 0
-                                      ? () => setState(() => _guestCount--)
+                                  onPressed: _guestCount.clamp(0, maxGuests) > 0
+                                      ? () => setState(() => _guestCount =
+                                          (_guestCount.clamp(0, maxGuests)) - 1)
                                       : null,
                                   icon: Icon(
                                     Icons.remove_circle_outline,
-                                    color: _guestCount > 0
+                                    color: _guestCount.clamp(0, maxGuests) > 0
                                         ? tokens.textPure
                                         : tokens.textMuted,
                                   ),
                                 ),
                                 TabularMetricText(
-                                  '$_guestCount',
+                                  '${_guestCount.clamp(0, maxGuests)}',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w900,
@@ -1052,17 +1058,58 @@ class _EventRegistrationScreenState
                                   ),
                                 ),
                                 IconButton(
-                                  onPressed: _guestCount < maxGuests
-                                      ? () => setState(() => _guestCount++)
+                                  onPressed: _guestCount.clamp(0, maxGuests) < maxGuests
+                                      ? () => setState(() => _guestCount =
+                                          (_guestCount.clamp(0, maxGuests)) + 1)
                                       : null,
                                   icon: Icon(
                                     Icons.add_circle_outline,
-                                    color: _guestCount < maxGuests
+                                    color: _guestCount.clamp(0, maxGuests) < maxGuests
                                         ? tokens.textPure
                                         : tokens.textMuted,
                                   ),
                                 ),
                               ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppTheme.space16),
+                    ] else if (realDivisions.isNotEmpty && maxGuests == 0) ...[
+                      ForgedSurfaceCard(
+                        padding: const EdgeInsets.all(AppTheme.space16),
+                        borderColor: tokens.cardBorder,
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.no_accounts_outlined,
+                              size: 20,
+                              color: tokens.textSecondary,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Accompanied Guests: Not Permitted (0)',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: tokens.textPure,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'The organizer set accompanied guest passes to 0 for this tournament.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -1075,7 +1122,7 @@ class _EventRegistrationScreenState
                       selectedDivisionLabel: selectedDivisionLabel,
                       feeLabel: feeLabel,
                       formatLabel: formatLabel,
-                      guestCount: _guestCount,
+                      guestCount: _guestCount.clamp(0, maxGuests),
                       isUpdating: isUpdating,
                       isLoading: isEventLoading,
                     ),

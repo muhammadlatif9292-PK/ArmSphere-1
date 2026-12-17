@@ -1,6 +1,6 @@
 import { eq, and, or, gt } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { pendingActions, auditLogs, users, athleteProfiles, matches, syncTombstones } from "@armsphere/db-schema";
+import { pendingActions, auditLogs, users, athleteProfiles, matches, syncTombstones, events } from "@armsphere/db-schema";
 import { SyncStatus } from "@armsphere/types";
 import { ConflictError, BadRequestError, NotFoundError, logger } from "@armsphere/core";
 import { processedJobsTracker } from "./scheduledJobs.js";
@@ -215,13 +215,74 @@ export class SyncService {
         };
       }
 
-      case "UPDATE_SPECTATOR_GATE_CONFIG": {
+      case "UPDATE_SPECTATOR_GATE_CONFIG":
+      case "UPDATE_SPECTATOR_CONFIG": {
         logger.info({ payload, userId }, "Persisting offline spectator access & guest configuration");
+        const eventId = typeof payload?.eventId === "string" ? payload.eventId.trim() : "";
+        const rawGuests =
+          payload?.allowedGuestsPerAthlete ??
+          payload?.athleteGuestPassAllowance ??
+          payload?.maxGuestsPerAthlete;
+        const clampedGuests =
+          rawGuests !== undefined && rawGuests !== null && Number.isFinite(Number(rawGuests))
+            ? Math.max(0, Math.min(3, Math.round(Number(rawGuests))))
+            : undefined;
+        const accessMode =
+          payload?.spectatorAccessMode ?? payload?.spectatorMode;
+        const feePkr =
+          payload?.spectatorFeePkr ?? payload?.spectatorTicketPricePkr;
+
+        const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+        if (uuidPattern.test(eventId)) {
+          const [ev] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+          if (ev) {
+            const existingStep1 =
+              (ev as any).step1Config && typeof (ev as any).step1Config === "object"
+                ? { ...(ev as any).step1Config }
+                : {};
+            const existingGate =
+              existingStep1.spectatorGateConfig && typeof existingStep1.spectatorGateConfig === "object"
+                ? { ...existingStep1.spectatorGateConfig }
+                : {};
+            const nextGate: Record<string, any> = {
+              ...existingGate,
+              ...(typeof payload?.spectatorEnabled === "boolean"
+                ? { spectatorEnabled: payload.spectatorEnabled }
+                : {}),
+              ...(accessMode ? { spectatorAccessMode: String(accessMode).toUpperCase() } : {}),
+              ...(feePkr !== undefined && feePkr !== null && Number.isFinite(Number(feePkr))
+                ? { spectatorFeePkr: Math.max(0, Math.round(Number(feePkr))) }
+                : {}),
+              ...(clampedGuests !== undefined ? { allowedGuestsPerAthlete: clampedGuests } : {}),
+            };
+            const nextStep1: Record<string, any> = {
+              ...existingStep1,
+              spectatorGateConfig: nextGate,
+              ...(clampedGuests !== undefined
+                ? {
+                    maxGuestsPerAthlete: clampedGuests,
+                    athleteGuestPassAllowance: clampedGuests,
+                  }
+                : {}),
+              ...(typeof payload?.spectatorEnabled === "boolean"
+                ? { spectatorEnabled: payload.spectatorEnabled }
+                : {}),
+              ...(accessMode ? { spectatorMode: String(accessMode).toUpperCase() } : {}),
+              ...(feePkr !== undefined && feePkr !== null && Number.isFinite(Number(feePkr))
+                ? { spectatorTicketPricePkr: Math.max(0, Math.round(Number(feePkr))) }
+                : {}),
+            };
+            await db
+              .update(events)
+              .set({ step1Config: nextStep1, updatedAt: new Date() })
+              .where(eq(events.id, ev.id));
+          }
+        }
         return {
           eventId: payload?.eventId,
-          spectatorAccessMode: payload?.spectatorAccessMode,
-          spectatorFeePkr: payload?.spectatorFeePkr,
-          allowedGuestsPerAthlete: payload?.allowedGuestsPerAthlete,
+          spectatorAccessMode: accessMode,
+          spectatorFeePkr: feePkr,
+          allowedGuestsPerAthlete: clampedGuests,
           outcome: "SPECTATOR_GATE_CONFIG_SAVED",
         };
       }

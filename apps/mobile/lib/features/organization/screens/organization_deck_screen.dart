@@ -229,17 +229,18 @@ class _OrganizationDeckScreenState
               children: [
                 Text(
                   orgName,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 15,
+                    fontSize: 14,
+                    height: 1.15,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.2,
                     color: tokens.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Row(
                   children: [
                     Icon(
@@ -251,15 +252,15 @@ class _OrganizationDeckScreenState
                     Expanded(
                       child: Text(
                         jurisdiction.isNotEmpty
-                            ? '$jurisdiction • Sanctioning Body'
-                            : 'Verified Sanctioning Body',
+                            ? '$jurisdiction • Sanctioning Org'
+                            : 'Verified Sanctioning Org',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: AppTheme.fontBody,
                           fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: tokens.textSecondary.withValues(alpha: 0.85),
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textSecondary.withValues(alpha: 0.9),
                         ),
                       ),
                     ),

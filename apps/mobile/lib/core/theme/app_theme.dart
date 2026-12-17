@@ -166,7 +166,7 @@ class AppTheme {
   /// Canonical Forged Mythic dark obsidian AppBar surface (~72% #090705).
   static const Color frostedAppBarSurface = forgedAppBarSurface;
 
-  /// Crisp white/platinum-silver accent for Referee White Corner controls.
+  /// Neutral platinum-silver accent token (backwards alias; live scorepads use Blue Corner).
   static const Color cornerWhiteAccent = Color(0xFFE2E8F0);
 
   /// Standardized Gold Standard primary button style (24k Championship Gold).

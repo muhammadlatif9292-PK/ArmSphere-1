@@ -1119,7 +1119,7 @@ class TournamentRepository extends BaseRepository {
         'divisionId': divisionId.trim(),
       'allowUpdate': allowUpdate,
       if (notes != null) 'notes': notes,
-      if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+      if (guestCount != null) 'guestCount': guestCount.clamp(0, 3),
       if (paymentMethod != null && paymentMethod.trim().isNotEmpty)
         'paymentMethod': paymentMethod.trim(),
     };

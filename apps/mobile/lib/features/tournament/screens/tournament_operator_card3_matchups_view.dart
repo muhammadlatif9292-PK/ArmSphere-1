@@ -223,9 +223,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   }
 
   String _formatAthleteStatLine(Map<String, dynamic> athlete) {
+    final isWalkIn = isWalkInUnratedAthlete(athlete);
     final elo = resolveAthleteElo(athlete);
     final prKg = resolveAthletePrKg(athlete);
-    final eloPart = elo != null ? '$elo ELO' : 'Unrated';
+    final eloPart = formatAthleteEloLabel(elo, isWalkInUnrated: isWalkIn);
     if (prKg != null) {
       return '$eloPart • PR ${prKg.toStringAsFixed(0)}kg';
     }
@@ -240,17 +241,22 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     for (final a in source) {
       final key = _canonicalAthleteKey(a);
       if (key.isNotEmpty && !seen.add(key)) continue;
+      final isWalkIn = isWalkInUnratedAthlete(a);
       final int? elo = resolveAthleteElo(a);
       final double? existingPr = resolveAthletePrKg(a);
       final rawMax = a['maxLiftKg'];
-      final double? existingMaxLift = rawMax is num && rawMax.toDouble() > 0
-          ? rawMax.toDouble()
-          : (double.tryParse(rawMax?.toString() ?? '') != null &&
-                  (double.tryParse(rawMax?.toString() ?? '') ?? 0) > 0
-              ? double.tryParse(rawMax?.toString() ?? '')
-              : null);
+      final double? existingMaxLift = isWalkIn
+          ? null
+          : (rawMax is num && rawMax.toDouble() > 0
+              ? rawMax.toDouble()
+              : (double.tryParse(rawMax?.toString() ?? '') != null &&
+                      (double.tryParse(rawMax?.toString() ?? '') ?? 0) > 0
+                  ? double.tryParse(rawMax?.toString() ?? '')
+                  : null));
       deduped.add(<String, dynamic>{
         ...a,
+        'isWalkInUnrated': isWalkIn,
+        'excludeFromElo': isWalkIn || a['excludeFromElo'] == true,
         'eloRating': elo,
         'elo': elo,
         'clubName': resolveAthleteClub(a),
@@ -313,6 +319,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   }
 
   double _compositeSmartScore(Map<String, dynamic> athlete) {
+    if (isWalkInUnratedAthlete(athlete)) return 0.0;
     final elo = (resolveAthleteElo(athlete) ?? 1000).toDouble();
     final pr = resolveAthletePrKg(athlete) ?? 0.0;
     final rawMax = athlete['maxLiftKg'];
@@ -616,6 +623,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     for (int i = 0; i + 1 < pool.length; i += 2) {
       final a = pool[i];
       final b = pool[i + 1];
+      final aUnrated = isWalkInUnratedAthlete(a);
+      final bUnrated = isWalkInUnratedAthlete(b);
+      final matchEloExcluded = aUnrated || bUnrated;
       final table = _pickTableForMatch(categoryLabel, matchIndex - 1);
       final isInitialOnTable = matchIndex <= _tableCount;
       result.add({
@@ -625,19 +635,23 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'matchIndex': matchIndex,
         'queueOrderRank': matchIndex * 10,
         'isBye': false,
+        'excludeFromElo': matchEloExcluded,
+        'isWalkInUnratedMatch': matchEloExcluded,
         'athleteAId': a['id'].toString(),
         'athleteAAthleteId': _canonicalAthleteKey(a),
         'athleteAName': a['athleteName'].toString(),
+        'athleteAIsWalkInUnrated': aUnrated,
         'athleteAElo': resolveAthleteElo(a),
         'athleteAPrKg': resolveAthletePrKg(a),
-        'athleteAMaxLiftKg': (a['maxLiftKg'] as num?)?.toDouble(),
+        'athleteAMaxLiftKg': aUnrated ? null : (a['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (a['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': b['id'].toString(),
         'athleteBAthleteId': _canonicalAthleteKey(b),
         'athleteBName': b['athleteName'].toString(),
+        'athleteBIsWalkInUnrated': bUnrated,
         'athleteBElo': resolveAthleteElo(b),
         'athleteBPrKg': resolveAthletePrKg(b),
-        'athleteBMaxLiftKg': (b['maxLiftKg'] as num?)?.toDouble(),
+        'athleteBMaxLiftKg': bUnrated ? null : (b['maxLiftKg'] as num?)?.toDouble(),
         'athleteBLosses': (b['lossesCount'] as num?)?.toInt() ?? 0,
         'assignedTable': table,
         'tableQueueStatus':
@@ -647,13 +661,14 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'status': 'PENDING', // 'PENDING' | 'DONE' | 'CANCELLED_PENDING'
         'winnerId': null,
         'loserId': null,
-        'eloTransferDelta': null,
+        'eloTransferDelta': matchEloExcluded ? 0 : null,
         'scoreLine': null,
       });
       matchIndex++;
     }
 
     if (byeAthlete != null) {
+      final byeUnrated = isWalkInUnratedAthlete(byeAthlete);
       final table = _pickTableForMatch(categoryLabel, matchIndex - 1);
       result.add({
         'id':
@@ -663,12 +678,15 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'matchIndex': matchIndex,
         'queueOrderRank': matchIndex * 10,
         'isBye': true,
+        'excludeFromElo': true,
         'athleteAId': byeAthlete['id'].toString(),
         'athleteAAthleteId': _canonicalAthleteKey(byeAthlete),
         'athleteAName': byeAthlete['athleteName'].toString(),
+        'athleteAIsWalkInUnrated': byeUnrated,
         'athleteAElo': resolveAthleteElo(byeAthlete),
         'athleteAPrKg': resolveAthletePrKg(byeAthlete),
-        'athleteAMaxLiftKg': (byeAthlete['maxLiftKg'] as num?)?.toDouble(),
+        'athleteAMaxLiftKg':
+            byeUnrated ? null : (byeAthlete['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (byeAthlete['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': 'BYE',
         'athleteBName': 'BYE (Auto-Advance to Next Round)',
@@ -1130,20 +1148,32 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     final bId = match['athleteBId'].toString();
     final loserId = (winnerId == aId) ? bId : aId;
 
-    final aElo = (match['athleteAElo'] as num?)?.toInt() ?? 1000;
-    final bElo = (match['athleteBElo'] as num?)?.toInt() ?? 1000;
+    final eloExcluded = isMatchEloExcluded(match, _athletes);
+    final rawAElo = (match['athleteAElo'] as num?)?.toInt();
+    final rawBElo = (match['athleteBElo'] as num?)?.toInt();
+    final aElo = rawAElo ?? 1000;
+    final bElo = rawBElo ?? 1000;
     final winnerElo = (winnerId == aId) ? aElo : bElo;
     final loserElo = (winnerId == aId) ? bElo : aElo;
 
-    // Calculate Elo point transfer delta (standard K=32 Elo formula)
-    final expectedWin =
-        1.0 / (1.0 + math.pow(10.0, (loserElo - winnerElo) / 400.0));
-    final eloDelta = (32 * (1.0 - expectedWin)).round().clamp(8, 28);
+    // Calculate Elo point transfer delta (standard K=32 Elo formula),
+    // strictly zeroed when either competitor is a Walk-In Unrated athlete.
+    final int eloDelta;
+    if (eloExcluded) {
+      eloDelta = 0;
+    } else {
+      final expectedWin =
+          1.0 / (1.0 + math.pow(10.0, (loserElo - winnerElo) / 400.0));
+      eloDelta = (32 * (1.0 - expectedWin)).round().clamp(8, 28);
+    }
 
-    // Update athlete Elo and Loss Counter
+    // Update athlete Elo (verified bouts only) and Loss Counter
     _athletes = _athletes.map((a) {
       final id = a['id']?.toString() ?? '';
       if (id == winnerId) {
+        if (eloExcluded || isWalkInUnratedAthlete(a)) {
+          return a;
+        }
         return <String, dynamic>{
           ...a,
           'eloRating': ((a['eloRating'] as num?)?.toInt() ?? 1000) + eloDelta,
@@ -1152,6 +1182,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       if (id == loserId) {
         final prevLosses = (a['lossesCount'] as num?)?.toInt() ?? 0;
         final nextLosses = _isSuperfights ? prevLosses : (prevLosses + 1);
+        if (eloExcluded || isWalkInUnratedAthlete(a)) {
+          return <String, dynamic>{
+            ...a,
+            'lossesCount': nextLosses,
+          };
+        }
         return <String, dynamic>{
           ...a,
           'eloRating': math.max(
@@ -1176,11 +1212,17 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'winnerId': winnerId,
         'loserId': loserId,
         'eloTransferDelta': eloDelta,
+        'excludeFromElo': eloExcluded,
+        if (eloExcluded) 'eloExcludedReason': 'WALK_IN_UNRATED_OPPONENT',
         'scoreLine': scoreLine,
-        'athleteAElo':
-            (updatedAthleteA?['eloRating'] as num?)?.toInt() ?? aElo,
-        'athleteBElo':
-            (updatedAthleteB?['eloRating'] as num?)?.toInt() ?? bElo,
+        'athleteAElo': (updatedAthleteA != null &&
+                isWalkInUnratedAthlete(updatedAthleteA))
+            ? null
+            : ((updatedAthleteA?['eloRating'] as num?)?.toInt() ?? rawAElo),
+        'athleteBElo': (updatedAthleteB != null &&
+                isWalkInUnratedAthlete(updatedAthleteB))
+            ? null
+            : ((updatedAthleteB?['eloRating'] as num?)?.toInt() ?? rawBElo),
         'athleteALosses':
             (updatedAthleteA?['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBLosses':
@@ -1264,11 +1306,14 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         'winnerId': winnerId,
         'loserId': loserId,
         'eloTransferDelta': eloDelta,
+        'excludeFromElo': eloExcluded,
         'scoreLine': scoreLine,
       },
       bannerMessage: autoAssignedQueueNotice != null
           ? 'Saved / Sent / Done • $winnerName Won • $autoAssignedQueueNotice'
-          : 'Saved / Sent / Done • $winnerName Won (+$eloDelta ELO)',
+          : (eloExcluded
+              ? 'Saved / Sent / Done • $winnerName Won (Walk-In • No ELO Change)'
+              : 'Saved / Sent / Done • $winnerName Won (+$eloDelta ELO)'),
     );
   }
 
@@ -1436,6 +1481,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         .where((m) => ((m['roundNumber'] as num?)?.toInt() ?? 1) != finalRound)
         .toList();
 
+    final aUnrated = isWalkInUnratedAthlete(finalistA);
+    final bUnrated = isWalkInUnratedAthlete(finalistB);
+    final finalEloExcluded = aUnrated || bUnrated;
+    final aElo = resolveAthleteElo(finalistA);
+    final bElo = resolveAthleteElo(finalistB);
     final finalMatch = <String, dynamic>{
       'id': 'm_final_${_selectedCategory.hashCode.abs()}_r${finalRound}_$nowMs',
       'categoryLabel': _selectedCategory,
@@ -1443,26 +1493,34 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       'matchIndex': 1,
       'queueOrderRank': 10,
       'isBye': false,
+      'excludeFromElo': finalEloExcluded,
+      'isWalkInUnratedMatch': finalEloExcluded,
       'athleteAId': finalistA['id'].toString(),
       'athleteAAthleteId': _canonicalAthleteKey(finalistA),
       'athleteAName': finalistA['athleteName'].toString(),
-      'athleteAElo': ((resolveAthleteElo(finalistA) ?? 1000)) + 18,
+      'athleteAIsWalkInUnrated': aUnrated,
+      'athleteAElo':
+          finalEloExcluded ? aElo : ((aElo ?? 1000) + 18),
       'athleteAPrKg': resolveAthletePrKg(finalistA),
-      'athleteAMaxLiftKg': (finalistA['maxLiftKg'] as num?)?.toDouble(),
+      'athleteAMaxLiftKg':
+          aUnrated ? null : (finalistA['maxLiftKg'] as num?)?.toDouble(),
       'athleteALosses': 0,
       'athleteBId': finalistB['id'].toString(),
       'athleteBAthleteId': _canonicalAthleteKey(finalistB),
       'athleteBName': finalistB['athleteName'].toString(),
-      'athleteBElo': math.max(1000, ((resolveAthleteElo(finalistB) ?? 1000)) - 18),
+      'athleteBIsWalkInUnrated': bUnrated,
+      'athleteBElo':
+          finalEloExcluded ? bElo : math.max(1000, ((bElo ?? 1000) - 18)),
       'athleteBPrKg': resolveAthletePrKg(finalistB),
-      'athleteBMaxLiftKg': (finalistB['maxLiftKg'] as num?)?.toDouble(),
+      'athleteBMaxLiftKg':
+          bUnrated ? null : (finalistB['maxLiftKg'] as num?)?.toDouble(),
       'athleteBLosses': _maxLossesBeforeElimination,
       'assignedTable': tableName,
       'tableQueueStatus': 'COMPLETED_TABLE_FREED',
       'status': 'DONE',
       'winnerId': finalistA['id'].toString(),
       'loserId': finalistB['id'].toString(),
-      'eloTransferDelta': 18,
+      'eloTransferDelta': finalEloExcluded ? 0 : 18,
       'scoreLine': '3-1 • FINAL CHAMPIONSHIP',
     };
 
@@ -1673,6 +1731,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     final nextIdx = roundMatches.length + 1;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
 
+    final aUnrated = isWalkInUnratedAthlete(athA);
+    final bUnrated = !isBye && isWalkInUnratedAthlete(athB!);
+    final eloExcluded = isBye || aUnrated || bUnrated;
     final newMatch = <String, dynamic>{
       'id':
           'm_manual_${_selectedCategory.hashCode.abs()}_r${_selectedRound}_$nowMs',
@@ -1681,22 +1742,27 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       'matchIndex': nextIdx,
       'queueOrderRank': nextIdx * 10,
       'isBye': isBye,
+      'excludeFromElo': eloExcluded,
+      'isWalkInUnratedMatch': aUnrated || bUnrated,
       'athleteAId': athA['id'].toString(),
       'athleteAAthleteId': _canonicalAthleteKey(athA),
       'athleteAName': athA['athleteName'].toString(),
+      'athleteAIsWalkInUnrated': aUnrated,
       'athleteAElo': resolveAthleteElo(athA),
       'athleteAPrKg': resolveAthletePrKg(athA),
-      'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble(),
+      'athleteAMaxLiftKg':
+          aUnrated ? null : (athA['maxLiftKg'] as num?)?.toDouble(),
       'athleteALosses': (athA['lossesCount'] as num?)?.toInt() ?? 0,
       'athleteBId': isBye ? 'BYE' : athB!['id'].toString(),
       if (!isBye) 'athleteBAthleteId': _canonicalAthleteKey(athB!),
       'athleteBName': isBye
           ? 'BYE (Auto-Advance to Next Round)'
           : athB!['athleteName'].toString(),
+      'athleteBIsWalkInUnrated': bUnrated,
       'athleteBElo': isBye ? null : resolveAthleteElo(athB!),
       'athleteBPrKg': isBye ? null : resolveAthletePrKg(athB!),
       'athleteBMaxLiftKg':
-          isBye ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
+          (isBye || bUnrated) ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
       'athleteBLosses':
           isBye ? 0 : ((athB!['lossesCount'] as num?)?.toInt() ?? 0),
       'assignedTable': selectedTable,
@@ -1705,7 +1771,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       'status': isBye ? 'DONE' : 'PENDING',
       'winnerId': isBye ? athA['id'].toString() : null,
       'loserId': null,
-      'eloTransferDelta': isBye ? 0 : null,
+      'eloTransferDelta': eloExcluded ? 0 : null,
       'scoreLine': isBye ? 'BYE • AUTO-ADVANCE' : null,
     };
 
@@ -1914,35 +1980,43 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         ? null
         : catAthletes.firstWhere((a) => a['id'].toString() == selectedB);
 
+    final aUnrated = isWalkInUnratedAthlete(athA);
+    final bUnrated = !isBye && isWalkInUnratedAthlete(athB!);
+    final eloExcluded = isBye || aUnrated || bUnrated;
     final matchId = match['id'].toString();
     final updatedMatches = _getMatchesForCategory(_selectedCategory).map((m) {
       if (m['id'].toString() != matchId) return m;
       return <String, dynamic>{
         ...m,
         'isBye': isBye,
+        'excludeFromElo': eloExcluded,
+        'isWalkInUnratedMatch': aUnrated || bUnrated,
         'athleteAId': athA['id'].toString(),
         'athleteAAthleteId': _canonicalAthleteKey(athA),
         'athleteAName': athA['athleteName'].toString(),
+        'athleteAIsWalkInUnrated': aUnrated,
         'athleteAElo': resolveAthleteElo(athA),
         'athleteAPrKg': resolveAthletePrKg(athA),
-        'athleteAMaxLiftKg': (athA['maxLiftKg'] as num?)?.toDouble(),
+        'athleteAMaxLiftKg':
+            aUnrated ? null : (athA['maxLiftKg'] as num?)?.toDouble(),
         'athleteALosses': (athA['lossesCount'] as num?)?.toInt() ?? 0,
         'athleteBId': isBye ? 'BYE' : athB!['id'].toString(),
         if (!isBye) 'athleteBAthleteId': _canonicalAthleteKey(athB!),
         'athleteBName': isBye
             ? 'BYE (Auto-Advance to Next Round)'
             : athB!['athleteName'].toString(),
+        'athleteBIsWalkInUnrated': bUnrated,
         'athleteBElo': isBye ? null : resolveAthleteElo(athB!),
         'athleteBPrKg': isBye ? null : resolveAthletePrKg(athB!),
         'athleteBMaxLiftKg':
-            isBye ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
+            (isBye || bUnrated) ? null : (athB!['maxLiftKg'] as num?)?.toDouble(),
         'athleteBLosses':
             isBye ? 0 : ((athB!['lossesCount'] as num?)?.toInt() ?? 0),
         'assignedTable': selectedTable,
         'status': isBye ? 'DONE' : 'PENDING',
         'winnerId': isBye ? athA['id'].toString() : null,
         'loserId': null,
-        'eloTransferDelta': isBye ? 0 : null,
+        'eloTransferDelta': eloExcluded ? 0 : null,
         'scoreLine': isBye ? 'BYE • AUTO-ADVANCE' : null,
       };
     }).toList();
@@ -3558,11 +3632,15 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   }) {
     final tokens = ArmSphereThemeTokens.of(context);
     final isBye = match['isBye'] == true;
+    final eloExcluded = isMatchEloExcluded(match, _athletes);
+    final aUnrated = match['athleteAIsWalkInUnrated'] == true;
+    final bUnrated = match['athleteBIsWalkInUnrated'] == true;
     final status = (match['status'] ?? 'PENDING').toString().toUpperCase();
     final isDone = status == 'DONE';
     final isCancelled = status == 'CANCELLED_PENDING';
     final winnerId = match['winnerId']?.toString();
-    final eloDelta = (match['eloTransferDelta'] as num?)?.toInt() ?? 16;
+    final eloDelta =
+        eloExcluded ? 0 : ((match['eloTransferDelta'] as num?)?.toInt() ?? 16);
     final tableBadge = (match['assignedTable'] ?? 'Table 1').toString();
     final tableQueueStatus =
         (match['tableQueueStatus'] ?? 'ACTIVE_AT_TABLE').toString();
@@ -3757,6 +3835,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 isDone: isDone,
                 isWinner: aIsWinner,
                 isBye: isBye,
+                isWalkInUnrated: aUnrated,
                 eloDelta: eloDelta,
               ),
               Padding(
@@ -3783,9 +3862,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       child: Text(
                         isBye
                             ? 'BYE'
-                            : (isDone
-                                ? 'VS  •  +$eloDelta / -$eloDelta ELO'
-                                : 'VS'),
+                            : (eloExcluded
+                                ? (isDone
+                                    ? 'VS  •  NON-ELO (UNRATED)'
+                                    : 'VS  •  NON-ELO')
+                                : (isDone
+                                    ? 'VS  •  +$eloDelta / -$eloDelta ELO'
+                                    : 'VS')),
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 10,
@@ -3864,6 +3947,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       isDone: isDone,
                       isWinner: bIsWinner,
                       isBye: false,
+                      isWalkInUnrated: bUnrated,
                       eloDelta: eloDelta,
                     ),
             ],
@@ -4059,6 +4143,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     required bool isDone,
     required bool isWinner,
     required bool isBye,
+    bool isWalkInUnrated = false,
     required int eloDelta,
   }) {
     final tokens = ArmSphereThemeTokens.of(context);
@@ -4137,19 +4222,25 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
-                  color: tokens.denseCardSurface,
+                  color: isWalkInUnrated
+                      ? tokens.semanticAmber.withValues(alpha: 0.14)
+                      : tokens.denseCardSurface,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: tokens.primaryAccent.withValues(alpha: 0.45),
+                    color: isWalkInUnrated
+                        ? tokens.semanticAmber.withValues(alpha: 0.6)
+                        : tokens.primaryAccent.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Text(
-                  formatAthleteEloLabel(elo),
+                  formatAthleteEloLabel(elo, isWalkInUnrated: isWalkInUnrated),
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
-                    color: tokens.primaryAccent,
+                    color: isWalkInUnrated
+                        ? tokens.semanticAmber
+                        : tokens.primaryAccent,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),

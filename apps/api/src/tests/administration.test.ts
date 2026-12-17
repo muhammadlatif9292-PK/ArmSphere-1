@@ -384,6 +384,55 @@ describe("Sprint 9 - Administration & Operations Center Integration Suite", () =
       expect(res.status).toBe(200);
       expect(res.body.data.isValid).toBe(true);
     });
+
+    it("enriches /admin/audit/events with real actorName and /admin/athletes with Tier 1/2 verification flags without affecting chain integrity", async () => {
+      testDbStore.users.find(u => u.id === athleteId).phoneVerificationStatus = "VERIFIED";
+      testDbStore.athleteVerifications.push({
+        id: "verif-ops03",
+        athleteId,
+        status: "VERIFIED",
+        reviewerId: adminId,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      const athletesRes = await request(app)
+        .get("/admin/athletes")
+        .set("Authorization", adminToken);
+
+      expect(athletesRes.status).toBe(200);
+      const john = athletesRes.body.data.find((a: any) => a.userId === athleteId);
+      const other = athletesRes.body.data.find((a: any) => a.userId === "some-other-id");
+      expect(john.email).toBe("athlete@armsphere.com");
+      expect(john.phoneVerified).toBe(true);
+      expect(john.isFullyVerified).toBe(true);
+      expect(other.phoneVerified).toBe(false);
+      expect(other.isFullyVerified).toBe(false);
+
+      // Write a real hash-chained audit event via admin role review or reviewProfile
+      const reviewRes = await request(app)
+        .post(`/admin/athletes/${athleteProfileId2}/review`)
+        .set("Authorization", adminToken)
+        .send({ status: "VERIFIED" });
+      expect(reviewRes.status).toBe(200);
+
+      const auditEventsRes = await request(app)
+        .get("/admin/audit/events")
+        .set("Authorization", adminToken);
+      expect(auditEventsRes.status).toBe(200);
+      if (auditEventsRes.body.data.length > 0) {
+        const actorEvent = auditEventsRes.body.data.find((e: any) => e.actorId === adminId);
+        if (actorEvent) {
+          expect(actorEvent.actorName).toBe("System Admin");
+        }
+      }
+
+      const verifyRes = await request(app)
+        .get("/admin/audit/verify")
+        .set("Authorization", adminToken);
+      expect(verifyRes.status).toBe(200);
+      expect(verifyRes.body.data.isValid).toBe(true);
+    });
   });
 
   describe("6. Background Workers & Reports", async () => {

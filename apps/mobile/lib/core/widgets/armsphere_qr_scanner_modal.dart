@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../theme/app_theme.dart';
+import 'crystal_toast.dart';
 
 /// Result returned by a QR payload validation callback inside [ArmSphereQrScannerScreen].
 class QrScanValidationResult<T> {
@@ -31,12 +32,15 @@ Future<T?> showArmSphereQrScanner<T>({
   required BuildContext context,
   required String title,
   String subtitle = "Align the athlete's permanent Profile QR inside the frame",
-  String manualHint = 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+  String manualHint = 'Paste ARMSPHERE-ATHLETE-QR or User ID',
   String manualButtonLabel = 'Verify Code',
   required Future<QrScanValidationResult<T>> Function(String rawQr) onValidate,
   List<Widget> quickPickerChips = const [],
   String? quickPickerHeading,
+  List<Map<String, dynamic>> searchableAthletes = const [],
 }) {
+  dismissCrystalOverlayToast();
+  ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   return Navigator.of(context, rootNavigator: true).push<T>(
     MaterialPageRoute<T>(
       fullscreenDialog: true,
@@ -48,6 +52,7 @@ Future<T?> showArmSphereQrScanner<T>({
         onValidate: onValidate,
         quickPickerChips: quickPickerChips,
         quickPickerHeading: quickPickerHeading,
+        searchableAthletes: searchableAthletes,
       ),
     ),
   );
@@ -58,8 +63,9 @@ Future<String?> showArmSphereRawQrScanner({
   required BuildContext context,
   required String title,
   String subtitle = "Align the athlete's permanent Profile QR inside the frame",
-  String manualHint = 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+  String manualHint = 'Paste ARMSPHERE-ATHLETE-QR or User ID',
   String manualButtonLabel = 'Verify Code',
+  List<Map<String, dynamic>> searchableAthletes = const [],
 }) {
   return showArmSphereQrScanner<String>(
     context: context,
@@ -67,6 +73,7 @@ Future<String?> showArmSphereRawQrScanner({
     subtitle: subtitle,
     manualHint: manualHint,
     manualButtonLabel: manualButtonLabel,
+    searchableAthletes: searchableAthletes,
     onValidate: (raw) async {
       final clean = raw.trim();
       if (clean.isEmpty) {
@@ -95,6 +102,7 @@ class ArmSphereQrScannerScreen<T> extends StatefulWidget {
   final Future<QrScanValidationResult<T>> Function(String rawQr) onValidate;
   final List<Widget> quickPickerChips;
   final String? quickPickerHeading;
+  final List<Map<String, dynamic>> searchableAthletes;
 
   const ArmSphereQrScannerScreen({
     super.key,
@@ -105,6 +113,7 @@ class ArmSphereQrScannerScreen<T> extends StatefulWidget {
     required this.onValidate,
     this.quickPickerChips = const [],
     this.quickPickerHeading,
+    this.searchableAthletes = const [],
   });
 
   @override
@@ -118,12 +127,14 @@ class _ArmSphereQrScannerScreenState<T>
   late final MobileScannerController _scannerController;
   late final AnimationController _scanLineController;
   final TextEditingController _manualController = TextEditingController();
+  final TextEditingController _athleteSearchController = TextEditingController();
 
   _CameraPermissionState _permissionState = _CameraPermissionState.checking;
   bool _isValidating = false;
   bool _isClosing = false;
   bool _isDisposed = false;
   bool _showManualEntry = false;
+  String _athleteSearchQuery = '';
   String? _statusError;
   String? _lastRejectedPayload;
   Timer? _rejectCooldownTimer;
@@ -145,6 +156,10 @@ class _ArmSphereQrScannerScreenState<T>
       duration: const Duration(milliseconds: 2200),
     )..repeat(reverse: true);
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      dismissCrystalOverlayToast();
+    });
+
     unawaited(_initCameraAndPermissions());
   }
 
@@ -155,6 +170,7 @@ class _ArmSphereQrScannerScreenState<T>
     _rejectCooldownTimer?.cancel();
     _scanLineController.dispose();
     _manualController.dispose();
+    _athleteSearchController.dispose();
     unawaited(_scannerController.stop().catchError((_) {}));
     _scannerController.dispose();
     super.dispose();
@@ -616,10 +632,12 @@ class _ArmSphereQrScannerScreenState<T>
                                       color: AppTheme.goldPrimary,
                                     ),
                                     const SizedBox(width: 10),
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
-                                        'Enter Profile QR or Athlete ID Manually',
-                                        style: TextStyle(
+                                        widget.searchableAthletes.isNotEmpty
+                                            ? 'Enter Profile QR, ID, or Search Athlete'
+                                            : 'Enter Profile QR or Athlete ID Manually',
+                                        style: const TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -705,6 +723,245 @@ class _ArmSphereQrScannerScreenState<T>
                                   ),
                                 ),
                               ),
+                              if (widget.searchableAthletes.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'OR SEARCH REGISTERED ATHLETE BY NAME',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                    color: AppTheme.goldLight,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                TextField(
+                                  key: const ValueKey(
+                                      'armsphere_qr_athlete_search_input'),
+                                  controller: _athleteSearchController,
+                                  onChanged: (v) =>
+                                      setState(() => _athleteSearchQuery = v),
+                                  style: const TextStyle(
+                                    color: AppTheme.textPure,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    hintText:
+                                        'Search athlete name or division...',
+                                    hintStyle: const TextStyle(
+                                      color: AppTheme.textMuted,
+                                      fontSize: 12,
+                                    ),
+                                    prefixIcon: const Icon(
+                                      Icons.person_search_rounded,
+                                      color: AppTheme.goldPrimary,
+                                      size: 18,
+                                    ),
+                                    suffixIcon: _athleteSearchQuery.isNotEmpty
+                                        ? IconButton(
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 16,
+                                              color: AppTheme.textSecondary,
+                                            ),
+                                            onPressed: () {
+                                              _athleteSearchController.clear();
+                                              setState(() =>
+                                                  _athleteSearchQuery = '');
+                                            },
+                                          )
+                                        : null,
+                                    filled: true,
+                                    fillColor: AppTheme.obsidianGlassWell,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                        color: AppTheme.obsidianGlassBorder,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                        color: AppTheme.obsidianGlassBorder,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                        color: AppTheme.goldPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Builder(
+                                  builder: (context) {
+                                    final q = _athleteSearchQuery
+                                        .trim()
+                                        .toLowerCase();
+                                    final filtered = widget.searchableAthletes
+                                        .where((a) {
+                                          if (q.isEmpty) return true;
+                                          final name = (a['athleteName'] ??
+                                                  a['fullName'] ??
+                                                  a['displayName'] ??
+                                                  a['name'] ??
+                                                  '')
+                                              .toString()
+                                              .toLowerCase();
+                                          final div = (a['categoryLabel'] ??
+                                                  a['divisionLabel'] ??
+                                                  a['weightClass'] ??
+                                                  '')
+                                              .toString()
+                                              .toLowerCase();
+                                          return name.contains(q) ||
+                                              div.contains(q);
+                                        })
+                                        .take(12)
+                                        .toList();
+                                    if (filtered.isEmpty) {
+                                      return const Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 8),
+                                        child: Text(
+                                          'No matching registered athletes.',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppTheme.textMuted,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxHeight: 138),
+                                      child: ListView.separated(
+                                        shrinkWrap: true,
+                                        itemCount: filtered.length,
+                                        separatorBuilder: (_, __) =>
+                                            const SizedBox(height: 4),
+                                        itemBuilder: (_, idx) {
+                                          final a = filtered[idx];
+                                          final name = (a['athleteName'] ??
+                                                  a['fullName'] ??
+                                                  a['displayName'] ??
+                                                  a['name'] ??
+                                                  'Athlete')
+                                              .toString();
+                                          final div = (a['categoryLabel'] ??
+                                                  a['divisionLabel'] ??
+                                                  a['weightClass'] ??
+                                                  '')
+                                              .toString();
+                                          final uid = (a['userId'] ??
+                                                  a['athleteId'] ??
+                                                  a['id'] ??
+                                                  '')
+                                              .toString()
+                                              .trim();
+                                          final explicitQr = (a['profileQrCode'] ??
+                                                  a['settingsIdentityQr'] ??
+                                                  a['qrCode'] ??
+                                                  '')
+                                              .toString()
+                                              .trim();
+                                          final canonicalQr = explicitQr
+                                                  .isNotEmpty
+                                              ? explicitQr
+                                              : 'ARMSPHERE-ATHLETE-QR:$uid';
+                                          return Material(
+                                            color: AppTheme.obsidianGlassWell,
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            child: InkWell(
+                                              key: ValueKey(
+                                                  'qr_scanner_athlete_${uid.isNotEmpty ? uid : idx}'),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              onTap: () => _handlePayload(
+                                                canonicalQr,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 10,
+                                                  vertical: 8,
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .qr_code_2_rounded,
+                                                      size: 16,
+                                                      color:
+                                                          AppTheme.goldPrimary,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Text(
+                                                            name,
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style:
+                                                                const TextStyle(
+                                                              fontSize: 12.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                              color: AppTheme
+                                                                  .textPure,
+                                                            ),
+                                                          ),
+                                                          if (div.isNotEmpty)
+                                                            Text(
+                                                              div,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style:
+                                                                  const TextStyle(
+                                                                fontSize: 11,
+                                                                color: AppTheme
+                                                                    .textSecondary,
+                                                              ),
+                                                            ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const Icon(
+                                                      Icons
+                                                          .arrow_forward_ios_rounded,
+                                                      size: 12,
+                                                      color: AppTheme
+                                                          .goldPrimary,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
                               if (widget.quickPickerChips.isNotEmpty) ...[
                                 const SizedBox(height: 10),
                                 if (widget.quickPickerHeading != null) ...[

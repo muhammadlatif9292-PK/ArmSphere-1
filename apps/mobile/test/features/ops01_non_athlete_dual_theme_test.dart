@@ -177,19 +177,27 @@ void main() {
         ArmSphereAssets.stageArena9x16,
       );
 
-      for (final slot in [
-        ArmSphereVisualSlot.refereeTable,
-        ArmSphereVisualSlot.adminCommand,
-        ArmSphereVisualSlot.organizationArena,
-      ]) {
-        expect(
-          ArmSphereAssetResolver.resolve(
-            slot,
-            ArmSphereVisualTheme.forgedMythic,
-          ),
-          'assets/mythic/bg_arena_mythic_obsidian.webp',
-        );
-      }
+      expect(
+        ArmSphereAssetResolver.resolve(
+          ArmSphereVisualSlot.refereeTable,
+          ArmSphereVisualTheme.forgedMythic,
+        ),
+        'assets/mythic/bg_referee_table_forged.webp',
+      );
+      expect(
+        ArmSphereAssetResolver.resolve(
+          ArmSphereVisualSlot.adminCommand,
+          ArmSphereVisualTheme.forgedMythic,
+        ),
+        'assets/mythic/bg_admin_command_forged.webp',
+      );
+      expect(
+        ArmSphereAssetResolver.resolve(
+          ArmSphereVisualSlot.organizationArena,
+          ArmSphereVisualTheme.forgedMythic,
+        ),
+        'assets/mythic/bg_arena_mythic_obsidian.webp',
+      );
 
       final classicMap = ArmSphereAssetResolver.classicArenaPathMap;
       final mythicMap = ArmSphereAssetResolver.forgedMythicPathMap;
@@ -324,6 +332,7 @@ void main() {
         ),
         adminAuditEventsProvider(const AdminAuditFilter())
             .overrideWith((ref) async => const []),
+        adminMatchesProvider.overrideWith((ref) async => const []),
       ];
 
       for (final visualTheme in themes) {

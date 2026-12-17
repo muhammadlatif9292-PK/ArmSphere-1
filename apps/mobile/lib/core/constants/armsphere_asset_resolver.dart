@@ -126,9 +126,9 @@ abstract final class ArmSphereAssetResolver {
       ArmSphereVisualSlot.landmarkLahore =>
         '${mythicAssetsDir}landmark_lahore_minar.webp',
       ArmSphereVisualSlot.refereeTable =>
-        '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
+        '${mythicAssetsDir}bg_referee_table_forged.webp',
       ArmSphereVisualSlot.adminCommand =>
-        '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
+        '${mythicAssetsDir}bg_admin_command_forged.webp',
       ArmSphereVisualSlot.organizationArena =>
         '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
     };

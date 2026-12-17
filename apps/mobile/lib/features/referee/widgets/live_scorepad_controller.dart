@@ -19,7 +19,7 @@ import '../../../core/widgets/crystal_toast.dart';
 /// - Atomic Touch Locking: Prevents simultaneous multi-touch / chalk-hand cross-button collisions.
 /// - Strict Match Completion Locking (Win-Lock): Immediately locks scoring buttons once target wins are reached,
 ///   displaying a Prominent Crystal Victory Banner with "UNDO LAST POINT" and "PROCEED TO OFFICIAL CERTIFICATION".
-/// - Symmetrical Corner Red vs Corner White/Cyan layout.
+/// - Symmetrical Corner Red vs Corner Blue layout.
 /// - Minimum 64×64dp point and foul hit targets for chalk/sweat tolerance.
 /// - 400ms long-press PIN lock with radial progress ring and haptic crescendo.
 /// - Official Foul & Warning Escalation Integrity (2 Warnings = 1 Foul, 2 Fouls = 1 Opponent Point).
@@ -57,14 +57,14 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
 
   late int _formatRounds;
   int _scoreRed = 0;
-  int _scoreWhite = 0;
+  int _scoreBlue = 0;
   int _foulsRed = 0;
-  int _foulsWhite = 0;
+  int _foulsBlue = 0;
   int _warningsRed = 0;
-  int _warningsWhite = 0;
+  int _warningsBlue = 0;
   bool _inStraps = false;
 
-  // Match Win-Lock state & point history stack (true = Red, false = White)
+  // Match Win-Lock state & point history stack (true = Red, false = Blue)
   bool _isMatchDecided = false;
   String? _matchWinner;
   final List<bool> _pointHistory = <bool>[];
@@ -178,14 +178,14 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
     setState(() {
       _formatRounds = formatRounds;
       final newTarget = _targetWins;
-      if (_scoreRed >= newTarget || _scoreWhite >= newTarget) {
+      if (_scoreRed >= newTarget || _scoreBlue >= newTarget) {
         // Reset bout state cleanly when switching to a shorter format mid-match
         _scoreRed = 0;
-        _scoreWhite = 0;
+        _scoreBlue = 0;
         _foulsRed = 0;
-        _foulsWhite = 0;
+        _foulsBlue = 0;
         _warningsRed = 0;
-        _warningsWhite = 0;
+        _warningsBlue = 0;
         _isMatchDecided = false;
         _matchWinner = null;
         _pointHistory.clear();
@@ -206,7 +206,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
     });
     setState(() {
       _isFoulFlashing = true;
-      _foulFlashSide = isRed ? 'RED' : 'WHITE';
+      _foulFlashSide = isRed ? 'RED' : 'BLUE';
     });
     _foulFlashTimer = Timer(const Duration(milliseconds: 300), () {
       if (mounted) {
@@ -261,8 +261,8 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
           _pointHistory.add(true);
         }
       } else {
-        if (_scoreWhite < _targetWins) {
-          _scoreWhite++;
+        if (_scoreBlue < _targetWins) {
+          _scoreBlue++;
           _pointHistory.add(false);
         }
       }
@@ -278,8 +278,8 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
         _scoreRed--;
         final lastIdx = _pointHistory.lastIndexOf(true);
         if (lastIdx != -1) _pointHistory.removeAt(lastIdx);
-      } else if (!isRed && _scoreWhite > 0) {
-        _scoreWhite--;
+      } else if (!isRed && _scoreBlue > 0) {
+        _scoreBlue--;
         final lastIdx = _pointHistory.lastIndexOf(false);
         if (lastIdx != -1) _pointHistory.removeAt(lastIdx);
       }
@@ -293,13 +293,13 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
         final lastWasRed = _pointHistory.removeLast();
         if (lastWasRed && _scoreRed > 0) {
           _scoreRed--;
-        } else if (!lastWasRed && _scoreWhite > 0) {
-          _scoreWhite--;
+        } else if (!lastWasRed && _scoreBlue > 0) {
+          _scoreBlue--;
         }
-      } else if (_scoreRed >= _scoreWhite && _scoreRed > 0) {
+      } else if (_scoreRed >= _scoreBlue && _scoreRed > 0) {
         _scoreRed--;
-      } else if (_scoreWhite > 0) {
-        _scoreWhite--;
+      } else if (_scoreBlue > 0) {
+        _scoreBlue--;
       }
       _isMatchDecided = false;
       _matchWinner = null;
@@ -318,21 +318,21 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
         if (_foulsRed >= 2) {
           // 2 fouls = automatic point to opponent per standard armwrestling rules
           _foulsRed = 0;
-          if (_scoreWhite < _targetWins) {
-            _scoreWhite++;
+          if (_scoreBlue < _targetWins) {
+            _scoreBlue++;
             _pointHistory.add(false);
           }
-          _showFoulSnackbar('2 Fouls on Red Corner: Point awarded to White Corner.');
+          _showFoulSnackbar('2 Fouls on Red Corner: Point awarded to Blue Corner.');
         }
       } else {
-        _foulsWhite++;
-        if (_foulsWhite >= 2) {
-          _foulsWhite = 0;
+        _foulsBlue++;
+        if (_foulsBlue >= 2) {
+          _foulsBlue = 0;
           if (_scoreRed < _targetWins) {
             _scoreRed++;
             _pointHistory.add(true);
           }
-          _showFoulSnackbar('2 Fouls on White Corner: Point awarded to Red Corner.');
+          _showFoulSnackbar('2 Fouls on Blue Corner: Point awarded to Red Corner.');
         }
       }
     });
@@ -351,11 +351,11 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
           _showFoulSnackbar('2 Warnings on Red Corner = 1 Foul assessed.');
         }
       } else {
-        _warningsWhite++;
-        if (_warningsWhite >= 2) {
-          _warningsWhite = 0;
+        _warningsBlue++;
+        if (_warningsBlue >= 2) {
+          _warningsBlue = 0;
           _addFoul(false);
-          _showFoulSnackbar('2 Warnings on White Corner = 1 Foul assessed.');
+          _showFoulSnackbar('2 Warnings on Blue Corner = 1 Foul assessed.');
         }
       }
     });
@@ -375,7 +375,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
       context,
       athleteAName: widget.challengerName,
       athleteBName: widget.opponentName,
-      currentRound: (_scoreRed + _scoreWhite + 1).clamp(1, _formatRounds),
+      currentRound: (_scoreRed + _scoreBlue + 1).clamp(1, _formatRounds),
       initialCorner: isRed ? 'RED' : 'BLUE',
       onFoulConfirmed: (foulData) {
         if (_isMatchDecided) return;
@@ -399,7 +399,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
   }
 
   void _checkMatchCompletion() {
-    if (_scoreRed >= _targetWins || _scoreWhite >= _targetWins) {
+    if (_scoreRed >= _targetWins || _scoreBlue >= _targetWins) {
       _timer?.cancel();
       _timerRunning = false;
       final isRedWinner = _scoreRed >= _targetWins;
@@ -413,11 +413,11 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
 
   void _notifyMatchFinished() {
     final winnerSide = _scoreRed >= _targetWins ? 'challenger' : 'opponent';
-    final scoreLine = '$_scoreRed-$_scoreWhite';
+    final scoreLine = '$_scoreRed-$_scoreBlue';
 
     widget.onMatchFinished(
       challengerScore: _scoreRed,
-      opponentScore: _scoreWhite,
+      opponentScore: _scoreBlue,
       winnerSide: winnerSide,
       scoreLine: scoreLine,
     );
@@ -426,7 +426,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
   void _confirmPin(bool isRed) {
     if (_isMatchDecided) return;
     // Pin confirmed via 400ms long press
-    _executeAtomicAction(isRed ? 'RED_PIN' : 'WHITE_PIN', () => _incrementScore(isRed));
+    _executeAtomicAction(isRed ? 'RED_PIN' : 'BLUE_PIN', () => _incrementScore(isRed));
   }
 
   void _resetBout() {
@@ -434,11 +434,11 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
     _actionLockTimer?.cancel();
     setState(() {
       _scoreRed = 0;
-      _scoreWhite = 0;
+      _scoreBlue = 0;
       _foulsRed = 0;
-      _foulsWhite = 0;
+      _foulsBlue = 0;
       _warningsRed = 0;
-      _warningsWhite = 0;
+      _warningsBlue = 0;
       _inStraps = false;
       _isMatchDecided = false;
       _matchWinner = null;
@@ -456,11 +456,10 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final currentRoundNumber = (_scoreRed + _scoreWhite + 1).clamp(1, _formatRounds);
-    final decidedInRound = (_scoreRed + _scoreWhite).clamp(1, _formatRounds);
+    final currentRoundNumber = (_scoreRed + _scoreBlue + 1).clamp(1, _formatRounds);
+    final decidedInRound = (_scoreRed + _scoreBlue).clamp(1, _formatRounds);
     final cornerRedColor = tokens.combatCrimson;
-    final cornerWhiteColor =
-        tokens.isLight ? tokens.textPrimary : AppTheme.cornerWhiteAccent;
+    final cornerBlueColor = tokens.combatSteelBlue;
     final strapAccent = tokens.combatSteelBlue;
 
     return Listener(
@@ -503,9 +502,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                         Expanded(
                           child: Text(
                             _isMatchDecided
-                                ? 'REGULATION • FINAL $_scoreRed-$_scoreWhite'
+                                ? 'REGULATION • FINAL $_scoreRed-$_scoreBlue'
                                 : (_formatRounds >= 99
-                                    ? 'SUPERMATCH • ROUND ${_scoreRed + _scoreWhite + 1}'
+                                    ? 'SUPERMATCH • ROUND ${_scoreRed + _scoreBlue + 1}'
                                     : 'REGULATION • ROUND $currentRoundNumber OF $_formatRounds'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -724,7 +723,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'MATCH DECIDED: ${(_matchWinner ?? 'WINNER').toUpperCase()} WINS ($_scoreRed - $_scoreWhite)',
+                                  'MATCH DECIDED: ${(_matchWinner ?? 'WINNER').toUpperCase()} WINS ($_scoreRed - $_scoreBlue)',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11.5,
@@ -736,8 +735,8 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                 const SizedBox(height: 3),
                                 Text(
                                   _formatRounds >= 99
-                                      ? 'Final Score: $_scoreRed — $_scoreWhite • Supermatch Custom (${_scoreRed + _scoreWhite} Rounds)'
-                                      : 'Final Score: $_scoreRed — $_scoreWhite • Decided in Round $decidedInRound (Best of $_formatRounds)',
+                                      ? 'Final Score: $_scoreRed — $_scoreBlue • Supermatch Custom (${_scoreRed + _scoreBlue} Rounds)'
+                                      : 'Final Score: $_scoreRed — $_scoreBlue • Decided in Round $decidedInRound (Best of $_formatRounds)',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontBody,
                                     fontSize: 12,
@@ -796,7 +795,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
               ],
 
               // -------------------------------------------------------------------
-              // Symmetrical Corner Scoring Columns (Red vs White/Cyan)
+              // Symmetrical Corner Scoring Columns (Red vs Blue)
               // -------------------------------------------------------------------
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -827,26 +826,26 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
 
                   const SizedBox(width: AppTheme.space8),
 
-                  // Right Column: Corner White (Opponent — Platinum-White Accent)
+                  // Right Column: Corner Blue (Opponent — Cool Steel Blue Accent)
                   Expanded(
                     child: _CornerScoringCard(
-                      cornerName: 'CORNER WHITE',
+                      cornerName: 'CORNER BLUE',
                       athleteName: widget.opponentName,
-                      score: _scoreWhite,
-                      fouls: _foulsWhite,
-                      warnings: _warningsWhite,
-                      cornerColor: cornerWhiteColor,
-                      isFoulFlashing: _isFoulFlashing && _foulFlashSide == 'WHITE',
+                      score: _scoreBlue,
+                      fouls: _foulsBlue,
+                      warnings: _warningsBlue,
+                      cornerColor: cornerBlueColor,
+                      isFoulFlashing: _isFoulFlashing && _foulFlashSide == 'BLUE',
                       isMatchLocked: _isMatchDecided,
                       onAddPoint: () =>
-                          _executeAtomicAction('WHITE_POINT', () => _incrementScore(false)),
+                          _executeAtomicAction('BLUE_POINT', () => _incrementScore(false)),
                       onDeductPoint: () =>
-                          _executeAtomicAction('WHITE_DEDUCT', () => _decrementScore(false)),
+                          _executeAtomicAction('BLUE_DEDUCT', () => _decrementScore(false)),
                       onAddFoul: () =>
-                          _executeAtomicAction('WHITE_FOUL', () => _addFoul(false)),
+                          _executeAtomicAction('BLUE_FOUL', () => _addFoul(false)),
                       onAddFoulDetails: () => _openFoulSheet(false),
                       onAddWarning: () =>
-                          _executeAtomicAction('WHITE_WARN', () => _addWarning(false)),
+                          _executeAtomicAction('BLUE_WARN', () => _addWarning(false)),
                       onPinConfirmed: () => _confirmPin(false),
                     ),
                   ),
@@ -890,7 +889,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       button: true,
                       label: 'Undo last point',
                       child: TextButton.icon(
-                        onPressed: (_scoreRed > 0 || _scoreWhite > 0)
+                        onPressed: (_scoreRed > 0 || _scoreBlue > 0)
                             ? _undoLastPoint
                             : null,
                         style: TextButton.styleFrom(
@@ -969,7 +968,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              '• Current Score: Red $_scoreRed — White $_scoreWhite',
+                                              '• Current Score: Red $_scoreRed — Blue $_scoreBlue',
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 13,
@@ -978,7 +977,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                             ),
                                             const SizedBox(height: 4),
                                             Text(
-                                              '• Fouls: Red $_foulsRed/2 — White $_foulsWhite/2',
+                                              '• Fouls: Red $_foulsRed/2 — Blue $_foulsBlue/2',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: dialogTokens.textSecondary,
@@ -986,7 +985,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              '• Warnings: Red $_warningsRed/2 — White $_warningsWhite/2',
+                                              '• Warnings: Red $_warningsRed/2 — Blue $_warningsBlue/2',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: dialogTokens.textSecondary,

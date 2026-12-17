@@ -21,6 +21,7 @@ import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
@@ -748,6 +749,18 @@ class _TournamentOperatorDashboardScreenState
     }
   }
 
+  static String _normalizeWeightUnitLabel(String raw) {
+    final clean = raw.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+    if (clean.isEmpty) return '';
+    if (RegExp(r'^\d+(?:\.\d+)?\+?$').hasMatch(clean)) {
+      return '$clean KG';
+    }
+    if (RegExp(r'^\d+(?:\.\d+)?\+?\s*KG$').hasMatch(clean)) {
+      return clean.replaceAll(RegExp(r'\s*KG$'), ' KG');
+    }
+    return clean;
+  }
+
   List<Map<String, String>> _expandSeparatedDivisions(Map<String, dynamic> record) {
     final cats = (record['weightCategories'] as List?) ?? const [];
     final result = <Map<String, String>>[];
@@ -755,7 +768,7 @@ class _TournamentOperatorDashboardScreenState
       if (raw is! Map) continue;
       if (raw['enabled'] != true) continue;
       final id = raw['id']?.toString() ?? 'wc';
-      final label = raw['label']?.toString().trim() ?? '';
+      final label = _normalizeWeightUnitLabel(raw['label']?.toString() ?? '');
       if (label.isEmpty) continue;
       final arm = (raw['arm']?.toString() ?? 'RIGHT').toUpperCase();
       if (arm == 'RIGHT' || arm == 'BOTH') {
@@ -774,9 +787,10 @@ class _TournamentOperatorDashboardScreenState
     return result;
   }
 
-  /// Validates all 7 mandatory sections in Card 1.
+  /// Validates all 8 mandatory sections in Card 1.
   Map<String, dynamic> _validateCard1(Map<String, dynamic> record) {
     final missing = <String>[];
+    final missingShort = <String>[];
 
     // 1. Basic Info
     final name = (record['name'] ?? '').toString().trim();
@@ -791,6 +805,7 @@ class _TournamentOperatorDashboardScreenState
         maxAthletes >= 2;
     if (!basicValid) {
       missing.add('Basic Info (Event Name, Schedule, Organization, Venue, Max Athletes)');
+      missingShort.add('Event Info');
     }
 
     // 2. Weight Categories & Arm/Hand Support
@@ -798,6 +813,7 @@ class _TournamentOperatorDashboardScreenState
     final weightsValid = separatedDivisions.isNotEmpty;
     if (!weightsValid) {
       missing.add('At least 1 Weight Category with Right Arm, Left Arm, or Both');
+      missingShort.add('Weight Divisions');
     }
 
     // 3. Mandatory Tournament / Match Format Type
@@ -813,6 +829,7 @@ class _TournamentOperatorDashboardScreenState
             }.contains(elimSub));
     if (!formatValid) {
       missing.add('Tournament / Match Format Type (Superfights or Elimination)');
+      missingShort.add('Match Format');
     }
 
     // 4. Number of Tables & Mandatory Table Assignment Mode
@@ -832,12 +849,14 @@ class _TournamentOperatorDashboardScreenState
       }.contains(assignMode)) {
         tablesValid = false;
         missing.add('Table Assignment Mode for $tableCount tables');
+        missingShort.add('Table Mode');
       } else if (assignMode == 'CATEGORY_BY_TABLE') {
         for (final t in tables) {
           final cats = (t['assignedCategoryDivisionIds'] as List?) ?? const [];
           if (cats.isEmpty) {
             tablesValid = false;
             missing.add('Assign weight categories to ${t['tableName']}');
+            missingShort.add('Table Categories');
             break;
           }
         }
@@ -851,6 +870,7 @@ class _TournamentOperatorDashboardScreenState
       if (refs.length < 2) {
         refereesValid = false;
         missing.add('Select at least 2 referees for ${t['tableName']}');
+        missingShort.add('Min 2 Referees');
         break;
       }
     }
@@ -861,6 +881,7 @@ class _TournamentOperatorDashboardScreenState
         ((record['entryFeePkr'] as num?)?.toDouble() ?? -1) >= 0;
     if (!entryFeeConfigured) {
       missing.add('Entry / Application Fee in PKR (0 for free or PKR amount)');
+      missingShort.add('Entry Fee (PKR)');
     }
 
     // 7. Awards & Prizes (auto-ready when valid defaults or custom tiers are populated)
@@ -879,6 +900,7 @@ class _TournamentOperatorDashboardScreenState
         awardsConfig['isConfigured'] == true || hasPopulatedAwardTiers;
     if (!awardsValid) {
       missing.add('Awards & Prizes configuration in Stage 01');
+      missingShort.add('Cash Prizes');
     }
 
     // 2. Event Schedule & Milestones (auto-populated from Event Date, always synced)
@@ -893,6 +915,7 @@ class _TournamentOperatorDashboardScreenState
             DateTime.tryParse((msMap['finalsAwardsAt'] ?? record['endDate'] ?? '').toString()) != null;
     if (!scheduleValid) {
       missing.add('Event Schedule & Milestones (5 Dates)');
+      missingShort.add('Schedule Dates');
     }
 
     final flags = [
@@ -920,6 +943,7 @@ class _TournamentOperatorDashboardScreenState
       'entryFeeValid': entryFeeConfigured,
       'awardsValid': awardsValid,
       'missing': missing,
+      'missingShort': missingShort,
     };
   }
 
@@ -1403,10 +1427,11 @@ class _TournamentOperatorDashboardScreenState
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
+          duration: const Duration(milliseconds: 1800),
           content: Text(
             wasAlreadyReleased
-                ? 'Permitted Edits Saved! Released tournament updated locally and queued for sync.'
-                : 'Tournament Released & Scheduled! Stages 02, 03, and 04 are now UNLOCKED and athletes can apply.',
+                ? 'Tournament updates saved & synced.'
+                : 'Tournament released & live!',
           ),
           type: CrystalToastType.success,
           behavior: SnackBarBehavior.floating,
@@ -1738,13 +1763,40 @@ class _TournamentOperatorDashboardScreenState
           final status = (t['status'] ?? '').toString().toUpperCase();
           if (status == 'CANCELLED' || status == 'DELETED') return false;
           if (activeOrgId != null && activeOrgId.isNotEmpty) {
-            final eventOrgId = (t['organizationId'] ?? t['organizerId'] ?? '').toString();
-            final eventOrgName = (t['organizationName'] ?? '').toString().toLowerCase();
-            if (eventOrgId == activeOrgId) return true;
+            final eventOrgId = (t['organizationId'] ?? '').toString().trim();
+            final eventOrganizerId = (t['organizerId'] ?? '').toString().trim();
+            final step1Map =
+                t['step1Config'] is Map ? t['step1Config'] as Map : null;
+            final eventOrgName =
+                (t['organizationName'] ?? step1Map?['organizationName'] ?? '')
+                    .toString()
+                    .trim()
+                    .toLowerCase();
+            final eventOrgSlug =
+                (t['organizationSlug'] ?? '').toString().trim().toLowerCase();
+            final sessionSlug =
+                (orgSession?.orgSlug ?? '').trim().toLowerCase();
+            final currentUserId =
+                (profile['id'] ?? profile['userId'] ?? '').toString().trim();
+            if (eventOrgId == activeOrgId || eventOrganizerId == activeOrgId) {
+              return true;
+            }
+            if (sessionSlug.isNotEmpty && eventOrgSlug == sessionSlug) {
+              return true;
+            }
+            if (currentUserId.isNotEmpty &&
+                eventOrganizerId == currentUserId &&
+                eventOrgId.isEmpty) {
+              return true;
+            }
             if (activeOrgName != null &&
                 activeOrgName.isNotEmpty &&
-                eventOrgName.contains(activeOrgName.toLowerCase())) {
-              return true;
+                eventOrgName.isNotEmpty) {
+              final normActive = activeOrgName.trim().toLowerCase();
+              if (eventOrgName.contains(normActive) ||
+                  normActive.contains(eventOrgName)) {
+                return true;
+              }
             }
             return false;
           }
@@ -2695,12 +2747,38 @@ class _TournamentOperatorDashboardScreenState
           required int spectatorTicketPricePkr,
           required int athleteGuestPassAllowance,
         }) async {
+          final clampedGuests = athleteGuestPassAllowance.clamp(0, 3);
+          final existingGate = current['spectatorGateConfig'] is Map
+              ? Map<String, dynamic>.from(current['spectatorGateConfig'] as Map)
+              : <String, dynamic>{};
+          final nextGate = <String, dynamic>{
+            ...existingGate,
+            'spectatorEnabled': spectatorEnabled,
+            'spectatorAccessMode': spectatorMode,
+            'spectatorFeePkr': spectatorTicketPricePkr,
+            'allowedGuestsPerAthlete': clampedGuests,
+          };
+          final existingStep1 = current['step1Config'] is Map
+              ? Map<String, dynamic>.from(current['step1Config'] as Map)
+              : <String, dynamic>{};
+          final nextStep1 = <String, dynamic>{
+            ...existingStep1,
+            'spectatorGateConfig': nextGate,
+            'maxGuestsPerAthlete': clampedGuests,
+            'athleteGuestPassAllowance': clampedGuests,
+            'spectatorEnabled': spectatorEnabled,
+            'spectatorMode': spectatorMode,
+            'spectatorTicketPricePkr': spectatorTicketPricePkr,
+          };
           final updatedTournament = <String, dynamic>{
             ...current,
             'spectatorEnabled': spectatorEnabled,
             'spectatorMode': spectatorMode,
             'spectatorTicketPricePkr': spectatorTicketPricePkr,
-            'athleteGuestPassAllowance': athleteGuestPassAllowance,
+            'athleteGuestPassAllowance': clampedGuests,
+            'maxGuestsPerAthlete': clampedGuests,
+            'spectatorGateConfig': nextGate,
+            'step1Config': nextStep1,
           };
           await _enqueueAndPersistHubAction(
             updatedTournament: updatedTournament,
@@ -2711,11 +2789,37 @@ class _TournamentOperatorDashboardScreenState
               'eventId': current['id'],
               'spectatorEnabled': spectatorEnabled,
               'spectatorMode': spectatorMode,
+              'spectatorAccessMode': spectatorMode,
               'spectatorTicketPricePkr': spectatorTicketPricePkr,
-              'athleteGuestPassAllowance': athleteGuestPassAllowance,
+              'spectatorFeePkr': spectatorTicketPricePkr,
+              'athleteGuestPassAllowance': clampedGuests,
+              'allowedGuestsPerAthlete': clampedGuests,
+              'maxGuestsPerAthlete': clampedGuests,
             },
             bannerMessage: 'Saved / Done • Spectator Gate Rules Synced',
           );
+          final serverEventId =
+              (current['serverId'] ?? current['id'] ?? '').toString().trim();
+          final isUuid = RegExp(
+            r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+          ).hasMatch(serverEventId);
+          if (isUuid) {
+            unawaited(() async {
+              await ref.read(tournamentProvider.notifier).patchEvent(
+                eventId: serverEventId,
+                data: {
+                  'spectatorGateConfig': nextGate,
+                  'maxGuestsPerAthlete': clampedGuests,
+                  'athleteGuestPassAllowance': clampedGuests,
+                  'spectatorEnabled': spectatorEnabled,
+                  'spectatorMode': spectatorMode,
+                  'spectatorTicketPricePkr': spectatorTicketPricePkr,
+                  'step1Config': nextStep1,
+                },
+              );
+              ref.invalidate(eventDetailProvider(serverEventId));
+            }());
+          }
         },
         onUpdateSpectatorPasses: (updatedPasses) async {
           final updatedTournament = <String, dynamic>{
@@ -2921,9 +3025,21 @@ class _TournamentOperatorDashboardScreenState
     final Color accentColor = isCompleted
         ? tokens.textSecondary
         : (isReleased ? tokens.semanticEmerald : tokens.primaryAccent);
-    final String badgeLabel = isCompleted
+    final String rawStatus = (t['status'] ?? '').toString().trim().toUpperCase();
+    final String canonicalStatus = isCompleted
         ? 'COMPLETED'
-        : (isReleased ? 'RELEASED • LIVE' : 'DRAFT • LOCKED');
+        : (isReleased
+            ? ((rawStatus.isEmpty ||
+                    rawStatus == 'DRAFT' ||
+                    rawStatus == 'UNRELEASED')
+                ? 'PUBLISHED'
+                : rawStatus)
+            : 'DRAFT');
+    final String badgeLabel = resolveEventStatusStyle(
+      canonicalStatus,
+      registrationOpen: t['registrationOpen'] as bool?,
+      tokens: tokens,
+    ).label;
     final String stagesText = (isReleased && isCard1Complete)
         ? '4/4 Stages Unlocked'
         : '1/4 Stages Unlocked • $doneCount/$totalCount Ready';
@@ -2967,26 +3083,10 @@ class _TournamentOperatorDashboardScreenState
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: accentColor.withValues(alpha: 0.65),
-                      width: 1.1,
-                    ),
-                  ),
-                  child: Text(
-                    badgeLabel,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontMono,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      color: accentColor,
-                    ),
-                  ),
+                EventStatusBadge(
+                  status: canonicalStatus,
+                  registrationOpen: t['registrationOpen'] as bool?,
+                  compact: true,
                 ),
                 const SizedBox(width: 6),
                 IconButton(
@@ -3142,12 +3242,34 @@ class _TournamentOperatorDashboardScreenState
       }
     }
 
-    final gateMode = (tournament['spectatorGateConfig']?['spectatorAccessMode'] ?? 'FREE')
+    final hubGate = tournament['spectatorGateConfig'] is Map
+        ? Map<String, dynamic>.from(tournament['spectatorGateConfig'] as Map)
+        : (tournament['step1Config'] is Map &&
+                (tournament['step1Config'] as Map)['spectatorGateConfig']
+                    is Map)
+            ? Map<String, dynamic>.from(
+                (tournament['step1Config'] as Map)['spectatorGateConfig']
+                    as Map)
+            : const <String, dynamic>{};
+    final gateMode = (hubGate['spectatorAccessMode'] ??
+            tournament['spectatorMode'] ??
+            'FREE')
         .toString()
         .toUpperCase();
-    final maxGuests =
-        (tournament['spectatorGateConfig']?['allowedGuestsPerAthlete'] ?? 2)
-            .toString();
+    final maxGuestsInt = ((hubGate['allowedGuestsPerAthlete'] ??
+                tournament['maxGuestsPerAthlete'] ??
+                tournament['athleteGuestPassAllowance'])
+            as num?)
+        ?.toInt() ??
+        2;
+    final maxGuests = maxGuestsInt.clamp(0, 3).toString();
+    final hubBadgeStatus = isReleased
+        ? ((statusUpper.isEmpty ||
+                statusUpper == 'DRAFT' ||
+                statusUpper == 'UNRELEASED')
+            ? 'PUBLISHED'
+            : statusUpper)
+        : 'DRAFT';
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -3186,35 +3308,10 @@ class _TournamentOperatorDashboardScreenState
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: (isReleased
-                                ? tokens.semanticEmerald
-                                : tokens.primaryAccent)
-                            .withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: (isReleased
-                                  ? tokens.semanticEmerald
-                                  : tokens.primaryAccent)
-                              .withValues(alpha: 0.7),
-                        ),
-                      ),
-                      child: Text(
-                        isReleased ? 'RELEASED ✓' : 'DRAFT',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w900,
-                          color: isReleased
-                              ? tokens.semanticEmerald
-                              : tokens.primaryAccent,
-                        ),
-                      ),
+                    EventStatusBadge(
+                      status: hubBadgeStatus,
+                      registrationOpen: tournament['registrationOpen'] as bool?,
+                      compact: true,
                     ),
                   ],
                 ),
@@ -3229,7 +3326,7 @@ class _TournamentOperatorDashboardScreenState
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        '$venueName, $cityName  •  $dateShort',
+                        '$venueName, $cityName',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -3241,13 +3338,37 @@ class _TournamentOperatorDashboardScreenState
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 13,
+                      color: tokens.primaryAccent,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        dateShort,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 if (!isReleased) ...[
                   const SizedBox(height: 12),
                   _ForgedGoldCrystalButton(
                     key: const ValueKey('hub_release_schedule_button'),
                     label: isCard1Complete
                         ? 'Release Tournament'
-                        : 'Complete $doneCount/$totalCount to Release',
+                        : '$doneCount/$totalCount Steps Ready • Add ${((validation['missingShort'] as List?)?.firstOrNull ?? 'Details')}',
                     icon: isCard1Complete
                         ? Icons.rocket_launch_rounded
                         : Icons.lock_clock_outlined,
@@ -4613,58 +4734,102 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                         onChanged: (val) => _emitPatch({'venue': val}),
                       ),
                       const SizedBox(height: 10),
-                      ArmSphereLocationFieldCard(
-                        title: 'Pin Exact Arena Coordinates',
-                        subtitle:
-                            'Drop a 2D map pin to auto-fill city, province, venue address & Radar tournament marker',
-                        latitude: (t['latitude'] as num?)?.toDouble(),
-                        longitude: (t['longitude'] as num?)?.toDouble(),
-                        resolvedAddress:
-                            t['resolvedAddress']?.toString() ?? t['venue']?.toString(),
-                        onPickLocation: () async {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          final picked = await ArmSphereLocationPicker.show(
-                            context,
-                            title: 'Pin Tournament Venue',
-                            initialLatitude: (t['latitude'] as num?)?.toDouble(),
-                            initialLongitude: (t['longitude'] as num?)?.toDouble(),
-                            initialLabel: t['venue']?.toString(),
+                      Builder(
+                        builder: (context) {
+                          final geoCheck =
+                              ArmSphereMapConfig.evaluateLocationMismatch(
+                            expectedCity: _cityCtrl.text,
+                            expectedProvince: t['province']?.toString(),
+                            resolvedCity:
+                                (t['pinnedCity'] ?? t['city'])?.toString(),
+                            resolvedProvince:
+                                (t['pinnedProvince'] ?? t['province'])
+                                    ?.toString(),
+                            latitude: (t['latitude'] as num?)?.toDouble(),
+                            longitude: (t['longitude'] as num?)?.toDouble(),
                           );
-                          if (picked == null || !mounted) return;
-                          final canonicalProv = ArmSphereMapConfig.normalizeProvince(
-                            picked.province,
-                            fallbackCity: picked.city,
+                          final String? mismatchNotice = geoCheck.hasPinMismatch
+                              ? geoCheck.detail
+                              : (geoCheck.hasCityProvinceConflict
+                                  ? '${geoCheck.detail} Tap to update pin or adjust province.'
+                                  : null);
+                          return ArmSphereLocationFieldCard(
+                            title: 'Pin Exact Arena Coordinates',
+                            subtitle:
+                                'Drop a 2D map pin to auto-fill city, province, venue address & Radar tournament marker',
+                            latitude: (t['latitude'] as num?)?.toDouble(),
+                            longitude: (t['longitude'] as num?)?.toDouble(),
+                            resolvedAddress: t['resolvedAddress']?.toString() ??
+                                t['venue']?.toString(),
+                            mismatchWarning: mismatchNotice,
+                            onPickLocation: () async {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              final picked = await ArmSphereLocationPicker.show(
+                                context,
+                                title: 'Pin Tournament Venue',
+                                initialLatitude:
+                                    (t['latitude'] as num?)?.toDouble(),
+                                initialLongitude:
+                                    (t['longitude'] as num?)?.toDouble(),
+                                initialLabel: t['venue']?.toString(),
+                                expectedCity: _cityCtrl.text.trim(),
+                                expectedProvince: t['province']?.toString(),
+                              );
+                              if (picked == null || !mounted) return;
+                              final canonicalProv =
+                                  ArmSphereMapConfig.normalizeProvince(
+                                picked.province,
+                                fallbackCity: picked.city,
+                              );
+                              String mappedProv = _kPakistanProvinces.first;
+                              if (canonicalProv == 'Khyber Pakhtunkhwa') {
+                                mappedProv = 'KPK';
+                              } else if (canonicalProv ==
+                                  'Islamabad Capital Territory') {
+                                mappedProv = 'Islamabad';
+                              } else if (_kPakistanProvinces
+                                  .contains(canonicalProv)) {
+                                mappedProv = canonicalProv;
+                              }
+                              final shouldUpdateRegion =
+                                  picked.adoptPinnedRegion ||
+                                      _cityCtrl.text.trim().isEmpty;
+                              if (shouldUpdateRegion &&
+                                  picked.city.trim().isNotEmpty) {
+                                _cityCtrl.text = picked.city.trim();
+                              }
+                              if (picked.formattedAddress.trim().isNotEmpty &&
+                                  (_venueCtrl.text.trim().isEmpty ||
+                                      picked.adoptPinnedRegion)) {
+                                _venueCtrl.text =
+                                    picked.formattedAddress.trim();
+                              }
+                              _emitPatch({
+                                if (shouldUpdateRegion) 'province': mappedProv,
+                                if (shouldUpdateRegion &&
+                                    picked.city.trim().isNotEmpty)
+                                  'city': picked.city.trim(),
+                                if (picked.formattedAddress.trim().isNotEmpty &&
+                                    (_venueCtrl.text.trim().isEmpty ||
+                                        picked.adoptPinnedRegion))
+                                  'venue': picked.formattedAddress.trim(),
+                                'pinnedCity': picked.city.trim(),
+                                'pinnedProvince': mappedProv,
+                                'latitude': picked.latitude,
+                                'longitude': picked.longitude,
+                                'resolvedAddress': picked.formattedAddress,
+                              });
+                            },
+                            onClear: () {
+                              _emitPatch({
+                                'latitude': null,
+                                'longitude': null,
+                                'resolvedAddress': null,
+                                'pinnedCity': null,
+                                'pinnedProvince': null,
+                              });
+                            },
                           );
-                          String mappedProv = _kPakistanProvinces.first;
-                          if (canonicalProv == 'Khyber Pakhtunkhwa') {
-                            mappedProv = 'KPK';
-                          } else if (canonicalProv == 'Islamabad Capital Territory') {
-                            mappedProv = 'Islamabad';
-                          } else if (_kPakistanProvinces.contains(canonicalProv)) {
-                            mappedProv = canonicalProv;
-                          }
-                          if (picked.city.trim().isNotEmpty) {
-                            _cityCtrl.text = picked.city.trim();
-                          }
-                          if (picked.formattedAddress.trim().isNotEmpty) {
-                            _venueCtrl.text = picked.formattedAddress.trim();
-                          }
-                          _emitPatch({
-                            'province': mappedProv,
-                            if (picked.city.trim().isNotEmpty) 'city': picked.city.trim(),
-                            if (picked.formattedAddress.trim().isNotEmpty)
-                              'venue': picked.formattedAddress.trim(),
-                            'latitude': picked.latitude,
-                            'longitude': picked.longitude,
-                            'resolvedAddress': picked.formattedAddress,
-                          });
-                        },
-                        onClear: () {
-                          _emitPatch({
-                            'latitude': null,
-                            'longitude': null,
-                            'resolvedAddress': null,
-                          });
                         },
                       ),
                       const SizedBox(height: 10),
@@ -4672,39 +4837,47 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                         children: [
                           Expanded(
                             flex: 5,
-                            child: HoldToInspectText(
-                              title: 'Event Schedule Date & Time',
-                              fullText: t['startDate']
-                                      ?.toString()
-                                      .substring(0, 16)
-                                      .replaceAll('T', ' ') ??
-                                  'Schedule Date/Time',
-                              child: SizedBox(
-                                height: 50,
-                                child: OutlinedButton.icon(
-                                  onPressed: _pickScheduleDateTime,
-                                  icon: Icon(
-                                    Icons.calendar_month_outlined,
-                                    size: 16,
-                                    color: tokens.primaryAccent,
-                                  ),
-                                  label: Text(
-                                    t['startDate']
-                                            ?.toString()
-                                            .substring(0, 16)
-                                            .replaceAll('T', ' ') ??
-                                        'Schedule Date/Time',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontMono,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: tokens.textPrimary,
+                            child: Builder(
+                              builder: (context) {
+                                final rawStart = t['startDate']?.toString() ?? '';
+                                final parsedDt = DateTime.tryParse(rawStart);
+                                final scheduleText = parsedDt != null
+                                    ? '${parsedDt.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parsedDt.month - 1]} • ${parsedDt.hour.toString().padLeft(2, '0')}:${parsedDt.minute.toString().padLeft(2, '0')}'
+                                    : (rawStart.length >= 16
+                                        ? rawStart.substring(0, 16).replaceAll('T', ' ')
+                                        : 'Schedule Date/Time');
+                                return HoldToInspectText(
+                                  title: 'Event Schedule Date & Time',
+                                  fullText: parsedDt != null
+                                      ? '${parsedDt.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parsedDt.month - 1]} ${parsedDt.year} • ${parsedDt.hour.toString().padLeft(2, '0')}:${parsedDt.minute.toString().padLeft(2, '0')}'
+                                      : scheduleText,
+                                  child: SizedBox(
+                                    height: 50,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _pickScheduleDateTime,
+                                      icon: Icon(
+                                        Icons.calendar_month_outlined,
+                                        size: 16,
+                                        color: tokens.primaryAccent,
+                                      ),
+                                      label: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          scheduleText,
+                                          maxLines: 1,
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontMono,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: tokens.textPrimary,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
+                                );
+                              },
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -4855,14 +5028,17 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                             child: OutlinedButton.icon(
                               onPressed: () {
                                 FocusManager.instance.primaryFocus?.unfocus();
-                                final label = _customWeightCtrl.text.trim();
-                                if (label.isEmpty) return;
+                                final rawInput = _customWeightCtrl.text.trim();
+                                if (rawInput.isEmpty) return;
+                                final normalizedLabel =
+                                    _TournamentOperatorDashboardScreenState
+                                        ._normalizeWeightUnitLabel(rawInput);
                                 final updated = [
                                   ...weightCategories,
                                   {
                                     'id':
                                         'wc_${DateTime.now().millisecondsSinceEpoch}',
-                                    'label': label.toUpperCase(),
+                                    'label': normalizedLabel,
                                     'enabled': true,
                                     'arm': 'BOTH',
                                   },
@@ -5273,6 +5449,15 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       ),
                       if (((t['entryFeePkr'] as num?)?.toInt() ?? 0) > 0) ...[
                         const SizedBox(height: 10),
+                        Text(
+                          'Athletes pay to your EasyPaisa, JazzCash, or Bank IBAN and upload transfer proof. Review receipts anytime in Card 2.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.35,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: () {
                             final eventId =
@@ -5422,7 +5607,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                     ? 'Save & Update Tournament'
                     : (isComplete
                         ? 'Release Tournament'
-                        : 'Complete ${v['doneCount']}/${v['totalCount']} to Release'),
+                        : '${v['doneCount']}/${v['totalCount']} Steps Ready • Add ${((v['missingShort'] as List?)?.firstOrNull ?? 'Details')}'),
                 icon: isReleased
                     ? Icons.verified_rounded
                     : (isComplete
@@ -5928,7 +6113,8 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     final item = categories[index];
     final enabled = item['enabled'] == true;
     final arm = (item['arm']?.toString() ?? 'BOTH').toUpperCase();
-    final rawLabel = (item['label']?.toString() ?? '').toUpperCase();
+    final rawLabel = _TournamentOperatorDashboardScreenState
+        ._normalizeWeightUnitLabel(item['label']?.toString() ?? '');
     final armDisplay = arm == 'BOTH'
         ? 'Both Right & Left Arms'
         : (arm == 'RIGHT' ? 'Right Arm Only' : 'Left Arm Only');

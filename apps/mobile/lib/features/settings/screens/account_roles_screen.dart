@@ -144,7 +144,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
             }
           } catch (_) {}
           resetAllShellBranchStacks();
-          router.go('/home');
+          router.go(isTargetReferee ? '/referee/dashboard' : '/home');
         }
         messenger
           ?..hideCurrentSnackBar()

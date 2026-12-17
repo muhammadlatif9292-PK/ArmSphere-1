@@ -47,6 +47,11 @@ const createEventSchema = z.object({
   idempotencyKey: z.string().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
+  maxGuestsPerAthlete: z.number().int().min(0).max(3).optional(),
+  athleteGuestPassAllowance: z.number().int().min(0).max(3).optional(),
+  spectatorEnabled: z.boolean().optional(),
+  spectatorMode: z.string().optional(),
+  spectatorTicketPricePkr: z.number().nonnegative().optional(),
 });
 
 const editEventSchema = z.object({
@@ -90,6 +95,11 @@ const editEventSchema = z.object({
   idempotencyKey: z.string().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
+  maxGuestsPerAthlete: z.number().int().min(0).max(3).optional(),
+  athleteGuestPassAllowance: z.number().int().min(0).max(3).optional(),
+  spectatorEnabled: z.boolean().optional(),
+  spectatorMode: z.string().optional(),
+  spectatorTicketPricePkr: z.number().nonnegative().optional(),
 });
 
 const registerAthleteSchema = z.object({
@@ -99,7 +109,7 @@ const registerAthleteSchema = z.object({
   divisionId: z.string().optional(),
   weightClass: z.string().min(2, "Weight class is required"),
   arm: z.enum(["LEFT", "RIGHT", "BOTH"]),
-  guestCount: z.number().int().min(0).max(2).optional(),
+  guestCount: z.number().int().min(0).max(10).optional(),
   notes: z.string().optional(),
   allowUpdate: z.boolean().optional(),
 });
@@ -110,7 +120,7 @@ const updateMyEventRegistrationSchema = z.object({
   divisionId: z.string().optional(),
   weightClass: z.string().min(2, "Weight class is required"),
   arm: z.enum(["LEFT", "RIGHT", "BOTH"]),
-  guestCount: z.number().int().min(0).max(2).optional(),
+  guestCount: z.number().int().min(0).max(10).optional(),
   notes: z.string().optional(),
 });
 

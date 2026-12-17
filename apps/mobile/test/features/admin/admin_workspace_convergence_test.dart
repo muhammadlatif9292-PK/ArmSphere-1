@@ -434,6 +434,9 @@ void main() {
               adminEloDistributionProvider.overrideWith(
                 (ref) async => const <Map<String, dynamic>>[],
               ),
+              adminMatchesProvider.overrideWith(
+                (ref) async => const <Map<String, dynamic>>[],
+              ),
             ],
             child: const MaterialApp(home: AdminCommandScreen()),
           ),
@@ -670,7 +673,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Official Dossier'), findsOneWidget);
+        expect(find.text('Audit Dossier'), findsOneWidget);
         expect(
           find.text('SHA-256 Hash Chain Integrity: VALID'),
           findsOneWidget,

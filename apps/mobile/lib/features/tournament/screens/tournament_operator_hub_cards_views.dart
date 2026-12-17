@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_horizontal_chip_strip.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../services/tournament_offline_store.dart';
+import '../widgets/pkr_payment_widgets.dart';
 
 // =============================================================================
 // SHARED HOLD-TO-READ (LONG PRESS FULL TEXT PREVIEW) & WEIGHT/DIVISION HELPERS
@@ -168,7 +170,39 @@ String resolveAthleteWeightLimitLabel(Map<String, dynamic> athlete) {
   return '80 kg';
 }
 
+bool isWalkInUnratedAthlete(Map<String, dynamic> athlete) {
+  return athlete['isWalkInUnrated'] == true ||
+      athlete['excludeFromElo'] == true ||
+      (athlete['registrationMode'] ?? '').toString().toUpperCase() ==
+          'WALK_IN_UNRATED';
+}
+
+bool isMatchEloExcluded(
+  Map<String, dynamic> match, [
+  List<Map<String, dynamic>>? athletes,
+]) {
+  if (match['isBye'] == true) return true;
+  if (match['excludeFromElo'] == true ||
+      match['isWalkInUnratedMatch'] == true ||
+      match['athleteAIsWalkInUnrated'] == true ||
+      match['athleteBIsWalkInUnrated'] == true) {
+    return true;
+  }
+  if (athletes != null && athletes.isNotEmpty) {
+    final aId = (match['athleteAId'] ?? match['player1Id'] ?? '').toString();
+    final bId = (match['athleteBId'] ?? match['player2Id'] ?? '').toString();
+    for (final a in athletes) {
+      final key = (a['id'] ?? a['athleteId'] ?? a['userId'] ?? '').toString();
+      if ((key == aId || key == bId) && isWalkInUnratedAthlete(a)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 int? resolveAthleteElo(Map<String, dynamic> athlete) {
+  if (isWalkInUnratedAthlete(athlete)) return null;
   final armUpper =
       (athlete['armCode'] ?? athlete['arm'] ?? athlete['categoryLabel'] ?? '')
           .toString()
@@ -181,7 +215,8 @@ int? resolveAthleteElo(Map<String, dynamic> athlete) {
   return (parsed != null && parsed > 0) ? parsed : null;
 }
 
-String formatAthleteEloLabel(int? elo) {
+String formatAthleteEloLabel(int? elo, {bool isWalkInUnrated = false}) {
+  if (isWalkInUnrated) return 'Unrated • Non-ELO';
   return elo != null ? 'ELO $elo' : 'Unrated';
 }
 
@@ -197,6 +232,7 @@ String? resolveAthleteClub(Map<String, dynamic> athlete) {
 }
 
 double? resolveAthletePrKg(Map<String, dynamic> athlete) {
+  if (isWalkInUnratedAthlete(athlete)) return null;
   final dynamic raw = athlete['prKg'] ?? athlete['maxLiftKg'];
   if (raw is num) {
     final val = raw.toDouble();
@@ -225,6 +261,37 @@ String resolveAthleteQr(Map<String, dynamic> athlete) {
     );
   }
   return '';
+}
+
+String? resolveAthleteTournamentEligibilityBlock(
+  Map<String, dynamic> athlete,
+  Map<String, dynamic> tournament,
+) {
+  final regStatus = (athlete['status'] ?? '').toString().trim().toUpperCase();
+  if (regStatus == 'CANCELLED' ||
+      regStatus == 'WITHDRAWN' ||
+      regStatus == 'REJECTED') {
+    return 'Registration status is $regStatus. Athlete is not eligible for check-in.';
+  }
+  final step1Map = tournament['step1Config'] is Map
+      ? Map<String, dynamic>.from(tournament['step1Config'] as Map)
+      : null;
+  int entryFeePkr = parsePkrFeeFromMaps(tournament, secondary: step1Map);
+  if (entryFeePkr <= 0 &&
+      tournament['registrationFeeCents'] is num &&
+      (tournament['registrationFeeCents'] as num) > 0) {
+    entryFeePkr = ((tournament['registrationFeeCents'] as num) / 100).round();
+  }
+  if (entryFeePkr > 0 && !isWalkInUnratedAthlete(athlete)) {
+    final paymentState = resolveRegistrationPaymentState(
+      athlete,
+      event: tournament,
+    );
+    if (!paymentState.isWeighInCleared) {
+      return 'Entry fee not yet cleared (${paymentState.chipLabel}). Verify PKR payment in Card 2 first.';
+    }
+  }
+  return null;
 }
 
 String eloTierBadgeForRating(int elo) {
@@ -286,11 +353,11 @@ class Card2AppliedAthletesView extends StatefulWidget {
   }) async {
     final nameCtrl = TextEditingController();
     final clubCtrl = TextEditingController();
-    final eloCtrl = TextEditingController();
-    final prCtrl = TextEditingController();
-    final maxLiftCtrl = TextEditingController();
+    bool isWalkInUnratedMode = false;
+    Map<String, dynamic>? selectedVerifiedAthlete;
     String? selectedAthleteId;
     String? selectedProfileQrCode;
+    String? validationNotice;
     List<Map<String, dynamic>> searchMatches = [];
     bool isSearching = false;
     Timer? debounceTimer;
@@ -308,7 +375,29 @@ class Card2AppliedAthletesView extends StatefulWidget {
 
     void onNameChanged(String val, void Function(void Function()) setModalState) {
       debounceTimer?.cancel();
+      if (isWalkInUnratedMode) {
+        if (validationNotice != null) {
+          setModalState(() => validationNotice = null);
+        }
+        return;
+      }
       final q = val.trim();
+      setModalState(() {
+        if (selectedVerifiedAthlete != null) {
+          final selName = (selectedVerifiedAthlete?['displayName'] ??
+                  selectedVerifiedAthlete?['fullName'] ??
+                  selectedVerifiedAthlete?['name'] ??
+                  '')
+              .toString()
+              .trim();
+          if (q != selName) {
+            selectedVerifiedAthlete = null;
+            selectedAthleteId = null;
+            selectedProfileQrCode = null;
+          }
+        }
+        validationNotice = null;
+      });
       if (q.isEmpty || ref == null) {
         setModalState(() {
           searchMatches = [];
@@ -319,7 +408,8 @@ class Card2AppliedAthletesView extends StatefulWidget {
       setModalState(() => isSearching = true);
       debounceTimer = Timer(const Duration(milliseconds: 300), () async {
         try {
-          final results = await ref.read(athleteRepositoryProvider).searchAthletes(q);
+          final results =
+              await ref.read(athleteRepositoryProvider).searchAthletes(q);
           setModalState(() {
             searchMatches = results;
             isSearching = false;
@@ -331,521 +421,793 @@ class Card2AppliedAthletesView extends StatefulWidget {
     }
 
     final hostTokens = ArmSphereThemeTokens.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: hostTokens.modalSurface,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: hostTokens.cardBorder, width: 1.0),
-      ),
-      builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final tokens = ArmSphereThemeTokens.of(ctx);
-            return GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  20,
-                  20,
-                  MediaQuery.viewInsetsOf(ctx).bottom + 24,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color:
-                                  tokens.primaryAccent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: hostTokens.modalSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          side: BorderSide(color: hostTokens.cardBorder, width: 1.0),
+        ),
+        builder: (sheetCtx) {
+          return StatefulBuilder(
+            builder: (ctx, setModalState) {
+              final tokens = ArmSphereThemeTokens.of(ctx);
+              final rawSelElo = selectedVerifiedAthlete == null
+                  ? null
+                  : ((selectedDiv['arm'] ?? selectedDiv['armCode'] ?? '')
+                              .toString()
+                              .toUpperCase()
+                              .contains('LEFT')
+                          ? (selectedVerifiedAthlete!['leftArmElo'] ??
+                              selectedVerifiedAthlete!['eloRating'] ??
+                              selectedVerifiedAthlete!['elo'])
+                          : (selectedVerifiedAthlete!['rightArmElo'] ??
+                              selectedVerifiedAthlete!['eloRating'] ??
+                              selectedVerifiedAthlete!['elo']));
+              final selEloNum = rawSelElo is num
+                  ? rawSelElo.toInt()
+                  : int.tryParse(rawSelElo?.toString() ?? '');
+              final selTierRaw = (selectedVerifiedAthlete?['verificationTier'] ??
+                      (selectedVerifiedAthlete?['identityVerified'] == true
+                          ? 'TIER 1 VERIFIED'
+                          : ''))
+                  .toString()
+                  .trim();
+
+              return GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    20,
+                    20,
+                    MediaQuery.viewInsetsOf(ctx).bottom + 24,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
                                 color: tokens.primaryAccent
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.person_add_alt_1_rounded,
-                              color: tokens.primaryAccent,
-                              size: 18,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'ADD ATHLETE TO REGISTRY',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 16,
-                                color: tokens.textPrimary,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.of(sheetCtx).pop(),
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: tokens.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Clean non-colliding Athlete Full Name Field
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'ATHLETE FULL NAME',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                              color: tokens.primaryAccent,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          TextField(
-                            controller: nameCtrl,
-                            onTapOutside: (_) =>
-                                FocusManager.instance.primaryFocus?.unfocus(),
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 14,
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'e.g. Tariq Mehmood',
-                              prefixIcon: Icon(Icons.badge_outlined, size: 18),
-                              isDense: true,
-                            ),
-                            onChanged: (val) => onNameChanged(val, setModalState),
-                          ),
-                        ],
-                      ),
-
-                      if (isSearching)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(tokens.primaryAccent),
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.45),
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Searching athlete database...',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: tokens.primaryAccent,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                      if (searchMatches.isNotEmpty)
-                        Container(
-                          margin: const EdgeInsets.only(top: 8),
-                          constraints: const BoxConstraints(maxHeight: 140),
-                          decoration: BoxDecoration(
-                            color: tokens.cardSurface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: tokens.cardBorder),
-                          ),
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            padding: const EdgeInsets.all(6),
-                            itemCount: searchMatches.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 4),
-                            itemBuilder: (ctx, idx) {
-                              final athlete = searchMatches[idx];
-                              final aName = (athlete['displayName'] ?? athlete['fullName'] ?? athlete['name'] ?? '').toString();
-                              final aClub = (athlete['clubName'] ?? athlete['club'] ?? athlete['city'] ?? '').toString().trim();
-                              final rawElo = athlete['eloRating'] ?? athlete['rightArmElo'] ?? athlete['elo'];
-                              final aElo = rawElo != null ? rawElo.toString() : '';
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setModalState(() {
-                                    nameCtrl.text = aName;
-                                    clubCtrl.text = aClub;
-                                    eloCtrl.text = aElo;
-                                    selectedAthleteId = (athlete['userId'] ??
-                                            athlete['id'] ??
-                                            athlete['athleteId'] ??
-                                            '')
-                                        .toString();
-                                    selectedProfileQrCode =
-                                        athlete['profileQrCode']?.toString();
-                                    searchMatches = [];
-                                  });
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: tokens.recessedSurface,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.check_circle_outline_rounded, size: 14, color: tokens.primaryAccent),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          aClub.isNotEmpty ? '$aName • $aClub' : aName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: tokens.textPrimary),
-                                        ),
-                                      ),
-                                      if (aElo.isNotEmpty)
-                                        Text('ELO $aElo', style: TextStyle(fontFamily: AppTheme.fontMono, fontSize: 11, color: tokens.primaryAccent)),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-
-                      const SizedBox(height: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'WEIGHT & ARM DIVISION',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                              color: tokens.primaryAccent,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            initialValue: selectedDiv['label'],
-                            dropdownColor: tokens.modalSurface,
-                            borderRadius: BorderRadius.circular(12),
-                            elevation: 8,
-                            style: TextStyle(
-                              color: tokens.textPrimary,
-                              fontSize: 13,
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              prefixIcon:
-                                  Icon(Icons.fitness_center_rounded, size: 18),
-                            ),
-                            items: [
-                              for (final d in divisions)
-                                DropdownMenuItem(
-                                  value: d['label'],
-                                  child: Text(d['label'] ?? ''),
-                                ),
-                            ],
-                            onChanged: (v) {
-                              if (v == null) return;
-                              final match = divisions.firstWhere(
-                                (d) => d['label'] == v,
-                                orElse: () => divisions.first,
-                              );
-                              setModalState(() => selectedDiv = match);
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'ELO RATING',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                    color: tokens.primaryAccent,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                TextField(
-                                  controller: eloCtrl,
-                                  keyboardType: TextInputType.number,
-                                  onTapOutside: (_) =>
-                                      FocusManager.instance.primaryFocus?.unfocus(),
-                                  style:
-                                      TextStyle(color: tokens.textPrimary),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    prefixIcon:
-                                        Icon(Icons.leaderboard_rounded, size: 18),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'CLUB / CITY',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                    color: tokens.primaryAccent,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                TextField(
-                                  controller: clubCtrl,
-                                  onTapOutside: (_) =>
-                                      FocusManager.instance.primaryFocus?.unfocus(),
-                                  style:
-                                      TextStyle(color: tokens.textPrimary),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    prefixIcon:
-                                        Icon(Icons.shield_outlined, size: 18),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'VERIFIED PR SUMMARY',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                    color: tokens.primaryAccent,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                TextField(
-                                  controller: prCtrl,
-                                  onTapOutside: (_) =>
-                                      FocusManager.instance.primaryFocus?.unfocus(),
-                                  style:
-                                      TextStyle(color: tokens.textPrimary),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    prefixIcon: Icon(Icons.bolt_rounded, size: 18),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'MAX LIFT (KG)',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 11,
-                                    color: tokens.primaryAccent,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                TextField(
-                                  controller: maxLiftCtrl,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                                  onTapOutside: (_) =>
-                                      FocusManager.instance.primaryFocus?.unfocus(),
-                                  style:
-                                      TextStyle(color: tokens.textPrimary),
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      GestureDetector(
-                        onTap: () {
-                          final name = nameCtrl.text.trim();
-                          if (name.isEmpty) return;
-                          final elo = int.tryParse(eloCtrl.text.trim());
-                          final maxLiftKg =
-                              double.tryParse(maxLiftCtrl.text.trim());
-                          final cleanClub = clubCtrl.text.trim();
-                          final prSummary = prCtrl.text.trim().isNotEmpty
-                              ? prCtrl.text.trim()
-                              : (maxLiftKg != null && maxLiftKg > 0
-                                  ? '${maxLiftKg.toStringAsFixed(0)} kg Max Lift'
-                                  : null);
-                          final rawDivLabel =
-                              selectedDiv['label'] ?? '80 kg • Right Arm';
-                          final weightPart =
-                              selectedDiv['weightClass'] ??
-                                  selectedDiv['weightLabel'] ??
-                                  rawDivLabel.split('•').first.trim();
-                          final armPart = selectedDiv['armCode'] ??
-                              selectedDiv['arm'] ??
-                              (rawDivLabel.toUpperCase().contains('LEFT')
-                                  ? 'LEFT'
-                                  : 'RIGHT');
-                          final effectiveAthleteId = (selectedAthleteId != null &&
-                                  selectedAthleteId!.trim().isNotEmpty)
-                              ? selectedAthleteId!.trim()
-                              : 'ath-reg-${DateTime.now().millisecondsSinceEpoch}';
-                          final canonicalProfileQr = (selectedProfileQrCode !=
-                                      null &&
-                                  selectedProfileQrCode!.trim().isNotEmpty)
-                              ? selectedProfileQrCode!.trim()
-                              : TournamentOfflineStore
-                                  .buildSettingsAthleteIdentityQr(
-                                  athleteId: effectiveAthleteId,
-                                );
-                          final newAthlete = <String, dynamic>{
-                            'id': effectiveAthleteId,
-                            'userId': effectiveAthleteId,
-                            'athleteId': effectiveAthleteId,
-                            'athleteName': name,
-                            'club': cleanClub.isEmpty ? null : cleanClub,
-                            'clubName': cleanClub.isEmpty ? null : cleanClub,
-                            'elo': elo,
-                            'eloRating': elo,
-                            if (prSummary != null) 'prSummary': prSummary,
-                            'prKg': (maxLiftKg != null && maxLiftKg > 0)
-                                ? maxLiftKg
-                                : null,
-                            'maxLiftKg': (maxLiftKg != null && maxLiftKg > 0)
-                                ? maxLiftKg
-                                : null,
-                            if (selectedDiv['divisionId'] != null)
-                              'divisionId': selectedDiv['divisionId'],
-                            'registeredWeightLabel': weightPart,
-                            'weightClass': weightPart,
-                            'registeredArm': armPart,
-                            'arm': armPart,
-                            'divisionLabel': rawDivLabel,
-                            'categoryLabel': rawDivLabel,
-                            'profileQrCode': canonicalProfileQr,
-                            'settingsIdentityQr': canonicalProfileQr,
-                            'qrCode': canonicalProfileQr,
-                            'qrCodePayload': canonicalProfileQr,
-                            'appliedAt': DateTime.now().toIso8601String(),
-                            'weighInStatus': 'PENDING',
-                            'measuredWeightKg': null,
-                            'guestPassesAllowed':
-                                (tournament['athleteGuestPassAllowance']
-                                            as num?)
-                                        ?.toInt() ??
-                                    1,
-                            'checkedInAtGate': false,
-                          };
-                          final next = [
-                            newAthlete,
-                            ...appliedAthletes,
-                          ];
-                          onUpdateAthletes(next);
-                          Navigator.of(sheetCtx).pop();
-                          CrystalToast.show(
-                            context,
-                            title: 'Athlete Added',
-                            message: '$name registered in $rawDivLabel.',
-                            type: CrystalToastType.success,
-                          );
-                        },
-                        child: Container(
-                          height: 48,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                tokens.primaryAccent.withValues(
-                                  alpha: tokens.isLight ? 0.16 : 0.22,
-                                ),
-                                tokens.recessedSurface,
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: tokens.primaryAccent,
-                              width: 1.3,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
+                              child: Icon(
                                 Icons.person_add_alt_1_rounded,
                                 color: tokens.primaryAccent,
                                 size: 18,
                               ),
-                              const SizedBox(width: 8),
-                              Text(
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
                                 'ADD ATHLETE TO REGISTRY',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.w900,
-                                  fontSize: 12.5,
+                                  fontSize: 16,
                                   color: tokens.textPrimary,
-                                  letterSpacing: 0.6,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(sheetCtx).pop(),
+                              icon: Icon(
+                                Icons.close_rounded,
+                                color: tokens.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Entry Type Selector: Verified Athlete vs Walk-In • Unrated
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: tokens.recessedSurface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: tokens.cardBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: InkWell(
+                                  key: const ValueKey(
+                                      'registry_mode_verified_athlete'),
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setModalState(() {
+                                      isWalkInUnratedMode = false;
+                                      validationNotice = null;
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 9, horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: !isWalkInUnratedMode
+                                          ? tokens.primaryAccent
+                                              .withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: Border.all(
+                                        color: !isWalkInUnratedMode
+                                            ? tokens.primaryAccent
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Verified Athlete',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11.5,
+                                        color: !isWalkInUnratedMode
+                                            ? tokens.primaryAccent
+                                            : tokens.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: InkWell(
+                                  key: const ValueKey(
+                                      'registry_mode_walkin_unrated'),
+                                  borderRadius: BorderRadius.circular(9),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setModalState(() {
+                                      isWalkInUnratedMode = true;
+                                      selectedVerifiedAthlete = null;
+                                      selectedAthleteId = null;
+                                      selectedProfileQrCode = null;
+                                      searchMatches = [];
+                                      validationNotice = null;
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 9, horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: isWalkInUnratedMode
+                                          ? tokens.semanticAmber
+                                              .withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                      border: Border.all(
+                                        color: isWalkInUnratedMode
+                                            ? tokens.semanticAmber
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Walk-In • Unrated',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 11.5,
+                                        color: isWalkInUnratedMode
+                                            ? tokens.semanticAmber
+                                            : tokens.textSecondary,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+
+                        if (isWalkInUnratedMode)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color:
+                                  tokens.semanticAmber.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color:
+                                    tokens.semanticAmber.withValues(alpha: 0.6),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 16,
+                                  color: tokens.semanticAmber,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Unrated local walk-in entry. ELO and PR fields are disabled, and matches with walk-ins never alter official ELO.',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        // Athlete Search / Full Name Field
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isWalkInUnratedMode
+                                  ? 'WALK-IN FULL NAME *'
+                                  : 'SEARCH VERIFIED ARMSPHERE ATHLETE *',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11,
+                                color: tokens.primaryAccent,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              key: const ValueKey('registry_athlete_name_input'),
+                              controller: nameCtrl,
+                              onTapOutside: (_) => FocusManager
+                                  .instance.primaryFocus
+                                  ?.unfocus(),
+                              style: TextStyle(
+                                color: tokens.textPrimary,
+                                fontSize: 14,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: isWalkInUnratedMode
+                                    ? 'e.g. Tariq Mehmood (Local Walk-In)'
+                                    : 'Search by athlete name or handle',
+                                prefixIcon: Icon(
+                                  isWalkInUnratedMode
+                                      ? Icons.badge_outlined
+                                      : Icons.search_rounded,
+                                  size: 18,
+                                ),
+                                isDense: true,
+                              ),
+                              onChanged: (val) =>
+                                  onNameChanged(val, setModalState),
+                            ),
+                          ],
+                        ),
+
+                        if (isSearching)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                        tokens.primaryAccent),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Searching athlete database...',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: tokens.primaryAccent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        if (!isWalkInUnratedMode && searchMatches.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(top: 8),
+                            constraints: const BoxConstraints(maxHeight: 150),
+                            decoration: BoxDecoration(
+                              color: tokens.cardSurface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: tokens.cardBorder),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.all(6),
+                              itemCount: searchMatches.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 4),
+                              itemBuilder: (ctx, idx) {
+                                final athlete = searchMatches[idx];
+                                final aName = (athlete['displayName'] ??
+                                        athlete['fullName'] ??
+                                        athlete['name'] ??
+                                        '')
+                                    .toString();
+                                final aClub = (athlete['clubName'] ??
+                                        athlete['club'] ??
+                                        athlete['city'] ??
+                                        '')
+                                    .toString()
+                                    .trim();
+                                final rawElo = athlete['eloRating'] ??
+                                    athlete['rightArmElo'] ??
+                                    athlete['elo'];
+                                final aElo =
+                                    rawElo != null ? rawElo.toString() : '';
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    setModalState(() {
+                                      selectedVerifiedAthlete =
+                                          Map<String, dynamic>.from(athlete);
+                                      nameCtrl.text = aName;
+                                      clubCtrl.text = aClub;
+                                      selectedAthleteId = (athlete['userId'] ??
+                                              athlete['id'] ??
+                                              athlete['athleteId'] ??
+                                              '')
+                                          .toString();
+                                      selectedProfileQrCode =
+                                          athlete['profileQrCode']?.toString();
+                                      searchMatches = [];
+                                      validationNotice = null;
+                                    });
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: tokens.recessedSurface,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.check_circle_outline_rounded,
+                                            size: 14,
+                                            color: tokens.primaryAccent),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            aClub.isNotEmpty
+                                                ? '$aName • $aClub'
+                                                : aName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color: tokens.textPrimary),
+                                          ),
+                                        ),
+                                        if (aElo.isNotEmpty)
+                                          Text(
+                                            'ELO $aElo',
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontMono,
+                                              fontSize: 11,
+                                              color: tokens.primaryAccent,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+
+                        if (!isWalkInUnratedMode &&
+                            selectedVerifiedAthlete != null)
+                          Container(
+                            key: const ValueKey(
+                                'registry_verified_athlete_summary'),
+                            margin: const EdgeInsets.only(top: 10),
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: tokens.jadeBadgeSurface,
+                              borderRadius: BorderRadius.circular(11),
+                              border:
+                                  Border.all(color: tokens.jadeBadgeBorder),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.verified_user_rounded,
+                                  size: 17,
+                                  color: tokens.semanticEmerald,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'READ-ONLY OFFICIAL RECORD',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w900,
+                                          color: tokens.semanticEmerald,
+                                          letterSpacing: 0.6,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${selEloNum != null ? 'Official ELO $selEloNum' : 'ELO Synced from DB'}${selTierRaw.isNotEmpty ? ' • $selTierRaw' : ''}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: tokens.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        const SizedBox(height: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'WEIGHT & ARM DIVISION',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11,
+                                color: tokens.primaryAccent,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              initialValue: selectedDiv['label'],
+                              dropdownColor: tokens.modalSurface,
+                              borderRadius: BorderRadius.circular(12),
+                              elevation: 8,
+                              style: TextStyle(
+                                color: tokens.textPrimary,
+                                fontSize: 13,
+                              ),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                prefixIcon:
+                                    Icon(Icons.fitness_center_rounded, size: 18),
+                              ),
+                              items: [
+                                for (final d in divisions)
+                                  DropdownMenuItem(
+                                    value: d['label'],
+                                    child: Text(d['label'] ?? ''),
+                                  ),
+                              ],
+                              onChanged: (v) {
+                                if (v == null) return;
+                                final match = divisions.firstWhere(
+                                  (d) => d['label'] == v,
+                                  orElse: () => divisions.first,
+                                );
+                                setModalState(() => selectedDiv = match);
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'CLUB / CITY (OPTIONAL)',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11,
+                                color: tokens.primaryAccent,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            TextField(
+                              controller: clubCtrl,
+                              readOnly: !isWalkInUnratedMode &&
+                                  selectedVerifiedAthlete != null &&
+                                  clubCtrl.text.trim().isNotEmpty,
+                              onTapOutside: (_) => FocusManager
+                                  .instance.primaryFocus
+                                  ?.unfocus(),
+                              style: TextStyle(color: tokens.textPrimary),
+                              decoration: const InputDecoration(
+                                isDense: true,
+                                hintText: 'e.g. Lahore Iron Club',
+                                prefixIcon: Icon(Icons.shield_outlined, size: 18),
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        if (validationNotice != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: tokens.combatCrimson
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: tokens.combatCrimson),
+                            ),
+                            child: Text(
+                              validationNotice!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.combatCrimson,
+                              ),
+                            ),
+                          ),
+                        ],
+
+                        const SizedBox(height: 18),
+                        GestureDetector(
+                          key: const ValueKey('registry_submit_athlete_btn'),
+                          onTap: () {
+                            final name = nameCtrl.text.trim();
+                            if (name.isEmpty) {
+                              setModalState(() => validationNotice =
+                                  'Enter athlete name to continue.');
+                              return;
+                            }
+                            if (!isWalkInUnratedMode &&
+                                (selectedVerifiedAthlete == null ||
+                                    selectedAthleteId == null ||
+                                    selectedAthleteId!.trim().isEmpty)) {
+                              setModalState(() => validationNotice =
+                                  'Select a verified athlete from search, or switch to Walk-In • Unrated.');
+                              return;
+                            }
+
+                            final cleanClub = clubCtrl.text.trim();
+                            final rawDivLabel =
+                                selectedDiv['label'] ?? '80 kg • Right Arm';
+                            final weightPart = selectedDiv['weightClass'] ??
+                                selectedDiv['weightLabel'] ??
+                                rawDivLabel.split('•').first.trim();
+                            final armPart = selectedDiv['armCode'] ??
+                                selectedDiv['arm'] ??
+                                (rawDivLabel.toUpperCase().contains('LEFT')
+                                    ? 'LEFT'
+                                    : 'RIGHT');
+
+                            final rawGuestCap = ((tournament['spectatorGateConfig']
+                                        is Map
+                                    ? (tournament['spectatorGateConfig']
+                                        as Map)['allowedGuestsPerAthlete']
+                                    : null) ??
+                                tournament['maxGuestsPerAthlete'] ??
+                                tournament['athleteGuestPassAllowance']) as num?;
+                            final guestCap =
+                                (rawGuestCap?.toInt() ?? 2).clamp(0, 3);
+
+                            final Map<String, dynamic> newAthlete;
+                            if (isWalkInUnratedMode) {
+                              final walkInId =
+                                  'walkin-unrated-${DateTime.now().millisecondsSinceEpoch}';
+                              final walkInQr = TournamentOfflineStore
+                                  .buildSettingsAthleteIdentityQr(
+                                athleteId: walkInId,
+                              );
+                              newAthlete = <String, dynamic>{
+                                'id': walkInId,
+                                'userId': walkInId,
+                                'athleteId': walkInId,
+                                'athleteName': name,
+                                'club': cleanClub.isEmpty ? null : cleanClub,
+                                'clubName': cleanClub.isEmpty ? null : cleanClub,
+                                'isWalkInUnrated': true,
+                                'excludeFromElo': true,
+                                'registrationMode': 'WALK_IN_UNRATED',
+                                'elo': null,
+                                'eloRating': null,
+                                'leftArmElo': null,
+                                'rightArmElo': null,
+                                'prKg': null,
+                                'maxLiftKg': null,
+                                'prSummary': null,
+                                if (selectedDiv['divisionId'] != null)
+                                  'divisionId': selectedDiv['divisionId'],
+                                'registeredWeightLabel': weightPart,
+                                'weightClass': weightPart,
+                                'registeredArm': armPart,
+                                'arm': armPart,
+                                'divisionLabel': rawDivLabel,
+                                'categoryLabel': rawDivLabel,
+                                'profileQrCode': walkInQr,
+                                'settingsIdentityQr': walkInQr,
+                                'qrCode': walkInQr,
+                                'qrCodePayload': walkInQr,
+                                'appliedAt': DateTime.now().toIso8601String(),
+                                'weighInStatus': 'PENDING',
+                                'measuredWeightKg': null,
+                                'paymentStatus': 'WALK_IN_UNRATED',
+                                'guestPassesAllowed': guestCap,
+                                'checkedInAtGate': false,
+                              };
+                            } else {
+                              final dbAth = selectedVerifiedAthlete!;
+                              final effectiveAthleteId =
+                                  selectedAthleteId!.trim();
+                              final dbRightElo =
+                                  (dbAth['rightArmElo'] ?? dbAth['eloRating'] ?? dbAth['elo'] as num?)
+                                      ?.toInt();
+                              final dbLeftElo =
+                                  (dbAth['leftArmElo'] ?? dbAth['eloRating'] ?? dbAth['elo'] as num?)
+                                      ?.toInt();
+                              final dbElo = armPart == 'LEFT'
+                                  ? (dbLeftElo ?? dbRightElo)
+                                  : (dbRightElo ?? dbLeftElo);
+                              final dbPrRaw = dbAth['prKg'] ?? dbAth['maxLiftKg'];
+                              final dbPrKg = dbPrRaw is num
+                                  ? dbPrRaw.toDouble()
+                                  : double.tryParse(dbPrRaw?.toString() ?? '');
+                              final canonicalProfileQr = (selectedProfileQrCode !=
+                                          null &&
+                                      selectedProfileQrCode!.trim().isNotEmpty)
+                                  ? selectedProfileQrCode!.trim()
+                                  : TournamentOfflineStore
+                                      .buildSettingsAthleteIdentityQr(
+                                      athleteId: effectiveAthleteId,
+                                    );
+                              newAthlete = <String, dynamic>{
+                                'id': effectiveAthleteId,
+                                'userId': effectiveAthleteId,
+                                'athleteId': effectiveAthleteId,
+                                'athleteName': name,
+                                'club': cleanClub.isEmpty ? null : cleanClub,
+                                'clubName': cleanClub.isEmpty ? null : cleanClub,
+                                'isWalkInUnrated': false,
+                                'excludeFromElo': false,
+                                'registrationMode': 'VERIFIED_ATHLETE',
+                                'elo': dbElo,
+                                'eloRating': dbElo,
+                                if (dbLeftElo != null) 'leftArmElo': dbLeftElo,
+                                if (dbRightElo != null)
+                                  'rightArmElo': dbRightElo,
+                                if (dbPrKg != null && dbPrKg > 0) 'prKg': dbPrKg,
+                                if (dbPrKg != null && dbPrKg > 0)
+                                  'maxLiftKg': dbPrKg,
+                                if (dbAth['verificationTier'] != null)
+                                  'verificationTier': dbAth['verificationTier'],
+                                if (selectedDiv['divisionId'] != null)
+                                  'divisionId': selectedDiv['divisionId'],
+                                'registeredWeightLabel': weightPart,
+                                'weightClass': weightPart,
+                                'registeredArm': armPart,
+                                'arm': armPart,
+                                'divisionLabel': rawDivLabel,
+                                'categoryLabel': rawDivLabel,
+                                'profileQrCode': canonicalProfileQr,
+                                'settingsIdentityQr': canonicalProfileQr,
+                                'qrCode': canonicalProfileQr,
+                                'qrCodePayload': canonicalProfileQr,
+                                'appliedAt': DateTime.now().toIso8601String(),
+                                'weighInStatus': 'PENDING',
+                                'measuredWeightKg': null,
+                                'guestPassesAllowed': guestCap,
+                                'checkedInAtGate': false,
+                              };
+                            }
+
+                            final next = [
+                              newAthlete,
+                              ...appliedAthletes,
+                            ];
+                            onUpdateAthletes(next);
+                            Navigator.of(sheetCtx).pop();
+                            CrystalToast.show(
+                              context,
+                              title: isWalkInUnratedMode
+                                  ? 'Walk-In Added (Unrated)'
+                                  : 'Verified Athlete Added',
+                              message: isWalkInUnratedMode
+                                  ? '$name registered in $rawDivLabel (Non-ELO).'
+                                  : '$name registered in $rawDivLabel.',
+                              type: CrystalToastType.success,
+                            );
+                          },
+                          child: Container(
+                            height: 48,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  (isWalkInUnratedMode
+                                          ? tokens.semanticAmber
+                                          : tokens.primaryAccent)
+                                      .withValues(
+                                    alpha: tokens.isLight ? 0.16 : 0.22,
+                                  ),
+                                  tokens.recessedSurface,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isWalkInUnratedMode
+                                    ? tokens.semanticAmber
+                                    : tokens.primaryAccent,
+                                width: 1.3,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.person_add_alt_1_rounded,
+                                  color: isWalkInUnratedMode
+                                      ? tokens.semanticAmber
+                                      : tokens.primaryAccent,
+                                  size: 18,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  isWalkInUnratedMode
+                                      ? 'ADD WALK-IN (UNRATED)'
+                                      : 'ADD VERIFIED ATHLETE',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12.5,
+                                    color: tokens.textPrimary,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
-        );
-      },
-    );
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      debounceTimer?.cancel();
+      nameCtrl.dispose();
+      clubCtrl.dispose();
+    }
   }
 
   @override
@@ -967,6 +1329,9 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
             .toList();
 
     base.sort((a, b) {
+      final unratedA = isWalkInUnratedAthlete(a);
+      final unratedB = isWalkInUnratedAthlete(b);
+      if (unratedA != unratedB) return unratedA ? 1 : -1;
       final eloA = resolveAthleteElo(a) ?? 0;
       final eloB = resolveAthleteElo(b) ?? 0;
       return eloB.compareTo(eloA);
@@ -990,6 +1355,58 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
         seedIndexById[id] = i + 1;
       }
     }
+
+    final step1Map = widget.tournament['step1Config'] is Map
+        ? Map<String, dynamic>.from(widget.tournament['step1Config'] as Map)
+        : null;
+    int entryFeePkr = parsePkrFeeFromMaps(
+      widget.tournament,
+      secondary: step1Map,
+    );
+    if (entryFeePkr <= 0 &&
+        widget.tournament['registrationFeeCents'] is num &&
+        (widget.tournament['registrationFeeCents'] as num) > 0) {
+      entryFeePkr =
+          ((widget.tournament['registrationFeeCents'] as num) / 100).round();
+    }
+    final bool isPaidEvent = entryFeePkr > 0;
+    int pendingReviewCount = 0;
+    int verifiedPaymentCount = 0;
+    int cashDueCount = 0;
+    int awaitingOrRejectedCount = 0;
+    if (isPaidEvent) {
+      for (final a in widget.appliedAthletes) {
+        if (isWalkInUnratedAthlete(a)) continue;
+        final ps = resolveRegistrationPaymentState(
+          a,
+          event: widget.tournament,
+        );
+        switch (ps.status) {
+          case PkrPaymentUiStatus.pendingVerification:
+            pendingReviewCount++;
+            break;
+          case PkrPaymentUiStatus.verified:
+            verifiedPaymentCount++;
+            break;
+          case PkrPaymentUiStatus.cashDueAtVenue:
+            cashDueCount++;
+            break;
+          case PkrPaymentUiStatus.awaitingSubmission:
+          case PkrPaymentUiStatus.rejected:
+            awaitingOrRejectedCount++;
+            break;
+          case PkrPaymentUiStatus.free:
+            break;
+        }
+      }
+    }
+    final String rawEventId =
+        (widget.tournament['serverId'] ?? widget.tournament['id'] ?? '')
+            .toString()
+            .trim();
+    final bool isServerUuidEvent = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(rawEventId);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -1125,6 +1542,159 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
           ),
           const SizedBox(height: 12),
 
+          if (isPaidEvent) ...[
+            Consumer(
+              builder: (context, ref, _) {
+                final Color queueAccent = pendingReviewCount > 0
+                    ? tokens.semanticAmber
+                    : tokens.primaryAccent;
+                return Container(
+                  key: const ValueKey('card2_pkr_reconciliation_banner'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: tokens.cardSurface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: queueAccent.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.fact_check_outlined,
+                            size: 18,
+                            color: queueAccent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'PKR PAYMENT RECONCILIATION',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.6,
+                                color: queueAccent,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            formatPkrAmount(entryFeePkr),
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontMono,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: tokens.primaryAccentLight,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '$pendingReviewCount Pending Review • $verifiedPaymentCount Verified • $cashDueCount Cash at Venue • $awaitingOrRejectedCount Unpaid',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: tokens.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              key: const ValueKey(
+                                  'card2_review_pkr_payments_btn'),
+                              onPressed: () async {
+                                if (!isServerUuidEvent) {
+                                  CrystalToast.show(
+                                    context,
+                                    title: 'Online Tournament Required',
+                                    message:
+                                        'Release or save this tournament online first to review athlete PKR receipts.',
+                                    type: CrystalToastType.info,
+                                  );
+                                  return;
+                                }
+                                await showOrganizerPkrPaymentReviewSheet(
+                                  context,
+                                  eventId: rawEventId,
+                                );
+                                if (!context.mounted) return;
+                                ref.invalidate(tournamentsListProvider);
+                                ref.invalidate(
+                                    eventRegistrationsProvider(rawEventId));
+                                ref.invalidate(
+                                    eventPkrPaymentsProvider(rawEventId));
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: tokens.primaryAccent,
+                                foregroundColor: Colors.black,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              icon: const Icon(Icons.receipt_long_rounded,
+                                  size: 16),
+                              label: const Text(
+                                'Review PKR Payments',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (isServerUuidEvent) ...[
+                            const SizedBox(width: 8),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  showOrganizerPkrPaymentSetupSheet(
+                                context,
+                                eventId: rawEventId,
+                                organizationId:
+                                    widget.tournament['organizationId']
+                                        ?.toString(),
+                                initialEntryFeePkr: entryFeePkr,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: tokens.textPrimary,
+                                side: BorderSide(color: tokens.cardBorder),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: const Text(
+                                'Accounts',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+
           // 3. Clean Division Roster List (Gold-Standard G1 Rhythm)
           if (filteredAthletes.isEmpty)
             Container(
@@ -1147,9 +1717,13 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                 builder: (_) {
                   final athlete = filteredAthletes[idx];
                   final id = (athlete['id'] ?? '').toString();
+                  final isWalkIn = isWalkInUnratedAthlete(athlete);
                   final seedNum = seedIndexById[id] ?? (idx + 1);
                   final elo = resolveAthleteElo(athlete);
-                  final eloText = formatAthleteEloLabel(elo);
+                  final eloText = formatAthleteEloLabel(
+                    elo,
+                    isWalkInUnrated: isWalkIn,
+                  );
                   final clubName = resolveAthleteClub(athlete);
                   final prKg = resolveAthletePrKg(athlete);
                   final weighStatus =
@@ -1333,13 +1907,40 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     ),
                                   ),
                                 ),
+                                if (isWalkIn)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: tokens.semanticAmber
+                                          .withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: tokens.semanticAmber
+                                            .withValues(alpha: 0.65),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'WALK-IN • UNRATED',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        color: tokens.semanticAmber,
+                                      ),
+                                    ),
+                                  ),
                                 Text(
                                   eloText,
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: tokens.textPrimary,
+                                    color: isWalkIn
+                                        ? tokens.semanticAmber
+                                        : tokens.textPrimary,
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
@@ -1360,6 +1961,15 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                       fontWeight: FontWeight.w700,
                                       color: tokens.combatSteelBlue,
                                     ),
+                                  ),
+                                if (isPaidEvent && !isWalkIn)
+                                  PkrPaymentStatusChip(
+                                    paymentState:
+                                        resolveRegistrationPaymentState(
+                                      athlete,
+                                      event: widget.tournament,
+                                    ),
+                                    compact: true,
                                   ),
                               ],
                             ),
@@ -1778,8 +2388,9 @@ class _Card4WeighInVerificationViewState
       context: context,
       title: 'Profile QR Scanner',
       subtitle: "Align the athlete's permanent Profile QR inside the frame",
-      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Athlete ID',
+      manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
       manualButtonLabel: 'Locate Athlete for Weigh-In',
+      searchableAthletes: _athletesList,
       onValidate: (raw) async {
         final cleaned = raw.trim();
         if (cleaned.isEmpty) {
@@ -1791,6 +2402,15 @@ class _Card4WeighInVerificationViewState
         if (found == null) {
           return const QrScanValidationResult<Map<String, dynamic>>.invalid(
             'No registered athlete matched that Profile QR code.',
+          );
+        }
+        final blockReason = resolveAthleteTournamentEligibilityBlock(
+          found,
+          widget.tournament,
+        );
+        if (blockReason != null) {
+          return QrScanValidationResult<Map<String, dynamic>>.invalid(
+            blockReason,
           );
         }
         return QrScanValidationResult<Map<String, dynamic>>.valid(found);
@@ -1805,6 +2425,20 @@ class _Card4WeighInVerificationViewState
   Future<void> _openWeighInBottomSheet(Map<String, dynamic> athlete) async {
     HapticFeedback.selectionClick();
     FocusManager.instance.primaryFocus?.unfocus();
+
+    final blockReason = resolveAthleteTournamentEligibilityBlock(
+      athlete,
+      widget.tournament,
+    );
+    if (blockReason != null) {
+      CrystalToast.show(
+        context,
+        title: 'Weigh-In Blocked',
+        message: blockReason,
+        type: CrystalToastType.warning,
+      );
+      return;
+    }
 
     final currentStatus =
         (athlete['weighInStatus'] ?? 'PENDING').toString().toUpperCase();
@@ -2911,7 +3545,9 @@ class _SpectatorEntranceQrGateViewState
   late List<Map<String, dynamic>> _athletes;
 
   Map<String, dynamic>? _lastVerifiedGateEntry;
-  String? _gateScanStatus; // 'ALLOWED' or 'NOT_FOUND'
+  String? _gateScanStatus; // 'ALLOWED', 'DENIED', or 'NOT_FOUND'
+  String? _gateDeniedReason;
+  int _accompanyingGuestsAtScan = 0;
 
   @override
   void initState() {
@@ -2930,10 +3566,13 @@ class _SpectatorEntranceQrGateViewState
         (widget.tournament['spectatorTicketPricePkr'] as num?)?.toInt() ??
         1000;
     _ticketPricePkrController = TextEditingController(text: price.toString());
-    _athleteGuestAllowance =
-        (cfg['allowedGuestsPerAthlete'] as num?)?.toInt() ??
-            (widget.tournament['athleteGuestPassAllowance'] as num?)?.toInt() ??
-            1;
+    final rawAllowance = (cfg['allowedGuestsPerAthlete'] ??
+        widget.tournament['maxGuestsPerAthlete'] ??
+        widget.tournament['athleteGuestPassAllowance'] ??
+        (widget.tournament['step1Config'] is Map
+            ? (widget.tournament['step1Config'] as Map)['maxGuestsPerAthlete']
+            : null)) as num?;
+    _athleteGuestAllowance = (rawAllowance?.toInt() ?? 2).clamp(0, 3);
     _gateScanQrController = TextEditingController();
     _athletes = widget.appliedAthletes
         .map((e) => Map<String, dynamic>.from(e))
@@ -2992,6 +3631,100 @@ class _SpectatorEntranceQrGateViewState
     }
   }
 
+  void _admitOrBlockMatchedAthlete(
+    Map<String, dynamic> ath, {
+    required bool showToast,
+  }) {
+    final blockReason = resolveAthleteTournamentEligibilityBlock(
+      ath,
+      widget.tournament,
+    );
+    if (blockReason != null) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _gateScanStatus = 'DENIED';
+        _gateDeniedReason = blockReason;
+        _lastVerifiedGateEntry = null;
+      });
+      if (showToast && mounted) {
+        CrystalToast.show(
+          context,
+          title: 'ENTRY BLOCKED',
+          message: blockReason,
+          type: CrystalToastType.error,
+        );
+      }
+      return;
+    }
+
+    if (_accompanyingGuestsAtScan > _athleteGuestAllowance) {
+      final msg = _athleteGuestAllowance == 0
+          ? 'No accompanied guests allowed (0 guest limit). Admit athlete alone or set guest count to 0.'
+          : 'Accompanying guests ($_accompanyingGuestsAtScan) exceed organizer limit of $_athleteGuestAllowance per athlete.';
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _gateScanStatus = 'DENIED';
+        _gateDeniedReason = msg;
+        _lastVerifiedGateEntry = null;
+      });
+      if (showToast && mounted) {
+        CrystalToast.show(
+          context,
+          title: 'GUEST LIMIT EXCEEDED',
+          message: msg,
+          type: CrystalToastType.error,
+        );
+      }
+      return;
+    }
+
+    HapticFeedback.heavyImpact();
+    final updatedAthletes = _athletes.map((a) {
+      if (a['id'] != ath['id']) return a;
+      return <String, dynamic>{
+        ...a,
+        'checkedInAtGate': true,
+        'entranceCheckedIn': true,
+        'gateCheckedInAt': DateTime.now().toIso8601String(),
+        'accompanyingGuestsCheckedIn': _accompanyingGuestsAtScan,
+      };
+    }).toList();
+    final divText =
+        (ath['categoryLabel'] ?? ath['divisionLabel'] ?? 'Sanctioned Division')
+            .toString();
+    setState(() {
+      _athletes = updatedAthletes;
+      _gateScanStatus = 'ALLOWED';
+      _gateDeniedReason = null;
+      _lastVerifiedGateEntry = {
+        'holderName': ath['athleteName'],
+        'roleBadge': 'COMPETING ATHLETE ($divText)',
+        'qrCode': resolveAthleteQr(ath),
+        'guestsIncluded': _accompanyingGuestsAtScan,
+        'feeStatus': _athleteGuestAllowance == 0
+            ? 'PROFILE QR VERIFIED • NO GUESTS ALLOWED (0)'
+            : 'PROFILE QR VERIFIED • $_accompanyingGuestsAtScan/$_athleteGuestAllowance GUEST(S)',
+      };
+    });
+    if (widget.onUpdateAthletes != null) {
+      widget.onUpdateAthletes!(updatedAthletes);
+    }
+    _pushConfigUpdate(
+      actionType: 'CHECK_IN_ATHLETE_GATE_QR',
+      bannerMessage: 'Athlete Admitted at Gate',
+    );
+    if (showToast && mounted) {
+      CrystalToast.show(
+        context,
+        title: 'VERIFIED — ALLOWED TO ENTER ✓',
+        message: _athleteGuestAllowance == 0
+            ? 'Athlete ${ath['athleteName']} verified (0 guest cap).'
+            : 'Athlete ${ath['athleteName']} ($_accompanyingGuestsAtScan/$_athleteGuestAllowance guests) checked in.',
+        type: CrystalToastType.success,
+      );
+    }
+  }
+
   void _verifyEntranceQr(String rawQr, {bool showToast = true}) {
     FocusManager.instance.primaryFocus?.unfocus();
     final q = rawQr.trim().toLowerCase();
@@ -3013,6 +3746,7 @@ class _SpectatorEntranceQrGateViewState
         setState(() {
           _passes = updatedPasses;
           _gateScanStatus = 'ALLOWED';
+          _gateDeniedReason = null;
           _lastVerifiedGateEntry = {
             'holderName': pass['holderName'],
             'roleBadge': pass['passType'] ?? 'SPECTATOR PASS',
@@ -3048,44 +3782,7 @@ class _SpectatorEntranceQrGateViewState
       rawInput: rawQr,
     );
     if (matchedAthlete != null) {
-      HapticFeedback.heavyImpact();
-      final updatedAthletes = _athletes.map((a) {
-        if (a['id'] != matchedAthlete['id']) return a;
-        return <String, dynamic>{
-          ...a,
-          'checkedInAtGate': true,
-          'entranceCheckedIn': true,
-          'gateCheckedInAt': DateTime.now().toIso8601String(),
-        };
-      }).toList();
-      setState(() {
-        _athletes = updatedAthletes;
-        _gateScanStatus = 'ALLOWED';
-        _lastVerifiedGateEntry = {
-          'holderName': matchedAthlete['athleteName'],
-          'roleBadge': 'COMPETING ATHLETE (${matchedAthlete['categoryLabel']})',
-          'qrCode': resolveAthleteQr(matchedAthlete),
-          'guestsIncluded': _athleteGuestAllowance,
-          'feeStatus':
-              'PROFILE QR VERIFIED • + $_athleteGuestAllowance GUEST(S)',
-        };
-      });
-      if (widget.onUpdateAthletes != null) {
-        widget.onUpdateAthletes!(updatedAthletes);
-      }
-      _pushConfigUpdate(
-        actionType: 'CHECK_IN_ATHLETE_GATE_QR',
-        bannerMessage: 'Athlete Admitted at Gate',
-      );
-      if (showToast && mounted) {
-        CrystalToast.show(
-          context,
-          title: 'VERIFIED — ALLOWED TO ENTER ✓',
-          message:
-              'Athlete ${matchedAthlete['athleteName']} (+$_athleteGuestAllowance guest allowance) checked in.',
-          type: CrystalToastType.success,
-        );
-      }
+      _admitOrBlockMatchedAthlete(matchedAthlete, showToast: showToast);
       return;
     }
 
@@ -3093,50 +3790,14 @@ class _SpectatorEntranceQrGateViewState
       final qr = resolveAthleteQr(ath).toLowerCase();
       final name = (ath['athleteName'] ?? '').toString().toLowerCase();
       if (qr == q || qr.contains(q) || name.contains(q)) {
-        HapticFeedback.heavyImpact();
-        final updatedAthletes = _athletes.map((a) {
-          if (a['id'] != ath['id']) return a;
-          return <String, dynamic>{
-            ...a,
-            'checkedInAtGate': true,
-            'entranceCheckedIn': true,
-            'gateCheckedInAt': DateTime.now().toIso8601String(),
-          };
-        }).toList();
-        setState(() {
-          _athletes = updatedAthletes;
-          _gateScanStatus = 'ALLOWED';
-          _lastVerifiedGateEntry = {
-            'holderName': ath['athleteName'],
-            'roleBadge': 'COMPETING ATHLETE (${ath['categoryLabel']})',
-            'qrCode': resolveAthleteQr(ath),
-            'guestsIncluded': _athleteGuestAllowance,
-            'feeStatus':
-                'PROFILE QR VERIFIED • + $_athleteGuestAllowance GUEST(S)',
-          };
-        });
-        if (widget.onUpdateAthletes != null) {
-          widget.onUpdateAthletes!(updatedAthletes);
-        }
-        _pushConfigUpdate(
-          actionType: 'CHECK_IN_ATHLETE_GATE_QR',
-          bannerMessage: 'Athlete Admitted at Gate',
-        );
-        if (showToast && mounted) {
-          CrystalToast.show(
-            context,
-            title: 'VERIFIED — ALLOWED TO ENTER ✓',
-            message:
-                'Athlete ${ath['athleteName']} (+$_athleteGuestAllowance guest allowance) checked in.',
-            type: CrystalToastType.success,
-          );
-        }
+        _admitOrBlockMatchedAthlete(ath, showToast: showToast);
         return;
       }
     }
 
     setState(() {
       _gateScanStatus = 'NOT_FOUND';
+      _gateDeniedReason = null;
       _lastVerifiedGateEntry = null;
     });
     if (showToast && mounted) {
@@ -3156,8 +3817,9 @@ class _SpectatorEntranceQrGateViewState
       context: context,
       title: 'Arena Gate QR Scanner',
       subtitle: 'Align athlete Profile QR or spectator pass QR inside the frame',
-      manualHint: 'ARMSPHERE-ATHLETE-QR:... or Pass Code',
+      manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
       manualButtonLabel: 'Verify at Gate',
+      searchableAthletes: _athletes,
     );
     if (scanned != null && scanned.trim().isNotEmpty && mounted) {
       _gateScanQrController.text = scanned.trim();
@@ -3324,6 +3986,93 @@ class _SpectatorEntranceQrGateViewState
                   onSubmitted: (v) => _verifyEntranceQr(v),
                 ),
                 const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.recessedSurface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: tokens.cardBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Accompanying Guests With Athlete',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              _athleteGuestAllowance == 0
+                                  ? '0 Guest Cap — Athlete Only (No Guests)'
+                                  : 'Allowed Cap: $_athleteGuestAllowance guest(s)',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: _athleteGuestAllowance == 0
+                                    ? tokens.semanticAmber
+                                    : tokens.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('gate_guests_dec_btn'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _accompanyingGuestsAtScan > 0
+                            ? () => setState(
+                                  () => _accompanyingGuestsAtScan--,
+                                )
+                            : null,
+                        icon: Icon(
+                          Icons.remove_circle_outline_rounded,
+                          size: 18,
+                          color: _accompanyingGuestsAtScan > 0
+                              ? tokens.textPrimary
+                              : tokens.textMuted,
+                        ),
+                      ),
+                      Text(
+                        '$_accompanyingGuestsAtScan',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: _accompanyingGuestsAtScan >
+                                  _athleteGuestAllowance
+                              ? tokens.combatCrimson
+                              : tokens.primaryAccent,
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('gate_guests_inc_btn'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _accompanyingGuestsAtScan < 3
+                            ? () => setState(
+                                  () => _accompanyingGuestsAtScan++,
+                                )
+                            : null,
+                        icon: Icon(
+                          Icons.add_circle_outline_rounded,
+                          size: 18,
+                          color: _accompanyingGuestsAtScan < 3
+                              ? tokens.textPrimary
+                              : tokens.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
                 GestureDetector(
                   key: const ValueKey('venue_entrance_scan_submit_button'),
                   onTap: () {
@@ -3372,7 +4121,57 @@ class _SpectatorEntranceQrGateViewState
                     ),
                   ),
                 ),
-                if (_gateScanStatus == 'ALLOWED' &&
+                if (_gateScanStatus == 'DENIED' &&
+                    _gateDeniedReason != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    key: const ValueKey('venue_entrance_denied_banner'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: tokens.combatCrimson.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: tokens.combatCrimson,
+                        width: 1.3,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.block_rounded,
+                          color: tokens.combatCrimson,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'RED-LIGHT • ENTRY BLOCKED',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12.5,
+                                  color: tokens.combatCrimson,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _gateDeniedReason!,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (_gateScanStatus == 'ALLOWED' &&
                     _lastVerifiedGateEntry != null) ...[
                   const SizedBox(height: 12),
                   Container(
@@ -3546,7 +4345,9 @@ class _SpectatorEntranceQrGateViewState
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Guests per Competing Athlete',
+                        _athleteGuestAllowance == 0
+                            ? 'Guests per Competing Athlete • Guests Not Allowed (0)'
+                            : 'Guests per Competing Athlete (Up to $_athleteGuestAllowance)',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
@@ -3565,7 +4366,7 @@ class _SpectatorEntranceQrGateViewState
                               selectedColor:
                                   tokens.primaryAccent.withValues(alpha: 0.25),
                               label: Text(
-                                '$count',
+                                count == 0 ? '0 (None)' : '$count',
                                 style: const TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.w900,

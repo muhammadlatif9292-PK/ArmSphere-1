@@ -18,6 +18,7 @@ class ArmSpherePickedLocation {
   final String province;
   final String country;
   final String formattedAddress;
+  final bool adoptPinnedRegion;
 
   const ArmSpherePickedLocation({
     required this.latitude,
@@ -26,13 +27,14 @@ class ArmSpherePickedLocation {
     required this.province,
     required this.country,
     required this.formattedAddress,
+    this.adoptPinnedRegion = true,
   });
 
   String get coordinatesLabel =>
       '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}';
 }
 
-/// Reusable smoked-obsidian location picker trigger card that sits cleanly above
+/// Reusable Dual-Theme location picker trigger card that sits cleanly above
 /// existing text fields in forms without removing or breaking them.
 class ArmSphereLocationFieldCard extends StatelessWidget {
   final String title;
@@ -40,6 +42,7 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
   final double? latitude;
   final double? longitude;
   final String? resolvedAddress;
+  final String? mismatchWarning;
   final VoidCallback onPickLocation;
   final VoidCallback? onClear;
 
@@ -50,6 +53,7 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
     this.latitude,
     this.longitude,
     this.resolvedAddress,
+    this.mismatchWarning,
     required this.onPickLocation,
     this.onClear,
   });
@@ -58,13 +62,21 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final hasWarning =
+        mismatchWarning != null && mismatchWarning!.trim().isNotEmpty;
+    final accentBorder = hasWarning
+        ? tokens.semanticAmber.withValues(alpha: 0.72)
+        : (_hasCoordinates
+            ? tokens.primaryAccent.withValues(alpha: 0.65)
+            : tokens.cardBorder);
+
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: AppTheme.smokedGlassDecoration(
-        radius: AppTheme.radiusMedium,
-        borderColor: _hasCoordinates
-            ? AppTheme.goldPrimary.withValues(alpha: 0.65)
-            : AppTheme.border,
+      decoration: BoxDecoration(
+        color: tokens.cardSurface,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        border: Border.all(color: accentBorder, width: 1.1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,20 +87,32 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: _hasCoordinates
-                      ? AppTheme.goldPrimary.withValues(alpha: 0.16)
-                      : AppTheme.elevatedSurface,
+                  color: hasWarning
+                      ? tokens.semanticAmber.withValues(alpha: 0.16)
+                      : (_hasCoordinates
+                          ? tokens.primaryAccent.withValues(alpha: 0.16)
+                          : tokens.recessedSurface),
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                   border: Border.all(
-                    color: _hasCoordinates
-                        ? AppTheme.goldPrimary.withValues(alpha: 0.5)
-                        : AppTheme.border,
+                    color: hasWarning
+                        ? tokens.semanticAmber.withValues(alpha: 0.55)
+                        : (_hasCoordinates
+                            ? tokens.primaryAccent.withValues(alpha: 0.5)
+                            : tokens.cardBorder),
                   ),
                 ),
                 child: Icon(
-                  _hasCoordinates ? Icons.location_on_rounded : Icons.map_outlined,
+                  hasWarning
+                      ? Icons.warning_amber_rounded
+                      : (_hasCoordinates
+                          ? Icons.location_on_rounded
+                          : Icons.map_outlined),
                   size: 18,
-                  color: _hasCoordinates ? AppTheme.goldPrimary : AppTheme.textSecondary,
+                  color: hasWarning
+                      ? tokens.semanticAmber
+                      : (_hasCoordinates
+                          ? tokens.primaryAccent
+                          : tokens.textSecondary),
                 ),
               ),
               const SizedBox(width: 12),
@@ -98,11 +122,11 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPure,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -121,7 +145,9 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                       style: TextStyle(
                         fontFamily: AppTheme.fontBody,
                         fontSize: 11.5,
-                        color: _hasCoordinates ? AppTheme.goldLight : AppTheme.textSecondary,
+                        color: _hasCoordinates
+                            ? tokens.primaryAccentLight
+                            : tokens.textSecondary,
                       ),
                     ),
                   ],
@@ -130,11 +156,51 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
               if (_hasCoordinates && onClear != null)
                 IconButton(
                   tooltip: 'Clear pinned coordinates',
-                  icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.textMuted),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: tokens.textMuted,
+                  ),
                   onPressed: onClear,
                 ),
             ],
           ),
+          if (hasWarning) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: tokens.semanticAmber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                border: Border.all(
+                  color: tokens.semanticAmber.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 15,
+                    color: tokens.semanticAmber,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      mismatchWarning!,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontBody,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: tokens.textPrimary,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -145,25 +211,34 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
                     onPickLocation();
                   },
                   icon: Icon(
-                    _hasCoordinates ? Icons.edit_location_alt_outlined : Icons.add_location_alt_outlined,
+                    _hasCoordinates
+                        ? Icons.edit_location_alt_outlined
+                        : Icons.add_location_alt_outlined,
                     size: 16,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                   ),
                   label: Text(
                     _hasCoordinates ? 'Adjust Map Pin' : 'Pick Location on Map',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w700,
                       fontSize: 12.5,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                   style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.55)),
-                    backgroundColor: AppTheme.goldPrimary.withValues(alpha: 0.08),
-                    padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                    side: BorderSide(
+                      color: tokens.primaryAccent.withValues(alpha: 0.55),
+                    ),
+                    backgroundColor:
+                        tokens.primaryAccent.withValues(alpha: 0.08),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 11,
+                      horizontal: 12,
+                    ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      borderRadius:
+                          BorderRadius.circular(AppTheme.radiusSmall),
                     ),
                   ),
                 ),
@@ -171,31 +246,43 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
               if (_hasCoordinates) ...[
                 const SizedBox(width: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
-                    color: AppTheme.voidBackground.withValues(alpha: 0.7),
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                     border: Border.all(
-                      color: AppTheme.emerald.withValues(alpha: 0.45),
+                      color: (hasWarning
+                              ? tokens.semanticAmber
+                              : tokens.semanticEmerald)
+                          .withValues(alpha: 0.5),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.check_circle_outline_rounded,
+                        hasWarning
+                            ? Icons.sync_problem_rounded
+                            : Icons.check_circle_outline_rounded,
                         size: 13,
-                        color: AppTheme.emerald,
+                        color: hasWarning
+                            ? tokens.semanticAmber
+                            : tokens.semanticEmerald,
                       ),
-                      SizedBox(width: 5),
+                      const SizedBox(width: 5),
                       Text(
-                        'PIN SET',
+                        hasWarning ? 'CHECK PIN' : 'PIN SET',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.6,
-                          color: AppTheme.emerald,
+                          color: hasWarning
+                              ? tokens.semanticAmber
+                              : tokens.semanticEmerald,
                         ),
                       ),
                     ],
@@ -211,19 +298,13 @@ class ArmSphereLocationFieldCard extends StatelessWidget {
 }
 
 /// Full-screen modal 2D pure-Flutter location picker styled in ArmSphere's
-/// Forged-Crystal Obsidian aesthetic.
-///
-/// Features:
-/// - Geoapify Dark Matter primary tiles with automatic CARTO Dark fallback & obsidian error tile
-/// - Satellite imagery toggle (Esri World Imagery)
-/// - Pan-to-position & tap-to-drop gold center crosshair pin
-/// - Top smoked-glass search bar with 350ms debounced Geoapify/Photon autocomplete
-/// - "Use My Location" GPS button via `geolocator` with graceful permission-denied handling
-/// - Offline manual coordinates fallback dialog
+/// Dual-Theme Crystal Obsidian & Forged Mythic aesthetic.
 class ArmSphereLocationPicker extends StatefulWidget {
   final double? initialLatitude;
   final double? initialLongitude;
   final String? initialLabel;
+  final String? expectedCity;
+  final String? expectedProvince;
   final String title;
 
   const ArmSphereLocationPicker({
@@ -231,6 +312,8 @@ class ArmSphereLocationPicker extends StatefulWidget {
     this.initialLatitude,
     this.initialLongitude,
     this.initialLabel,
+    this.expectedCity,
+    this.expectedProvince,
     this.title = 'Select Location',
   });
 
@@ -241,6 +324,8 @@ class ArmSphereLocationPicker extends StatefulWidget {
     double? initialLatitude,
     double? initialLongitude,
     String? initialLabel,
+    String? expectedCity,
+    String? expectedProvince,
     String title = 'Select Location',
   }) {
     return Navigator.of(context, rootNavigator: true).push<ArmSpherePickedLocation>(
@@ -250,6 +335,8 @@ class ArmSphereLocationPicker extends StatefulWidget {
           initialLatitude: initialLatitude,
           initialLongitude: initialLongitude,
           initialLabel: initialLabel,
+          expectedCity: expectedCity,
+          expectedProvince: expectedProvince,
           title: title,
         ),
       ),
@@ -270,6 +357,7 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
   bool _isResolvingAddress = false;
   bool _isSearching = false;
   bool _isLocatingGps = false;
+  bool _userChosePinnedCity = false;
 
   String _resolvedCity = '';
   String _resolvedProvince = 'Punjab';
@@ -285,12 +373,55 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
   @override
   void initState() {
     super.initState();
-    _selectedPoint = LatLng(
-      widget.initialLatitude ?? ArmSphereMapConfig.defaultLatitude,
-      widget.initialLongitude ?? ArmSphereMapConfig.defaultLongitude,
+    final expectedAnchor = ArmSphereMapConfig.lookupCityAnchor(
+      widget.expectedCity,
     );
+    final double startLat = widget.initialLatitude ??
+        expectedAnchor?.latitude ??
+        ArmSphereMapConfig.defaultLatitude;
+    final double startLng = widget.initialLongitude ??
+        expectedAnchor?.longitude ??
+        ArmSphereMapConfig.defaultLongitude;
+    _selectedPoint = LatLng(startLat, startLng);
     _resolvedAddress = (widget.initialLabel ?? '').trim();
+    if (widget.initialLatitude == null && expectedAnchor != null) {
+      _resolvedCity = expectedAnchor.canonicalCity;
+      _resolvedProvince = expectedAnchor.canonicalProvince;
+      if (_resolvedAddress.isEmpty) {
+        _resolvedAddress =
+            '${expectedAnchor.canonicalCity}, ${expectedAnchor.canonicalProvince}, Pakistan';
+      }
+    } else if (widget.initialLatitude == null &&
+        (widget.expectedCity ?? '').trim().isNotEmpty) {
+      _centerFromExpectedCityQuery();
+    }
     _scheduleReverseGeocode(_selectedPoint, immediate: true);
+  }
+
+  Future<void> _centerFromExpectedCityQuery() async {
+    final cityQuery = (widget.expectedCity ?? '').trim();
+    if (cityQuery.isEmpty) return;
+    final provQuery = (widget.expectedProvince ?? '').trim();
+    final combined = provQuery.isNotEmpty
+        ? '$cityQuery, $provQuery, Pakistan'
+        : '$cityQuery, Pakistan';
+    try {
+      final matches = await ArmSphereGeocodingService.searchPlaces(
+        combined,
+        limit: 1,
+      );
+      if (!mounted || matches.isEmpty) return;
+      final first = matches.first;
+      final target = LatLng(first.latitude, first.longitude);
+      setState(() {
+        _selectedPoint = target;
+        _resolvedCity = first.city.isNotEmpty ? first.city : cityQuery;
+        _resolvedProvince = first.province;
+        _resolvedCountry = first.country;
+        _resolvedAddress = first.formattedAddress;
+      });
+      _mapController.move(target, 13.0);
+    } catch (_) {}
   }
 
   @override
@@ -350,8 +481,30 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
       _resolvedAddress = result.formattedAddress;
       _searchResults = const <ArmSphereGeocodeResult>[];
       _searchController.text = result.name;
+      _userChosePinnedCity = false;
     });
     _mapController.move(target, 15.0);
+  }
+
+  Future<void> _recenterToExpectedCity() async {
+    final anchor = ArmSphereMapConfig.lookupCityAnchor(widget.expectedCity);
+    if (anchor != null) {
+      HapticFeedback.selectionClick();
+      final target = LatLng(anchor.latitude, anchor.longitude);
+      setState(() {
+        _selectedPoint = target;
+        _resolvedCity = anchor.canonicalCity;
+        _resolvedProvince = anchor.canonicalProvince;
+        _resolvedCountry = 'Pakistan';
+        _resolvedAddress =
+            '${anchor.canonicalCity}, ${anchor.canonicalProvince}, Pakistan';
+        _userChosePinnedCity = false;
+      });
+      _mapController.move(target, 13.0);
+      _scheduleReverseGeocode(target, immediate: true);
+      return;
+    }
+    await _centerFromExpectedCityQuery();
   }
 
   void _scheduleReverseGeocode(LatLng point, {bool immediate = false}) {
@@ -526,8 +679,102 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
     }
   }
 
-  void _confirmSelection() {
+  Future<void> _confirmSelection() async {
     HapticFeedback.mediumImpact();
+    final mismatch = ArmSphereMapConfig.evaluateLocationMismatch(
+      expectedCity: widget.expectedCity,
+      expectedProvince: widget.expectedProvince,
+      resolvedCity: _resolvedCity,
+      resolvedProvince: _resolvedProvince,
+      latitude: _selectedPoint.latitude,
+      longitude: _selectedPoint.longitude,
+    );
+
+    bool adoptPinnedRegion = true;
+    if (mismatch.hasPinMismatch && !_userChosePinnedCity) {
+      final expectedCityLabel = (widget.expectedCity ?? '').trim();
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (dCtx) {
+          final tokens = ArmSphereThemeTokens.of(dCtx);
+          return AlertDialog(
+            backgroundColor: tokens.modalSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: tokens.semanticAmber.withValues(alpha: 0.65)),
+            ),
+            title: Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: tokens.semanticAmber,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Geolocation Mismatch',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                      color: tokens.textPure,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              '${mismatch.detail}\n\nDo you want to re-center the pin to $expectedCityLabel or update your tournament city to ${_resolvedCity.isNotEmpty ? _resolvedCity : 'pinned location'}?',
+              style: TextStyle(
+                fontFamily: AppTheme.fontBody,
+                fontSize: 13,
+                height: 1.4,
+                color: tokens.textSecondary,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dCtx).pop('recenter'),
+                child: Text(
+                  expectedCityLabel.isNotEmpty
+                      ? 'Re-center to $expectedCityLabel'
+                      : 'Re-adjust Pin',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.primaryAccent,
+                  ),
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(dCtx).pop('use_pinned'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: tokens.primaryAccent,
+                  foregroundColor: Colors.black,
+                ),
+                child: Text(
+                  _resolvedCity.isNotEmpty
+                      ? 'Use $_resolvedCity Pin'
+                      : 'Confirm Pin',
+                  style: const TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+      if (!mounted || choice == null) return;
+      if (choice == 'recenter') {
+        await _recenterToExpectedCity();
+        return;
+      }
+      adoptPinnedRegion = choice == 'use_pinned';
+    }
+
     final cleanAddress = ArmSphereFormatters.looksLikeRawCoordinates(
       _resolvedAddress,
     )
@@ -538,6 +785,7 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
           ])
         : _resolvedAddress.trim();
 
+    if (!mounted) return;
     Navigator.of(context).pop(
       ArmSpherePickedLocation(
         latitude: double.parse(_selectedPoint.latitude.toStringAsFixed(6)),
@@ -546,6 +794,7 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
         province: _resolvedProvince.trim(),
         country: _resolvedCountry.trim(),
         formattedAddress: cleanAddress,
+        adoptPinnedRegion: adoptPinnedRegion,
       ),
     );
   }
@@ -912,6 +1161,119 @@ class _ArmSphereLocationPickerState extends State<ArmSphereLocationPicker> {
                       ),
                     ),
                   ],
+                  Builder(
+                    builder: (context) {
+                      final mismatch = ArmSphereMapConfig.evaluateLocationMismatch(
+                        expectedCity: widget.expectedCity,
+                        expectedProvince: widget.expectedProvince,
+                        resolvedCity: _resolvedCity,
+                        resolvedProvince: _resolvedProvince,
+                        latitude: _selectedPoint.latitude,
+                        longitude: _selectedPoint.longitude,
+                      );
+                      if (!mismatch.hasPinMismatch || _userChosePinnedCity) {
+                        return const SizedBox.shrink();
+                      }
+                      final expectedCityLabel =
+                          (widget.expectedCity ?? '').trim();
+                      return Container(
+                        margin: const EdgeInsets.only(top: 10),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.amber.withValues(alpha: 0.14),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusSmall),
+                          border: Border.all(
+                            color: AppTheme.amber.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.warning_amber_rounded,
+                                  color: AppTheme.amber,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    mismatch.detail,
+                                    style: const TextStyle(
+                                      fontFamily: AppTheme.fontBody,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.textPure,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (expectedCityLabel.isNotEmpty)
+                                  OutlinedButton.icon(
+                                    onPressed: _recenterToExpectedCity,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppTheme.goldPrimary,
+                                      side: const BorderSide(
+                                        color: AppTheme.goldPrimary,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.my_location_rounded,
+                                      size: 13,
+                                    ),
+                                    label: Text(
+                                      'Re-center to $expectedCityLabel',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                if (_resolvedCity.isNotEmpty)
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      setState(() => _userChosePinnedCity = true);
+                                    },
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppTheme.textPrimary,
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.check_rounded,
+                                      size: 13,
+                                    ),
+                                    label: Text(
+                                      'Use $_resolvedCity',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                   const SizedBox(height: 14),
                   ElevatedButton.icon(
                     onPressed: _confirmSelection,

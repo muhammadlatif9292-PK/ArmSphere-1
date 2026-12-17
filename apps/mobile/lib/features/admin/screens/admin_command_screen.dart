@@ -17,6 +17,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../utils/admin_console_helpers.dart';
 import '../widgets/admin_crystal_widgets.dart';
 
 /// Tab 1 (`Command` — `/home` in Admin Mode):
@@ -37,13 +38,16 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
     ref.invalidate(adminAnalyticsOverviewProvider);
     ref.invalidate(adminEloDistributionProvider);
     ref.invalidate(adminAthletesProvider(const AdminAthleteFilter()));
+    ref.invalidate(adminMatchesProvider);
   }
 
   Future<void> _openGrantRoleSheet(String activeRole) async {
+    final athleteSearchCtrl = TextEditingController();
     final userIdCtrl = TextEditingController();
     final jurisdictionCtrl = TextEditingController();
     final reasonCtrl = TextEditingController();
     String selectedRole = 'REFEREE';
+    String selectedAthleteLabel = '';
     bool isSubmitting = false;
 
     await showModalBottomSheet<void>(
@@ -52,10 +56,22 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final tokens = ArmSphereThemeTokens.of(ctx);
-            final needsJurisdiction = selectedRole == 'PROVINCIAL_DIRECTOR';
+        return Consumer(
+          builder: (cCtx, sheetRef, _) {
+            final athletesList = sheetRef
+                    .watch(adminAthletesProvider(const AdminAthleteFilter()))
+                    .valueOrNull ??
+                const <Map<String, dynamic>>[];
+
+            return StatefulBuilder(
+              builder: (ctx, setSheetState) {
+                final tokens = ArmSphereThemeTokens.of(ctx);
+                final needsJurisdiction = selectedRole == 'PROVINCIAL_DIRECTOR';
+                final matchedAthletes = filterAthletesForRoleGrant(
+                  athletesList,
+                  athleteSearchCtrl.text,
+                  limit: 5,
+                );
             return CrystalModalSheet(
               title: 'DIRECT FEDERATION ROLE GRANT',
               subtitle:
@@ -146,14 +162,206 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   TextField(
+                    key: const ValueKey('admin_grant_athlete_search_field'),
+                    controller: athleteSearchCtrl,
+                    onChanged: (_) => setSheetState(() {}),
+                    style: TextStyle(
+                      color: tokens.textPure,
+                      fontSize: 13.5,
+                    ),
+                    decoration: CrystalModalSheet.inputDecoration(
+                      labelText: 'Search Athlete by Name or Email',
+                      hintText: 'Type name, email, or province to select...',
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        size: 18,
+                        color: tokens.primaryAccent,
+                      ),
+                      suffixIcon: athleteSearchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 17,
+                                color: tokens.textMuted,
+                              ),
+                              onPressed: () {
+                                athleteSearchCtrl.clear();
+                                setSheetState(() {});
+                              },
+                            )
+                          : null,
+                      tokens: tokens,
+                    ),
+                  ),
+                  if (selectedAthleteLabel.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: tokens.semanticEmerald.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: tokens.semanticEmerald.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            size: 14,
+                            color: tokens.semanticEmerald,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Selected: $selectedAthleteLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.semanticEmerald,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (matchedAthletes.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: tokens.recessedSurface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: tokens.cardBorder),
+                      ),
+                      child: Column(
+                        children: matchedAthletes.asMap().entries.map((entry) {
+                          final int idx = entry.key;
+                          final athlete = entry.value;
+                          final targetUid =
+                              (athlete['userId'] ?? athlete['id'] ?? '')
+                                  .toString();
+                          final aName = (athlete['displayName'] ??
+                                  athlete['fullName'] ??
+                                  athlete['name'] ??
+                                  'Registered Athlete')
+                              .toString();
+                          final aEmail = (athlete['email'] ?? '').toString().trim();
+                          final aProvince =
+                              (athlete['province'] ?? 'National').toString();
+                          final isSelected =
+                              userIdCtrl.text.trim() == targetUid &&
+                                  targetUid.isNotEmpty;
+                          final shortUid = targetUid.length > 10
+                              ? '${targetUid.substring(0, 8)}…'
+                              : targetUid;
+                          return InkWell(
+                            key: ValueKey('grant_picker_item_$targetUid'),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setSheetState(() {
+                                userIdCtrl.text = targetUid;
+                                selectedAthleteLabel = aName;
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                    : Colors.transparent,
+                                border: idx > 0
+                                    ? Border(
+                                        top: BorderSide(
+                                          color: tokens.cardBorder
+                                              .withValues(alpha: 0.65),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    isSelected
+                                        ? Icons.radio_button_checked_rounded
+                                        : Icons.person_outline_rounded,
+                                    size: 16,
+                                    color: isSelected
+                                        ? tokens.primaryAccent
+                                        : tokens.textMuted,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          aName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: tokens.textPure,
+                                          ),
+                                        ),
+                                        Text(
+                                          aEmail.isNotEmpty
+                                              ? '$aEmail • $aProvince'
+                                              : aProvince,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: tokens.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    shortUid,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontMono,
+                                      fontSize: 10.5,
+                                      color: tokens.primaryAccent,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const ValueKey('admin_grant_userid_field'),
                     controller: userIdCtrl,
+                    onChanged: (_) => setSheetState(() {
+                      selectedAthleteLabel = '';
+                    }),
                     style: TextStyle(
                       color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Target User / Athlete ID',
-                      hintText: 'e.g., usr_94810a or athlete UUID',
+                      hintText: 'Selected above or paste UUID manually',
                       prefixIcon: Icon(
                         Icons.person_search_rounded,
                         size: 18,
@@ -231,6 +439,8 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                   ),
                 ],
               ),
+            );
+              },
             );
           },
         );
@@ -654,6 +864,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
     final eloDistAsync = ref.watch(adminEloDistributionProvider);
     final allAthletesAsync =
         ref.watch(adminAthletesProvider(const AdminAthleteFilter()));
+    final matchesAsync = ref.watch(adminMatchesProvider);
 
     final canManageRoles = AdminPermissions.canPerform(
       activeRole,
@@ -725,7 +936,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
         fallback: allAthletes.length,
       ),
     );
-    final int totalMatches = _readInt(
+    final int statsTotalMatches = _readInt(
       stats,
       ['totalMatches', 'matchesCount', 'sanctionedMatches'],
       fallback: _readInt(
@@ -733,6 +944,10 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
         ['totalMatches', 'sanctionedMatches'],
         fallback: 0,
       ),
+    );
+    final int totalMatches = resolveCanonicalSanctionedBoutsCount(
+      matchesList: matchesAsync.valueOrNull,
+      fallbackStatsTotal: statsTotalMatches,
     );
 
     final tokens = ArmSphereThemeTokens.of(context);
@@ -801,7 +1016,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                   0;
                               ref
                                   .read(adminRosterStatusFilterProvider.notifier)
-                                  .state = 'PENDING';
+                                  .state = pendingVerifications > 0 ? 'PENDING' : '';
                               MainShellScope.goToMainTab(context, 1);
                             },
                           ),
@@ -1425,7 +1640,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  'Avg ELO $avgElo • $activeTournaments Events',
+                  'Avg ELO $avgElo • ${formatEventCountLabel(activeTournaments)}',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,

@@ -110,15 +110,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Select Table Competitors'), findsOneWidget);
-      expect(find.text('Select athletes for Corner Red and Corner White to unlock the live interactive scorepad.'), findsOneWidget);
+      expect(find.text('Select athletes for Corner Red and Corner Blue to unlock the live interactive scorepad.'), findsOneWidget);
       expect(find.text('+ Red Corner'), findsOneWidget);
-      expect(find.text('+ White Corner'), findsOneWidget);
+      expect(find.text('+ Blue Corner'), findsOneWidget);
     });
 
     // -------------------------------------------------------------------------
     // Test 3: Loaded match with competitors displays table-side HUD
     // -------------------------------------------------------------------------
-    testWidgets('Requirement 3: Renders full symmetrical Corner Red and Corner White scoring cards when match is loaded',
+    testWidgets('Requirement 3: Renders full symmetrical Corner Red and Corner Blue scoring cards when match is loaded',
         (WidgetTester tester) async {
       final testMatch = {
         'id': 'match_live_01',
@@ -142,7 +142,7 @@ void main() {
 
       expect(find.text('CORNER RED'), findsOneWidget);
       expect(find.text('Sultan Al-Balushi'), findsOneWidget);
-      expect(find.text('CORNER WHITE'), findsOneWidget);
+      expect(find.text('CORNER BLUE'), findsOneWidget);
       expect(find.text('Kamran Zaidi'), findsOneWidget);
       expect(find.text('RIGHT ARM'), findsOneWidget);
       expect(find.text('00:00'), findsOneWidget);
@@ -249,12 +249,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 360));
       expect(find.text('F: 1/2'), findsOneWidget);
 
-      // Add 2nd Foul on Red Corner -> Automatic point to White Corner
+      // Add 2nd Foul on Red Corner -> Automatic point to Blue Corner
       await tester.tap(foulButtons.first);
       await tester.pump(const Duration(milliseconds: 360));
       await tester.pump(const Duration(milliseconds: 350)); // Drain foul flash timer
-      expect(find.text('2 Fouls on Red Corner: Point awarded to White Corner.'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget); // White Corner now has 1 point!
+      expect(find.text('2 Fouls on Red Corner: Point awarded to Blue Corner.'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget); // Blue Corner now has 1 point!
     });
 
     // -------------------------------------------------------------------------
@@ -591,7 +591,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Reset Score & Bout State?'), findsOneWidget);
-      expect(find.textContaining('Current Score: Red 2 — White 0'), findsOneWidget);
+      expect(find.textContaining('Current Score: Red 2 — Blue 0'), findsOneWidget);
       expect(find.text('Cancel (Keep Score)'), findsOneWidget);
 
       // 5. Cancel the reset -> Score MUST remain 2 and foul MUST remain 1

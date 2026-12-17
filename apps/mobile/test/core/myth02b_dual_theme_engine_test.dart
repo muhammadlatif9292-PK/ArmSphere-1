@@ -168,9 +168,9 @@ void main() {
         ArmSphereVisualSlot.landmarkLahore:
             'assets/mythic/landmark_lahore_minar.webp',
         ArmSphereVisualSlot.refereeTable:
-            'assets/mythic/bg_arena_mythic_obsidian.webp',
+            'assets/mythic/bg_referee_table_forged.webp',
         ArmSphereVisualSlot.adminCommand:
-            'assets/mythic/bg_arena_mythic_obsidian.webp',
+            'assets/mythic/bg_admin_command_forged.webp',
         ArmSphereVisualSlot.organizationArena:
             'assets/mythic/bg_arena_mythic_obsidian.webp',
       };

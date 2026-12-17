@@ -134,7 +134,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
           'divisionId': divisionId.trim(),
         'weightClass': weightClass,
         'arm': arm,
-        if (guestCount != null) 'guestCount': guestCount.clamp(0, 2),
+        if (guestCount != null) 'guestCount': guestCount.clamp(0, 3),
         'status': response['status'] ?? 'PENDING_WEIGH_IN',
         'registeredAt': DateTime.now().toUtc().toIso8601String(),
         ...response,

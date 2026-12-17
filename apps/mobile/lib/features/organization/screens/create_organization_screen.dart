@@ -9,6 +9,7 @@ import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
@@ -324,18 +325,16 @@ class _CreateOrganizationScreenState
           SizedBox(width: 8),
         ],
       ),
-      body: CrystalVaporDissolve(
-        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
-              MediaQuery.paddingOf(context).bottom + 36,
-            ),
-            children: [
+      body: Column(
+        children: [
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: 8.0,
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  children: [
               // Info Card
               ElevatedActionCard(
                 borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
@@ -427,22 +426,38 @@ class _CreateOrganizationScreenState
 
               // 2. Entrance Access Code
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    'ENTRANCE ACCESS CODE *',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: tokens.primaryAccent,
-                      letterSpacing: 0.8,
+                  Expanded(
+                    child: Text(
+                      'ENTRANCE ACCESS CODE *',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.primaryAccent,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                   ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      visualDensity: VisualDensity.compact,
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    key: const ValueKey('create_org_generate_code_btn'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor:
+                          tokens.primaryAccent.withValues(alpha: 0.10),
+                      side: BorderSide(
+                        color: tokens.primaryAccent.withValues(alpha: 0.45),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     onPressed: _generateSuggestedCode,
                     icon: Icon(
@@ -454,7 +469,7 @@ class _CreateOrganizationScreenState
                       'Generate',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: tokens.primaryAccent,
                       ),
@@ -462,7 +477,7 @@ class _CreateOrganizationScreenState
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               TextFormField(
                 controller: _codeCtrl,
                 textCapitalization: TextCapitalization.characters,
@@ -493,7 +508,7 @@ class _CreateOrganizationScreenState
 
               const SizedBox(height: 20),
 
-              // 3. Provincial Jurisdiction
+              // 3. Provincial Jurisdiction (Opaque Modal Sheet Picker)
               Text(
                 'PROVINCE / JURISDICTION',
                 style: TextStyle(
@@ -505,23 +520,25 @@ class _CreateOrganizationScreenState
                 ),
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: _selectedProvince,
-                dropdownColor: tokens.modalSurface,
-                style: TextStyle(color: tokens.textPure, fontSize: 14),
-                decoration: _buildFieldDecoration(
-                  tokens,
-                  prefixIcon: Icons.map_outlined,
+              InkWell(
+                key: const ValueKey('create_org_province_selector'),
+                onTap: () => _openProvincePickerSheet(context),
+                borderRadius: BorderRadius.circular(12),
+                child: InputDecorator(
+                  decoration: _buildFieldDecoration(
+                    tokens,
+                    prefixIcon: Icons.map_outlined,
+                  ).copyWith(
+                    suffixIcon: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: tokens.primaryAccent,
+                    ),
+                  ),
+                  child: Text(
+                    _selectedProvince,
+                    style: TextStyle(color: tokens.textPure, fontSize: 14),
+                  ),
                 ),
-                items: _kProvinces.map((prov) {
-                  return DropdownMenuItem(
-                    value: prov,
-                    child: Text(prov),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedProvince = val);
-                },
               ),
 
               const SizedBox(height: 20),
@@ -547,46 +564,152 @@ class _CreateOrganizationScreenState
                   prefixIcon: Icons.location_city_outlined,
                 ),
               ),
-
-              const SizedBox(height: 32),
-
-              // Submit Button
-              SizedBox(
-                height: 52,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: tokens.primaryAccent,
-                    foregroundColor: onAccent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: _submitting ? null : _submitOrganization,
-                  icon: _submitting
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: onAccent,
-                          ),
-                        )
-                      : const Icon(Icons.add_business_rounded, size: 20),
-                  label: Text(
-                    _submitting ? 'CREATING...' : 'CREATE & PROVISION ORGANIZATION',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
       ),
+    ),
+    Container(
+      key: const ValueKey('create_org_sticky_footer'),
+      decoration: BoxDecoration(
+        color: tokens.modalSurface,
+        border: Border(
+          top: BorderSide(color: tokens.cardBorder, width: 1.0),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        bottom: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              key: const ValueKey('create_org_submit_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: tokens.primaryAccent,
+                foregroundColor: onAccent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _submitting ? null : _submitOrganization,
+              icon: _submitting
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: onAccent,
+                      ),
+                    )
+                  : const Icon(Icons.add_business_rounded, size: 20),
+              label: Text(
+                _submitting ? 'CREATING...' : 'CREATE & PROVISION ORGANIZATION',
+                style: const TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ],
+),
+);
+}
+
+  Future<void> _openProvincePickerSheet(BuildContext context) async {
+    CrystalModalSheet.unfocusActiveInput(context);
+    final selected = await CrystalModalSheet.show<String>(
+      context: context,
+      title: 'PROVINCE / JURISDICTION',
+      subtitle: 'Select the primary sanctioning jurisdiction',
+      icon: Icons.map_outlined,
+      builder: (sheetCtx) {
+        final sTokens = ArmSphereThemeTokens.of(sheetCtx);
+        return Container(
+          color: sTokens.modalSurface,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: _kProvinces.map((prov) {
+              final isSelected = prov == _selectedProvince;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: isSelected
+                      ? sTokens.primaryAccent.withValues(alpha: 0.16)
+                      : sTokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    key: ValueKey('province_option_$prov'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(sheetCtx).pop(prov);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 13,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? sTokens.primaryAccent.withValues(alpha: 0.6)
+                              : sTokens.cardBorder,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.place_rounded,
+                            size: 18,
+                            color: isSelected
+                                ? sTokens.primaryAccent
+                                : sTokens.textMuted,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              prov,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 14,
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: isSelected
+                                    ? sTokens.primaryAccentLight
+                                    : sTokens.textPure,
+                              ),
+                            ),
+                          ),
+                          if (isSelected)
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 18,
+                              color: sTokens.primaryAccent,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
     );
+    if (selected != null && mounted) {
+      setState(() => _selectedProvince = selected);
+    }
   }
 }

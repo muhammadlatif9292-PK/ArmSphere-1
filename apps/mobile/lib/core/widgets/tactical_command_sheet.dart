@@ -504,7 +504,10 @@ class TacticalCommandSheet extends ConsumerWidget {
             safety++;
           }
         } catch (_) {}
-        router.go('/home');
+        final destination = roleKey.trim().toUpperCase() == 'REFEREE'
+            ? '/referee/dashboard'
+            : '/home';
+        router.go(destination);
       }
       return;
     }
