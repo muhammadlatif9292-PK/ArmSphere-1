@@ -9,6 +9,7 @@ import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
@@ -138,11 +139,28 @@ NotificationSemanticStyle resolveNotificationSemanticStyle(
         icon: Icons.verified_outlined,
       );
 
-    // Slate: match concluded, tournament/event updates, officiating, circulars
+    // Slate: match concluded (or Emerald VICTORY when backend marks WIN/VICTORY)
     case 'MATCH':
     case 'RESULT':
     case 'MATCH_RESULT':
     case 'MATCH_CONCLUDED':
+      final outcome = (metadata['outcome'] ?? metadata['result'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
+      final titleUpper = (n['title'] ?? '').toString().trim().toUpperCase();
+      final isVictory = outcome == 'WIN' ||
+          outcome == 'VICTORY' ||
+          outcome == 'WON' ||
+          titleUpper.contains('VICTORY');
+      if (isVictory) {
+        return NotificationSemanticStyle(
+          tone: NotificationSemanticTone.emerald,
+          color: tokens.semanticEmerald,
+          label: 'VICTORY',
+          icon: Icons.military_tech_rounded,
+        );
+      }
       return NotificationSemanticStyle(
         tone: NotificationSemanticTone.slate,
         color: tokens.combatSteelBlue,
@@ -366,11 +384,21 @@ class _NotificationsListScreenState
     final tokens = ArmSphereThemeTokens.of(context);
     final notificationsAsync = ref.watch(notificationProvider);
 
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageCommunity9x16,
       enableEmberVignette: true,
       backdropDimming: 0.24,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: MythicAppBar(
         leading: const CrystalBackButton(),
         title: 'Notifications',
@@ -397,49 +425,44 @@ class _NotificationsListScreenState
             ),
         ],
       ),
-      body: notificationsAsync.when(
-        loading: () => const CrystalScreenLoadingView(
-          itemCount: 5,
-          cardHeight: 88,
-        ),
-        error: (error, _) => AppEmptyState(
-          icon: Icons.error_outline,
-          title: 'Could not load notifications',
-          subtitle: error.toString(),
-          ctaLabel: 'Retry',
-          onCtaTap: () => ref.invalidate(notificationProvider),
-        ),
-        data: (items) {
-          if (items.isEmpty) {
-            return const AppEmptyState(
-              icon: Icons.notifications_off_outlined,
-              title: 'No notifications',
-              subtitle:
-                  'Match calls, weigh-in clearances, and federation circulars will appear here.',
-            );
-          }
-          return RefreshIndicator(
-            color: tokens.primaryAccent,
-            backgroundColor: tokens.cardSurface,
-            onRefresh: () async => ref.invalidate(notificationProvider),
-            child: ListView.separated(
-              key: const ValueKey<String>('notifications_list_view'),
-              padding: EdgeInsets.fromLTRB(
-                AppTheme.space16,
-                AppTheme.space16,
-                AppTheme.space16,
-                MainShellScope.isInsideShell(context)
-                    ? MainShellScope.bottomClearance(
-                        context,
-                        additionalPadding: 36,
-                      )
-                    : kFloatingDockTotalHeight +
-                        MediaQuery.paddingOf(context).bottom +
-                        36,
-              ),
-              itemCount: items.length,
-              separatorBuilder: (_, __) =>
-                  const SizedBox(height: AppTheme.space12),
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: notificationsAsync.when(
+          loading: () => const CrystalScreenLoadingView(
+            itemCount: 5,
+            cardHeight: 88,
+          ),
+          error: (error, _) => AppEmptyState(
+            icon: Icons.error_outline,
+            title: 'Could not load notifications',
+            subtitle: error.toString(),
+            ctaLabel: 'Retry',
+            onCtaTap: () => ref.invalidate(notificationProvider),
+          ),
+          data: (items) {
+            if (items.isEmpty) {
+              return const AppEmptyState(
+                icon: Icons.notifications_off_outlined,
+                title: 'No notifications',
+                subtitle:
+                    'Match calls, weigh-in clearances, and federation circulars will appear here.',
+              );
+            }
+            return RefreshIndicator(
+              color: tokens.primaryAccent,
+              backgroundColor: tokens.cardSurface,
+              onRefresh: () async => ref.invalidate(notificationProvider),
+              child: ListView.separated(
+                key: const ValueKey<String>('notifications_list_view'),
+                padding: EdgeInsets.fromLTRB(
+                  AppTheme.space16,
+                  AppTheme.space12,
+                  AppTheme.space16,
+                  listBottomPadding,
+                ),
+                itemCount: items.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: AppTheme.space12),
               itemBuilder: (context, index) {
                 final n = items[index];
                 final unread =
@@ -585,6 +608,7 @@ class _NotificationsListScreenState
             ),
           );
         },
+        ),
       ),
     );
   }

@@ -5,16 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/admin_crystal_widgets.dart';
@@ -86,6 +87,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
+        final tokens = ArmSphereThemeTokens.of(sheetCtx);
         return CrystalModalSheet(
           title: 'IMMUTABLE AUDIT RECORD',
           subtitle: '$actionType • Actor: $actorId',
@@ -96,6 +98,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
             children: [
               if (isMatchOverride && payloadMap.isNotEmpty) ...[
                 _buildMatchOverrideAuditDetailCard(
+                  tokens: tokens,
                   payload: payloadMap,
                   actorId: actorId,
                   createdAt: createdAt,
@@ -107,41 +110,41 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildHashRow('TIMESTAMP', createdAt),
+                    _buildHashRow(tokens, 'TIMESTAMP', createdAt),
                     const SizedBox(height: 8),
-                    _buildHashRow('TARGET ENTITY', targetId),
+                    _buildHashRow(tokens, 'TARGET ENTITY', targetId),
                     const SizedBox(height: 8),
-                    _buildHashRow('PREVIOUS SHA-256', prevHash),
+                    _buildHashRow(tokens, 'PREVIOUS SHA-256', prevHash),
                     const SizedBox(height: 8),
-                    _buildHashRow('CURRENT SHA-256', currHash),
+                    _buildHashRow(tokens, 'CURRENT SHA-256', currHash),
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'CRYPTOGRAPHIC EVENT PAYLOAD',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.8,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
               ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.transparent,
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                  border: Border.all(color: tokens.cardBorder, width: 1.0),
                 ),
                 child: SelectableText(
                   prettyMetadata,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 11.5,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                     height: 1.4,
                   ),
                 ),
@@ -154,6 +157,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
   }
 
   Widget _buildMatchOverrideAuditDetailCard({
+    required ArmSphereThemeTokens tokens,
     required Map<String, dynamic> payload,
     required String actorId,
     required String createdAt,
@@ -192,10 +196,10 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.overlayG6Surface,
+        color: tokens.denseCardSurface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+          color: tokens.combatCrimson.withValues(alpha: 0.45),
           width: 1.0,
         ),
       ),
@@ -207,19 +211,19 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                  color: tokens.combatCrimson.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(5),
                   border: Border.all(
-                    color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                    color: tokens.combatCrimson.withValues(alpha: 0.45),
                   ),
                 ),
-                child: const Text(
+                child: Text(
                   'MATCH_OVERRIDE',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 9.5,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFFE23B3B),
+                    color: tokens.combatCrimson,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -230,11 +234,11 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                   'Referee: $refereeName',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                   ),
                 ),
               ),
@@ -243,30 +247,30 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
           const SizedBox(height: 8),
           Text(
             '$challengerName vs $opponentName • $arm ARM',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 13.5,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPure,
+              color: tokens.textPure,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             '$prevScore ($prevWinner)  →  $newScore ($newWinner)',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: Color(0xFFF8FAFC),
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: tokens.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: 4),
           Text(
             '$eloSummary • $createdAt',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: Color(0xFF94A3B8),
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: tokens.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           if (overrideReason.isNotEmpty) ...[
@@ -275,19 +279,19 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: const Color(0x5904060B),
+                color: tokens.recessedSurface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: AppTheme.overlayG6Border,
+                  color: tokens.cardBorder,
                   width: 1.0,
                 ),
               ),
               child: Text(
                 '"$overrideReason"',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontStyle: FontStyle.italic,
-                  color: Color(0xFFCBD5E1),
+                  color: tokens.textSecondary,
                   height: 1.35,
                 ),
               ),
@@ -298,28 +302,28 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
     );
   }
 
-  Widget _buildHashRow(String label, String value) {
+  Widget _buildHashRow(ArmSphereThemeTokens tokens, String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 10,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.7,
-            color: AppTheme.goldPrimary,
+            color: tokens.primaryAccent,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 12,
-            color: AppTheme.textPure,
-            fontFeatures: [FontFeature.tabularFigures()],
+            color: tokens.textPure,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -364,354 +368,338 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
         (eventsAsync.valueOrNull?.length ?? 0);
     final String? failureReason = report?.failureReason;
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.passportSanctum,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
+          // 1. Compact Transparent Top Header with Settings Quick Button
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AdminAuthorityHeader(
+              title: 'Official Dossier',
+              subtitle:
+                  'Federation credential passport, persona switcher, and SHA-256 ledger',
+              activeRole: activeRole,
+              jurisdiction: jurisdiction,
+              onRefresh: () => _refreshLedger(auditFilter),
+              trailingAction: CrystalIconPillButton(
+                icon: Icons.settings_rounded,
+                tooltip: 'Settings Hub',
+                iconColor: tokens.textSecondary,
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  context.push('/settings');
+                },
+              ),
+            ),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Compact 48px Transparent Top Header with Settings Quick Button
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdminAuthorityHeader(
-                    title: 'Official Dossier & Audit',
-                    subtitle:
-                        'Federation credential passport, persona switcher, and SHA-256 ledger',
-                    activeRole: activeRole,
-                    jurisdiction: jurisdiction,
-                    onRefresh: () => _refreshLedger(auditFilter),
-                    trailingAction: IconButton(
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        context.push('/settings');
-                      },
-                      tooltip: 'Settings Hub',
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0x4704060B),
-                        side: const BorderSide(
-                          color: Color(0x38FFFFFF),
-                          width: 1.0,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(
-                        Icons.settings_rounded,
-                        size: 18,
-                        color: AppTheme.textPure,
-                      ),
-                    ),
+          const SizedBox(height: 4),
+          // 2. Expanded Scrollable Body with Top & Bottom 3D Vapor-Dissolve
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: () async => _refreshLedger(auditFilter),
+                child: ListView(
+                  key: const PageStorageKey<String>('admin_tab_dossier'),
+                  controller: MainShellScope.scrollControllerForTab(context, 4),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    listBottomPadding,
                   ),
-                ),
-                const SizedBox(height: 8),
-                // 2. Expanded Scrollable Body with Top & Bottom 3D Vapor-Dissolve
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.goldPrimary,
-                      backgroundColor: AppTheme.cardSurface,
-                      onRefresh: () async => _refreshLedger(auditFilter),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          66,
-                        ),
+                  children: [
+                    // Official Federation Credential Card
+                    ElevatedActionCard(
+                      padding: const EdgeInsets.all(16),
+                      borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
+                      watermark: ForgedWatermarkType.adminOctagonShield,
+                      slashVariant: CrystalSlashVariant.crossedCard(
+                        accentColor: tokens.primaryAccent,
+                        watermark: ForgedWatermarkType.adminOctagonShield,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Official Federation Credential Card
-                          ElevatedActionCard(
-                            padding: const EdgeInsets.all(16),
-                            borderColor: const Color(0x73D4AF37),
-                            watermark: ForgedWatermarkType.adminOctagonShield,
-                            slashVariant: const CrystalSlashVariant.crossedCard(
-                              accentColor: AppTheme.goldPrimary,
-                              watermark: ForgedWatermarkType.adminOctagonShield,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 52,
-                                      height: 52,
-                                      decoration: BoxDecoration(
-                                        color: Colors.transparent,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: const Color(0x73D4AF37),
-                                          width: 1.0,
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        AdminPermissions.roleIcon(activeRole),
-                                        color: AppTheme.goldPrimary,
-                                        size: 26,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            displayName,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 17,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppTheme.textPure,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            email,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            AdminPermissions.formatRoleName(
-                                              activeRole,
-                                            ),
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppTheme.goldPrimary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const StatusChip.success(label: 'VERIFIED'),
-                                  ],
+                          Row(
+                            children: [
+                              Container(
+                                width: 52,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: tokens.recessedSurface,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                    width: 1.0,
+                                  ),
                                 ),
-                                const SizedBox(height: 14),
-                                Column(
+                                child: Icon(
+                                  AdminPermissions.roleIcon(activeRole),
+                                  color: tokens.primaryAccent,
+                                  size: 26,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
                                   crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
+                                      CrossAxisAlignment.start,
                                   children: [
-                                    CrystalActionButton(
-                                      key: const ValueKey(
-                                        'admin_dossier_switch_persona_btn',
-                                      ),
-                                      label: 'SWITCH ROLE',
-                                      icon: Icons.swap_horiz_rounded,
-                                      fullWidth: true,
-                                      accentColor: AppTheme.goldPrimary,
-                                      onTap: () =>
-                                          context.push('/settings/roles'),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    CrystalActionButton(
-                                      label: 'SETTINGS',
-                                      icon: Icons.tune_rounded,
-                                      fullWidth: true,
-                                      isPrimary: false,
-                                      onTap: () => context.push('/settings'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-
-                          // 3. Cryptographic SHA-256 Audit Chain Verifier
-                          if (canVerifyChain) ...[
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Expanded(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      'CRYPTOGRAPHIC SHA-256 AUDIT',
-                                      maxLines: 1,
+                                    Text(
+                                      displayName,
                                       style: TextStyle(
                                         fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.7,
-                                        color: AppTheme.goldPrimary,
-                                        shadows: AppTheme.crystalTextShadows,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w700,
+                                        color: tokens.textPure,
                                       ),
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                CrystalHeaderActionPill(
-                                  label: 'VERIFY CHAIN',
-                                  icon: Icons.verified_user_rounded,
-                                  accentColor: isChainValid
-                                      ? AppTheme.success
-                                      : AppTheme.crimson,
-                                  onTap: () {
-                                    ref.invalidate(adminFullAuditReportProvider);
-                                    ref.invalidate(
-                                      adminAuditVerificationProvider,
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: Text(
-                                          isChainValid
-                                              ? 'SHA-256 Audit Chain Verified: Client & Server Recomputations Match'
-                                              : 'WARNING: Cryptographic Tampering Detected: ${failureReason ?? "Block signature mismatch"}',
-                                        ),
-                                        backgroundColor: isChainValid
-                                            ? AppTheme.success
-                                            : AppTheme.error,
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      email,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: tokens.textSecondary,
                                       ),
-                                    );
-                                  },
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      AdminPermissions.formatRoleName(
+                                        activeRole,
+                                      ),
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: tokens.primaryAccent,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                              const StatusChip.success(label: 'VERIFIED'),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.stretch,
+                            children: [
+                              CrystalActionButton(
+                                key: const ValueKey(
+                                  'admin_dossier_switch_persona_btn',
+                                ),
+                                label: 'SWITCH ROLE',
+                                icon: Icons.swap_horiz_rounded,
+                                fullWidth: true,
+                                accentColor: tokens.primaryAccent,
+                                onTap: () =>
+                                    context.push('/settings/roles'),
+                              ),
+                              const SizedBox(height: 10),
+                              CrystalActionButton(
+                                label: 'SETTINGS',
+                                icon: Icons.tune_rounded,
+                                fullWidth: true,
+                                isPrimary: false,
+                                onTap: () => context.push('/settings'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+
+                    // 3. Cryptographic SHA-256 Audit Chain Verifier
+                    if (canVerifyChain) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'CRYPTOGRAPHIC SHA-256 AUDIT',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.7,
+                                  color: tokens.primaryAccent,
+                                  shadows: tokens.adaptiveTextShadows,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 10),
-                            ElevatedActionCard(
-                              padding: const EdgeInsets.all(14),
-                              watermark: ForgedWatermarkType.adminOctagonShield,
-                              slashVariant:
-                                  const CrystalSlashVariant.crossedCard(
-                                    watermark:
-                                        ForgedWatermarkType.adminOctagonShield,
+                          ),
+                          const SizedBox(width: 8),
+                          CrystalHeaderActionPill(
+                            label: 'VERIFY CHAIN',
+                            icon: Icons.verified_user_rounded,
+                            accentColor: isChainValid
+                                ? tokens.semanticEmerald
+                                : tokens.combatCrimson,
+                            onTap: () {
+                              ref.invalidate(adminFullAuditReportProvider);
+                              ref.invalidate(
+                                adminAuditVerificationProvider,
+                              );
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                CrystalSnackBar(
+                                  content: Text(
+                                    isChainValid
+                                        ? 'SHA-256 Audit Chain Verified: Client & Server Recomputations Match'
+                                        : 'WARNING: Cryptographic Tampering Detected: ${failureReason ?? "Block signature mismatch"}',
                                   ),
-                              borderColor: isChainValid
-                                  ? AppTheme.success.withValues(alpha: 0.45)
-                                  : AppTheme.crimson.withValues(alpha: 0.65),
-                              child: Row(
+                                  backgroundColor: isChainValid
+                                      ? tokens.semanticEmerald
+                                      : tokens.combatCrimson,
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ElevatedActionCard(
+                        padding: const EdgeInsets.all(14),
+                        watermark: ForgedWatermarkType.adminOctagonShield,
+                        slashVariant:
+                            const CrystalSlashVariant.crossedCard(
+                              watermark:
+                                  ForgedWatermarkType.adminOctagonShield,
+                            ),
+                        borderColor: isChainValid
+                            ? tokens.semanticEmerald.withValues(alpha: 0.45)
+                            : tokens.combatCrimson.withValues(alpha: 0.65),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: tokens.recessedSurface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isChainValid
+                                      ? tokens.semanticEmerald.withValues(alpha: 0.40)
+                                      : tokens.combatCrimson.withValues(alpha: 0.50),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: Icon(
+                                isChainValid
+                                    ? Icons.enhanced_encryption_rounded
+                                    : Icons.gpp_bad_rounded,
+                                color: isChainValid
+                                    ? tokens.semanticEmerald
+                                    : tokens.combatCrimson,
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: Colors.transparent,
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: isChainValid
-                                            ? const Color(0x6610B981)
-                                            : const Color(0x80E23B3B),
-                                        width: 1.0,
-                                      ),
-                                    ),
-                                    child: Icon(
-                                      isChainValid
-                                          ? Icons.enhanced_encryption_rounded
-                                          : Icons.gpp_bad_rounded,
-                                      color: isChainValid
-                                          ? AppTheme.success
-                                          : AppTheme.crimson,
-                                      size: 22,
+                                  Text(
+                                    isChainValid
+                                        ? 'SHA-256 Hash Chain Integrity: VALID'
+                                        : 'SHA-256 Hash Chain Integrity: TAMPERED',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: tokens.textPure,
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          isChainValid
-                                              ? 'SHA-256 Hash Chain Integrity: VALID'
-                                              : 'SHA-256 Hash Chain Integrity: TAMPERED',
-                                          style: const TextStyle(
-                                            fontFamily: AppTheme.fontDisplay,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppTheme.textPure,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          isChainValid
-                                              ? 'Contiguous client & server cryptographic links verified ($checkedCount blocks checked).'
-                                              : 'Tampered block detected! ${failureReason ?? "Hash signature invalid"}',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: isChainValid
-                                                ? AppTheme.textSecondary
-                                                : AppTheme.crimson,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isChainValid
+                                        ? 'Contiguous client & server cryptographic links verified ($checkedCount blocks checked).'
+                                        : 'Tampered block detected! ${failureReason ?? "Hash signature invalid"}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isChainValid
+                                          ? tokens.textSecondary
+                                          : tokens.combatCrimson,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
                                       ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 14),
-
-                            AdminCrystalSearchBar(
-                              controller: _actorSearchCtrl,
-                              hintText: 'Filter audit log by Actor ID...',
-                              onChanged: (v) => setState(() => _actorSearch = v),
-                              onClear: () {
-                                _actorSearchCtrl.clear();
-                                setState(() => _actorSearch = '');
-                              },
-                              filterOptions: const [
-                                '',
-                                'ATHLETE_REVIEW',
-                                'MATCH_OVERRIDE',
-                                'DISPUTE_RESOLVED',
-                                'ROLE_GRANTED',
-                                'ATHLETE_SUSPENDED',
-                              ],
-                              selectedFilter: _selectedActionFilter,
-                              onFilterSelected: (f) =>
-                                  setState(() => _selectedActionFilter = f),
-                            ),
-                            const SizedBox(height: 14),
-
-                            _buildAuditEventsList(eventsAsync),
-                          ] else
-                            const ElevatedActionCard(
-                              padding: EdgeInsets.all(16),
-                              watermark: ForgedWatermarkType.adminOctagonShield,
-                              slashVariant: CrystalSlashVariant.crossedCard(
-                                watermark:
-                                    ForgedWatermarkType.adminOctagonShield,
-                              ),
-                              child: Text(
-                                'Cryptographic SHA-256 Audit Ledger inspection is reserved for System Admin, National Director, and Compliance Officer roles.',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppTheme.textSecondary,
-                                ),
-                              ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
+                      const SizedBox(height: 14),
+
+                      AdminCrystalSearchBar(
+                        controller: _actorSearchCtrl,
+                        hintText: 'Filter audit log by Actor ID...',
+                        onChanged: (v) => setState(() => _actorSearch = v),
+                        onClear: () {
+                          _actorSearchCtrl.clear();
+                          setState(() => _actorSearch = '');
+                        },
+                        filterOptions: const [
+                          '',
+                          'ATHLETE_REVIEW',
+                          'MATCH_OVERRIDE',
+                          'DISPUTE_RESOLVED',
+                          'ROLE_GRANTED',
+                          'ATHLETE_SUSPENDED',
+                        ],
+                        selectedFilter: _selectedActionFilter,
+                        onFilterSelected: (f) =>
+                            setState(() => _selectedActionFilter = f),
+                      ),
+                      const SizedBox(height: 14),
+
+                      _buildAuditEventsList(tokens, eventsAsync),
+                    ] else
+                      ElevatedActionCard(
+                        padding: const EdgeInsets.all(16),
+                        watermark: ForgedWatermarkType.adminOctagonShield,
+                        slashVariant: const CrystalSlashVariant.crossedCard(
+                          watermark:
+                              ForgedWatermarkType.adminOctagonShield,
+                        ),
+                        child: Text(
+                          'Cryptographic SHA-256 Audit Ledger inspection is reserved for System Admin, National Director, and Compliance Officer roles.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -752,15 +740,16 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
   }
 
   Widget _buildAuditEventsList(
+    ArmSphereThemeTokens tokens,
     AsyncValue<List<Map<String, dynamic>>> eventsAsync,
   ) {
     final events = eventsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
 
     if (eventsAsync.isLoading && events.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
         child: Center(
-          child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+          child: CircularProgressIndicator(color: tokens.primaryAccent),
         ),
       );
     }
@@ -815,6 +804,7 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
             child: GestureDetector(
               onTap: () => _openAuditEventSheet(ev),
               child: _buildMatchOverrideAuditDetailCard(
+                tokens: tokens,
                 payload: payloadMap,
                 actorId: shortActor,
                 createdAt: ev['createdAt']?.toString() ?? 'Recorded',
@@ -834,16 +824,16 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: const Color(0x73D4AF37),
+                      color: tokens.primaryAccent.withValues(alpha: 0.45),
                       width: 1.0,
                     ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.fingerprint_rounded,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     size: 19,
                   ),
                 ),
@@ -856,11 +846,11 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                         readableTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -868,12 +858,12 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                         children: [
                           Text(
                             categoryCode,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 10.5,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.4,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                             ),
                           ),
                           Expanded(
@@ -881,10 +871,10 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                               ' • Actor: $shortActor • #$shortHash',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: AppTheme.textSecondary,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: tokens.textSecondary,
+                                fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
                           ),
@@ -893,9 +883,9 @@ class _AdminDossierScreenState extends ConsumerState<AdminDossierScreen> {
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppTheme.textMuted,
+                  color: tokens.textMuted,
                   size: 18,
                 ),
               ],

@@ -617,7 +617,7 @@ class _SpecSlider extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                border: Border.all(color: const Color(0x73D4AF37)),
+                border: Border.all(color: const Color(0x73D4AF5A)),
               ),
               child: Text(
                 '${value.toStringAsFixed(decimals)} $suffix',

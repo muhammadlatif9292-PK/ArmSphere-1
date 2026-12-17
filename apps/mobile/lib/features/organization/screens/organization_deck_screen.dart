@@ -33,79 +33,82 @@ class _OrganizationDeckScreenState
     HapticFeedback.mediumImpact();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppTheme.obsidianGlassHeader,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.45),
-            width: 1.2,
-          ),
-        ),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              color: AppTheme.goldPrimary,
-              size: 20,
+      builder: (dialogContext) {
+        final dTokens = ArmSphereThemeTokens.of(dialogContext);
+        return AlertDialog(
+          backgroundColor: dTokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: dTokens.primaryAccent.withValues(alpha: 0.45),
+              width: 1.2,
             ),
-            SizedBox(width: 10),
-            Expanded(
+          ),
+          title: Row(
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                color: dTokens.primaryAccent,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'LOCK WORKSTATION',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.1,
+                    color: dTokens.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Exit Organization Deck? This will lock the workstation.',
+            style: TextStyle(
+              fontFamily: AppTheme.fontBody,
+              fontSize: 14,
+              height: 1.45,
+              color: dTokens.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
               child: Text(
-                'LOCK WORKSTATION',
+                'CANCEL',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
-                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: dTokens.textSecondary,
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: dTokens.combatCrimson,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              icon: const Icon(Icons.logout_rounded, size: 16),
+              label: const Text(
+                'LOCK & EXIT',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: 1.1,
-                  color: AppTheme.textPrimary,
+                  fontSize: 12.5,
                 ),
               ),
             ),
           ],
-        ),
-        content: const Text(
-          'Exit Organization Deck? This will lock the workstation.',
-          style: TextStyle(
-            fontFamily: AppTheme.fontBody,
-            fontSize: 14,
-            height: 1.45,
-            color: AppTheme.textSecondary,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(
-              'CANCEL',
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textSecondary,
-              ),
-            ),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.crimson,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            icon: const Icon(Icons.logout_rounded, size: 16),
-            label: const Text(
-              'LOCK & EXIT',
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontWeight: FontWeight.w900,
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
 
     if (confirmed == true) {
@@ -129,8 +132,9 @@ class _OrganizationDeckScreenState
       session.province,
     ]);
 
+    final tokens = ArmSphereThemeTokens.of(context);
     return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+      backgroundColor: tokens.canvas,
       // Single-owner keyboard resize: embedded TournamentOperatorDashboardScreen's
       // inner Scaffold owns resizeToAvoidBottomInset: true, preventing double-inset black voids.
       resizeToAvoidBottomInset: false,
@@ -174,21 +178,22 @@ class _OrganizationDeckScreenState
     String orgId,
     String jurisdiction,
   ) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final topPadding = MediaQuery.paddingOf(context).top;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(16, topPadding + 6, 12, 10),
+      padding: EdgeInsets.fromLTRB(16, topPadding + 2, 12, 6),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassHeader,
+        color: tokens.appBarSurface,
         border: Border(
           bottom: BorderSide(
-            color: AppTheme.goldPrimary.withValues(alpha: 0.25),
+            color: tokens.primaryAccent.withValues(alpha: 0.25),
             width: 1.0,
           ),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
+            color: Colors.black.withValues(alpha: tokens.isLight ? 0.10 : 0.40),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -196,22 +201,22 @@ class _OrganizationDeckScreenState
       ),
       child: Row(
         children: [
-          // Compact Organization Emblem (34x34)
+          // Compact Organization Emblem (32x32)
           Container(
-            width: 34,
-            height: 34,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.denseCardSurface,
               border: Border.all(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.75),
+                color: tokens.primaryAccent.withValues(alpha: 0.75),
                 width: 1.2,
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.account_balance_rounded,
-              color: AppTheme.goldPrimary,
-              size: 17,
+              color: tokens.primaryAccent,
+              size: 16,
             ),
           ),
           const SizedBox(width: 10),
@@ -226,21 +231,21 @@ class _OrganizationDeckScreenState
                   orgName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.2,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.verified_rounded,
                       size: 11,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                     const SizedBox(width: 4),
                     Expanded(
@@ -254,7 +259,7 @@ class _OrganizationDeckScreenState
                           fontFamily: AppTheme.fontBody,
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
-                          color: AppTheme.textSecondary.withValues(alpha: 0.85),
+                          color: tokens.textSecondary.withValues(alpha: 0.85),
                         ),
                       ),
                     ),
@@ -273,9 +278,9 @@ class _OrganizationDeckScreenState
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             style: IconButton.styleFrom(
-              backgroundColor: AppTheme.goldPrimary.withValues(alpha: 0.14),
+              backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
               side: BorderSide(
-                color: AppTheme.goldPrimary.withValues(alpha: 0.55),
+                color: tokens.primaryAccent.withValues(alpha: 0.55),
                 width: 0.9,
               ),
               shape: RoundedRectangleBorder(
@@ -286,9 +291,9 @@ class _OrganizationDeckScreenState
               HapticFeedback.selectionClick();
               context.push('/organization/certifications');
             },
-            icon: const Icon(
+            icon: Icon(
               Icons.verified_user_rounded,
-              color: AppTheme.goldPrimary,
+              color: tokens.primaryAccent,
               size: 17,
             ),
           ),
@@ -302,9 +307,9 @@ class _OrganizationDeckScreenState
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             style: IconButton.styleFrom(
-              backgroundColor: AppTheme.obsidianGlassCard,
+              backgroundColor: tokens.denseCardSurface,
               side: BorderSide(
-                color: AppTheme.emerald.withValues(alpha: 0.4),
+                color: tokens.semanticEmerald.withValues(alpha: 0.4),
                 width: 0.9,
               ),
               shape: RoundedRectangleBorder(
@@ -322,9 +327,9 @@ class _OrganizationDeckScreenState
                 'Synced federation tournament desk.',
               );
             },
-            icon: const Icon(
+            icon: Icon(
               Icons.sync_rounded,
-              color: AppTheme.emerald,
+              color: tokens.semanticEmerald,
               size: 17,
             ),
           ),
@@ -338,9 +343,9 @@ class _OrganizationDeckScreenState
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             style: IconButton.styleFrom(
-              backgroundColor: const Color(0x22EF4444),
+              backgroundColor: tokens.combatCrimson.withValues(alpha: 0.13),
               side: BorderSide(
-                color: AppTheme.crimson.withValues(alpha: 0.5),
+                color: tokens.combatCrimson.withValues(alpha: 0.5),
                 width: 0.9,
               ),
               shape: RoundedRectangleBorder(
@@ -348,9 +353,9 @@ class _OrganizationDeckScreenState
               ),
             ),
             onPressed: () => _confirmExitWorkstation(context),
-            icon: const Icon(
+            icon: Icon(
               Icons.lock_outline_rounded,
-              color: AppTheme.crimson,
+              color: tokens.combatCrimson,
               size: 16,
             ),
           ),

@@ -311,10 +311,10 @@ class _ChampionshipGoldCardState extends State<ChampionshipGoldCard>
               begin: const Alignment(-1.0, -1.0),
               end: const Alignment(1.0, 1.0),
               colors: const [
-                Color(0xFFD4AF37), // Pure Championship Gold
-                Color(0xFFFFF3B0), // Gold Luster Sheen
+                Color(0xFFD4AF5A), // Pure Championship Gold
+                Color(0xFFF2CE7E), // Champagne Gold Luster Sheen
                 Color(0xFFAA7C11), // Deep Milled Bronze Gold
-                Color(0xFFD4AF37),
+                Color(0xFFD4AF5A),
               ],
               stops: [
                 (val - 0.3).clamp(0.0, 1.0),
@@ -347,7 +347,7 @@ class _ChampionshipGoldCardState extends State<ChampionshipGoldCard>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: const RadialGradient(
-                      colors: [Color(0xFFFFF3B0), Color(0xFFD4AF37)],
+                      colors: [Color(0xFFF2CE7E), Color(0xFFD4AF5A)],
                     ),
                     boxShadow: [
                       BoxShadow(

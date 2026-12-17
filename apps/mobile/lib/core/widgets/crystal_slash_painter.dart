@@ -723,12 +723,9 @@ class StageScrollContrastVeil extends StatelessWidget {
 
 /// 3D Vapor Dissolve scroll edge wrapper.
 ///
-/// Uses matched Top & Bottom smooth 3D Vapor-Dissolve stops:
-/// - `stops: const [0.0, 0.015, 0.965, 1.0]`
-/// - `colors: const [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)]`
-/// Keeping 95% (`0.015` to `0.965`) of the scroll viewport at 100% full brightness (`0xFFFFFFFF`),
-/// and calibrating the bottom boundary to dissolve right at the top rim of the
-/// floating Bottom Navigation Pill with zero blank gap.
+/// Applies a crisp edge vapor-dissolve on vertical scrollables (`stops: [0.0, 0.012, 0.986, 1.0]`)
+/// so scrolled content remains 100% opaque right down until ~8-10dp above the
+/// floating dock top rim and stops cleanly at the header bottom border.
 class CrystalVaporDissolve extends StatelessWidget {
   final Widget child;
   final bool enabled;
@@ -765,7 +762,7 @@ class CrystalVaporDissolve extends StatelessWidget {
           return const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: <double>[0.0, 0.02, 0.955, 1.0],
+            stops: <double>[0.0, 0.012, 0.986, 1.0],
             colors: <Color>[
               Color(0x00FFFFFF),
               Color(0xFFFFFFFF),

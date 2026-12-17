@@ -454,9 +454,14 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final currentRoundNumber = (_scoreRed + _scoreWhite + 1).clamp(1, _formatRounds);
     final decidedInRound = (_scoreRed + _scoreWhite).clamp(1, _formatRounds);
+    final cornerRedColor = tokens.combatCrimson;
+    final cornerWhiteColor =
+        tokens.isLight ? tokens.textPrimary : AppTheme.cornerWhiteAccent;
+    final strapAccent = tokens.combatSteelBlue;
 
     return Listener(
       onPointerDown: (_) => _activePointers++,
@@ -469,7 +474,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
             border: Border.all(
-              color: _isFoulFlashing ? const Color(0xFFEF4444) : Colors.transparent,
+              color: _isFoulFlashing ? tokens.combatCrimson : Colors.transparent,
               width: _isFoulFlashing ? 3.5 : 0.0,
             ),
           ),
@@ -485,9 +490,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0x4704060B),
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                  border: Border.all(color: tokens.cardBorder, width: 1.0),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -510,7 +515,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.6,
                               fontFeatures: const [FontFeature.tabularFigures()],
-                              color: _isMatchDecided ? AppTheme.success : AppTheme.goldPrimary,
+                              color: _isMatchDecided
+                                  ? tokens.semanticEmerald
+                                  : tokens.primaryAccent,
                             ),
                           ),
                         ),
@@ -518,13 +525,13 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           const SizedBox(width: 8),
                           Text(
                             'FIRST TO $_targetWins',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.5,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                              color: AppTheme.textSecondary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -561,9 +568,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.elevatedSurface,
+                  color: tokens.cardSurface,
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(color: AppTheme.border, width: 1.0),
+                  border: Border.all(color: tokens.cardBorder, width: 1.0),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -577,17 +584,17 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: AppTheme.secondaryAccent.withValues(alpha: 0.2),
+                              color: strapAccent.withValues(alpha: 0.18),
                               borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                              border: Border.all(color: AppTheme.secondaryAccent, width: 1.0),
+                              border: Border.all(color: strapAccent, width: 1.0),
                             ),
-                            child: const Text(
+                            child: Text(
                               'IN STRAPS',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 9.5,
-                                color: AppTheme.secondaryAccent,
+                                color: strapAccent,
                               ),
                             ),
                           ),
@@ -607,11 +614,11 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: _timerRunning
-                                ? AppTheme.info.withValues(alpha: 0.15)
-                                : AppTheme.cardSurface,
+                                ? strapAccent.withValues(alpha: 0.15)
+                                : tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                             border: Border.all(
-                              color: _timerRunning ? AppTheme.info : AppTheme.border,
+                              color: _timerRunning ? strapAccent : tokens.cardBorder,
                               width: 1.0,
                             ),
                           ),
@@ -620,7 +627,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                               Icon(
                                 _timerRunning ? Icons.pause : Icons.play_arrow,
                                 size: 14,
-                                color: _timerRunning ? AppTheme.info : AppTheme.textSecondary,
+                                color: _timerRunning ? strapAccent : tokens.textSecondary,
                               ),
                               const SizedBox(width: 4),
                               Text(
@@ -630,7 +637,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
                                   fontFeatures: const [FontFeature.tabularFigures()],
-                                  color: _timerRunning ? AppTheme.info : AppTheme.textPrimary,
+                                  color: _timerRunning ? strapAccent : tokens.textPrimary,
                                 ),
                               ),
                             ],
@@ -650,13 +657,13 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                         icon: Icon(
                           Icons.link,
                           size: 13,
-                          color: _inStraps ? AppTheme.secondaryAccent : AppTheme.textSecondary,
+                          color: _inStraps ? strapAccent : tokens.textSecondary,
                         ),
                         label: Text(
                           _inStraps ? 'Release' : 'Straps',
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: _inStraps ? AppTheme.secondaryAccent : AppTheme.textSecondary,
+                            color: _inStraps ? strapAccent : tokens.textSecondary,
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
@@ -664,7 +671,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           side: BorderSide(
-                            color: _inStraps ? AppTheme.secondaryAccent : AppTheme.border,
+                            color: _inStraps ? strapAccent : tokens.cardBorder,
                           ),
                         ),
                       ),
@@ -681,7 +688,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
               if (_isMatchDecided) ...[
                 ElevatedActionCard(
                   padding: const EdgeInsets.all(AppTheme.space16),
-                  borderColor: AppTheme.goldPrimary,
+                  borderColor: tokens.primaryAccent,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -690,13 +697,13 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0x26D4AF37),
+                              color: tokens.primaryAccent.withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: AppTheme.goldPrimary, width: 1.0),
+                              border: Border.all(color: tokens.primaryAccent, width: 1.0),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.emoji_events_rounded,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               size: 24,
                             ),
                           ),
@@ -707,23 +714,23 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                               children: [
                                 Text(
                                   '${(_matchWinner ?? 'WINNER').toUpperCase()} WINS BOUT!',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   'MATCH DECIDED: ${(_matchWinner ?? 'WINNER').toUpperCase()} WINS ($_scoreRed - $_scoreWhite)',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPure,
-                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    color: tokens.textPure,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
                                 const SizedBox(height: 3),
@@ -731,12 +738,12 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                                   _formatRounds >= 99
                                       ? 'Final Score: $_scoreRed — $_scoreWhite • Supermatch Custom (${_scoreRed + _scoreWhite} Rounds)'
                                       : 'Final Score: $_scoreRed — $_scoreWhite • Decided in Round $decidedInRound (Best of $_formatRounds)',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontBody,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                    color: AppTheme.textPrimary,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                    color: tokens.textPrimary,
                                   ),
                                 ),
                               ],
@@ -748,8 +755,8 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       ElevatedButton.icon(
                         onPressed: _notifyMatchFinished,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.success,
-                          foregroundColor: Colors.white,
+                          backgroundColor: tokens.semanticEmerald,
+                          foregroundColor: tokens.isLight ? Colors.white : Colors.black,
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
                         icon: const Icon(Icons.verified_rounded, size: 18),
@@ -767,8 +774,8 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       OutlinedButton.icon(
                         onPressed: _undoLastPoint,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.textSecondary,
-                          side: const BorderSide(color: Color(0x4DFFFFFF)),
+                          foregroundColor: tokens.textSecondary,
+                          side: BorderSide(color: tokens.cardBorder),
                           padding: const EdgeInsets.symmetric(vertical: 8),
                         ),
                         icon: const Icon(Icons.undo_rounded, size: 16),
@@ -802,7 +809,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       score: _scoreRed,
                       fouls: _foulsRed,
                       warnings: _warningsRed,
-                      cornerColor: AppTheme.primaryAccent,
+                      cornerColor: cornerRedColor,
                       isFoulFlashing: _isFoulFlashing && _foulFlashSide == 'RED',
                       isMatchLocked: _isMatchDecided,
                       onAddPoint: () =>
@@ -828,7 +835,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       score: _scoreWhite,
                       fouls: _foulsWhite,
                       warnings: _warningsWhite,
-                      cornerColor: AppTheme.cornerWhiteAccent,
+                      cornerColor: cornerWhiteColor,
                       isFoulFlashing: _isFoulFlashing && _foulFlashSide == 'WHITE',
                       isMatchLocked: _isMatchDecided,
                       onAddPoint: () =>
@@ -847,7 +854,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
               ),
 
               const SizedBox(height: AppTheme.space10),
-              const Divider(height: 1, color: AppTheme.borderSubtle),
+              Divider(height: 1, color: tokens.cardBorder),
               const SizedBox(height: AppTheme.space8),
 
               // -------------------------------------------------------------------
@@ -859,9 +866,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   vertical: 2,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.cardSurface.withValues(alpha: 0.65),
+                  color: tokens.cardSurface,
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(color: AppTheme.cardBorder),
+                  border: Border.all(color: tokens.cardBorder),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -889,7 +896,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
-                          foregroundColor: AppTheme.goldPrimary,
+                          foregroundColor: tokens.primaryAccent,
                         ),
                         icon: const Icon(Icons.undo_rounded, size: 15),
                         label: const Text('Undo', style: TextStyle(fontSize: 11.5)),
@@ -907,130 +914,144 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                           HapticFeedback.selectionClick();
                           final confirm = await showDialog<bool>(
                             context: context,
-                            barrierColor: AppTheme.overlayG6Barrier,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: AppTheme.overlayG6Surface,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-                                side: const BorderSide(color: AppTheme.overlayG6Border),
-                              ),
-                              title: const Row(
-                                children: [
-                                  Icon(Icons.warning_amber_rounded, color: AppTheme.error, size: 22),
-                                  SizedBox(width: AppTheme.space8),
-                                  Text(
-                                    'Reset Score & Bout State?',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                      fontFamily: AppTheme.fontDisplay,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              content: SingleChildScrollView(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            barrierColor: tokens.scrimBase.withValues(alpha: 0.78),
+                            builder: (ctx) {
+                              final dialogTokens = ArmSphereThemeTokens.of(ctx);
+                              return AlertDialog(
+                                backgroundColor: dialogTokens.modalSurface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+                                  side: BorderSide(color: dialogTokens.cardBorder),
+                                ),
+                                title: Row(
                                   children: [
-                                    const Text(
-                                      'This action will clear all live scoring progress recorded for this bout:',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: AppTheme.textSecondary,
-                                        height: 1.4,
-                                      ),
+                                    Icon(
+                                      Icons.warning_amber_rounded,
+                                      color: dialogTokens.combatCrimson,
+                                      size: 22,
                                     ),
-                                    const SizedBox(height: AppTheme.space12),
-                                    Container(
-                                      padding: const EdgeInsets.all(AppTheme.space12),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.elevatedSurface,
-                                        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                                        border: Border.all(color: AppTheme.cardBorder),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            '• Current Score: Red $_scoreRed — White $_scoreWhite',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '• Fouls: Red $_foulsRed/2 — White $_foulsWhite/2',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            '• Warnings: Red $_warningsRed/2 — White $_warningsWhite/2',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                          if (_inStraps) ...[
-                                            const SizedBox(height: 2),
-                                            const Text(
-                                              '• In-Straps: Engaged (will disengage)',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                          if (_secondsElapsed > 0) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '• Match Clock: ${_secondsElapsed}s elapsed',
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: AppTheme.space12),
-                                    const Text(
-                                      'Score data cannot be recovered once reset. Keep existing scores if this was triggered accidentally.',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppTheme.textMuted,
-                                        height: 1.3,
+                                    const SizedBox(width: AppTheme.space8),
+                                    Expanded(
+                                      child: Text(
+                                        'Reset Score & Bout State?',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: AppTheme.fontDisplay,
+                                          color: dialogTokens.textPure,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(false),
-                                  child: const Text('Cancel (Keep Score)'),
+                                content: SingleChildScrollView(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'This action will clear all live scoring progress recorded for this bout:',
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: dialogTokens.textSecondary,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppTheme.space12),
+                                      Container(
+                                        padding: const EdgeInsets.all(AppTheme.space12),
+                                        decoration: BoxDecoration(
+                                          color: dialogTokens.recessedSurface,
+                                          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                                          border: Border.all(color: dialogTokens.cardBorder),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '• Current Score: Red $_scoreRed — White $_scoreWhite',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13,
+                                                color: dialogTokens.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              '• Fouls: Red $_foulsRed/2 — White $_foulsWhite/2',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: dialogTokens.textSecondary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '• Warnings: Red $_warningsRed/2 — White $_warningsWhite/2',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: dialogTokens.textSecondary,
+                                              ),
+                                            ),
+                                            if (_inStraps) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '• In-Straps: Engaged (will disengage)',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: dialogTokens.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                            if (_secondsElapsed > 0) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '• Match Clock: ${_secondsElapsed}s elapsed',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: dialogTokens.textSecondary,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppTheme.space12),
+                                      Text(
+                                        'Score data cannot be recovered once reset. Keep existing scores if this was triggered accidentally.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: dialogTokens.textMuted,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                FilledButton(
-                                  onPressed: () => Navigator.of(ctx).pop(true),
-                                  style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-                                  child: const Text('Reset Score'),
-                                ),
-                              ],
-                            ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(ctx).pop(false),
+                                    child: const Text('Cancel (Keep Score)'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.of(ctx).pop(true),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: dialogTokens.combatCrimson,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                    child: const Text('Reset Score'),
+                                  ),
+                                ],
+                              );
+                            },
                           );
                           if (confirm == true) _resetBout();
                         },
-                        icon: const Icon(Icons.refresh, size: 16, color: AppTheme.error),
-                        label: const Text(
+                        icon: Icon(Icons.refresh, size: 16, color: tokens.combatCrimson),
+                        label: Text(
                           'Reset Score',
                           style: TextStyle(
                             fontSize: 12,
-                            color: AppTheme.error,
+                            color: tokens.combatCrimson,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1062,6 +1083,7 @@ class _FormatSegmentChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isCustom = formatRounds >= 99;
     final target = (formatRounds ~/ 2) + 1;
     final topLabel = isCustom ? 'CUSTOM' : 'BEST OF $formatRounds';
@@ -1079,13 +1101,11 @@ class _FormatSegmentChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppTheme.primaryAccent.withValues(alpha: 0.18)
+                ? tokens.primaryAccent.withValues(alpha: 0.18)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             border: Border.all(
-              color: isSelected
-                  ? AppTheme.primaryAccent
-                  : const Color(0x2EFFFFFF),
+              color: isSelected ? tokens.primaryAccent : tokens.cardBorder,
               width: isSelected ? 1.3 : 1.0,
             ),
           ),
@@ -1101,7 +1121,7 @@ class _FormatSegmentChip extends StatelessWidget {
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 10.0,
                     fontWeight: FontWeight.w800,
-                    color: isSelected ? Colors.white : AppTheme.textSecondary,
+                    color: isSelected ? tokens.textPure : tokens.textSecondary,
                     letterSpacing: 0.3,
                   ),
                 ),
@@ -1116,7 +1136,7 @@ class _FormatSegmentChip extends StatelessWidget {
                     fontFamily: AppTheme.fontBody,
                     fontSize: 8.5,
                     fontWeight: FontWeight.w600,
-                    color: isSelected ? AppTheme.goldPrimary : AppTheme.textMuted,
+                    color: isSelected ? tokens.primaryAccent : tokens.textMuted,
                   ),
                 ),
               ),
@@ -1164,20 +1184,22 @@ class _CornerScoringCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final warningAccent = tokens.combatSteelBlue;
     return AnimatedContainer(
       duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 180),
       curve: Curves.easeOutQuad,
       decoration: BoxDecoration(
         color: isFoulFlashing
-            ? AppTheme.competitionCrimson.withValues(alpha: 0.15)
+            ? tokens.combatCrimson.withValues(alpha: 0.15)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
       ),
       child: ElevatedActionCard(
         padding: const EdgeInsets.all(AppTheme.space10),
         borderColor: isFoulFlashing
-            ? AppTheme.competitionCrimson
+            ? tokens.combatCrimson
             : cornerColor.withValues(alpha: 0.4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1187,11 +1209,11 @@ class _CornerScoringCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 3),
               decoration: BoxDecoration(
                 color: isFoulFlashing
-                    ? AppTheme.competitionCrimson.withValues(alpha: 0.25)
+                    ? tokens.combatCrimson.withValues(alpha: 0.25)
                     : cornerColor.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                 border: Border.all(
-                  color: isFoulFlashing ? AppTheme.competitionCrimson : cornerColor,
+                  color: isFoulFlashing ? tokens.combatCrimson : cornerColor,
                   width: 1.0,
                 ),
               ),
@@ -1202,7 +1224,7 @@ class _CornerScoringCard extends StatelessWidget {
                   fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.bold,
                   fontSize: 10.5,
-                  color: isFoulFlashing ? AppTheme.competitionCrimson : cornerColor,
+                  color: isFoulFlashing ? tokens.combatCrimson : cornerColor,
                   letterSpacing: 0.5,
                 ),
               ),
@@ -1214,11 +1236,11 @@ class _CornerScoringCard extends StatelessWidget {
             Text(
               athleteName,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontBody,
                 fontWeight: FontWeight.bold,
                 fontSize: 13,
-                color: AppTheme.textPrimary,
+                color: tokens.textPrimary,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1232,12 +1254,12 @@ class _CornerScoringCard extends StatelessWidget {
               child: Center(
                 child: Text(
                   '$score',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontWeight: FontWeight.w800,
                     fontSize: 42,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    color: AppTheme.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: tokens.textPrimary,
                     height: 1.0,
                   ),
                 ),
@@ -1257,11 +1279,11 @@ class _CornerScoringCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: fouls > 0
-                          ? AppTheme.primaryAccent.withValues(alpha: 0.2)
-                          : AppTheme.elevatedSurface,
+                          ? tokens.combatCrimson.withValues(alpha: 0.2)
+                          : tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                        color: fouls > 0 ? AppTheme.primaryAccent : AppTheme.border,
+                        color: fouls > 0 ? tokens.combatCrimson : tokens.cardBorder,
                         width: 1.0,
                       ),
                     ),
@@ -1272,7 +1294,7 @@ class _CornerScoringCard extends StatelessWidget {
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: fouls > 0 ? AppTheme.primaryAccent : AppTheme.textSecondary,
+                        color: fouls > 0 ? tokens.combatCrimson : tokens.textSecondary,
                       ),
                     ),
                   ),
@@ -1285,11 +1307,11 @@ class _CornerScoringCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
                       color: warnings > 0
-                          ? AppTheme.secondaryAccent.withValues(alpha: 0.2)
-                          : AppTheme.elevatedSurface,
+                          ? warningAccent.withValues(alpha: 0.2)
+                          : tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                        color: warnings > 0 ? AppTheme.secondaryAccent : AppTheme.border,
+                        color: warnings > 0 ? warningAccent : tokens.cardBorder,
                         width: 1.0,
                       ),
                     ),
@@ -1300,7 +1322,7 @@ class _CornerScoringCard extends StatelessWidget {
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: warnings > 0 ? AppTheme.secondaryAccent : AppTheme.textSecondary,
+                        color: warnings > 0 ? warningAccent : tokens.textSecondary,
                       ),
                     ),
                   ),
@@ -1323,9 +1345,13 @@ class _CornerScoringCard extends StatelessWidget {
                   onPressed: isMatchLocked ? null : onAddPoint,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: cornerColor,
-                    foregroundColor: AppTheme.voidBackground,
+                    foregroundColor: tokens.isLight
+                        ? Colors.white
+                        : (cornerColor == tokens.combatCrimson
+                            ? Colors.white
+                            : tokens.canvas),
                     disabledBackgroundColor: cornerColor.withValues(alpha: 0.2),
-                    disabledForegroundColor: AppTheme.textMuted,
+                    disabledForegroundColor: tokens.textMuted,
                     padding: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
@@ -1371,7 +1397,8 @@ class _CornerScoringCard extends StatelessWidget {
                         onPressed: isMatchLocked ? null : onDeductPoint,
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          side: const BorderSide(color: AppTheme.border),
+                          foregroundColor: tokens.textPrimary,
+                          side: BorderSide(color: tokens.cardBorder),
                         ),
                         child: const Text(
                           '-1',
@@ -1397,8 +1424,8 @@ class _CornerScoringCard extends StatelessWidget {
                         onLongPress: isMatchLocked ? null : onAddFoulDetails,
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          side: BorderSide(color: AppTheme.primaryAccent.withValues(alpha: 0.6)),
-                          foregroundColor: AppTheme.primaryAccent,
+                          side: BorderSide(color: tokens.combatCrimson.withValues(alpha: 0.6)),
+                          foregroundColor: tokens.combatCrimson,
                         ),
                         child: const Text(
                           'FOUL',
@@ -1425,8 +1452,8 @@ class _CornerScoringCard extends StatelessWidget {
                   onPressed: isMatchLocked ? null : onAddWarning,
                   style: OutlinedButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    side: BorderSide(color: AppTheme.secondaryAccent.withValues(alpha: 0.5)),
-                    foregroundColor: AppTheme.secondaryAccent,
+                    side: BorderSide(color: warningAccent.withValues(alpha: 0.55)),
+                    foregroundColor: warningAccent,
                   ),
                   child: const Text(
                     '+ WARNING',
@@ -1566,6 +1593,7 @@ class _PinHoldButtonState extends State<_PinHoldButton>
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     return GestureDetector(
       onTapDown: widget.isDisabled ? null : _onTapDown,
@@ -1599,10 +1627,10 @@ class _PinHoldButtonState extends State<_PinHoldButton>
                       ? Colors.white
                       : (_isHolding
                           ? widget.cornerColor.withValues(alpha: 0.25)
-                          : AppTheme.elevatedSurface),
+                          : tokens.recessedSurface),
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                   border: Border.all(
-                    color: _isHolding ? widget.cornerColor : AppTheme.border,
+                    color: _isHolding ? widget.cornerColor : tokens.cardBorder,
                     width: _isHolding ? 2.0 : 1.0,
                   ),
                   boxShadow: _isHolding
@@ -1641,10 +1669,10 @@ class _PinHoldButtonState extends State<_PinHoldButton>
                                     : (_isHolding ? Icons.lock_clock : Icons.touch_app)),
                             size: 16,
                             color: widget.isDisabled
-                                ? AppTheme.textMuted
+                                ? tokens.textMuted
                                 : (_isLocked
                                     ? Colors.black
-                                    : (_isHolding ? widget.cornerColor : AppTheme.textSecondary)),
+                                    : (_isHolding ? widget.cornerColor : tokens.textSecondary)),
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -1661,10 +1689,10 @@ class _PinHoldButtonState extends State<_PinHoldButton>
                               fontSize: 12,
                               fontFeatures: const [FontFeature.tabularFigures()],
                               color: widget.isDisabled
-                                  ? AppTheme.textMuted
+                                  ? tokens.textMuted
                                   : (_isLocked
                                       ? Colors.black
-                                      : (_isHolding ? AppTheme.textPrimary : AppTheme.textSecondary)),
+                                      : (_isHolding ? tokens.textPrimary : tokens.textSecondary)),
                               letterSpacing: 0.5,
                             ),
                           ),

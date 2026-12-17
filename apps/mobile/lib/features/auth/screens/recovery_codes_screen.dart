@@ -100,7 +100,7 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                       shape: BoxShape.circle,
                       color: Colors.transparent,
                       border: Border.all(
-                        color: const Color(0x73D4AF37),
+                        color: const Color(0x73D4AF5A),
                         width: 1.5,
                       ),
                       boxShadow: const [],
@@ -189,7 +189,7 @@ class _RecoveryCodesScreenState extends State<RecoveryCodesScreen> {
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: _isCopied ? const Color(0x6610B981) : const Color(0x73D4AF37),
+                      color: _isCopied ? const Color(0x6610B981) : const Color(0x73D4AF5A),
                       width: 1.2,
                     ),
                     boxShadow: const [],

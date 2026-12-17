@@ -6,7 +6,7 @@ import '../theme/app_theme.dart';
 /// Standardized Crystal Glassmorphic Modal Bottom Sheet Surface.
 ///
 /// Enforces:
-/// - Optical frosted glass (`BackdropFilter` sigma 24) with top specular rim highlight.
+/// - Theme-calibrated smoked crystal glass (`tokens.modalSurface`) with top specular rim highlight.
 /// - Declarative tap-away unfocus: tapping anywhere on the sheet background or section
 ///   headers immediately unfocuses active typing inputs and clears selection.
 /// - Interactive top grab-handle bar: tapping the top handle bar or close button
@@ -45,7 +45,7 @@ class CrystalModalSheet extends StatelessWidget {
     this.primaryActionKey,
     this.contentPadding = const EdgeInsets.fromLTRB(18, 12, 18, 18),
     this.maxHeightFactor = 0.88,
-    this.accentColor = AppTheme.goldPrimary,
+    this.accentColor = AppTheme.mythicGold,
     this.useObsidianGoldPrimary = true,
   });
 
@@ -56,7 +56,7 @@ class CrystalModalSheet extends StatelessWidget {
     required String title,
     String? subtitle,
     IconData? icon,
-    Color accentColor = AppTheme.goldPrimary,
+    Color accentColor = AppTheme.mythicGold,
     required WidgetBuilder builder,
     bool isScrollControlled = true,
     bool useRootNavigator = true,
@@ -100,14 +100,21 @@ class CrystalModalSheet extends StatelessWidget {
     return null;
   }
 
-  /// Standardized frosted Crystal Glass input decoration for fields & dropdowns.
+  /// Standardized smoked Crystal Glass input decoration for fields & dropdowns.
   static InputDecoration inputDecoration({
     required String labelText,
     String? hintText,
     String? suffixText,
     dynamic prefixIcon,
     dynamic suffixIcon,
+    ArmSphereThemeTokens? tokens,
   }) {
+    final Color fill = tokens?.recessedSurface ?? const Color(0x66060608);
+    final Color accent = tokens?.primaryAccent ?? AppTheme.goldPrimary;
+    final Color border = tokens?.cardBorder ?? const Color(0x28FFFFFF);
+    final Color textSec = tokens?.textSecondary ?? AppTheme.textSecondary;
+    final Color textMuted = tokens?.textMuted ?? AppTheme.textMuted;
+
     return InputDecoration(
       labelText: labelText,
       hintText: hintText,
@@ -116,37 +123,37 @@ class CrystalModalSheet extends StatelessWidget {
       suffixIcon: _resolveInputIcon(suffixIcon),
       isDense: true,
       filled: true,
-      fillColor: const Color(0x4D04060B),
-      labelStyle: const TextStyle(
+      fillColor: fill,
+      labelStyle: TextStyle(
         fontFamily: AppTheme.fontBody,
         fontSize: 12,
         fontWeight: FontWeight.w600,
-        color: AppTheme.textSecondary,
+        color: textSec,
       ),
-      floatingLabelStyle: const TextStyle(
+      floatingLabelStyle: TextStyle(
         fontFamily: AppTheme.fontDisplay,
         fontSize: 12,
         fontWeight: FontWeight.w700,
-        color: AppTheme.goldPrimary,
+        color: accent,
       ),
-      hintStyle: const TextStyle(
+      hintStyle: TextStyle(
         fontSize: 12,
-        color: AppTheme.textMuted,
+        color: textMuted,
       ),
-      suffixStyle: const TextStyle(
+      suffixStyle: TextStyle(
         fontFamily: AppTheme.fontDisplay,
         fontSize: 11,
         fontWeight: FontWeight.w700,
-        color: AppTheme.textMuted,
+        color: textMuted,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0x28FFFFFF), width: 1.0),
+        borderSide: BorderSide(color: border, width: 1.0),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.goldPrimary, width: 1.4),
+        borderSide: BorderSide(color: accent, width: 1.4),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -161,32 +168,31 @@ class CrystalModalSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final Color effectiveAccent =
+        accentColor == AppTheme.mythicGold ? tokens.primaryAccent : accentColor;
     final media = MediaQuery.of(context);
     final bottomInset = media.viewInsets.bottom;
     final safeBottom = media.padding.bottom;
-    final disableAnimations = media.disableAnimations;
 
-    Widget surface = Container(
+    final Widget surface = Container(
       constraints: BoxConstraints(
         maxHeight: media.size.height * maxHeightFactor,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.overlayG6Surface,
+        color: tokens.modalSurface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border.all(
-          color: AppTheme.overlayG6Border,
+          color: tokens.isForgedMythic
+              ? tokens.primaryAccent.withValues(alpha: 0.28)
+              : tokens.cardBorder,
           width: 1.0,
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: AppTheme.overlayG6Barrier,
-            blurRadius: 32,
-            spreadRadius: 2,
-            offset: Offset(0, -8),
-          ),
-        ],
+        boxShadow: tokens.cardElevationShadows,
       ),
-      child: Column(
+      child: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -209,7 +215,7 @@ class CrystalModalSheet extends StatelessWidget {
                     width: 42,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.30),
+                      color: tokens.textPure.withValues(alpha: 0.28),
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -221,17 +227,17 @@ class CrystalModalSheet extends StatelessWidget {
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
-                            color: accentColor.withValues(alpha: 0.14),
+                            color: effectiveAccent.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: accentColor.withValues(alpha: 0.45),
+                              color: effectiveAccent.withValues(alpha: 0.45),
                               width: 1.0,
                             ),
                           ),
                           child: Icon(
                             headerIcon,
                             size: 18,
-                            color: accentColor,
+                            color: effectiveAccent,
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -246,7 +252,7 @@ class CrystalModalSheet extends StatelessWidget {
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 14,
-                                color: accentColor,
+                                color: effectiveAccent,
                                 letterSpacing: 0.8,
                               ),
                             ),
@@ -275,17 +281,17 @@ class CrystalModalSheet extends StatelessWidget {
                           width: 34,
                           height: 34,
                           decoration: BoxDecoration(
-                            color: const Color(0x14FFFFFF),
+                            color: tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: const Color(0x28FFFFFF),
+                              color: tokens.cardBorder,
                               width: 1.0,
                             ),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
                             size: 18,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ),
@@ -296,7 +302,7 @@ class CrystalModalSheet extends StatelessWidget {
             ),
           ),
 
-          const Divider(height: 1, color: Color(0x22FFFFFF)),
+          Divider(height: 1, color: tokens.cardBorder),
 
           // 2. Scrollable Form / Content Body
           Flexible(
@@ -315,10 +321,10 @@ class CrystalModalSheet extends StatelessWidget {
                 18,
                 bottomInset > 0 ? 12 : (safeBottom > 0 ? safeBottom + 10 : 16),
               ),
-              decoration: const BoxDecoration(
-                color: Color(0xE6070B12),
+              decoration: BoxDecoration(
+                color: tokens.modalSurface,
                 border: Border(
-                  top: BorderSide(color: Color(0x26FFFFFF), width: 1.0),
+                  top: BorderSide(color: tokens.cardBorder, width: 1.0),
                 ),
               ),
               child: Row(
@@ -330,9 +336,9 @@ class CrystalModalSheet extends StatelessWidget {
                         height: 48,
                         child: OutlinedButton(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.textSecondary,
-                            backgroundColor: const Color(0x10FFFFFF),
-                            side: const BorderSide(color: Color(0x30FFFFFF)),
+                            foregroundColor: tokens.textSecondary,
+                            backgroundColor: tokens.recessedSurface,
+                            side: BorderSide(color: tokens.cardBorder),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
@@ -377,7 +383,7 @@ class CrystalModalSheet extends StatelessWidget {
                                 side: BorderSide(
                                   color: (isPrimaryLoading || onPrimaryAction == null)
                                       ? const Color(0x33FFFFFF)
-                                      : AppTheme.goldPrimary.withValues(alpha: 0.72),
+                                      : tokens.primaryAccent.withValues(alpha: 0.72),
                                   width: 1.2,
                                 ),
                                 elevation: 0,
@@ -394,12 +400,12 @@ class CrystalModalSheet extends StatelessWidget {
                                       onPrimaryAction?.call();
                                     },
                               child: isPrimaryLoading
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 20,
                                       height: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.2,
-                                        color: AppTheme.goldPrimary,
+                                        color: tokens.primaryAccent,
                                       ),
                                     )
                                   : Row(
@@ -412,7 +418,7 @@ class CrystalModalSheet extends StatelessWidget {
                                             size: 17,
                                             color: onPrimaryAction == null
                                                 ? AppTheme.textMuted
-                                                : AppTheme.goldLight,
+                                                : tokens.primaryAccentLight,
                                           ),
                                           const SizedBox(width: 8),
                                         ],
@@ -436,10 +442,10 @@ class CrystalModalSheet extends StatelessWidget {
                               key: primaryActionKey ??
                                   const ValueKey('crystal_modal_primary_action'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.goldPrimary,
+                                backgroundColor: tokens.primaryAccent,
                                 foregroundColor: AppTheme.voidBackground,
                                 disabledBackgroundColor:
-                                    AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                    tokens.primaryAccent.withValues(alpha: 0.45),
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -491,18 +497,9 @@ class CrystalModalSheet extends StatelessWidget {
           else if (bottomInset == 0 && safeBottom > 0)
             SizedBox(height: safeBottom),
         ],
+        ),
       ),
     );
-
-    if (!disableAnimations) {
-      surface = ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: surface,
-        ),
-      );
-    }
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),

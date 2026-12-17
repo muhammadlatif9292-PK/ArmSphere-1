@@ -74,10 +74,7 @@ class VoidStageScaffold extends StatelessWidget {
     final double targetHeight =
         physicalSize.height > 0 ? physicalSize.height : 840.0;
 
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
 
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
@@ -199,9 +196,15 @@ class ArmSphereAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showCommandTrigger = true,
   });
 
+  double get _resolvedToolbarHeight =>
+      toolbarHeight ??
+      ((subtitle != null && subtitle!.trim().isNotEmpty)
+          ? kCompactDualLineToolbarHeight
+          : kCompactToolbarHeight);
+
   @override
   Size get preferredSize => Size.fromHeight(
-        (toolbarHeight ?? kToolbarHeight) + (bottom?.preferredSize.height ?? 0.0),
+        _resolvedToolbarHeight + (bottom?.preferredSize.height ?? 0.0),
       );
 
   Widget? _buildTitleWidget() {
@@ -270,7 +273,7 @@ class ArmSphereAppBar extends StatelessWidget implements PreferredSizeWidget {
       centerTitle: centerTitle,
       automaticallyImplyLeading: automaticallyImplyLeading,
       titleSpacing: titleSpacing,
-      toolbarHeight: toolbarHeight,
+      toolbarHeight: toolbarHeight ?? _resolvedToolbarHeight,
       leading: leading,
       actions: effectiveActions,
       bottom: bottom,

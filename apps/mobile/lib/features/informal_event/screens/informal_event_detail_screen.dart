@@ -180,7 +180,7 @@ class _InformalEventDetailScreenState
                             decoration: BoxDecoration(
                               color: Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                              border: Border.all(color: const Color(0x73D4AF5A), width: 1.0),
                             ),
                             child: const Icon(
                               Icons.sports_martial_arts,
@@ -418,7 +418,7 @@ class _InformalEventDetailScreenState
                       foregroundColor: AppTheme.goldPrimary,
                       shadowColor: Colors.transparent,
                       elevation: 0,
-                      side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
+                      side: const BorderSide(color: Color(0x73D4AF5A), width: 1.0),
                       minimumSize: const Size.fromHeight(50),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),

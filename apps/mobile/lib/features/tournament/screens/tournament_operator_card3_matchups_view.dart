@@ -825,7 +825,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         content: Text(
           'Saved / Done: Match #${match['matchIndex']} (${match['athleteAName']} vs. ${match['athleteBName']}) reassigned to $newTable.',
         ),
-        backgroundColor: AppTheme.cyan,
+        type: CrystalToastType.info,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -865,7 +865,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           content: const Text(
             'No other pending matchups are waiting in this round queue to step up.',
           ),
-          backgroundColor: AppTheme.warning,
+          type: CrystalToastType.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -936,7 +936,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         content: Text(
           'Saved / Done: Match #${promotedMatch['matchIndex']} (${promotedMatch['athleteAName']} vs. ${promotedMatch['athleteBName']}) is now playing on $tableName. Absent Match #${absentMatch['matchIndex']} is queued right after them!',
         ),
-        backgroundColor: AppTheme.goldPrimary,
+        type: CrystalToastType.success,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -966,7 +966,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           content: const Text(
             'Add at least 2 verified athletes to generate matchups.',
           ),
-          backgroundColor: AppTheme.warning,
+          type: CrystalToastType.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -986,7 +986,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           content: const Text(
             'Add at least 2 verified athletes to generate matchups.',
           ),
-          backgroundColor: AppTheme.warning,
+          type: CrystalToastType.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1020,7 +1020,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         content: Text(
           'Saved / Done: Created ${generated.length} smart matchups for $_selectedCategory by Elo, PRs & Max Lift.',
         ),
-        backgroundColor: AppTheme.emerald,
+        type: CrystalToastType.success,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1036,7 +1036,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           content: const Text(
             'Need at least 2 athletes in this division to generate matchups.',
           ),
-          backgroundColor: AppTheme.warning,
+          type: CrystalToastType.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1094,7 +1094,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         content: Text(
           'Saved / Done: Round $nextRound is now active ($cancelledCount pending match(es) cancelled). Next round matchups are unlocked for submission.',
         ),
-        backgroundColor: AppTheme.goldPrimary,
+        type: CrystalToastType.info,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1116,7 +1116,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           content: Text(
             'Round $roundNumber results are locked until Round ${roundNumber - 1} matches are Done, OR tap "Next Round Matchups & Cancel Any Left Pending" to unlock now.',
           ),
-          backgroundColor: AppTheme.warning,
+          type: CrystalToastType.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1510,129 +1510,148 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.obsidianGlassHeader,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            side: const BorderSide(color: AppTheme.goldPrimary),
-          ),
-          title: Text(
-            'Manual Matchup / BYE Assignment ($_selectedCategory • R$_selectedRound)',
-            style: const TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontWeight: FontWeight.w900,
-              fontSize: 14.5,
+        builder: (ctx, setDialogState) {
+          final dTokens = ArmSphereThemeTokens.of(ctx);
+          return AlertDialog(
+            backgroundColor: dTokens.modalSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+              side: BorderSide(color: dTokens.primaryAccent),
             ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  dropdownColor: AppTheme.obsidianGlassHeader,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 8,
-                  initialValue: selectedA,
-                  isExpanded: true,
-                  items: [
-                    for (final a in catAthletes)
-                      DropdownMenuItem(
-                        value: a['id'].toString(),
-                        child: Text(
-                          '${a['athleteName']} (${_formatAthleteStatLine(a)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedA = v);
-                  },
-                  decoration: const InputDecoration(
-                    labelText: 'Left Corner Athlete *',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  dropdownColor: AppTheme.obsidianGlassHeader,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 8,
-                  initialValue: selectedB,
-                  isExpanded: true,
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'BYE',
-                      child: Text(
-                        '★ BYE (Auto-Advance to Next Round)',
-                        style: TextStyle(
-                          color: AppTheme.goldPrimary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+            title: Text(
+              'Manual Matchup / BYE Assignment ($_selectedCategory • R$_selectedRound)',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.w900,
+                fontSize: 14.5,
+                color: dTokens.textPure,
+              ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    dropdownColor: dTokens.modalSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    elevation: 8,
+                    initialValue: selectedA,
+                    isExpanded: true,
+                    style: TextStyle(
+                      color: dTokens.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    for (final b in catAthletes)
-                      if (b['id'].toString() != selectedA)
+                    items: [
+                      for (final a in catAthletes)
                         DropdownMenuItem(
-                          value: b['id'].toString(),
+                          value: a['id'].toString(),
                           child: Text(
-                            '${b['athleteName']} (${_formatAthleteStatLine(b)})',
+                            '${a['athleteName']} (${_formatAthleteStatLine(a)})',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedB = v);
-                  },
-                  decoration: const InputDecoration(
-                    labelText: 'Right Corner Opponent (or BYE) *',
-                  ),
-                ),
-                if (_tableCount > 1) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    dropdownColor: AppTheme.obsidianGlassHeader,
-                    borderRadius: BorderRadius.circular(12),
-                    elevation: 8,
-                    initialValue: selectedTable,
-                    isExpanded: true,
-                    items: [
-                      for (final t in _tableNames)
-                        DropdownMenuItem(value: t, child: Text(t)),
                     ],
                     onChanged: (v) {
-                      if (v != null) setDialogState(() => selectedTable = v);
+                      if (v != null) setDialogState(() => selectedA = v);
                     },
                     decoration: const InputDecoration(
-                      labelText: 'Assigned Table',
+                      labelText: 'Left Corner Athlete *',
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    dropdownColor: dTokens.modalSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    elevation: 8,
+                    initialValue: selectedB,
+                    isExpanded: true,
+                    style: TextStyle(
+                      color: dTokens.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'BYE',
+                        child: Text(
+                          '★ BYE (Auto-Advance to Next Round)',
+                          style: TextStyle(
+                            color: dTokens.primaryAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      for (final b in catAthletes)
+                        if (b['id'].toString() != selectedA)
+                          DropdownMenuItem(
+                            value: b['id'].toString(),
+                            child: Text(
+                              '${b['athleteName']} (${_formatAthleteStatLine(b)})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => selectedB = v);
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Right Corner Opponent (or BYE) *',
+                    ),
+                  ),
+                  if (_tableCount > 1) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      dropdownColor: dTokens.modalSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      elevation: 8,
+                      initialValue: selectedTable,
+                      isExpanded: true,
+                      style: TextStyle(
+                        color: dTokens.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      items: [
+                        for (final t in _tableNames)
+                          DropdownMenuItem(value: t, child: Text(t)),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selectedTable = v);
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Assigned Table',
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(
-                'CANCEL',
-                style: TextStyle(color: AppTheme.textSecondary),
               ),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.goldPrimary,
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(
-                'SAVE MATCHUP',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w900,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(
+                  'CANCEL',
+                  style: TextStyle(color: dTokens.textSecondary),
                 ),
               ),
-            ),
-          ],
-        ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: dTokens.primaryAccent,
+                  foregroundColor: dTokens.isLight ? Colors.white : Colors.black,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text(
+                  'SAVE MATCHUP',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
 
@@ -1741,128 +1760,147 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: AppTheme.obsidianGlassHeader,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            side: const BorderSide(color: AppTheme.goldPrimary),
-          ),
-          title: Text(
-            'Edit / Swap Matchup #${match['matchIndex']} (Round ${match['roundNumber']})',
-            style: const TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontWeight: FontWeight.w900,
-              fontSize: 14.5,
+        builder: (ctx, setDialogState) {
+          final dTokens = ArmSphereThemeTokens.of(ctx);
+          return AlertDialog(
+            backgroundColor: dTokens.modalSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+              side: BorderSide(color: dTokens.primaryAccent),
             ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  dropdownColor: AppTheme.obsidianGlassHeader,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 8,
-                  initialValue: selectedA,
-                  isExpanded: true,
-                  items: [
-                    for (final a in catAthletes)
-                      DropdownMenuItem(
-                        value: a['id'].toString(),
-                        child: Text(
-                          '${a['athleteName']} (${_formatAthleteStatLine(a)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedA = v);
-                  },
-                  decoration: const InputDecoration(
-                    labelText: 'Left Corner Athlete',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  dropdownColor: AppTheme.obsidianGlassHeader,
-                  borderRadius: BorderRadius.circular(12),
-                  elevation: 8,
-                  initialValue: selectedB,
-                  isExpanded: true,
-                  items: [
-                    const DropdownMenuItem(
-                      value: 'BYE',
-                      child: Text(
-                        '★ BYE (Auto-Advance to Next Round)',
-                        style: TextStyle(
-                          color: AppTheme.goldPrimary,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    for (final b in catAthletes)
-                      DropdownMenuItem(
-                        value: b['id'].toString(),
-                        child: Text(
-                          '${b['athleteName']} (${_formatAthleteStatLine(b)})',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => selectedB = v);
-                  },
-                  decoration: const InputDecoration(
-                    labelText: 'Right Corner Opponent (or BYE)',
-                  ),
-                ),
-                if (_tableCount > 1) ...[
-                  const SizedBox(height: 12),
+            title: Text(
+              'Edit / Swap Matchup #${match['matchIndex']} (Round ${match['roundNumber']})',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.w900,
+                fontSize: 14.5,
+                color: dTokens.textPure,
+              ),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   DropdownButtonFormField<String>(
-                    dropdownColor: AppTheme.obsidianGlassHeader,
+                    dropdownColor: dTokens.modalSurface,
                     borderRadius: BorderRadius.circular(12),
                     elevation: 8,
-                    initialValue: selectedTable,
+                    initialValue: selectedA,
                     isExpanded: true,
+                    style: TextStyle(
+                      color: dTokens.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                     items: [
-                      for (final t in _tableNames)
-                        DropdownMenuItem(value: t, child: Text(t)),
+                      for (final a in catAthletes)
+                        DropdownMenuItem(
+                          value: a['id'].toString(),
+                          child: Text(
+                            '${a['athleteName']} (${_formatAthleteStatLine(a)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                     ],
                     onChanged: (v) {
-                      if (v != null) setDialogState(() => selectedTable = v);
+                      if (v != null) setDialogState(() => selectedA = v);
                     },
                     decoration: const InputDecoration(
-                      labelText: 'Assigned Table',
+                      labelText: 'Left Corner Athlete',
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    dropdownColor: dTokens.modalSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    elevation: 8,
+                    initialValue: selectedB,
+                    isExpanded: true,
+                    style: TextStyle(
+                      color: dTokens.textPrimary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'BYE',
+                        child: Text(
+                          '★ BYE (Auto-Advance to Next Round)',
+                          style: TextStyle(
+                            color: dTokens.primaryAccent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      for (final b in catAthletes)
+                        DropdownMenuItem(
+                          value: b['id'].toString(),
+                          child: Text(
+                            '${b['athleteName']} (${_formatAthleteStatLine(b)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => selectedB = v);
+                    },
+                    decoration: const InputDecoration(
+                      labelText: 'Right Corner Opponent (or BYE)',
+                    ),
+                  ),
+                  if (_tableCount > 1) ...[
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      dropdownColor: dTokens.modalSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      elevation: 8,
+                      initialValue: selectedTable,
+                      isExpanded: true,
+                      style: TextStyle(
+                        color: dTokens.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      items: [
+                        for (final t in _tableNames)
+                          DropdownMenuItem(value: t, child: Text(t)),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setDialogState(() => selectedTable = v);
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Assigned Table',
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(
-                'CANCEL',
-                style: TextStyle(color: AppTheme.textSecondary),
               ),
             ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.goldPrimary,
-                foregroundColor: Colors.black,
-              ),
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(
-                'UPDATE MATCHUP',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w900,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: Text(
+                  'CANCEL',
+                  style: TextStyle(color: dTokens.textSecondary),
                 ),
               ),
-            ),
-          ],
-        ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: dTokens.primaryAccent,
+                  foregroundColor: dTokens.isLight ? Colors.white : Colors.black,
+                ),
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text(
+                  'UPDATE MATCHUP',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
 
@@ -1933,6 +1971,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final Duration chipAnimDuration =
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 150);
+
     final categories = _availableCategoryLabels();
     if (!categories.contains(_selectedCategory)) {
       _selectedCategory = categories.first;
@@ -2020,7 +2064,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
         doneInRoundCount > 0;
 
     String compactDiv(String raw) {
-      String w = raw.split('•').first.trim().replaceAll(' ', '');
+      final w = raw.split('•').first.trim().replaceAll(' ', '');
       final up = raw.toUpperCase();
       if (up.contains('RIGHT')) return '$w R';
       if (up.contains('LEFT')) return '$w L';
@@ -2032,9 +2076,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       required String label,
       required bool selected,
       required VoidCallback onTap,
-      Color activeBorderColor = AppTheme.goldPrimary,
-      Color activeTextColor = Colors.white,
+      Color? activeBorderColor,
+      Color? activeTextColor,
     }) {
+      final effBorder = activeBorderColor ?? tokens.primaryAccent;
+      final effText = activeTextColor ?? tokens.textPure;
       return InkWell(
         key: key,
         borderRadius: BorderRadius.circular(10),
@@ -2043,15 +2089,15 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: chipAnimDuration,
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
           decoration: BoxDecoration(
             color: selected
-                ? activeBorderColor.withValues(alpha: 0.2)
-                : AppTheme.obsidianGlassCard,
+                ? effBorder.withValues(alpha: tokens.isLight ? 0.14 : 0.2)
+                : tokens.cardSurface,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: selected ? activeBorderColor : AppTheme.obsidianGlassBorder,
+              color: selected ? effBorder : tokens.cardBorder,
               width: selected ? 1.3 : 1.0,
             ),
           ),
@@ -2062,7 +2108,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 Icon(
                   Icons.check_rounded,
                   size: 13,
-                  color: activeTextColor,
+                  color: effText,
                 ),
                 const SizedBox(width: 4),
               ],
@@ -2072,7 +2118,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  color: selected ? activeTextColor : AppTheme.textSecondary,
+                  color: selected ? effText : tokens.textSecondary,
                 ),
               ),
             ],
@@ -2113,20 +2159,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     });
                   },
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                    duration: chipAnimDuration,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 13,
                       vertical: 8.5,
                     ),
                     decoration: BoxDecoration(
                       color: _selectedCategory == cat
-                          ? AppTheme.goldActionFill
-                          : AppTheme.obsidianGlassCard,
+                          ? tokens.primaryAccent
+                              .withValues(alpha: tokens.isLight ? 0.14 : 0.18)
+                          : tokens.cardSurface,
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: _selectedCategory == cat
-                            ? AppTheme.goldPrimary
-                            : AppTheme.obsidianGlassBorder,
+                            ? tokens.primaryAccent
+                            : tokens.cardBorder,
                         width: _selectedCategory == cat ? 1.35 : 1.0,
                       ),
                     ),
@@ -2137,8 +2184,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         fontWeight: FontWeight.w900,
                         fontSize: 12,
                         color: _selectedCategory == cat
-                            ? AppTheme.goldPrimary
-                            : AppTheme.textSecondary,
+                            ? tokens.primaryAccent
+                            : tokens.textSecondary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -2154,12 +2201,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppTheme.goldOutline,
+                color: tokens.primaryAccent.withValues(alpha: 0.45),
                 width: 1.15,
               ),
+              boxShadow: tokens.cardElevationShadows,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2179,11 +2227,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               '$formatDisplayLabel • $pullerCountLabel',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 13.5,
-                                color: AppTheme.textPrimary,
+                                color: tokens.textPrimary,
                               ),
                             ),
                             if (roundMatches.isNotEmpty) ...[
@@ -2192,10 +2240,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                 '$doneInRoundCount Done • $pendingInRoundCount Pending',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.emerald,
+                                  color: tokens.semanticEmerald,
                                 ),
                               ),
                             ],
@@ -2215,28 +2263,29 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             vertical: 6.5,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                            color: tokens.primaryAccent.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(9),
                             border: Border.all(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.65),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.65),
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.emoji_events_rounded,
                                 size: 13,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
                                 'Podium',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w900,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
                               ),
                             ],
@@ -2255,27 +2304,27 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       vertical: 8.5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.warning.withValues(alpha: 0.12),
+                      color: tokens.semanticAmber.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: AppTheme.warning.withValues(alpha: 0.5),
+                        color: tokens.semanticAmber.withValues(alpha: 0.5),
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Icon(
                           Icons.info_outline_rounded,
                           size: 16,
-                          color: AppTheme.warning,
+                          color: tokens.semanticAmber,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Need at least 2 athletes in this division to generate matchups',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPrimary,
+                              color: tokens.textPrimary,
                             ),
                           ),
                         ),
@@ -2307,26 +2356,30 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               height: 44,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFF3A1216), Color(0xFF1C080B)],
+                                gradient: LinearGradient(
+                                  colors: [
+                                    tokens.combatCrimson.withValues(
+                                        alpha: tokens.isLight ? 0.14 : 0.24),
+                                    tokens.denseCardSurface,
+                                  ],
                                 ),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: catAthletes.length < 2
-                                      ? const Color(0x44FFFFFF)
-                                      : const Color(0xFFE23B3B),
+                                      ? tokens.cardBorder
+                                      : tokens.combatCrimson,
                                   width: 1.25,
                                 ),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
                                     Icons.bolt_rounded,
                                     size: 17,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                   ),
-                                  SizedBox(width: 5),
+                                  const SizedBox(width: 5),
                                   Flexible(
                                     child: Text(
                                       'Smart Pair',
@@ -2336,7 +2389,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                         fontFamily: AppTheme.fontDisplay,
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w900,
-                                        color: AppTheme.textPrimary,
+                                        color: tokens.textPrimary,
                                       ),
                                     ),
                                   ),
@@ -2365,26 +2418,30 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               height: 44,
                               padding: const EdgeInsets.symmetric(horizontal: 10),
                               decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFF2B2210), Color(0xFF141008)],
+                                gradient: LinearGradient(
+                                  colors: [
+                                    tokens.primaryAccent.withValues(
+                                        alpha: tokens.isLight ? 0.14 : 0.22),
+                                    tokens.denseCardSurface,
+                                  ],
                                 ),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: catAthletes.length < 2
-                                      ? const Color(0x44FFFFFF)
-                                      : AppTheme.goldPrimary,
+                                      ? tokens.cardBorder
+                                      : tokens.primaryAccent,
                                   width: 1.2,
                                 ),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
                                     Icons.add_rounded,
                                     size: 17,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                   ),
-                                  SizedBox(width: 4),
+                                  const SizedBox(width: 4),
                                   Flexible(
                                     child: Text(
                                       'Manual Bout',
@@ -2394,7 +2451,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                         fontFamily: AppTheme.fontDisplay,
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w900,
-                                        color: AppTheme.goldPrimary,
+                                        color: tokens.primaryAccent,
                                       ),
                                     ),
                                   ),
@@ -2408,24 +2465,24 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   ],
                 ),
 
-                // BYE Rule Segmented Control (Strictly Constrained, Zero Overflow, Crisp Active White/Gold Indicator)
+                // BYE Rule Segmented Control (Strictly Constrained, Zero Overflow)
                 if (catAthletes.length >= 3 && catAthletes.length % 2 == 1) ...[
                   const SizedBox(height: 11),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.fast_forward_rounded,
                         size: 14,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                       const SizedBox(width: 5),
-                      const Text(
+                      Text(
                         'BYE Rule',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -2433,9 +2490,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         child: Container(
                           padding: const EdgeInsets.all(3),
                           decoration: BoxDecoration(
-                            color: AppTheme.obsidianGlassWell,
+                            color: tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0x28FFFFFF)),
+                            border: Border.all(color: tokens.cardBorder),
                           ),
                           child: Row(
                             children: [
@@ -2448,7 +2505,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                         'HIGHEST_ELO_PR');
                                   },
                                   child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 150),
+                                    duration: chipAnimDuration,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                       vertical: 7,
@@ -2456,14 +2513,16 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                     decoration: BoxDecoration(
                                       color: _byeAssignmentPolicy ==
                                               'HIGHEST_ELO_PR'
-                                          ? AppTheme.goldPrimary
-                                              .withValues(alpha: 0.22)
+                                          ? tokens.primaryAccent.withValues(
+                                              alpha: tokens.isLight
+                                                  ? 0.16
+                                                  : 0.22)
                                           : Colors.transparent,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
                                         color: _byeAssignmentPolicy ==
                                                 'HIGHEST_ELO_PR'
-                                            ? AppTheme.goldPrimary
+                                            ? tokens.primaryAccent
                                             : Colors.transparent,
                                       ),
                                     ),
@@ -2473,10 +2532,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                       children: [
                                         if (_byeAssignmentPolicy ==
                                             'HIGHEST_ELO_PR') ...[
-                                          const Icon(
+                                          Icon(
                                             Icons.check_rounded,
                                             size: 13,
-                                            color: AppTheme.goldPrimary,
+                                            color: tokens.primaryAccent,
                                           ),
                                           const SizedBox(width: 4),
                                         ],
@@ -2491,8 +2550,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                               fontWeight: FontWeight.w800,
                                               color: _byeAssignmentPolicy ==
                                                       'HIGHEST_ELO_PR'
-                                                  ? Colors.white
-                                                  : AppTheme.textSecondary,
+                                                  ? tokens.textPure
+                                                  : tokens.textSecondary,
                                             ),
                                           ),
                                         ),
@@ -2511,20 +2570,22 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                         _byeAssignmentPolicy = 'RANDOM');
                                   },
                                   child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 150),
+                                    duration: chipAnimDuration,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 8,
                                       vertical: 7,
                                     ),
                                     decoration: BoxDecoration(
                                       color: _byeAssignmentPolicy == 'RANDOM'
-                                          ? AppTheme.goldPrimary
-                                              .withValues(alpha: 0.22)
+                                          ? tokens.primaryAccent.withValues(
+                                              alpha: tokens.isLight
+                                                  ? 0.16
+                                                  : 0.22)
                                           : Colors.transparent,
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
                                         color: _byeAssignmentPolicy == 'RANDOM'
-                                            ? AppTheme.goldPrimary
+                                            ? tokens.primaryAccent
                                             : Colors.transparent,
                                       ),
                                     ),
@@ -2534,10 +2595,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                       children: [
                                         if (_byeAssignmentPolicy ==
                                             'RANDOM') ...[
-                                          const Icon(
+                                          Icon(
                                             Icons.check_rounded,
                                             size: 13,
-                                            color: AppTheme.goldPrimary,
+                                            color: tokens.primaryAccent,
                                           ),
                                           const SizedBox(width: 4),
                                         ],
@@ -2552,8 +2613,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                               fontWeight: FontWeight.w800,
                                               color: _byeAssignmentPolicy ==
                                                       'RANDOM'
-                                                  ? Colors.white
-                                                  : AppTheme.textSecondary,
+                                                  ? tokens.textPure
+                                                  : tokens.textSecondary,
                                             ),
                                           ),
                                         ),
@@ -2581,12 +2642,15 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       height: 42,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF102B22), Color(0xFF081712)],
+                        gradient: LinearGradient(
+                          colors: [
+                            tokens.jadeBadgeSurface,
+                            tokens.denseCardSurface,
+                          ],
                         ),
                         borderRadius: BorderRadius.circular(11),
                         border: Border.all(
-                          color: AppTheme.emerald,
+                          color: tokens.semanticEmerald,
                           width: 1.2,
                         ),
                       ),
@@ -2597,11 +2661,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               : 'Advance to Round ${_selectedRound + 1} →',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w900,
-                            color: AppTheme.emerald,
+                            color: tokens.semanticEmerald,
                           ),
                         ),
                       ),
@@ -2646,7 +2710,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     Container(
                       width: 14,
                       height: 2,
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                      color: tokens.primaryAccent.withValues(alpha: 0.4),
                     ),
                   Builder(
                     builder: (_) {
@@ -2670,13 +2734,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                           ),
                           decoration: BoxDecoration(
                             color: isSel
-                                ? AppTheme.goldSubtleFill
-                                : AppTheme.obsidianGlassCard,
+                                ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                : tokens.cardSurface,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: isSel
-                                  ? AppTheme.goldPrimary
-                                  : AppTheme.obsidianGlassBorder,
+                                  ? tokens.primaryAccent
+                                  : tokens.cardBorder,
                               width: isSel ? 1.3 : 1.0,
                             ),
                           ),
@@ -2687,8 +2751,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               fontWeight: FontWeight.w900,
                               fontSize: 11.5,
                               color: isSel
-                                  ? AppTheme.goldPrimary
-                                  : AppTheme.textSecondary,
+                                  ? tokens.primaryAccent
+                                  : tokens.textSecondary,
                             ),
                           ),
                         ),
@@ -2711,8 +2775,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 label: 'All (${roundMatches.length})',
                 selected:
                     _pairingFilter == 'MATCHED_UP' && _completionFilter == 'ALL',
-                activeBorderColor: AppTheme.goldPrimary,
-                activeTextColor: Colors.white,
+                activeBorderColor: tokens.primaryAccent,
+                activeTextColor: tokens.textPure,
                 onTap: () => setState(() {
                   _pairingFilter = 'MATCHED_UP';
                   _completionFilter = 'ALL';
@@ -2722,8 +2786,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 key: const ValueKey('card3_filter_non_matched_up'),
                 label: 'Unmatched (${nonMatchedAthletes.length})',
                 selected: _pairingFilter == 'NON_MATCHED_UP',
-                activeBorderColor: AppTheme.warning,
-                activeTextColor: AppTheme.warning,
+                activeBorderColor: tokens.semanticAmber,
+                activeTextColor: tokens.semanticAmber,
                 onTap: () => setState(() => _pairingFilter = 'NON_MATCHED_UP'),
               ),
               buildHighContrastPill(
@@ -2731,8 +2795,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 label: 'Pending ($pendingInRoundCount)',
                 selected: _pairingFilter == 'MATCHED_UP' &&
                     _completionFilter == 'PENDING',
-                activeBorderColor: AppTheme.goldPrimary,
-                activeTextColor: AppTheme.goldPrimary,
+                activeBorderColor: tokens.primaryAccent,
+                activeTextColor: tokens.primaryAccent,
                 onTap: () => setState(() {
                   _pairingFilter = 'MATCHED_UP';
                   _completionFilter = 'PENDING';
@@ -2743,8 +2807,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 label: 'Completed ($doneInRoundCount)',
                 selected: _pairingFilter == 'MATCHED_UP' &&
                     _completionFilter == 'DONE',
-                activeBorderColor: AppTheme.emerald,
-                activeTextColor: AppTheme.emerald,
+                activeBorderColor: tokens.semanticEmerald,
+                activeTextColor: tokens.semanticEmerald,
                 onTap: () => setState(() {
                   _pairingFilter = 'MATCHED_UP';
                   _completionFilter = 'DONE';
@@ -2779,132 +2843,133 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           ],
           const SizedBox(height: 12),
 
-        // Unlock Override Pill if viewing a locked future round
-        if (!_isSuperfights && !isCurrentRoundSubmissionAllowed) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: AppTheme.warning.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.warning),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.lock_clock_rounded,
-                  size: 16,
-                  color: AppTheme.warning,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Round $_selectedRound awaiting Round ${_selectedRound - 1} completion',
-                    style: const TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.warning,
-                    ),
+          // Unlock Override Pill if viewing a locked future round
+          if (!_isSuperfights && !isCurrentRoundSubmissionAllowed) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: tokens.semanticAmber.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: tokens.semanticAmber),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock_clock_rounded,
+                    size: 16,
+                    color: tokens.semanticAmber,
                   ),
-                ),
-                InkWell(
-                  onTap: () {
-                    HapticFeedback.mediumImpact();
-                    setState(() {
-                      _markRoundUnlockedByOverride(
-                          _selectedCategory, _selectedRound);
-                    });
-                  },
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.goldPrimary),
-                    ),
-                    child: const Text(
-                      'UNLOCK NOW',
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Round $_selectedRound awaiting Round ${_selectedRound - 1} completion',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        color: AppTheme.goldPrimary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.semanticAmber,
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-
-        // =====================================================================
-        // 3. BOUT PLATES OR UNMATCHED ATHLETE LIST
-        // =====================================================================
-        if (_pairingFilter == 'NON_MATCHED_UP')
-          _buildNonMatchedUpAthletesList(nonMatchedAthletes)
-        else if (completionFilteredMatches.isEmpty)
-          Builder(
-            builder: (context) {
-              final eligibleCount = _athletesInCategory(_selectedCategory).length;
-              final canSmartPair = eligibleCount >= 2;
-              return Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppTheme.obsidianGlassCard,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: canSmartPair
-                        ? AppTheme.obsidianGlassBorder
-                        : AppTheme.goldOutline,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            canSmartPair
-                                ? 'No bouts in this filter view.'
-                                : 'Add at least 2 verified athletes to generate matchups.',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: canSmartPair
-                                  ? FontWeight.w500
-                                  : FontWeight.w600,
-                              color: canSmartPair
-                                  ? AppTheme.textSecondary
-                                  : AppTheme.warning,
-                            ),
-                          ),
-                        ],
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      setState(() {
+                        _markRoundUnlockedByOverride(
+                            _selectedCategory, _selectedRound);
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: tokens.primaryAccent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: tokens.primaryAccent),
+                      ),
+                      child: Text(
+                        'UNLOCK NOW',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          color: tokens.primaryAccent,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    OutlinedButton.icon(
-                      onPressed: canSmartPair
-                          ? _handleSmartRandomMatchupsForCurrentRound
-                          : null,
-                      icon: const Icon(Icons.bolt_rounded, size: 16),
-                      label: const Text('SMART PAIR'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          )
-        else
-          for (final match in completionFilteredMatches) ...[
-            _buildMatchupCard(
-              match: match,
-              isSubmissionAllowed: isCurrentRoundSubmissionAllowed,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
           ],
+
+          // =====================================================================
+          // 3. BOUT PLATES OR UNMATCHED ATHLETE LIST
+          // =====================================================================
+          if (_pairingFilter == 'NON_MATCHED_UP')
+            _buildNonMatchedUpAthletesList(nonMatchedAthletes)
+          else if (completionFilteredMatches.isEmpty)
+            Builder(
+              builder: (context) {
+                final eligibleCount =
+                    _athletesInCategory(_selectedCategory).length;
+                final canSmartPair = eligibleCount >= 2;
+                return Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: tokens.cardSurface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: canSmartPair
+                          ? tokens.cardBorder
+                          : tokens.primaryAccent.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              canSmartPair
+                                  ? 'No bouts in this filter view.'
+                                  : 'Add at least 2 verified athletes to generate matchups.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: canSmartPair
+                                    ? FontWeight.w500
+                                    : FontWeight.w600,
+                                color: canSmartPair
+                                    ? tokens.textSecondary
+                                    : tokens.semanticAmber,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: canSmartPair
+                            ? _handleSmartRandomMatchupsForCurrentRound
+                            : null,
+                        icon: const Icon(Icons.bolt_rounded, size: 16),
+                        label: const Text('SMART PAIR'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            )
+          else
+            for (final match in completionFilteredMatches) ...[
+              _buildMatchupCard(
+                match: match,
+                isSubmissionAllowed: isCurrentRoundSubmissionAllowed,
+              ),
+              const SizedBox(height: 12),
+            ],
         ],
       ),
     );
@@ -2914,6 +2979,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   Widget _buildDynamicFreeTableQueuePanel(
     List<Map<String, dynamic>> roundMatches,
   ) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final pendingMatches = roundMatches
         .where((m) =>
             m['isBye'] != true &&
@@ -2926,26 +2992,32 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       key: const ValueKey('card3_dynamic_free_table_queue_panel'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.cyan.withValues(alpha: 0.45)),
+        border: Border.all(
+          color: tokens.combatSteelBlue.withValues(alpha: 0.45),
+        ),
+        boxShadow: tokens.cardElevationShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.table_restaurant_rounded,
-                  size: 15, color: AppTheme.cyan),
+              Icon(
+                Icons.table_restaurant_rounded,
+                size: 15,
+                color: tokens.combatSteelBlue,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'LIVE MULTI-TABLE QUEUE ($_tableCount TABLES)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.cyan,
+                    color: tokens.combatSteelBlue,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -2964,11 +3036,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               lastSummary,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontMono,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.emerald,
+                color: tokens.semanticEmerald,
               ),
             ),
           ],
@@ -2997,6 +3069,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     required String tableName,
     required List<Map<String, dynamic>> pendingMatches,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final tablePending = pendingMatches
         .where((m) => (m['assignedTable'] ?? 'Table 1').toString() == tableName)
         .toList();
@@ -3007,12 +3080,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
       width: 235,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppTheme.obsidian,
+        color: tokens.recessedSurface,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: activeMatch != null
-              ? AppTheme.cyan.withValues(alpha: 0.55)
-              : AppTheme.emerald.withValues(alpha: 0.55),
+              ? tokens.combatSteelBlue.withValues(alpha: 0.55)
+              : tokens.semanticEmerald.withValues(alpha: 0.55),
         ),
       ),
       child: Column(
@@ -3023,11 +3096,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
             children: [
               Text(
                 tableName.toUpperCase(),
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w900,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
               ),
               Text(
@@ -3038,8 +3111,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 9.5,
                   fontWeight: FontWeight.w900,
-                  color:
-                      activeMatch != null ? AppTheme.cyan : AppTheme.emerald,
+                  color: activeMatch != null
+                      ? tokens.combatSteelBlue
+                      : tokens.semanticEmerald,
                 ),
               ),
             ],
@@ -3050,11 +3124,11 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               '${activeMatch['athleteAName']} vs ${activeMatch['athleteBName']}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.textPrimary,
+                color: tokens.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -3067,25 +3141,28 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
                 decoration: BoxDecoration(
-                  color: AppTheme.warning.withValues(alpha: 0.14),
+                  color: tokens.semanticAmber.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
-                    color: AppTheme.warning.withValues(alpha: 0.65),
+                    color: tokens.semanticAmber.withValues(alpha: 0.65),
                   ),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.skip_next_rounded,
-                        size: 13, color: AppTheme.warning),
-                    SizedBox(width: 4),
+                    Icon(
+                      Icons.skip_next_rounded,
+                      size: 13,
+                      color: tokens.semanticAmber,
+                    ),
+                    const SizedBox(width: 4),
                     Text(
                       '⏭ SKIP (ABSENT)',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 9.5,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.warning,
+                        color: tokens.semanticAmber,
                       ),
                     ),
                   ],
@@ -3093,9 +3170,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               ),
             ),
           ] else
-            const Text(
+            Text(
               'Ready for next queued bout',
-              style: TextStyle(fontSize: 10.5, color: AppTheme.emerald),
+              style: TextStyle(fontSize: 10.5, color: tokens.semanticEmerald),
             ),
         ],
       ),
@@ -3107,17 +3184,22 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     required String categoryLabel,
     required List<Map<String, dynamic>> podium,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       key: ValueKey('card3_category_podium_summary_$categoryLabel'),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF282010), Color(0xFF100E09)],
+          colors: [
+            tokens.primaryAccent.withValues(alpha: tokens.isLight ? 0.14 : 0.20),
+            tokens.cardSurface,
+          ],
         ),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.goldPrimary, width: 1.5),
+        border: Border.all(color: tokens.primaryAccent, width: 1.5),
+        boxShadow: tokens.cardElevationShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3127,14 +3209,14 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppTheme.goldPrimary.withValues(alpha: 0.18),
+                  color: tokens.primaryAccent.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.goldPrimary),
+                  border: Border.all(color: tokens.primaryAccent),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.emoji_events_rounded,
                   size: 20,
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                 ),
               ),
               const SizedBox(width: 10),
@@ -3142,23 +3224,23 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'CHAMPIONSHIP PODIUM STANDINGS',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.emerald,
+                        color: tokens.semanticEmerald,
                         letterSpacing: 0.7,
                       ),
                     ),
                     Text(
                       categoryLabel.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ],
@@ -3176,10 +3258,14 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
               builder: (_) {
                 final pos = (p['position'] as num?)?.toInt() ?? 1;
                 final Color medalColor = pos == 1
-                    ? const Color(0xFFD4AF37) // 1st Gold
+                    ? tokens.primaryAccent // 1st Gold
                     : pos == 2
-                        ? const Color(0xFFE2E8F0) // 2nd Silver
-                        : const Color(0xFFCD7F32); // 3rd Bronze
+                        ? (tokens.isLight
+                            ? const Color(0xFF475569)
+                            : const Color(0xFFE2E8F0)) // 2nd Silver
+                        : (tokens.isLight
+                            ? const Color(0xFF9A5016)
+                            : const Color(0xFFCD7F32)); // 3rd Bronze
                 final String medalTitle = pos == 1
                     ? '1ST GOLD'
                     : pos == 2
@@ -3190,7 +3276,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppTheme.obsidianGlassWell,
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: medalColor.withValues(alpha: pos == 1 ? 0.85 : 0.45),
@@ -3228,18 +3314,18 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               (p['athleteName'] ?? 'Champion').toString(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w900,
-                                color: AppTheme.textPrimary,
+                                color: tokens.textPrimary,
                               ),
                             ),
                             Text(
                               _formatAthleteStatLine(p),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                               ),
                             ),
                           ],
@@ -3252,19 +3338,19 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.emerald.withValues(alpha: 0.15),
+                          color: tokens.jadeBadgeSurface,
                           borderRadius: BorderRadius.circular(7),
                           border: Border.all(
-                            color: AppTheme.emerald.withValues(alpha: 0.7),
+                            color: tokens.jadeBadgeBorder,
                           ),
                         ),
                         child: Text(
                           p['prizeDescription'].toString(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
-                            color: AppTheme.emerald,
+                            color: tokens.semanticEmerald,
                           ),
                         ),
                       ),
@@ -3281,6 +3367,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
 
   /// OVERALL TOURNAMENT WINNERS SUMMARY CARD
   Widget _buildOverallTournamentWinnersCard(List<String> categories) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final championsPool = <Map<String, dynamic>>[];
     for (final cat in categories) {
       final podium = _computeCategoryPodium(cat);
@@ -3301,15 +3388,18 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     return ElevatedActionCard(
       key: const ValueKey('card3_overall_tournament_winners_card'),
       padding: const EdgeInsets.all(14),
-      borderColor: AppTheme.emerald,
+      borderColor: tokens.semanticEmerald,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.workspace_premium_rounded,
-                  size: 20, color: AppTheme.emerald),
-              SizedBox(width: 8),
+              Icon(
+                Icons.workspace_premium_rounded,
+                size: 20,
+                color: tokens.semanticEmerald,
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'OVERALL TOURNAMENT CHAMPIONS',
@@ -3317,7 +3407,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.emerald,
+                    color: tokens.semanticEmerald,
                   ),
                 ),
               ),
@@ -3333,21 +3423,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                   Expanded(
                     child: Text(
                       '#${i + 1} ${topOverall[i]['athleteName']} (${topOverall[i]['categoryLabel']})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
                   Text(
                     _formatPrizeForPosition(i + 1),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                 ],
@@ -3361,17 +3451,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
   Widget _buildNonMatchedUpAthletesList(
     List<Map<String, dynamic>> nonMatchedAthletes,
   ) {
+    final tokens = ArmSphereThemeTokens.of(context);
     if (nonMatchedAthletes.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.emerald.withValues(alpha: 0.45)),
+          border: Border.all(
+            color: tokens.semanticEmerald.withValues(alpha: 0.45),
+          ),
+          boxShadow: tokens.cardElevationShadows,
         ),
-        child: const Text(
+        child: Text(
           'All athletes in this division and round are paired.',
-          style: TextStyle(fontSize: 12, color: AppTheme.emerald),
+          style: TextStyle(fontSize: 12, color: tokens.semanticEmerald),
         ),
       );
     }
@@ -3382,10 +3476,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(14),
-              border:
-                  Border.all(color: AppTheme.goldOutline),
+              border: Border.all(
+                color: tokens.primaryAccent.withValues(alpha: 0.45),
+              ),
+              boxShadow: tokens.cardElevationShadows,
             ),
             child: Row(
               children: [
@@ -3395,19 +3491,19 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     children: [
                       Text(
                         a['athleteName']?.toString() ?? 'Athlete',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         _formatAthleteStatLine(a),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -3425,19 +3521,23 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF2B2210), Color(0xFF141008)],
+                      gradient: LinearGradient(
+                        colors: [
+                          tokens.primaryAccent
+                              .withValues(alpha: tokens.isLight ? 0.14 : 0.22),
+                          tokens.denseCardSurface,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(9),
-                      border: Border.all(color: AppTheme.goldPrimary),
+                      border: Border.all(color: tokens.primaryAccent),
                     ),
-                    child: const Text(
+                    child: Text(
                       '+ PAIR / BYE',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ),
@@ -3456,6 +3556,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     required Map<String, dynamic> match,
     required bool isSubmissionAllowed,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isBye = match['isBye'] == true;
     final status = (match['status'] ?? 'PENDING').toString().toUpperCase();
     final isDone = status == 'DONE';
@@ -3485,28 +3586,29 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     : 'PENDING');
 
     final Color statusColor = isBye
-        ? AppTheme.goldPrimary
+        ? tokens.primaryAccent
         : isDone
-            ? AppTheme.emerald
+            ? tokens.semanticEmerald
             : isCancelled
-                ? AppTheme.crimson
+                ? tokens.combatCrimson
                 : (tableQueueStatus == 'ACTIVE_AT_TABLE'
-                    ? AppTheme.cyan
-                    : AppTheme.warning);
+                    ? tokens.combatSteelBlue
+                    : tokens.semanticAmber);
 
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isDone
-              ? AppTheme.emerald.withValues(alpha: 0.55)
+              ? tokens.semanticEmerald.withValues(alpha: 0.55)
               : isBye
-                  ? AppTheme.goldPrimary.withValues(alpha: 0.65)
-                  : const Color(0x38FFFFFF),
+                  ? tokens.primaryAccent.withValues(alpha: 0.65)
+                  : tokens.cardBorder,
           width: 1.0,
         ),
+        boxShadow: tokens.cardElevationShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3519,21 +3621,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidian,
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Text(
                   _isSuperfights
                       ? 'BOUT #$matchIndex • SUPERFIGHT'
                       : 'BOUT #$matchIndex • ROUND $roundNumber',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 10,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     letterSpacing: 0.4,
                   ),
                 ),
@@ -3543,28 +3645,28 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppTheme.cyan.withValues(alpha: 0.14),
+                  color: tokens.combatSteelBlue.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(7),
                   border: Border.all(
-                    color: AppTheme.cyan.withValues(alpha: 0.55),
+                    color: tokens.combatSteelBlue.withValues(alpha: 0.55),
                   ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.table_bar_rounded,
                       size: 11,
-                      color: AppTheme.cyan,
+                      color: tokens.combatSteelBlue,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       tableBadge.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.cyan,
+                        color: tokens.combatSteelBlue,
                       ),
                     ),
                   ],
@@ -3631,10 +3733,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
             const SizedBox(height: 6),
             Text(
               deferredNote,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.warning,
+                color: tokens.semanticAmber,
               ),
             ),
           ],
@@ -3661,8 +3763,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
-                    const Expanded(
-                      child: Divider(color: Color(0x22FFFFFF), height: 1),
+                    Expanded(
+                      child: Divider(color: tokens.cardBorder, height: 1),
                     ),
                     const SizedBox(width: 8),
                     Container(
@@ -3671,10 +3773,10 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.obsidianGlassWell,
+                        color: tokens.recessedSurface,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: AppTheme.goldPrimary.withValues(alpha: 0.7),
+                          color: tokens.primaryAccent.withValues(alpha: 0.7),
                           width: 1.0,
                         ),
                       ),
@@ -3684,18 +3786,18 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             : (isDone
                                 ? 'VS  •  +$eloDelta / -$eloDelta ELO'
                                 : 'VS'),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 10,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           letterSpacing: 0.6,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
-                      child: Divider(color: Color(0x22FFFFFF), height: 1),
+                    Expanded(
+                      child: Divider(color: tokens.cardBorder, height: 1),
                     ),
                   ],
                 ),
@@ -3707,26 +3809,35 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.goldPrimary.withValues(alpha: 0.1),
+                        color: tokens.primaryAccent.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
-                        border: const Border(
+                        border: Border(
                           left: BorderSide(
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                             width: 3.0,
                           ),
-                          top: BorderSide(color: Color(0x55D4AF37), width: 1.0),
-                          bottom: BorderSide(color: Color(0x55D4AF37), width: 1.0),
-                          right: BorderSide(color: Color(0x55D4AF37), width: 1.0),
+                          top: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.35),
+                            width: 1.0,
+                          ),
+                          bottom: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.35),
+                            width: 1.0,
+                          ),
+                          right: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.35),
+                            width: 1.0,
+                          ),
                         ),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           Icon(
                             Icons.fast_forward_rounded,
                             size: 16,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
-                          SizedBox(width: 8),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               'BYE • Auto-advances to next round',
@@ -3734,7 +3845,7 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ),
@@ -3762,9 +3873,9 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.only(top: 8),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                top: BorderSide(color: Color(0x22FFFFFF), width: 1),
+                top: BorderSide(color: tokens.cardBorder, width: 1),
               ),
             ),
             child: Column(
@@ -3785,13 +3896,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             ),
                             decoration: BoxDecoration(
                               color: aIsWinner
-                                  ? AppTheme.emerald.withValues(alpha: 0.22)
-                                  : AppTheme.obsidianGlassCard,
+                                  ? tokens.jadeBadgeSurface
+                                  : tokens.denseCardSurface,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: aIsWinner
-                                    ? AppTheme.emerald
-                                    : const Color(0x38FFFFFF),
+                                    ? tokens.semanticEmerald
+                                    : tokens.cardBorder,
                               ),
                             ),
                             child: Text(
@@ -3806,8 +3917,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
                                 color: aIsWinner
-                                    ? AppTheme.emerald
-                                    : AppTheme.textPrimary,
+                                    ? tokens.semanticEmerald
+                                    : tokens.textPrimary,
                               ),
                             ),
                           ),
@@ -3826,13 +3937,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             ),
                             decoration: BoxDecoration(
                               color: bIsWinner
-                                  ? AppTheme.emerald.withValues(alpha: 0.22)
-                                  : AppTheme.obsidianGlassCard,
+                                  ? tokens.jadeBadgeSurface
+                                  : tokens.denseCardSurface,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: bIsWinner
-                                    ? AppTheme.emerald
-                                    : const Color(0x38FFFFFF),
+                                    ? tokens.semanticEmerald
+                                    : tokens.cardBorder,
                               ),
                             ),
                             child: Text(
@@ -3847,8 +3958,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
                                 color: bIsWinner
-                                    ? AppTheme.emerald
-                                    : AppTheme.textPrimary,
+                                    ? tokens.semanticEmerald
+                                    : tokens.textPrimary,
                               ),
                             ),
                           ),
@@ -3869,20 +3980,21 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.obsidian,
+                            color: tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.5),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.5),
                             ),
                           ),
-                          child: const Center(
+                          child: Center(
                             child: Text(
                               '⇄ Swap / Edit',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w900,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ),
@@ -3904,20 +4016,22 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                               vertical: 7,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.warning.withValues(alpha: 0.14),
+                              color:
+                                  tokens.semanticAmber.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: AppTheme.warning.withValues(alpha: 0.65),
+                                color: tokens.semanticAmber
+                                    .withValues(alpha: 0.65),
                               ),
                             ),
-                            child: const Center(
+                            child: Center(
                               child: Text(
                                 '⏭ Skip (Absent)',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w900,
-                                  color: AppTheme.warning,
+                                  color: tokens.semanticAmber,
                                 ),
                               ),
                             ),
@@ -3947,22 +4061,22 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
     required bool isBye,
     required int eloDelta,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isEliminated =
         !_isSuperfights && losses >= _maxLossesBeforeElimination;
 
-    // Red Corner (#E23B3B) vs. Gold Corner (#D4AF37)
     final Color cornerEdgeColor = isLeftCorner
-        ? const Color(0xFFE23B3B)
-        : const Color(0xFFD4AF37);
+        ? tokens.combatCrimson
+        : tokens.primaryAccent;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       decoration: BoxDecoration(
         color: isDone
             ? (isWinner
-                ? AppTheme.emerald.withValues(alpha: 0.14)
-                : AppTheme.crimson.withValues(alpha: 0.08))
-            : const Color(0x52070A12),
+                ? tokens.jadeBadgeSurface
+                : tokens.combatCrimson.withValues(alpha: 0.08))
+            : tokens.recessedSurface,
         borderRadius: BorderRadius.circular(12),
         border: Border(
           left: BorderSide(
@@ -3971,20 +4085,20 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
           ),
           right: BorderSide(
             color: isDone && isWinner
-                ? AppTheme.emerald
-                : const Color(0x24FFFFFF),
+                ? tokens.semanticEmerald
+                : tokens.cardBorder,
             width: 1.0,
           ),
           top: BorderSide(
             color: isDone && isWinner
-                ? AppTheme.emerald
-                : const Color(0x24FFFFFF),
+                ? tokens.semanticEmerald
+                : tokens.cardBorder,
             width: 1.0,
           ),
           bottom: BorderSide(
             color: isDone && isWinner
-                ? AppTheme.emerald
-                : const Color(0x24FFFFFF),
+                ? tokens.semanticEmerald
+                : tokens.cardBorder,
             width: 1.0,
           ),
         ),
@@ -4012,28 +4126,31 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 9.5,
                     fontWeight: FontWeight.w900,
-                    color: isWinner ? AppTheme.emerald : AppTheme.crimson,
+                    color: isWinner
+                        ? tokens.semanticEmerald
+                        : tokens.combatCrimson,
                   ),
                 ),
               ],
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidian,
+                  color: tokens.denseCardSurface,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
                   ),
                 ),
                 child: Text(
                   formatAthleteEloLabel(elo),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
-                    color: AppTheme.goldPrimary,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: tokens.primaryAccent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -4044,12 +4161,12 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
             name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 15.5,
               height: 1.25,
               fontWeight: FontWeight.w800,
-              color: AppTheme.textPrimary,
+              color: tokens.textPrimary,
             ),
           ),
           if ((prKg != null && prKg > 0) || (!_isSuperfights && losses > 0)) ...[
@@ -4065,19 +4182,19 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                       vertical: 2.5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidian,
+                      color: tokens.denseCardSurface,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                        color: AppTheme.cyan.withValues(alpha: 0.4),
+                        color: tokens.combatSteelBlue.withValues(alpha: 0.4),
                       ),
                     ),
                     child: Text(
                       'PR ${prKg.toStringAsFixed(0)}kg',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.cyan,
+                        color: tokens.combatSteelBlue,
                       ),
                     ),
                   ),
@@ -4089,13 +4206,13 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                     ),
                     decoration: BoxDecoration(
                       color: isEliminated
-                          ? AppTheme.crimson.withValues(alpha: 0.18)
-                          : AppTheme.warning.withValues(alpha: 0.16),
+                          ? tokens.combatCrimson.withValues(alpha: 0.18)
+                          : tokens.semanticAmber.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: isEliminated
-                            ? AppTheme.crimson
-                            : AppTheme.warning,
+                            ? tokens.combatCrimson
+                            : tokens.semanticAmber,
                       ),
                     ),
                     child: Text(
@@ -4107,8 +4224,8 @@ class _Card3MatchupsBracketsViewState extends State<Card3MatchupsBracketsView> {
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         color: isEliminated
-                            ? AppTheme.crimson
-                            : AppTheme.warning,
+                            ? tokens.combatCrimson
+                            : tokens.semanticAmber,
                       ),
                     ),
                   ),

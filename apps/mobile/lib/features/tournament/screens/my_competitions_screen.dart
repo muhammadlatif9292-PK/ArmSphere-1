@@ -7,9 +7,11 @@ import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
@@ -32,11 +34,19 @@ class MyCompetitionsScreen extends ConsumerWidget {
     final regsAsync = ref.watch(myRegistrationsProvider);
     final tournamentsAsync = ref.watch(tournamentProvider);
 
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: const MythicAppBar(
         title: 'My Competitions',
         subtitle: 'Registered Brackets & Weigh-In Passes',
@@ -46,9 +56,11 @@ class MyCompetitionsScreen extends ConsumerWidget {
           SizedBox(width: 8),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
-        children: [
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, listBottomPadding),
+          children: [
           ForgedSurfaceCard(
             borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
             edgeAccentColor: tokens.primaryAccent,
@@ -584,7 +596,8 @@ class MyCompetitionsScreen extends ConsumerWidget {
               );
             },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -18,7 +18,7 @@ class PublicShareQrMatrixView extends StatelessWidget {
     super.key,
     required this.publicUrl,
     this.size = 76,
-    this.borderColor = const Color(0xFFD4AF37),
+    this.borderColor = const Color(0xFFD4AF5A),
   });
 
   @override

@@ -290,7 +290,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         children: [
           // Fixed Unified Top Search & Notification Bell Bar
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
             child: _buildTopSearchAndActionBar(context, tokens),
           ),
           // Scrollable Discover Hub Body clipped cleanly above floating dock

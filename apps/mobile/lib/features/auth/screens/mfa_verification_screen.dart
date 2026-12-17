@@ -117,7 +117,7 @@ class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
                               shape: BoxShape.circle,
                               color: Colors.transparent,
                               border: Border.all(
-                                color: const Color(0x73D4AF37),
+                                color: const Color(0x73D4AF5A),
                                 width: 1.5,
                               ),
                               boxShadow: const [],
@@ -212,7 +212,7 @@ class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
                           decoration: BoxDecoration(
                             color: Colors.transparent,
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0x73D4AF37), width: 1.2),
+                            border: Border.all(color: const Color(0x73D4AF5A), width: 1.2),
                             boxShadow: const [],
                           ),
                           child: _isLoading

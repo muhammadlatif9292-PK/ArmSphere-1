@@ -371,7 +371,7 @@ void main() {
       await _pumpDashboard(tester, trainingLogs: []);
 
       expect(find.text('9 Core Lifts'), findsOneWidget);
-      expect(find.text('Log & track max PRs'), findsOneWidget);
+      expect(find.text('Track lift PRs'), findsOneWidget);
       expect(find.textContaining('Big 5'), findsNothing);
 
       expect(

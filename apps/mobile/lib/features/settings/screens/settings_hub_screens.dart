@@ -28,10 +28,7 @@ class SettingsHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap = MainShellScope.dockTopBoundary(context);
     final auth = ref.watch(authProvider);
     final profile = auth.userProfile;
     final settingsQrPayload = TournamentOfflineStore.buildSettingsIdentityQr(profile);
@@ -53,28 +50,23 @@ class SettingsHubScreen extends ConsumerWidget {
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
       extendBody: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaBottom: false,
       backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Settings',
         actions: [CrystalHomeButton()],
       ),
-      body: SafeArea(
-        bottom: false,
-        child: CrystalVaporDissolve(
-          bottomMargin: bottomDockGap,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.space16,
-              AppTheme.space16,
-              AppTheme.space16,
-              insideRootShell
-                  ? 66.0
-                  : kFloatingDockTotalHeight +
-                      MediaQuery.paddingOf(context).bottom +
-                      36,
-            ),
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            AppTheme.space12,
+            AppTheme.space16,
+            MainShellScope.dockedScrollBottomPadding(context),
+          ),
             children: [
               _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
               GestureDetector(
@@ -361,7 +353,6 @@ class SettingsHubScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          ),
         );
   }
 
@@ -679,20 +670,24 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Delete Account',
         actions: [CrystalHomeButton()],
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppTheme.space16,
-          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-          AppTheme.space16,
-          MainShellScope.bottomClearance(context, additionalPadding: 24),
-        ),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            AppTheme.space12,
+            AppTheme.space16,
+            MediaQuery.paddingOf(context).bottom + 24.0,
+          ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -865,6 +860,7 @@ class _AccountDeletionScreenState extends ConsumerState<AccountDeletionScreen> {
             ),
           ],
         ),
+        ),
       ),
     );
   }
@@ -881,20 +877,24 @@ class TermsScreen extends StatelessWidget {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Terms of Service',
         actions: [CrystalHomeButton()],
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppTheme.space16,
-          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-          AppTheme.space16,
-          MainShellScope.bottomClearance(context, additionalPadding: 24),
-        ),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            AppTheme.space12,
+            AppTheme.space16,
+            MediaQuery.paddingOf(context).bottom + 24.0,
+          ),
         children: const [
           ElevatedActionCard(
             padding: EdgeInsets.all(AppTheme.space20),
@@ -940,6 +940,7 @@ class TermsScreen extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -956,20 +957,24 @@ class PrivacyPolicyScreen extends StatelessWidget {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       backdropDimming: 0.24,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Privacy Policy',
         actions: [CrystalHomeButton()],
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppTheme.space16,
-          MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-          AppTheme.space16,
-          MainShellScope.bottomClearance(context, additionalPadding: 24),
-        ),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            AppTheme.space12,
+            AppTheme.space16,
+            MediaQuery.paddingOf(context).bottom + 24.0,
+          ),
         children: const [
           ElevatedActionCard(
             padding: EdgeInsets.all(AppTheme.space20),
@@ -1017,6 +1022,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

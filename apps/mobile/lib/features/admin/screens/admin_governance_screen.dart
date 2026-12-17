@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/security/high_stakes_action_guard.dart';
@@ -9,11 +10,11 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../verification/providers/verification_provider.dart';
@@ -97,6 +98,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
               title: 'DISPUTE ARBITRATION RULING',
               subtitle: 'Case #$disputeId • Match: $matchId • $status',
@@ -118,7 +120,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             content: const Text(
                               'Arbitration resolution notes are mandatory.',
                             ),
-                            backgroundColor: AppTheme.error,
+                            backgroundColor: tokens.combatCrimson,
                           ),
                         );
                         return;
@@ -158,7 +160,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               content: Text(
                                 'Dispute resolved: $selectedRuling',
                               ),
-                              backgroundColor: AppTheme.success,
+                              backgroundColor: tokens.semanticEmerald,
                             ),
                           );
                         }
@@ -168,7 +170,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             CrystalSnackBar(
                               content: Text('Ruling failed: $e'),
-                              backgroundColor: AppTheme.error,
+                              backgroundColor: tokens.combatCrimson,
                             ),
                           );
                         }
@@ -182,7 +184,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               .toString()
                               .toUpperCase() ==
                           'OVERRIDDEN') ...[
-                    _buildDisputeOverrideNoticeBox(dispute),
+                    _buildDisputeOverrideNoticeBox(tokens, dispute),
                     const SizedBox(height: 14),
                   ],
                   ElevatedActionCard(
@@ -190,21 +192,21 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'PROTEST STATEMENT & EVIDENCE',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           reason,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppTheme.textPure,
+                            color: tokens.textPure,
                             height: 1.4,
                           ),
                         ),
@@ -213,14 +215,14 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                           CrystalHeaderActionPill(
                             label: 'OPEN VIDEO EVIDENCE',
                             icon: Icons.play_circle_fill_rounded,
-                            accentColor: AppTheme.info,
+                            accentColor: tokens.combatSteelBlue,
                             onTap: () {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 CrystalSnackBar(
                                   content: Text(
                                     'Evidence URL: $evidenceUrl',
                                   ),
-                                  backgroundColor: AppTheme.info,
+                                  backgroundColor: tokens.combatSteelBlue,
                                 ),
                               );
                             },
@@ -238,7 +240,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             label: 'UPHOLD CALL',
                             icon: Icons.gavel_rounded,
                             isPrimary: selectedRuling == 'RESOLVED_UPHELD',
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             onTap: () => setSheetState(
                               () => selectedRuling = 'RESOLVED_UPHELD',
                             ),
@@ -250,7 +252,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             label: 'OVERTURN',
                             icon: Icons.swap_calls_rounded,
                             isPrimary: selectedRuling == 'RESOLVED_OVERTURNED',
-                            accentColor: AppTheme.crimson,
+                            accentColor: tokens.combatCrimson,
                             onTap: () => setSheetState(
                               () => selectedRuling = 'RESOLVED_OVERTURNED',
                             ),
@@ -262,14 +264,15 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                     TextField(
                       controller: notesCtrl,
                       maxLines: 3,
-                      style: const TextStyle(
-                        color: AppTheme.textPure,
+                      style: TextStyle(
+                        color: tokens.textPure,
                         fontSize: 13.5,
                       ),
                       decoration: CrystalModalSheet.inputDecoration(
                         labelText: 'Official Arbitration Ruling Notes',
                         hintText:
                             'Document frame-by-frame evidence and competition rule citation...',
+                        tokens: tokens,
                       ),
                     ),
                     if (status.startsWith('RESOLVED')) ...[
@@ -278,7 +281,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         label: 'CLOSE & ARCHIVE DISPUTE DOCKET',
                         icon: Icons.lock_outline_rounded,
                         fullWidth: true,
-                        accentColor: AppTheme.info,
+                        accentColor: tokens.combatSteelBlue,
                         isLoading: isSubmitting,
                         onTap: () async {
                           setSheetState(() => isSubmitting = true);
@@ -295,7 +298,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                   content: const Text(
                                     'Dispute docket closed and archived.',
                                   ),
-                                  backgroundColor: AppTheme.success,
+                                  backgroundColor: tokens.semanticEmerald,
                                 ),
                               );
                             }
@@ -354,6 +357,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
 
             return StatefulBuilder(
               builder: (sCtx, setSheetState) {
+                final tokens = ArmSphereThemeTokens.of(sCtx);
                 Future<void> performTicketAction(
                   Future<void> Function() action,
                   String toastMsg,
@@ -369,7 +373,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         CrystalSnackBar(
                           content: Text(toastMsg),
-                          backgroundColor: AppTheme.success,
+                          backgroundColor: tokens.semanticEmerald,
                         ),
                       );
                     }
@@ -379,7 +383,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         CrystalSnackBar(
                           content: Text('Ticket update failed: $e'),
-                          backgroundColor: AppTheme.error,
+                          backgroundColor: tokens.combatCrimson,
                         ),
                       );
                     }
@@ -428,7 +432,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             CrystalHeaderActionPill(
                               label: 'ASSIGN TO ME',
                               icon: Icons.person_add_alt_1_rounded,
-                              accentColor: AppTheme.goldPrimary,
+                              accentColor: tokens.primaryAccent,
                               onTap: () => performTicketAction(
                                 () => ref
                                     .read(adminRepositoryProvider)
@@ -443,7 +447,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             CrystalHeaderActionPill(
                               label: 'UNASSIGN',
                               icon: Icons.person_remove_rounded,
-                              accentColor: AppTheme.warning,
+                              accentColor: tokens.semanticAmber,
                               onTap: () => performTicketAction(
                                 () => ref
                                     .read(adminRepositoryProvider)
@@ -458,7 +462,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             CrystalHeaderActionPill(
                               label: 'MARK RESOLVED',
                               icon: Icons.check_circle_rounded,
-                              accentColor: AppTheme.success,
+                              accentColor: tokens.semanticEmerald,
                               onTap: () => performTicketAction(
                                 () => ref
                                     .read(adminRepositoryProvider)
@@ -477,7 +481,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             CrystalHeaderActionPill(
                               label: 'CLOSE TICKET',
                               icon: Icons.archive_rounded,
-                              accentColor: AppTheme.crimson,
+                              accentColor: tokens.combatCrimson,
                               onTap: () => performTicketAction(
                                 () => ref
                                     .read(adminRepositoryProvider)
@@ -493,14 +497,14 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       const SizedBox(height: 14),
 
                       // Thread Messages
-                      const Text(
+                      Text(
                         'CONVERSATION & INTERNAL AUDIT THREAD',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.8,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -510,9 +514,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                           child: Text(
                             detail['description']?.toString() ??
                                 'No messages posted yet.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         )
@@ -529,7 +533,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             child: ElevatedActionCard(
                               padding: const EdgeInsets.all(12),
                               borderColor: internal
-                                  ? AppTheme.goldPrimary.withValues(alpha: 0.5)
+                                  ? tokens.primaryAccent.withValues(alpha: 0.5)
                                   : null,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -545,8 +549,8 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
                                           color: internal
-                                              ? AppTheme.goldPrimary
-                                              : AppTheme.textPure,
+                                              ? tokens.primaryAccent
+                                              : tokens.textPure,
                                         ),
                                       ),
                                       if (internal)
@@ -558,9 +562,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     body,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: AppTheme.textSecondary,
+                                      color: tokens.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -578,7 +582,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               label: 'PUBLIC REPLY',
                               icon: Icons.reply_rounded,
                               isPrimary: !isInternalNote,
-                              accentColor: AppTheme.info,
+                              accentColor: tokens.combatSteelBlue,
                               onTap: () =>
                                   setSheetState(() => isInternalNote = false),
                             ),
@@ -589,7 +593,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               label: 'INTERNAL STAFF NOTE',
                               icon: Icons.lock_rounded,
                               isPrimary: isInternalNote,
-                              accentColor: AppTheme.goldPrimary,
+                              accentColor: tokens.primaryAccent,
                               onTap: () =>
                                   setSheetState(() => isInternalNote = true),
                             ),
@@ -600,8 +604,8 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       TextField(
                         controller: replyCtrl,
                         maxLines: 3,
-                        style: const TextStyle(
-                          color: AppTheme.textPure,
+                        style: TextStyle(
+                          color: tokens.textPure,
                           fontSize: 13.5,
                         ),
                         decoration: CrystalModalSheet.inputDecoration(
@@ -609,6 +613,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                               ? 'Internal Staff Note (Hidden from Member)'
                               : 'Official Support Response',
                           hintText: 'Write message...',
+                          tokens: tokens,
                         ),
                       ),
                     ],
@@ -650,120 +655,121 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
       adminIdentityQueueProvider(const AdminIdentityQueueFilter(status: 'PENDING_REVIEW')),
     );
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.adminCommand,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.governance),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AdminAuthorityHeader(
+              title: 'Governance',
+              subtitle:
+                  'Arbitration dockets, video moderation, partner gyms, and member helpdesk',
+              activeRole: activeRole,
+              jurisdiction: jurisdiction,
+              onRefresh: () =>
+                  _refreshSegment(selectedSegment, supportFilter),
+            ),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdminAuthorityHeader(
-                    title: 'Open Dispute',
-                    subtitle:
-                        'Arbitration dockets, video moderation, partner gyms, and member helpdesk',
-                    activeRole: activeRole,
-                    jurisdiction: jurisdiction,
-                    onRefresh: () =>
-                        _refreshSegment(selectedSegment, supportFilter),
+          const SizedBox(height: 4),
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: () async =>
+                    _refreshSegment(selectedSegment, supportFilter),
+                child: ListView(
+                  key: const PageStorageKey<String>('admin_tab_governance'),
+                  controller: MainShellScope.scrollControllerForTab(context, 3),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    listBottomPadding,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.goldPrimary,
-                      backgroundColor: AppTheme.cardSurface,
-                      onRefresh: () async =>
-                          _refreshSegment(selectedSegment, supportFilter),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          66,
+                  children: [
+                    AdminSegmentedDeck(
+                      selectedIndex: selectedSegment,
+                      onChanged: (idx) => ref
+                          .read(adminGovernanceSegmentProvider.notifier)
+                          .state = idx,
+                      segments: [
+                        AdminSegmentItem(
+                          label: 'Disputes',
+                          icon: Icons.gavel_rounded,
+                          count: disputesAsync.valueOrNull?.length,
                         ),
-                        children: [
-                          AdminSegmentedDeck(
-                            selectedIndex: selectedSegment,
-                            onChanged: (idx) => ref
-                                .read(adminGovernanceSegmentProvider.notifier)
-                                .state = idx,
-                            segments: [
-                              AdminSegmentItem(
-                                label: 'Disputes',
-                                icon: Icons.gavel_rounded,
-                                count: disputesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Moderation',
-                                icon: Icons.ondemand_video_rounded,
-                                count: pendingLinksAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Gyms',
-                                icon: Icons.fitness_center_rounded,
-                                count: venuesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Helpdesk',
-                                icon: Icons.support_agent_rounded,
-                                count: ticketsAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Identity',
-                                icon: Icons.verified_user_rounded,
-                                count: pendingIdentityAsync.valueOrNull?.length,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          if (selectedSegment == 0)
-                            _buildDisputesSegment(
-                              disputesAsync: disputesAsync,
-                              activeRole: activeRole,
-                            )
-                          else if (selectedSegment == 1)
-                            _buildModerationSegment(
-                              pendingLinksAsync: pendingLinksAsync,
-                              activeRole: activeRole,
-                            )
-                          else if (selectedSegment == 2)
-                            _buildPartnerGymsSegment(
-                              venuesAsync: venuesAsync,
-                              activeRole: activeRole,
-                              jurisdiction: jurisdiction,
-                            )
-                          else if (selectedSegment == 3)
-                            _buildHelpdeskSegment(
-                              ticketsAsync: ticketsAsync,
-                              currentUserId: currentUserId,
-                              supportFilter: supportFilter,
-                            )
-                          else
-                            const AdminIdentityReviewQueue(),
-                        ],
-                      ),
+                        AdminSegmentItem(
+                          label: 'Moderation',
+                          icon: Icons.ondemand_video_rounded,
+                          count: pendingLinksAsync.valueOrNull?.length,
+                        ),
+                        AdminSegmentItem(
+                          label: 'Gyms',
+                          icon: Icons.fitness_center_rounded,
+                          count: venuesAsync.valueOrNull?.length,
+                        ),
+                        AdminSegmentItem(
+                          label: 'Helpdesk',
+                          icon: Icons.support_agent_rounded,
+                          count: ticketsAsync.valueOrNull?.length,
+                        ),
+                        AdminSegmentItem(
+                          label: 'Identity',
+                          icon: Icons.verified_user_rounded,
+                          count: pendingIdentityAsync.valueOrNull?.length,
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+
+                    if (selectedSegment == 0)
+                      _buildDisputesSegment(
+                        tokens: tokens,
+                        disputesAsync: disputesAsync,
+                        activeRole: activeRole,
+                      )
+                    else if (selectedSegment == 1)
+                      _buildModerationSegment(
+                        tokens: tokens,
+                        pendingLinksAsync: pendingLinksAsync,
+                        activeRole: activeRole,
+                      )
+                    else if (selectedSegment == 2)
+                      _buildPartnerGymsSegment(
+                        tokens: tokens,
+                        venuesAsync: venuesAsync,
+                        activeRole: activeRole,
+                        jurisdiction: jurisdiction,
+                      )
+                    else if (selectedSegment == 3)
+                      _buildHelpdeskSegment(
+                        tokens: tokens,
+                        ticketsAsync: ticketsAsync,
+                        currentUserId: currentUserId,
+                        supportFilter: supportFilter,
+                      )
+                    else
+                      const AdminIdentityReviewQueue(),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -772,6 +778,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
   }
 
   Widget _buildDisputesSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> disputesAsync,
     required String activeRole,
   }) {
@@ -843,7 +850,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                 ),
                 padding: const EdgeInsets.all(14),
                 borderColor: isMatchOverridden
-                    ? const Color(0xFFE23B3B).withValues(alpha: 0.45)
+                    ? tokens.combatCrimson.withValues(alpha: 0.45)
                     : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -853,11 +860,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       children: [
                         Text(
                           'CASE #${id.length > 8 ? id.substring(0, 8) : id}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         Row(
@@ -870,21 +877,21 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                   vertical: 2.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE23B3B)
+                                  color: tokens.combatCrimson
                                       .withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                    color: const Color(0xFFE23B3B)
+                                    color: tokens.combatCrimson
                                         .withValues(alpha: 0.45),
                                   ),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'MATCH OVERRIDDEN BY REFEREE',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 9,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFE23B3B),
+                                    color: tokens.combatCrimson,
                                     letterSpacing: 0.4,
                                   ),
                                 ),
@@ -901,15 +908,15 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                     const SizedBox(height: 6),
                     Text(
                       reason,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                       ),
                     ),
                     if (isMatchOverridden) ...[
                       const SizedBox(height: 10),
-                      _buildDisputeOverrideNoticeBox(dispute),
+                      _buildDisputeOverrideNoticeBox(tokens, dispute),
                     ],
                   ],
                 ),
@@ -920,7 +927,10 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
     );
   }
 
-  Widget _buildDisputeOverrideNoticeBox(Map<String, dynamic> dispute) {
+  Widget _buildDisputeOverrideNoticeBox(
+    ArmSphereThemeTokens tokens,
+    Map<String, dynamic> dispute,
+  ) {
     final prevScore =
         (dispute['previousScore'] ?? 'Original').toString();
     final newScore =
@@ -933,10 +943,10 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.overlayG6Surface,
+        color: tokens.denseCardSurface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+          color: tokens.combatCrimson.withValues(alpha: 0.45),
           width: 1.0,
         ),
       ),
@@ -945,20 +955,20 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.gavel_rounded,
                 size: 15,
-                color: Color(0xFFE23B3B),
+                color: tokens.combatCrimson,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Referee Override: $prevScore → $newScore • Ref: $refName',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.textPure,
+                    color: tokens.textPure,
                   ),
                 ),
               ),
@@ -970,19 +980,19 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(9),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassWell,
+                color: tokens.recessedSurface,
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: AppTheme.overlayG6Border,
+                  color: tokens.cardBorder,
                   width: 1.0,
                 ),
               ),
               child: Text(
                 '"$overrideReason"',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   fontStyle: FontStyle.italic,
-                  color: Color(0xFFCBD5E1),
+                  color: tokens.textSecondary,
                   height: 1.35,
                 ),
               ),
@@ -994,6 +1004,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
   }
 
   Widget _buildModerationSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> pendingLinksAsync,
     required String activeRole,
   }) {
@@ -1044,11 +1055,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                     children: [
                       Text(
                         author,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                         ),
                       ),
                       StatusChip.info(label: platform),
@@ -1057,9 +1068,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                   const SizedBox(height: 6),
                   Text(
                     caption,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                   ),
                   if (videoUrl.isNotEmpty) ...[
@@ -1068,9 +1079,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       videoUrl,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppTheme.info,
+                        color: tokens.combatSteelBlue,
                       ),
                     ),
                   ],
@@ -1083,14 +1094,14 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         CrystalHeaderActionPill(
                           label: 'OPEN SOURCE CLIP',
                           icon: Icons.open_in_new_rounded,
-                          accentColor: AppTheme.info,
+                          accentColor: tokens.combatSteelBlue,
                           onTap: () {
                             ScaffoldMessenger.of(context).showSnackBar(
                               CrystalSnackBar(
                                 content: Text(
                                   'Source clip URL: $videoUrl',
                                 ),
-                                backgroundColor: AppTheme.info,
+                                backgroundColor: tokens.combatSteelBlue,
                               ),
                             );
                           },
@@ -1099,7 +1110,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         CrystalHeaderActionPill(
                           label: 'APPROVE & PUBLISH',
                           icon: Icons.check_circle_rounded,
-                          accentColor: AppTheme.success,
+                          accentColor: tokens.semanticEmerald,
                           onTap: () async {
                             await ref
                                 .read(adminRepositoryProvider)
@@ -1115,7 +1126,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                                   content: const Text(
                                     'Video clip approved and published to Community Feed.',
                                   ),
-                                  backgroundColor: AppTheme.success,
+                                  backgroundColor: tokens.semanticEmerald,
                                 ),
                               );
                             }
@@ -1124,7 +1135,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         CrystalHeaderActionPill(
                           label: 'REJECT',
                           icon: Icons.cancel_rounded,
-                          accentColor: AppTheme.crimson,
+                          accentColor: tokens.combatCrimson,
                           onTap: () async {
                             await ref
                                 .read(adminRepositoryProvider)
@@ -1149,6 +1160,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
   }
 
   Widget _buildPartnerGymsSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> venuesAsync,
     required String activeRole,
     required String? jurisdiction,
@@ -1220,11 +1232,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         Expanded(
                           child: Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
@@ -1242,9 +1254,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                         );
                         return loc.isNotEmpty ? '$loc • $tablesLabel' : tablesLabel;
                       }(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                     ),
                     if (!isVerified && canVerify && venueId.isNotEmpty) ...[
@@ -1252,7 +1264,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       CrystalHeaderActionPill(
                         label: 'APPROVE OFFICIAL PARTNER GYM',
                         icon: Icons.verified_rounded,
-                        accentColor: AppTheme.goldPrimary,
+                        accentColor: tokens.primaryAccent,
                         onTap: () async {
                           await ref
                               .read(adminRepositoryProvider)
@@ -1263,7 +1275,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               CrystalSnackBar(
                                 content: Text('Verified partner gym "$name"'),
-                                backgroundColor: AppTheme.success,
+                                backgroundColor: tokens.semanticEmerald,
                               ),
                             );
                           }
@@ -1280,6 +1292,7 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
   }
 
   Widget _buildHelpdeskSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> ticketsAsync,
     required String? currentUserId,
     required AdminSupportFilter supportFilter,
@@ -1306,8 +1319,8 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                   child: CrystalHeaderActionPill(
                     label: st.replaceAll('_', ' '),
                     accentColor: _supportStatusFilter == st
-                        ? AppTheme.goldPrimary
-                        : AppTheme.textMuted,
+                        ? tokens.primaryAccent
+                        : tokens.textMuted,
                     onTap: () => setState(() => _supportStatusFilter = st),
                   ),
                 ),
@@ -1315,8 +1328,9 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
               CrystalHeaderActionPill(
                 label: _myTicketsOnly ? 'MY ASSIGNED ONLY ✓' : 'MY ASSIGNED',
                 icon: Icons.person_pin_rounded,
-                accentColor:
-                    _myTicketsOnly ? AppTheme.crimson : AppTheme.info,
+                accentColor: _myTicketsOnly
+                    ? tokens.combatCrimson
+                    : tokens.combatSteelBlue,
                 onTap: () => setState(() => _myTicketsOnly = !_myTicketsOnly),
               ),
             ],
@@ -1356,11 +1370,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                       children: [
                         Text(
                           '$category • $priority PRIORITY',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         status == 'RESOLVED' || status == 'CLOSED'
@@ -1371,11 +1385,11 @@ class _AdminGovernanceScreenState extends ConsumerState<AdminGovernanceScreen> {
                     const SizedBox(height: 6),
                     Text(
                       subject,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                       ),
                     ),
                   ],

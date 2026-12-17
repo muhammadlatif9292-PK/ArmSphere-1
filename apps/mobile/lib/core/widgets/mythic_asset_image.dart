@@ -49,6 +49,8 @@ class MythicAssetSlots {
   static const String passportBackdrop = bgPassportSanctumHalo;
   static const String dossierBackdrop = bgPassportSanctumHalo;
   static const String organizationBackdrop = bgArenaMythicObsidian;
+  static const String refereeBackdrop = bgArenaMythicObsidian;
+  static const String adminBackdrop = bgArenaMythicObsidian;
 }
 
 /// Asset-safe dual-theme image wrapper (MYTH-01 + MYTH-02B).

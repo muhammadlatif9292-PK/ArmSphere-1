@@ -29,8 +29,8 @@ import '../../auth/providers/auth_provider.dart';
 // ============================================================================
 const Color _kCwCardObsidianScrim = Color(0xD60D1017); // ~84% opaque deep obsidian
 const Color _kCwHeaderObsidianScrim = Color(0xDC0F1219); // ~86% opaque warm charcoal
-const Color _kCwGoldOutline = Color(0x73D4AF37);
-const Color _kCwGoldFill = Color(0x22D4AF37);
+const Color _kCwGoldOutline = Color(0x73D4AF5A);
+const Color _kCwGoldFill = Color(0x22D4AF5A);
 const Color _kCwSubtleBorder = Color(0x33FFFFFF);
 const Color _kCwCrimsonOutline = Color(0x80E23B3B);
 const Color _kCwCrimsonFill = Color(0x1FE23B3B);
@@ -120,7 +120,7 @@ Color _challengeStatusBorderColor(String rawStatus) {
     case 'SCHEDULED':
     case 'IN_PROGRESS':
     case 'COMPLETED':
-      return const Color(0x99D4AF37);
+      return const Color(0x99D4AF5A);
     case 'DECLINED':
     case 'CANCELLED':
       return _kCwCrimsonOutline;

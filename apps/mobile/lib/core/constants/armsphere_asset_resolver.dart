@@ -36,6 +36,15 @@ enum ArmSphereVisualSlot {
 
   /// Regional Pakistan Landmark — Lahore (Minar-e-Pakistan) for Regional Hub / Community / Shareable Cards.
   landmarkLahore,
+
+  /// Referee Dashboard, Live Scorepad & Certifications backdrop.
+  refereeTable,
+
+  /// System Admin Command, Roster, Arena Ops & Governance backdrop.
+  adminCommand,
+
+  /// Organization Executive Deck & Tournament Operator backdrop.
+  organizationArena,
 }
 
 /// Centralized Dual-Pack Asset Resolver (MYTH-02B).
@@ -88,6 +97,10 @@ abstract final class ArmSphereAssetResolver {
           ArmSphereAssets.stageDiscover9x16,
         ArmSphereVisualSlot.landmarkLahore =>
           ArmSphereAssets.stageCommunity9x16,
+        ArmSphereVisualSlot.refereeTable => ArmSphereAssets.stageReferee9x16,
+        ArmSphereVisualSlot.adminCommand =>
+          ArmSphereAssets.stageAdminGovernance9x16,
+        ArmSphereVisualSlot.organizationArena => ArmSphereAssets.stageArena9x16,
       };
     }
 
@@ -112,10 +125,16 @@ abstract final class ArmSphereAssetResolver {
         '${mythicAssetsDir}landmark_islamabad_faisal.webp',
       ArmSphereVisualSlot.landmarkLahore =>
         '${mythicAssetsDir}landmark_lahore_minar.webp',
+      ArmSphereVisualSlot.refereeTable =>
+        '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
+      ArmSphereVisualSlot.adminCommand =>
+        '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
+      ArmSphereVisualSlot.organizationArena =>
+        '${mythicAssetsDir}bg_arena_mythic_obsidian.webp',
     };
   }
 
-  /// Complete ordered inventory of the 10 mapped mythic slot filenames
+  /// Complete ordered inventory of the mapped mythic slot filenames
   /// currently placed inside `apps/mobile/assets/mythic/`.
   static Map<ArmSphereVisualSlot, String> get forgedMythicPathMap =>
       <ArmSphereVisualSlot, String>{

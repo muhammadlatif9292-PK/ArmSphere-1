@@ -335,7 +335,7 @@ class _GovernanceDashboardScreenState
                                       borderRadius: BorderRadius.circular(
                                           AppTheme.radiusSmall),
                                       border: Border.all(
-                                          color: const Color(0x73D4AF37), width: 1.0),
+                                          color: const Color(0x73D4AF5A), width: 1.0),
                                     ),
                                     child: Text(
                                       '#DISP-$shortId',
@@ -497,7 +497,7 @@ class _FilterTab extends StatelessWidget {
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
           border: Border.all(
-            color: isSelected ? const Color(0x73D4AF37) : const Color(0x2EFFFFFF),
+            color: isSelected ? const Color(0x73D4AF5A) : const Color(0x2EFFFFFF),
             width: isSelected ? 1.2 : 1.0,
           ),
         ),
@@ -523,7 +523,7 @@ class _FilterTab extends StatelessWidget {
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
-                  color: isSelected ? const Color(0x73D4AF37) : const Color(0x2EFFFFFF),
+                  color: isSelected ? const Color(0x73D4AF5A) : const Color(0x2EFFFFFF),
                   width: 1.0,
                 ),
               ),
@@ -907,7 +907,7 @@ class _DisputeDetailScreenState extends ConsumerState<DisputeDetailScreen> {
                               borderRadius: BorderRadius.circular(
                                   AppTheme.radiusSmall),
                               border: Border.all(
-                                  color: const Color(0x73D4AF37), width: 1.0),
+                                  color: const Color(0x73D4AF5A), width: 1.0),
                             ),
                             child: Text(
                               '#DISP-$shortId',
@@ -1007,7 +1007,7 @@ class _DisputeDetailScreenState extends ConsumerState<DisputeDetailScreen> {
                   const SizedBox(height: AppTheme.space16),
                   ElevatedActionCard(
                     padding: const EdgeInsets.all(AppTheme.space16),
-                    borderColor: const Color(0x73D4AF37),
+                    borderColor: const Color(0x73D4AF5A),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1067,7 +1067,7 @@ class _DisputeDetailScreenState extends ConsumerState<DisputeDetailScreen> {
                       foregroundColor: AppTheme.goldPrimary,
                       shadowColor: Colors.transparent,
                       elevation: 0,
-                      side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
+                      side: const BorderSide(color: Color(0x73D4AF5A), width: 1.0),
                       minimumSize: const Size.fromHeight(50),
                       shape: RoundedRectangleBorder(
                         borderRadius:

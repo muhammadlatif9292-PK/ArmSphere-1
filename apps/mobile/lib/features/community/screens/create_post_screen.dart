@@ -398,7 +398,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0x24D4AF37)
+                              ? const Color(0x24D4AF5A)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(

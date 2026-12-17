@@ -173,7 +173,7 @@ class AppTheme {
   static ButtonStyle get primaryGoldButtonStyle => ElevatedButton.styleFrom(
         backgroundColor: goldPrimary,
         foregroundColor: voidBackground,
-        disabledBackgroundColor: const Color(0x40D4AF37),
+        disabledBackgroundColor: const Color(0x40D4AF5A),
         disabledForegroundColor: textMuted,
         elevation: 0,
         shadowColor: Colors.transparent,
@@ -269,10 +269,10 @@ class AppTheme {
     ],
   );
 
-  /// Championship Champagne Gold (#D4AF37) - Preserved alias for existing prestige call sites.
-  static const Color goldPrimary = Color(0xFFD4AF37);
-  static const Color goldLight = Color(0xFFF5E096);
-  static const Color goldDark = Color(0xFF997A15);
+  /// Championship Champagne Gold (#D4AF5A) - Harmonized across all roles and tokens.
+  static const Color goldPrimary = mythicGold;
+  static const Color goldLight = mythicGoldLight;
+  static const Color goldDark = mythicGoldDeep;
   static const Color championshipGold = goldPrimary;
 
   /// Restrained 10% Gold Halo glow.
@@ -308,7 +308,7 @@ class AppTheme {
   static const Color amber = Color(0xFFF59E0B);
   static const Color provisionalAmber = amber;
 
-  /// Unified Warning / Secondary Gold (#D4AF37) harmonized to Champagne Gold.
+  /// Unified Warning / Secondary Gold (#D4AF5A) harmonized to Champagne Gold.
   static const Color warning = goldPrimary;
   static const Color secondaryAccent = goldPrimary;
 
@@ -622,9 +622,9 @@ class AppTheme {
   /// Championship Champagne Gold directional gradient.
   static const LinearGradient championshipGoldGradient = LinearGradient(
     colors: [
-      Color(0xFFF5E096),
-      Color(0xFFD4AF37),
-      Color(0xFF997A15),
+      Color(0xFFF2CE7E),
+      Color(0xFFD4AF5A),
+      Color(0xFF9E7424),
     ],
   );
 

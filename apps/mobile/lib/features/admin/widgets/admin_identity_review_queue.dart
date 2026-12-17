@@ -64,10 +64,11 @@ class _AdminIdentityReviewQueueState
     if (!mounted) return;
 
     if (loadError != null || detail == null) {
+      final tokens = ArmSphereThemeTokens.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: Text('Could not open submission: ${loadError ?? 'Unknown error'}'),
-          backgroundColor: AppTheme.error,
+          backgroundColor: tokens.combatCrimson,
         ),
       );
       return;
@@ -86,6 +87,7 @@ class _AdminIdentityReviewQueueState
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             final s = resolvedDetail.summary;
             final bool canDecide = s.identityVerificationStatus ==
                 IdentityVerificationStatus.pendingReview;
@@ -96,10 +98,10 @@ class _AdminIdentityReviewQueueState
                   reason.length < 5) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   CrystalSnackBar(
-                    content: Text(
+                    content: const Text(
                       'Provide a clear explanation (at least 5 characters) for this decision.',
                     ),
-                    backgroundColor: AppTheme.error,
+                    backgroundColor: tokens.combatCrimson,
                   ),
                 );
                 return;
@@ -143,7 +145,7 @@ class _AdminIdentityReviewQueueState
                       content: Text(
                         'Decision recorded ($decision). Private images purged per retention policy.',
                       ),
-                      backgroundColor: AppTheme.success,
+                      backgroundColor: tokens.semanticEmerald,
                     ),
                   );
                 }
@@ -153,7 +155,7 @@ class _AdminIdentityReviewQueueState
                   ScaffoldMessenger.of(context).showSnackBar(
                     CrystalSnackBar(
                       content: Text('Review failed: $e'),
-                      backgroundColor: AppTheme.error,
+                      backgroundColor: tokens.combatCrimson,
                     ),
                   );
                 }
@@ -201,7 +203,7 @@ class _AdminIdentityReviewQueueState
                   if (s.nameDiscrepancyFlag) ...[
                     const SizedBox(height: 10),
                     _AdvisoryBanner(
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       icon: Icons.warning_amber_rounded,
                       text:
                           'Name discrepancy flagged: Submitted CNIC legal name differs from profile display name. Verify before approving.',
@@ -211,7 +213,7 @@ class _AdminIdentityReviewQueueState
                   if (s.duplicateCandidateIds.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     _AdvisoryBanner(
-                      color: AppTheme.crimson,
+                      color: tokens.combatCrimson,
                       icon: Icons.people_outline_rounded,
                       text:
                           'Duplicate-name/DOB advisory: ${s.duplicateCandidateIds.length} existing athlete(s) share this legal name + DOB. Review carefully — different people may share the same name and birth date.',
@@ -219,13 +221,13 @@ class _AdminIdentityReviewQueueState
                   ],
 
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'SIDE-BY-SIDE PRIVATE REVIEW IMAGES (PINCH TO ZOOM)',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       letterSpacing: 0.6,
                     ),
                   ),
@@ -256,15 +258,11 @@ class _AdminIdentityReviewQueueState
                     TextField(
                       controller: reasonCtrl,
                       maxLines: 3,
-                      style: const TextStyle(color: AppTheme.textPure, fontSize: 13),
-                      decoration: InputDecoration(
+                      style: TextStyle(color: tokens.textPure, fontSize: 13),
+                      decoration: CrystalModalSheet.inputDecoration(
                         labelText:
                             'Admin Reason / Notes (mandatory for Reject or Resubmission)',
-                        filled: true,
-                        fillColor: AppTheme.obsidianGlassWell,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                        tokens: tokens,
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -303,8 +301,10 @@ class _AdminIdentityReviewQueueState
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.emerald,
-                              foregroundColor: Colors.black,
+                              backgroundColor: tokens.semanticEmerald,
+                              foregroundColor: tokens.isLight
+                                  ? Colors.white
+                                  : Colors.black,
                             ),
                             onPressed: isSubmitting
                                 ? null
@@ -320,8 +320,10 @@ class _AdminIdentityReviewQueueState
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.goldPrimary,
-                              foregroundColor: Colors.black,
+                              backgroundColor: tokens.primaryAccent,
+                              foregroundColor: tokens.isLight
+                                  ? Colors.white
+                                  : Colors.black,
                             ),
                             onPressed: isSubmitting
                                 ? null
@@ -338,7 +340,7 @@ class _AdminIdentityReviewQueueState
                     const SizedBox(height: 8),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.crimson,
+                        backgroundColor: tokens.combatCrimson,
                         foregroundColor: Colors.white,
                       ),
                       onPressed: isSubmitting
@@ -361,6 +363,7 @@ class _AdminIdentityReviewQueueState
   }
 
   Widget _kv(String label, String value) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
       child: Row(
@@ -370,19 +373,19 @@ class _AdminIdentityReviewQueueState
             width: 135,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
               ),
             ),
           ),
           Expanded(
             child: Text(
               value.isEmpty ? '—' : value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
               ),
             ),
           ),
@@ -393,6 +396,7 @@ class _AdminIdentityReviewQueueState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final queueAsync = ref.watch(adminIdentityQueueProvider(_currentFilter));
 
     return Column(
@@ -418,10 +422,10 @@ class _AdminIdentityReviewQueueState
         ),
         const SizedBox(height: 14),
         queueAsync.when(
-          loading: () => const Center(
+          loading: () => Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+              padding: const EdgeInsets.all(24),
+              child: CircularProgressIndicator(color: tokens.primaryAccent),
             ),
           ),
           error: (err, _) => AppEmptyState(
@@ -454,11 +458,11 @@ class _AdminIdentityReviewQueueState
                             Expanded(
                               child: Text(
                                 item.applicantDisplayName,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPure,
+                                  color: tokens.textPure,
                                 ),
                               ),
                             ),
@@ -478,9 +482,9 @@ class _AdminIdentityReviewQueueState
                         const SizedBox(height: 4),
                         Text(
                           'CNIC: ${item.maskedCnic ?? '—'} • Legal: ${item.submittedFullName ?? '—'}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -525,6 +529,7 @@ class _AdvisoryBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -540,9 +545,9 @@ class _AdvisoryBanner extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
                 height: 1.35,
               ),
             ),
@@ -566,16 +571,17 @@ class _ZoomablePrivateImageTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 10,
             fontWeight: FontWeight.w800,
-            color: AppTheme.textMuted,
+            color: tokens.textMuted,
           ),
         ),
         const SizedBox(height: 6),
@@ -583,9 +589,9 @@ class _ZoomablePrivateImageTile extends StatelessWidget {
           height: 160,
           width: double.infinity,
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassWell,
+            color: tokens.recessedSurface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.obsidianGlassBorder),
+            border: Border.all(color: tokens.cardBorder),
           ),
           child: imageUrl != null && imageUrl!.isNotEmpty
               ? ClipRRect(
@@ -596,12 +602,12 @@ class _ZoomablePrivateImageTile extends StatelessWidget {
                     child: Image.network(
                       imageUrl!,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(
+                      errorBuilder: (_, __, ___) => Center(
                         child: Text(
                           'Image unavailable',
                           style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.textMuted,
+                            color: tokens.textMuted,
                           ),
                         ),
                       ),
@@ -616,9 +622,9 @@ class _ZoomablePrivateImageTile extends StatelessWidget {
                           ? 'Purged after review'
                           : 'No private image',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
-                        color: AppTheme.textMuted,
+                        color: tokens.textMuted,
                       ),
                     ),
                   ),

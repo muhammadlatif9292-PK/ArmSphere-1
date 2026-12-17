@@ -6,16 +6,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
 import '../../../core/api/offline_sync.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/state_providers.dart';
@@ -115,20 +116,22 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
   bool isOverrideExpanded = startExpandedOverride;
   String? reasonError;
 
+  final outerTokens = ArmSphereThemeTokens.of(context);
   return showDialog<RefereeMatchConflictResolution>(
     context: context,
     barrierDismissible: false,
-    barrierColor: AppTheme.overlayG6Barrier,
+    barrierColor: outerTokens.scrimBase.withValues(alpha: 0.78),
     builder: (dialogCtx) {
+      final tokens = ArmSphereThemeTokens.of(dialogCtx);
       return StatefulBuilder(
         builder: (ctx, setModalState) {
           return Dialog(
-            backgroundColor: AppTheme.overlayG6Surface,
+            backgroundColor: tokens.modalSurface,
             surfaceTintColor: Colors.transparent,
             insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
-              side: const BorderSide(color: AppTheme.overlayG6Border, width: 1.0),
+              side: BorderSide(color: tokens.cardBorder, width: 1.0),
             ),
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
@@ -142,16 +145,16 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                       Container(
                         padding: const EdgeInsets.all(9),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                          color: tokens.combatCrimson.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                            color: tokens.combatCrimson.withValues(alpha: 0.45),
                             width: 1.0,
                           ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.gavel_rounded,
-                          color: Color(0xFFE23B3B),
+                          color: tokens.combatCrimson,
                           size: 20,
                         ),
                       ),
@@ -160,13 +163,13 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Recent Match Detected',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 16,
-                                color: Color(0xFFF8FAFC),
+                                color: tokens.textPure,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -174,10 +177,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                               canOverride
                                   ? '48-Hour Official Override Window Active'
                                   : 'Official Match Lock Active',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF94A3B8),
+                                color: tokens.textMuted,
                               ),
                             ),
                           ],
@@ -190,10 +193,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                   if (conflictMessage != null && conflictMessage.trim().isNotEmpty) ...[
                     Text(
                       conflictMessage.trim(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         height: 1.4,
-                        color: Color(0xFFCBD5E1),
+                        color: tokens.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -203,10 +206,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassCard,
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: const Color(0xFFE23B3B).withValues(alpha: 0.35),
+                        color: tokens.combatCrimson.withValues(alpha: 0.35),
                         width: 1.0,
                       ),
                     ),
@@ -221,19 +224,19 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                                 vertical: 2.5,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                                color: tokens.combatCrimson.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(5),
                                 border: Border.all(
-                                  color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                                  color: tokens.combatCrimson.withValues(alpha: 0.45),
                                 ),
                               ),
                               child: Text(
                                 armLabel.toUpperCase(),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFE23B3B),
+                                  color: tokens.combatCrimson,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -241,10 +244,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                             const Spacer(),
                             Text(
                               'Recorded $recordedAgo',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF94A3B8),
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: tokens.textMuted,
+                                fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -252,21 +255,21 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                         const SizedBox(height: 8),
                         Text(
                           '$athleteAName vs $athleteBName',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
-                            color: Color(0xFFF8FAFC),
+                            color: tokens.textPure,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           '$armLabel • Score: $scoreLine • Winner: $winnerName • Recorded $recordedAgo',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFFCBD5E1),
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: tokens.textSecondary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
@@ -280,9 +283,12 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                       OutlinedButton.icon(
                         key: const ValueKey('referee_conflict_expand_override_btn'),
                         style: OutlinedButton.styleFrom(
-                          backgroundColor: const Color(0xFFD4AF37).withValues(alpha: 0.12),
-                          foregroundColor: const Color(0xFFD4AF37),
-                          side: const BorderSide(color: Color(0xB3D4AF37), width: 1.2),
+                          backgroundColor: tokens.primaryAccent.withValues(alpha: 0.12),
+                          foregroundColor: tokens.primaryAccent,
+                          side: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.7),
+                            width: 1.2,
+                          ),
                           padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -308,23 +314,23 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppTheme.obsidianGlassCard,
+                          color: tokens.recessedSurface,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0x80D4AF37),
+                            color: tokens.primaryAccent.withValues(alpha: 0.5),
                             width: 1.0,
                           ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
+                            Text(
                               'Reason for Override *',
                               style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFFD4AF37),
+                                color: tokens.primaryAccent,
                                 letterSpacing: 0.4,
                               ),
                             ),
@@ -334,31 +340,31 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                               controller: reasonController,
                               maxLines: 3,
                               minLines: 2,
-                              style: const TextStyle(
-                                color: Color(0xFFF8FAFC),
+                              style: TextStyle(
+                                color: tokens.textPure,
                                 fontSize: 13,
                               ),
                               decoration: InputDecoration(
                                 filled: true,
-                                fillColor: const Color(0x4D04060B),
+                                fillColor: tokens.cardSurface,
                                 hintText:
                                     'e.g., Incorrect winner tapped, score correction after table review',
-                                hintStyle: const TextStyle(
-                                  color: Color(0xFF64748B),
+                                hintStyle: TextStyle(
+                                  color: tokens.textMuted,
                                   fontSize: 12,
                                 ),
                                 errorText: reasonError,
                                 contentPadding: const EdgeInsets.all(12),
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
-                                  borderSide: const BorderSide(
-                                    color: AppTheme.overlayG6Border,
+                                  borderSide: BorderSide(
+                                    color: tokens.cardBorder,
                                   ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10),
-                                  borderSide: const BorderSide(
-                                    color: Color(0xFFD4AF37),
+                                  borderSide: BorderSide(
+                                    color: tokens.primaryAccent,
                                   ),
                                 ),
                               ),
@@ -373,10 +379,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                               key: const ValueKey('referee_confirm_override_btn'),
                               style: OutlinedButton.styleFrom(
                                 backgroundColor:
-                                    const Color(0xFFD4AF37).withValues(alpha: 0.16),
-                                foregroundColor: const Color(0xFFD4AF37),
-                                side: const BorderSide(
-                                  color: Color(0xFFD4AF37),
+                                    tokens.primaryAccent.withValues(alpha: 0.16),
+                                foregroundColor: tokens.primaryAccent,
+                                side: BorderSide(
+                                  color: tokens.primaryAccent,
                                   width: 1.2,
                                 ),
                                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -424,10 +430,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                     OutlinedButton.icon(
                       key: const ValueKey('referee_record_next_round_btn'),
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: AppTheme.obsidianGlassCard,
-                        foregroundColor: const Color(0xFFF8FAFC),
-                        side: const BorderSide(
-                          color: AppTheme.overlayG6Border,
+                        backgroundColor: tokens.recessedSurface,
+                        foregroundColor: tokens.textPure,
+                        side: BorderSide(
+                          color: tokens.cardBorder,
                           width: 1.0,
                         ),
                         padding: const EdgeInsets.symmetric(
@@ -446,10 +452,10 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                           ),
                         );
                       },
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.fast_forward_rounded,
                         size: 18,
-                        color: Color(0xFFCBD5E1),
+                        color: tokens.textSecondary,
                       ),
                       label: const Text(
                         'Record as Next-Round Match',
@@ -467,7 +473,7 @@ Future<RefereeMatchConflictResolution?> showRefereeMatchConflictDialog(
                   TextButton(
                     key: const ValueKey('referee_conflict_cancel_btn'),
                     style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF94A3B8),
+                      foregroundColor: tokens.textMuted,
                       padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
                     onPressed: () {
@@ -605,6 +611,7 @@ class _RefereeOfflineConflictNoticeBannerState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final hive = ref.watch(hiveStorageProvider);
     final conflicted = hive.getConflictedQueueItems();
     if (conflicted.isEmpty) return const SizedBox.shrink();
@@ -624,10 +631,10 @@ class _RefereeOfflineConflictNoticeBannerState
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: AppTheme.overlayG6Surface,
+          color: tokens.cardSurface,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+            color: tokens.combatCrimson.withValues(alpha: 0.45),
             width: 1.0,
           ),
         ),
@@ -639,19 +646,19 @@ class _RefereeOfflineConflictNoticeBannerState
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE23B3B).withValues(alpha: 0.14),
+                    color: tokens.combatCrimson.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                      color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                      color: tokens.combatCrimson.withValues(alpha: 0.45),
                     ),
                   ),
                   child: Text(
                     'SYNC REVIEW NEEDED (${conflicted.length})',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFE23B3B),
+                      color: tokens.combatCrimson,
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -659,7 +666,7 @@ class _RefereeOfflineConflictNoticeBannerState
                 const Spacer(),
                 TextButton(
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF94A3B8),
+                    foregroundColor: tokens.textMuted,
                     minimumSize: Size.zero,
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   ),
@@ -680,9 +687,9 @@ class _RefereeOfflineConflictNoticeBannerState
             const SizedBox(height: 8),
             Text(
               detail,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: Color(0xFFF8FAFC),
+                color: tokens.textPure,
                 height: 1.35,
               ),
             ),
@@ -690,9 +697,12 @@ class _RefereeOfflineConflictNoticeBannerState
             OutlinedButton.icon(
               key: const ValueKey('referee_resolve_offline_conflict_btn'),
               style: OutlinedButton.styleFrom(
-                backgroundColor: const Color(0xFFD4AF37).withValues(alpha: 0.14),
-                foregroundColor: const Color(0xFFD4AF37),
-                side: const BorderSide(color: Color(0xB3D4AF37), width: 1.1),
+                backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
+                foregroundColor: tokens.primaryAccent,
+                side: BorderSide(
+                  color: tokens.primaryAccent.withValues(alpha: 0.7),
+                  width: 1.1,
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -899,27 +909,28 @@ class _RefereeDashboardScreenState
                         ath['id']?.toString() ||
                     _scannedAthlete1?['athleteName']?.toString() == athName);
 
+            final chipTokens = ArmSphereThemeTokens.of(chipCtx);
             return ActionChip(
               backgroundColor: isAlreadySlot1
-                  ? AppTheme.goldSubtleFill
-                  : AppTheme.obsidianGlassWell,
+                  ? chipTokens.primaryAccent.withValues(alpha: 0.16)
+                  : chipTokens.recessedSurface,
               side: BorderSide(
                 color: isAlreadySlot1
-                    ? AppTheme.goldOutline
-                    : AppTheme.obsidianGlassBorder,
+                    ? chipTokens.primaryAccent
+                    : chipTokens.cardBorder,
               ),
-              avatar: const Icon(
+              avatar: Icon(
                 Icons.qr_code_2_rounded,
                 size: 15,
-                color: AppTheme.goldPrimary,
+                color: chipTokens.primaryAccent,
               ),
               label: Text(
                 isAlreadySlot1 ? '$athName (1st)' : athName,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textPure,
+                  color: chipTokens.textPure,
                 ),
               ),
               onPressed: () {
@@ -1158,6 +1169,7 @@ class _RefereeDashboardScreenState
         bothScanned && validation != null && validation.allowedToPlay;
     final validatedBout = validation?.matchedBout;
 
+    final tokens = ArmSphereThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1165,10 +1177,10 @@ class _RefereeDashboardScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassCard,
+            color: tokens.cardSurface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: AppTheme.goldOutline,
+              color: tokens.primaryAccent.withValues(alpha: 0.5),
               width: 1.3,
             ),
           ),
@@ -1180,12 +1192,12 @@ class _RefereeDashboardScreenState
                   Expanded(
                     child: Text(
                       orgName.toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ),
@@ -1195,17 +1207,17 @@ class _RefereeDashboardScreenState
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.16),
+                      color: tokens.primaryAccent.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppTheme.goldPrimary),
+                      border: Border.all(color: tokens.primaryAccent),
                     ),
                     child: Text(
                       'TABLE $tableNumber',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ),
@@ -1214,11 +1226,11 @@ class _RefereeDashboardScreenState
               const SizedBox(height: 6),
               Text(
                 tournamentTitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontWeight: FontWeight.w900,
                   fontSize: 19,
-                  color: AppTheme.textPrimary,
+                  color: tokens.textPrimary,
                 ),
               ),
               const SizedBox(height: 10),
@@ -1230,19 +1242,19 @@ class _RefereeDashboardScreenState
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.cyan.withValues(alpha: 0.14),
+                      color: tokens.combatSteelBlue.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: AppTheme.cyan.withValues(alpha: 0.6),
+                        color: tokens.combatSteelBlue.withValues(alpha: 0.55),
                       ),
                     ),
                     child: Text(
                       '${myTablePending.length} Matches Queued on Table $tableNumber',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.cyan,
+                        color: tokens.combatSteelBlue,
                       ),
                     ),
                   ),
@@ -1253,19 +1265,19 @@ class _RefereeDashboardScreenState
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.emerald.withValues(alpha: 0.14),
+                      color: tokens.semanticEmerald.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: AppTheme.emerald.withValues(alpha: 0.6),
+                        color: tokens.semanticEmerald.withValues(alpha: 0.55),
                       ),
                     ),
                     child: Text(
                       '${myTableDone.length} Completed',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.emerald,
+                        color: tokens.semanticEmerald,
                       ),
                     ),
                   ),
@@ -1281,25 +1293,25 @@ class _RefereeDashboardScreenState
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF0E2B20),
+              color: tokens.semanticEmerald.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.emerald, width: 1.3),
+              border: Border.all(color: tokens.semanticEmerald, width: 1.3),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.check_circle_rounded,
-                  color: AppTheme.emerald,
+                  color: tokens.semanticEmerald,
                   size: 22,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _lastConfirmedSubmissionMessage!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
+                      color: tokens.textPrimary,
                     ),
                   ),
                 ),
@@ -1313,14 +1325,14 @@ class _RefereeDashboardScreenState
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassCard,
+            color: tokens.cardSurface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: hasRedError
-                  ? const Color(0xFFE23B3B)
+                  ? tokens.combatCrimson
                   : (isMatchVerified
-                      ? AppTheme.emerald
-                      : AppTheme.goldOutline),
+                      ? tokens.semanticEmerald
+                      : tokens.primaryAccent.withValues(alpha: 0.5)),
               width: 1.4,
             ),
           ),
@@ -1498,10 +1510,10 @@ class _RefereeDashboardScreenState
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppTheme.overlayG6Surface,
+                      color: tokens.modalSurface,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppTheme.overlayG6Border,
+                        color: tokens.cardBorder,
                         width: 1.0,
                       ),
                     ),
@@ -1516,21 +1528,21 @@ class _RefereeDashboardScreenState
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE23B3B)
+                                color: tokens.combatCrimson
                                     .withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(5),
                                 border: Border.all(
-                                  color: const Color(0xFFE23B3B)
+                                  color: tokens.combatCrimson
                                       .withValues(alpha: 0.45),
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 '48H REFEREE OVERRIDE WINDOW',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFFE23B3B),
+                                  color: tokens.combatCrimson,
                                   letterSpacing: 0.5,
                                 ),
                               ),
@@ -1538,23 +1550,23 @@ class _RefereeDashboardScreenState
                             const Spacer(),
                             Text(
                               'Prior: ${(validation.matchedBout!['scoreLine'] ?? validation.matchedBout!['score'] ?? 'Not Recorded')}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF94A3B8),
+                                color: tokens.textMuted,
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 10),
-                        const Text(
+                        Text(
                           'SELECT CORRECTED WINNER',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.6,
-                            color: Color(0xFFCBD5E1),
+                            color: tokens.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1564,15 +1576,15 @@ class _RefereeDashboardScreenState
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor: _selectedWinSide == 'A'
-                                      ? AppTheme.goldSubtleFill
-                                      : AppTheme.obsidianGlassWell,
+                                      ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                      : tokens.recessedSurface,
                                   foregroundColor: _selectedWinSide == 'A'
-                                      ? AppTheme.goldPrimary
-                                      : const Color(0xFFF8FAFC),
+                                      ? tokens.primaryAccent
+                                      : tokens.textPure,
                                   side: BorderSide(
                                     color: _selectedWinSide == 'A'
-                                        ? AppTheme.goldPrimary
-                                        : AppTheme.obsidianGlassBorder,
+                                        ? tokens.primaryAccent
+                                        : tokens.cardBorder,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
@@ -1602,15 +1614,15 @@ class _RefereeDashboardScreenState
                               child: OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   backgroundColor: _selectedWinSide == 'B'
-                                      ? AppTheme.goldSubtleFill
-                                      : AppTheme.obsidianGlassWell,
+                                      ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                      : tokens.recessedSurface,
                                   foregroundColor: _selectedWinSide == 'B'
-                                      ? AppTheme.goldPrimary
-                                      : const Color(0xFFF8FAFC),
+                                      ? tokens.primaryAccent
+                                      : tokens.textPure,
                                   side: BorderSide(
                                     color: _selectedWinSide == 'B'
-                                        ? AppTheme.goldPrimary
-                                        : AppTheme.obsidianGlassBorder,
+                                        ? tokens.primaryAccent
+                                        : tokens.cardBorder,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
@@ -1660,7 +1672,7 @@ class _RefereeDashboardScreenState
                                 ),
                                 selected:
                                     !_isWalkoverForfeit && _scoreLine == s,
-                                selectedColor: const Color(0xFFD4AF37)
+                                selectedColor: const Color(0xFFD4AF5A)
                                     .withValues(alpha: 0.22),
                                 onSelected: (_) {
                                   setState(() {
@@ -1677,11 +1689,11 @@ class _RefereeDashboardScreenState
                             'referee_table_override_completed_bout_btn',
                           ),
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: const Color(0xFFD4AF37)
+                            backgroundColor: const Color(0xFFD4AF5A)
                                 .withValues(alpha: 0.16),
-                            foregroundColor: const Color(0xFFD4AF37),
+                            foregroundColor: const Color(0xFFD4AF5A),
                             side: const BorderSide(
-                              color: Color(0xFFD4AF37),
+                              color: Color(0xFFD4AF5A),
                               width: 1.2,
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -1830,13 +1842,13 @@ class _RefereeDashboardScreenState
                     ),
                     decoration: BoxDecoration(
                       color: _selectedWinSide == 'A'
-                          ? AppTheme.emerald.withValues(alpha: 0.22)
-                          : AppTheme.obsidianGlassWell,
+                          ? tokens.semanticEmerald.withValues(alpha: 0.20)
+                          : tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _selectedWinSide == 'A'
-                            ? AppTheme.emerald
-                            : AppTheme.obsidianGlassBorder,
+                            ? tokens.semanticEmerald
+                            : tokens.cardBorder,
                         width: _selectedWinSide == 'A' ? 1.5 : 1.0,
                       ),
                     ),
@@ -1847,8 +1859,8 @@ class _RefereeDashboardScreenState
                               ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked_rounded,
                           color: _selectedWinSide == 'A'
-                              ? AppTheme.emerald
-                              : AppTheme.textSecondary,
+                              ? tokens.semanticEmerald
+                              : tokens.textSecondary,
                           size: 20,
                         ),
                         const SizedBox(width: 10),
@@ -1858,22 +1870,22 @@ class _RefereeDashboardScreenState
                                     validatedBout['player1Name'] ??
                                     'Athlete 1')
                                 .toString(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w900,
                               fontSize: 14.5,
-                              color: AppTheme.textPrimary,
+                              color: tokens.textPrimary,
                             ),
                           ),
                         ),
                         if (_selectedWinSide == 'A')
-                          const Text(
+                          Text(
                             'WINNER',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
-                              color: AppTheme.emerald,
+                              color: tokens.semanticEmerald,
                             ),
                           ),
                       ],
@@ -1895,13 +1907,13 @@ class _RefereeDashboardScreenState
                     ),
                     decoration: BoxDecoration(
                       color: _selectedWinSide == 'B'
-                          ? AppTheme.emerald.withValues(alpha: 0.22)
-                          : AppTheme.obsidianGlassWell,
+                          ? tokens.semanticEmerald.withValues(alpha: 0.20)
+                          : tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: _selectedWinSide == 'B'
-                            ? AppTheme.emerald
-                            : AppTheme.obsidianGlassBorder,
+                            ? tokens.semanticEmerald
+                            : tokens.cardBorder,
                         width: _selectedWinSide == 'B' ? 1.5 : 1.0,
                       ),
                     ),
@@ -1912,8 +1924,8 @@ class _RefereeDashboardScreenState
                               ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked_rounded,
                           color: _selectedWinSide == 'B'
-                              ? AppTheme.emerald
-                              : AppTheme.textSecondary,
+                              ? tokens.semanticEmerald
+                              : tokens.textSecondary,
                           size: 20,
                         ),
                         const SizedBox(width: 10),
@@ -1923,22 +1935,22 @@ class _RefereeDashboardScreenState
                                     validatedBout['player2Name'] ??
                                     'Athlete 2')
                                 .toString(),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w900,
                               fontSize: 14.5,
-                              color: AppTheme.textPrimary,
+                              color: tokens.textPrimary,
                             ),
                           ),
                         ),
                         if (_selectedWinSide == 'B')
-                          const Text(
+                          Text(
                             'WINNER',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11,
                               fontWeight: FontWeight.w900,
-                              color: AppTheme.emerald,
+                              color: tokens.semanticEmerald,
                             ),
                           ),
                       ],
@@ -1947,14 +1959,14 @@ class _RefereeDashboardScreenState
                 ),
                 const SizedBox(height: 14),
 
-                const Text(
+                Text(
                   'MATCH RESULT / SCORE',
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.7,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -1974,7 +1986,7 @@ class _RefereeDashboardScreenState
                           ),
                         ),
                         selected: !_isWalkoverForfeit && _scoreLine == s,
-                        selectedColor: AppTheme.emerald.withValues(alpha: 0.28),
+                        selectedColor: tokens.semanticEmerald.withValues(alpha: 0.28),
                         onSelected: (_) {
                           setState(() {
                             _isWalkoverForfeit = false;
@@ -1993,7 +2005,7 @@ class _RefereeDashboardScreenState
                       ),
                       selected: _isWalkoverForfeit,
                       selectedColor:
-                          AppTheme.goldPrimary.withValues(alpha: 0.28),
+                          tokens.primaryAccent.withValues(alpha: 0.28),
                       onSelected: (_) {
                         setState(() {
                           _isWalkoverForfeit = true;
@@ -2010,8 +2022,9 @@ class _RefereeDashboardScreenState
                     key: const ValueKey(
                         'referee_single_tap_submit_result_button'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.emerald,
-                      foregroundColor: Colors.black,
+                      backgroundColor: tokens.semanticEmerald,
+                      foregroundColor:
+                          tokens.isLight ? Colors.white : Colors.black,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -2047,6 +2060,7 @@ class _RefereeDashboardScreenState
     required bool isError,
     required bool isVerified,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool isScanned = rawScan != null;
     final String athleteName = scannedAthlete != null
         ? (scannedAthlete['athleteName'] ?? scannedAthlete['name'] ?? 'Athlete')
@@ -2054,18 +2068,18 @@ class _RefereeDashboardScreenState
         : (isScanned ? rawScan : 'Waiting for QR...');
 
     final Color borderColor = isError
-        ? const Color(0xFFE23B3B)
+        ? tokens.combatCrimson
         : (isVerified
-            ? AppTheme.emerald
+            ? tokens.semanticEmerald
             : (isScanned
-                ? AppTheme.goldPrimary
-                : const Color(0x28FFFFFF)));
+                ? tokens.primaryAccent
+                : tokens.cardBorder));
 
     final Color bgColor = isError
-        ? const Color(0xFF2B0D11)
+        ? tokens.combatCrimson.withValues(alpha: 0.14)
         : (isVerified
-            ? const Color(0xFF0E281E)
-            : AppTheme.obsidianGlassWell);
+            ? tokens.semanticEmerald.withValues(alpha: 0.14)
+            : tokens.recessedSurface);
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -2179,28 +2193,27 @@ class _RefereeDashboardScreenState
             .toList()
         : const <Map<String, dynamic>>[];
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-      child: Scaffold(
-        backgroundColor: AppTheme.voidBackground,
+      child: MythicBackdropScaffold(
+        visualSlot: ArmSphereVisualSlot.refereeTable,
+        backdropMode: MythicBackdropMode.ambient,
         extendBody: true,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
+        appBar: MythicAppBar(
           leading: _activeAssignment != null
               ? IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                     size: 18,
                   ),
                   onPressed: () => setState(() {
@@ -2209,342 +2222,329 @@ class _RefereeDashboardScreenState
                   }),
                 )
               : CrystalBackButton.maybeForInnerScreen(context),
-          title: Text(
-            _activeAssignment != null ? 'Referee Assignment' : 'Referee Panel',
-          ),
+          title: _activeAssignment != null ? 'Referee Assignment' : 'Referee Panel',
         ),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const Positioned.fill(
-              child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
+        body: CrystalVaporDissolve(
+          bottomMargin: bottomDockGap,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              10,
+              AppTheme.space16,
+              listBottomPadding,
             ),
-            SafeArea(
-              bottom: false,
-              child: CrystalVaporDissolve(
-                bottomMargin: bottomDockGap,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space16,
-                    kToolbarHeight + 12,
-                    AppTheme.space16,
-                    74,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const RefereeOfflineConflictNoticeBanner(),
-                      if (_activeAssignment != null)
-                        _buildRefereeTableConsole(
-                          context,
-                          _activeAssignment!,
-                          serverEvents,
-                        )
-                      else ...[
-                        if (invitedClubWars.isNotEmpty) ...[
-                          Text(
-                            'CLUB WAR REFEREE INVITATIONS',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              letterSpacing: 1.2,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.goldPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: AppTheme.space12),
-                          for (final invite in invitedClubWars)
-                            _RefereeClubWarInvitationCard(
-                              challenge: invite,
-                              onRespond: (action) async {
-                                final challengeId = invite['id']?.toString() ?? '';
-                                if (challengeId.isEmpty) return;
-                                try {
-                                  await ref
-                                      .read(socialRepositoryProvider)
-                                      .respondToRefereeInvite(challengeId, action);
-                                  ref.invalidate(refereeClubWarAssignmentsProvider);
-                                  ref.invalidate(teamChallengeDetailProvider(challengeId));
-                                  ref.invalidate(notificationProvider);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: Text(
-                                          action == 'ACCEPT'
-                                              ? 'Official Club War assignment accepted.'
-                                              : 'Club War referee invitation declined.',
-                                        ),
-                                        backgroundColor: action == 'ACCEPT'
-                                            ? AppTheme.emerald
-                                            : AppTheme.textMuted,
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: Text(e.toString()),
-                                        backgroundColor: AppTheme.crimson,
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                            ),
-                          const SizedBox(height: AppTheme.space20),
-                        ],
-                        Text(
-                          'MY TABLE ASSIGNMENTS',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 1.2,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.goldPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: AppTheme.space12),
-                        if (refereeAssignments.isEmpty && acceptedClubWars.isEmpty)
-                          const ElevatedActionCard(
-                            padding: EdgeInsets.all(20),
-                            child: Text(
-                              'No tournament or Official Club War assignments for your referee account yet. Assignments appear here when a Tournament Operator selects you for a table or when you accept an Official Rated Club War invitation.',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: AppTheme.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
-                          )
-                        else ...[
-                          for (final clubWar in acceptedClubWars)
-                            _RefereeAcceptedClubWarCard(
-                              challenge: clubWar,
-                              onOpenFightCard: () {
-                                final cid = clubWar['id']?.toString() ?? '';
-                                if (cid.isNotEmpty) {
-                                  context.push('/team-challenges/$cid');
-                                }
-                              },
-                              onVerifyBoutQr: (bout) => _openClubWarBoutQrVerificationModal(
-                                context: context,
-                                challenge: clubWar,
-                                bout: bout,
-                              ),
-                              onOpenBoutScorepad: (bout) {
-                                final cid = clubWar['id']?.toString() ?? '';
-                                final boutId = bout['id']?.toString() ?? '';
-                                final cTeam = clubWar['challengerTeam'] is Map
-                                    ? clubWar['challengerTeam'] as Map
-                                    : null;
-                                final oTeam = clubWar['opponentTeam'] is Map
-                                    ? clubWar['opponentTeam'] as Map
-                                    : null;
-                                final cTeamName = (clubWar['challengerTeamName'] ??
-                                        cTeam?['name'] ??
-                                        'Challenger Team')
-                                    .toString();
-                                final oTeamName = (clubWar['opponentTeamName'] ??
-                                        oTeam?['name'] ??
-                                        'Opponent Team')
-                                    .toString();
-                                final cAth = bout['challengerAthlete'] is Map
-                                    ? bout['challengerAthlete'] as Map
-                                    : null;
-                                final oAth = bout['opponentAthlete'] is Map
-                                    ? bout['opponentAthlete'] as Map
-                                    : null;
-                                final cAthId = (bout['challengerAthleteId'] ??
-                                        cAth?['id'] ??
-                                        '')
-                                    .toString();
-                                final oAthId = (bout['opponentAthleteId'] ??
-                                        oAth?['id'] ??
-                                        '')
-                                    .toString();
-                                final cAthName = (bout['challengerAthleteName'] ??
-                                        cAth?['displayName'] ??
-                                        cAth?['fullName'] ??
-                                        'Challenger Puller')
-                                    .toString();
-                                final oAthName = (bout['opponentAthleteName'] ??
-                                        oAth?['displayName'] ??
-                                        oAth?['fullName'] ??
-                                        'Opponent Puller')
-                                    .toString();
-                                final arm = (bout['arm'] ?? 'RIGHT').toString().toUpperCase();
-                                final wc = (bout['weightClass'] ?? 'Open').toString();
-                                final officialMatchId =
-                                    bout['officialMatchId']?.toString();
-
-                                context.push(
-                                  '/referee/submit-scorepad',
-                                  extra: <String, dynamic>{
-                                    if (officialMatchId != null &&
-                                        officialMatchId.isNotEmpty)
-                                      'id': officialMatchId,
-                                    'teamChallengeId': cid,
-                                    'teamChallengeBoutId': boutId,
-                                    'matchContext': 'TEAM_CHALLENGE',
-                                    'challengerId': cAthId,
-                                    'athleteAId': cAthId,
-                                    'challengerName': cAthName,
-                                    'athleteAName': cAthName,
-                                    'opponentId': oAthId,
-                                    'athleteBId': oAthId,
-                                    'opponentName': oAthName,
-                                    'athleteBName': oAthName,
-                                    'arm': arm,
-                                    'weight': '$wc • $cTeamName vs. $oTeamName',
-                                    'divisionKey': wc,
-                                  },
-                                );
-                              },
-                            ),
-                          for (final assignment in refereeAssignments)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: ElevatedActionCard(
-                                key: ValueKey(
-                                  'referee_assignment_card_${assignment['tournamentId']}_table_${assignment['assignedTableNumber']}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const RefereeOfflineConflictNoticeBanner(),
+                if (_activeAssignment != null)
+                  _buildRefereeTableConsole(
+                    context,
+                    _activeAssignment!,
+                    serverEvents,
+                  )
+                else ...[
+                  if (invitedClubWars.isNotEmpty) ...[
+                    Text(
+                      'CLUB WAR REFEREE INVITATIONS',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.bold,
+                        color: tokens.primaryAccent,
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space12),
+                    for (final invite in invitedClubWars)
+                      _RefereeClubWarInvitationCard(
+                        challenge: invite,
+                        onRespond: (action) async {
+                          final challengeId = invite['id']?.toString() ?? '';
+                          if (challengeId.isEmpty) return;
+                          try {
+                            await ref
+                                .read(socialRepositoryProvider)
+                                .respondToRefereeInvite(challengeId, action);
+                            ref.invalidate(refereeClubWarAssignmentsProvider);
+                            ref.invalidate(teamChallengeDetailProvider(challengeId));
+                            ref.invalidate(notificationProvider);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                CrystalSnackBar(
+                                  content: Text(
+                                    action == 'ACCEPT'
+                                        ? 'Official Club War assignment accepted.'
+                                        : 'Club War referee invitation declined.',
+                                  ),
+                                  backgroundColor: action == 'ACCEPT'
+                                      ? tokens.semanticEmerald
+                                      : tokens.textMuted,
+                                  behavior: SnackBarBehavior.floating,
                                 ),
-                                borderColor: AppTheme.goldPrimary
-                                    .withValues(alpha: 0.55),
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    _activeAssignment = assignment;
-                                    _resetScannedAthletes();
-                                  });
-                                },
-                                padding: const EdgeInsets.all(16),
-                                child: Row(
+                              );
+                            }
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                CrystalSnackBar(
+                                  content: Text(e.toString()),
+                                  backgroundColor: tokens.combatCrimson,
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    const SizedBox(height: AppTheme.space20),
+                  ],
+                  Text(
+                    'MY TABLE ASSIGNMENTS',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.bold,
+                      color: tokens.primaryAccent,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space12),
+                  if (refereeAssignments.isEmpty && acceptedClubWars.isEmpty)
+                    ElevatedActionCard(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No tournament or Official Club War assignments for your referee account yet. Assignments appear here when a Tournament Operator selects you for a table or when you accept an Official Rated Club War invitation.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: tokens.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    for (final clubWar in acceptedClubWars)
+                      _RefereeAcceptedClubWarCard(
+                        challenge: clubWar,
+                        onOpenFightCard: () {
+                          final cid = clubWar['id']?.toString() ?? '';
+                          if (cid.isNotEmpty) {
+                            context.push('/team-challenges/$cid');
+                          }
+                        },
+                        onVerifyBoutQr: (bout) => _openClubWarBoutQrVerificationModal(
+                          context: context,
+                          challenge: clubWar,
+                          bout: bout,
+                        ),
+                        onOpenBoutScorepad: (bout) {
+                          final cid = clubWar['id']?.toString() ?? '';
+                          final boutId = bout['id']?.toString() ?? '';
+                          final cTeam = clubWar['challengerTeam'] is Map
+                              ? clubWar['challengerTeam'] as Map
+                              : null;
+                          final oTeam = clubWar['opponentTeam'] is Map
+                              ? clubWar['opponentTeam'] as Map
+                              : null;
+                          final cTeamName = (clubWar['challengerTeamName'] ??
+                                  cTeam?['name'] ??
+                                  'Challenger Team')
+                              .toString();
+                          final oTeamName = (clubWar['opponentTeamName'] ??
+                                  oTeam?['name'] ??
+                                  'Opponent Team')
+                              .toString();
+                          final cAth = bout['challengerAthlete'] is Map
+                              ? bout['challengerAthlete'] as Map
+                              : null;
+                          final oAth = bout['opponentAthlete'] is Map
+                              ? bout['opponentAthlete'] as Map
+                              : null;
+                          final cAthId = (bout['challengerAthleteId'] ??
+                                  cAth?['id'] ??
+                                  '')
+                              .toString();
+                          final oAthId = (bout['opponentAthleteId'] ??
+                                  oAth?['id'] ??
+                                  '')
+                              .toString();
+                          final cAthName = (bout['challengerAthleteName'] ??
+                                  cAth?['displayName'] ??
+                                  cAth?['fullName'] ??
+                                  'Challenger Puller')
+                              .toString();
+                          final oAthName = (bout['opponentAthleteName'] ??
+                                  oAth?['displayName'] ??
+                                  oAth?['fullName'] ??
+                                  'Opponent Puller')
+                              .toString();
+                          final arm = (bout['arm'] ?? 'RIGHT').toString().toUpperCase();
+                          final wc = (bout['weightClass'] ?? 'Open').toString();
+                          final officialMatchId =
+                              bout['officialMatchId']?.toString();
+
+                          context.push(
+                            '/referee/submit-scorepad',
+                            extra: <String, dynamic>{
+                              if (officialMatchId != null &&
+                                  officialMatchId.isNotEmpty)
+                                'id': officialMatchId,
+                              'teamChallengeId': cid,
+                              'teamChallengeBoutId': boutId,
+                              'matchContext': 'TEAM_CHALLENGE',
+                              'challengerId': cAthId,
+                              'athleteAId': cAthId,
+                              'challengerName': cAthName,
+                              'athleteAName': cAthName,
+                              'opponentId': oAthId,
+                              'athleteBId': oAthId,
+                              'opponentName': oAthName,
+                              'athleteBName': oAthName,
+                              'arm': arm,
+                              'weight': '$wc • $cTeamName vs. $oTeamName',
+                              'divisionKey': wc,
+                            },
+                          );
+                        },
+                      ),
+                    for (final assignment in refereeAssignments)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: ElevatedActionCard(
+                          key: ValueKey(
+                            'referee_assignment_card_${assignment['tournamentId']}_table_${assignment['assignedTableNumber']}',
+                          ),
+                          borderColor: tokens.primaryAccent
+                              .withValues(alpha: 0.55),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _activeAssignment = assignment;
+                              _resetScannedAthletes();
+                            });
+                          },
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: tokens.primaryAccent,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.table_restaurant_rounded,
+                                  color: tokens.primaryAccent,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      width: 44,
-                                      height: 44,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.goldPrimary
-                                            .withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: Border.all(
-                                          color: AppTheme.goldPrimary,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.table_restaurant_rounded,
-                                        color: AppTheme.goldPrimary,
-                                        size: 22,
+                                    Text(
+                                      (assignment['organizationName'] ??
+                                              'Organization')
+                                          .toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: tokens.primaryAccent,
+                                        letterSpacing: 0.4,
                                       ),
                                     ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            (assignment['organizationName'] ??
-                                                    'Organization')
-                                                .toString(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppTheme.goldPrimary,
-                                              letterSpacing: 0.4,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            (assignment['tournamentName'] ??
-                                                    'Tournament')
-                                                .toString(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontWeight: FontWeight.w900,
-                                              fontSize: 16,
-                                              color: AppTheme.textPrimary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            'Table ${assignment['assignedTableNumber']}',
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppTheme.emerald,
-                                            ),
-                                          ),
-                                        ],
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      (assignment['tournamentName'] ??
+                                              'Tournament')
+                                          .toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 16,
+                                        color: tokens.textPrimary,
                                       ),
                                     ),
-                                    const Icon(
-                                      Icons.arrow_forward_ios_rounded,
-                                      size: 16,
-                                      color: AppTheme.goldPrimary,
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Table ${assignment['assignedTableNumber']}',
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: tokens.semanticEmerald,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
-                        ],
-                        const SizedBox(height: AppTheme.space24),
-                        Text(
-                          'OFFICIAL ACTIONS',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            letterSpacing: 1.2,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textSecondary,
+                              Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                size: 16,
+                                color: tokens.primaryAccent,
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: AppTheme.space12),
-                        _RefereeScorepadHeroCard(
-                          onTap: () => context.push('/referee/submit-scorepad'),
+                      ),
+                  ],
+                  const SizedBox(height: AppTheme.space24),
+                  Text(
+                    'OFFICIAL ACTIONS',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.bold,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppTheme.space12),
+                  _RefereeScorepadHeroCard(
+                    onTap: () => context.push('/referee/submit-scorepad'),
+                  ),
+                  const SizedBox(height: AppTheme.space12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _RefCard(
+                          icon: Icons.verified_outlined,
+                          label: 'Certifications',
+                          onTap: () =>
+                              context.push('/referee/certifications'),
                         ),
-                        const SizedBox(height: AppTheme.space12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _RefCard(
-                                icon: Icons.verified_outlined,
-                                label: 'Certifications',
-                                onTap: () =>
-                                    context.push('/referee/certifications'),
-                              ),
-                            ),
-                            const SizedBox(width: AppTheme.space8),
-                            Expanded(
-                              child: _RefCard(
-                                icon: Icons.search,
-                                label: 'Search Athletes',
-                                onTap: () =>
-                                    context.push('/referee/search-athletes'),
-                              ),
-                            ),
-                            const SizedBox(width: AppTheme.space8),
-                            Expanded(
-                              child: _RefCard(
-                                icon: Icons.cloud_upload_outlined,
-                                label: 'Upload Evidence',
-                                onTap: () =>
-                                    context.push('/referee/upload-evidence'),
-                              ),
-                            ),
-                          ],
+                      ),
+                      const SizedBox(width: AppTheme.space8),
+                      Expanded(
+                        child: _RefCard(
+                          icon: Icons.search,
+                          label: 'Search Athletes',
+                          onTap: () =>
+                              context.push('/referee/search-athletes'),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: AppTheme.space8),
+                      Expanded(
+                        child: _RefCard(
+                          icon: Icons.cloud_upload_outlined,
+                          label: 'Upload Evidence',
+                          onTap: () =>
+                              context.push('/referee/upload-evidence'),
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
+                ],
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -2590,17 +2590,19 @@ class _RefereeDashboardScreenState
     bool opponentVerified = false;
     String? feedbackMsg;
     bool feedbackIsError = false;
+    final outerTokens = ArmSphereThemeTokens.of(context);
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.overlayG6Surface,
-      barrierColor: AppTheme.overlayG6Barrier,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        side: BorderSide(color: AppTheme.overlayG6Border, width: 1.2),
+      backgroundColor: outerTokens.modalSurface,
+      barrierColor: outerTokens.scrimBase.withValues(alpha: 0.78),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: outerTokens.cardBorder, width: 1.2),
       ),
       builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
             Future<void> verifyQrPayload(String payload) async {
@@ -2650,38 +2652,38 @@ class _RefereeDashboardScreenState
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.qr_code_scanner_rounded,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         size: 20,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Verify Bout #${bout['boutOrder'] ?? 1} Profile QRs',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
-                            color: AppTheme.textPure,
+                            color: tokens.textPure,
                           ),
                         ),
                       ),
                       IconButton(
                         onPressed: () => Navigator.of(modalCtx).pop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'Scan or enter each athlete\'s permanent Settings Profile QR code before starting the bout.',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -2705,28 +2707,28 @@ class _RefereeDashboardScreenState
                               }
                             },
                       style: OutlinedButton.styleFrom(
-                        backgroundColor: AppTheme.goldActionFill,
-                        foregroundColor: AppTheme.textPure,
-                        side: const BorderSide(
-                          color: AppTheme.goldPrimary,
+                        backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
+                        foregroundColor: tokens.textPure,
+                        side: BorderSide(
+                          color: tokens.primaryAccent,
                           width: 1.2,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.qr_code_scanner_rounded,
                         size: 19,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
-                      label: const Text(
+                      label: Text(
                         'OPEN CAMERA QR SCANNER',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                           letterSpacing: 0.4,
                         ),
                       ),
@@ -2736,22 +2738,22 @@ class _RefereeDashboardScreenState
                   TextField(
                     controller: qrTextCtrl,
                     onSubmitted: verifyQrPayload,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13,
                     ),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: AppTheme.obsidianGlassWell,
+                      fillColor: tokens.recessedSurface,
                       hintText: 'Or paste permanent Profile QR...',
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.qr_code_2_rounded,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                       suffixIcon: IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.check_circle_outline_rounded,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                         onPressed: () => verifyQrPayload(qrTextCtrl.text),
                       ),
@@ -2763,12 +2765,12 @@ class _RefereeDashboardScreenState
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: AppTheme.obsidianGlassCard,
-                            foregroundColor: AppTheme.textPure,
+                            backgroundColor: tokens.recessedSurface,
+                            foregroundColor: tokens.textPure,
                             side: BorderSide(
                               color: challengerVerified
-                                  ? AppTheme.emerald
-                                  : AppTheme.goldOutline,
+                                  ? tokens.semanticEmerald
+                                  : tokens.primaryAccent.withValues(alpha: 0.45),
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                           ),
@@ -2779,8 +2781,8 @@ class _RefereeDashboardScreenState
                                 : Icons.qr_code_scanner_rounded,
                             size: 16,
                             color: challengerVerified
-                                ? AppTheme.emerald
-                                : AppTheme.goldPrimary,
+                                ? tokens.semanticEmerald
+                                : tokens.primaryAccent,
                           ),
                           label: Text(
                             cAthName,
@@ -2798,12 +2800,12 @@ class _RefereeDashboardScreenState
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: AppTheme.obsidianGlassCard,
-                            foregroundColor: AppTheme.textPure,
+                            backgroundColor: tokens.recessedSurface,
+                            foregroundColor: tokens.textPure,
                             side: BorderSide(
                               color: opponentVerified
-                                  ? AppTheme.emerald
-                                  : AppTheme.goldOutline,
+                                  ? tokens.semanticEmerald
+                                  : tokens.primaryAccent.withValues(alpha: 0.45),
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                           ),
@@ -2814,8 +2816,8 @@ class _RefereeDashboardScreenState
                                 : Icons.qr_code_scanner_rounded,
                             size: 16,
                             color: opponentVerified
-                                ? AppTheme.emerald
-                                : AppTheme.goldPrimary,
+                                ? tokens.semanticEmerald
+                                : tokens.primaryAccent,
                           ),
                           label: Text(
                             oAthName,
@@ -2837,13 +2839,13 @@ class _RefereeDashboardScreenState
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: feedbackIsError
-                            ? const Color(0x22E23B3B)
-                            : const Color(0x1E10B981),
+                            ? tokens.combatCrimson.withValues(alpha: 0.14)
+                            : tokens.semanticEmerald.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
                           color: feedbackIsError
-                              ? AppTheme.crimson
-                              : AppTheme.emerald,
+                              ? tokens.combatCrimson
+                              : tokens.semanticEmerald,
                         ),
                       ),
                       child: Text(
@@ -2852,8 +2854,8 @@ class _RefereeDashboardScreenState
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: feedbackIsError
-                              ? AppTheme.crimson
-                              : AppTheme.textPure,
+                              ? tokens.combatCrimson
+                              : tokens.textPure,
                         ),
                       ),
                     ),
@@ -2879,6 +2881,7 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final cTeam = challenge['challengerTeam'] is Map
         ? challenge['challengerTeam'] as Map
         : null;
@@ -2903,8 +2906,7 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: ElevatedActionCard(
-        backgroundColor: const Color(0xD60D1017),
-        borderColor: const Color(0x73D4AF37),
+        borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2914,17 +2916,19 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0x22D4AF37),
+                    color: tokens.primaryAccent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0x73D4AF37)),
+                    border: Border.all(
+                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                    ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'OFFICIAL CLUB WAR INVITE',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.goldLight,
+                      color: tokens.primaryAccentLight,
                       letterSpacing: 0.4,
                     ),
                   ),
@@ -2932,11 +2936,11 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
                 const Spacer(),
                 Text(
                   boutCount == 1 ? '1 Bout' : '$boutCount Bouts',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
               ],
@@ -2944,20 +2948,20 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               '$cName vs. $oName',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 15,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
               ),
             ),
             if (locationName.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 'Venue: $locationName',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                 ),
               ),
             ],
@@ -2967,30 +2971,33 @@ class _RefereeClubWarInvitationCard extends StatelessWidget {
               children: [
                 TextButton(
                   onPressed: () => onRespond('DECLINE'),
-                  child: const Text(
+                  child: Text(
                     'Decline',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.crimson,
+                      color: tokens.combatCrimson,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    backgroundColor: const Color(0xCC18150E),
-                    foregroundColor: AppTheme.textPure,
-                    side: const BorderSide(color: Color(0x73D4AF37), width: 1.1),
+                    backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
+                    foregroundColor: tokens.textPure,
+                    side: BorderSide(
+                      color: tokens.primaryAccent.withValues(alpha: 0.55),
+                      width: 1.1,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                   onPressed: () => onRespond('ACCEPT'),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.verified_outlined,
                     size: 16,
-                    color: AppTheme.goldPrimary,
+                    color: tokens.primaryAccent,
                   ),
                   label: const Text(
                     'Accept Assignment',
@@ -3025,6 +3032,7 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final cTeam = challenge['challengerTeam'] is Map
         ? challenge['challengerTeam'] as Map
         : null;
@@ -3049,8 +3057,7 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: ElevatedActionCard(
-        backgroundColor: const Color(0xD60D1017),
-        borderColor: const Color(0x73D4AF37),
+        borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
         padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3060,17 +3067,19 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: const Color(0x22D4AF37),
+                    color: tokens.primaryAccent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0x73D4AF37)),
+                    border: Border.all(
+                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                    ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'OFFICIAL RATED CLUB WAR',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.goldLight,
+                      color: tokens.primaryAccentLight,
                       letterSpacing: 0.4,
                     ),
                   ),
@@ -3078,12 +3087,12 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                 const Spacer(),
                 Text(
                   'Score $cScore – $oScore',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.goldPrimary,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: tokens.primaryAccent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -3094,32 +3103,32 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '$cName vs. $oName',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 15.5,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textPure,
+                      color: tokens.textPure,
                     ),
                   ),
                 ),
                 TextButton(
                   onPressed: onOpenFightCard,
-                  child: const Text(
+                  child: Text(
                     'Fight Card',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                 ),
               ],
             ),
             if (bouts.isNotEmpty) ...[
-              const Divider(height: 14, color: Color(0x22FFFFFF)),
+              Divider(height: 14, color: tokens.cardBorder),
               for (final bout in bouts) ...[
-                _buildBoutRow(bout),
+                _buildBoutRow(bout, tokens),
               ],
             ],
           ],
@@ -3128,7 +3137,10 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBoutRow(Map<String, dynamic> bout) {
+  Widget _buildBoutRow(
+    Map<String, dynamic> bout,
+    ArmSphereThemeTokens tokens,
+  ) {
     final order = (bout['boutOrder'] as num?)?.toInt() ?? 1;
     final wc = (bout['weightClass'] ?? 'Open').toString();
     final arm = (bout['arm'] ?? 'RIGHT').toString().toUpperCase() == 'LEFT'
@@ -3161,9 +3173,9 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.recessedSurface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.obsidianGlassBorder),
+          border: Border.all(color: tokens.cardBorder),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -3172,11 +3184,11 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
               children: [
                 Text(
                   'Bout #$order • $wc • $arm',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.goldLight,
+                    color: tokens.primaryAccentLight,
                   ),
                 ),
                 const Spacer(),
@@ -3189,8 +3201,8 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
                     color: status == 'COMPLETED'
-                        ? AppTheme.goldPrimary
-                        : AppTheme.textSecondary,
+                        ? tokens.primaryAccent
+                        : tokens.textSecondary,
                   ),
                 ),
               ],
@@ -3198,10 +3210,10 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               '$cAthName vs. $oAthName',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
               ),
             ),
             if (bothAssigned) ...[
@@ -3215,27 +3227,29 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     ),
                     onPressed: () => onVerifyBoutQr(bout),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.qr_code_scanner_rounded,
                       size: 14,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
-                    label: const Text(
+                    label: Text(
                       'Verify QRs',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      backgroundColor: const Color(0xCC18150E),
-                      foregroundColor: AppTheme.textPure,
-                      side: const BorderSide(color: Color(0x73D4AF37)),
+                      backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
+                      foregroundColor: tokens.textPure,
+                      side: BorderSide(
+                        color: tokens.primaryAccent.withValues(alpha: 0.5),
+                      ),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       minimumSize: Size.zero,
                       shape: RoundedRectangleBorder(
@@ -3243,10 +3257,10 @@ class _RefereeAcceptedClubWarCard extends StatelessWidget {
                       ),
                     ),
                     onPressed: () => onOpenBoutScorepad(bout),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.timer_outlined,
                       size: 14,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                     label: Text(
                       status == 'COMPLETED' ? 'Override (48h)' : 'Open Scorepad',
@@ -3383,7 +3397,7 @@ class _AssignmentCard extends StatelessWidget {
       decoration: AppTheme.machinedTitaniumDecoration(
         radius: 18,
         borderColor: isCalled
-            ? const Color(0x4DD4AF37)
+            ? const Color(0x4DD4AF5A)
             : const Color(0x26FFFFFF),
       ),
       child: Column(
@@ -3525,12 +3539,13 @@ class _RefereeScorepadHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return ElevatedActionCard(
       onTap: () {
         HapticFeedback.mediumImpact();
         onTap();
       },
-      borderColor: AppTheme.primaryRed.withValues(alpha: 0.45),
+      borderColor: tokens.combatCrimson.withValues(alpha: 0.45),
       watermark: ForgedWatermarkType.refereeStrap,
       padding: const EdgeInsets.all(AppTheme.space16),
       child: Row(
@@ -3542,15 +3557,15 @@ class _RefereeScorepadHeroCard extends StatelessWidget {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: const Color(0x80E23B3B),
+                color: tokens.combatCrimson.withValues(alpha: 0.55),
                 width: 1.0,
               ),
               boxShadow: const [],
             ),
-            child: const Icon(
+            child: Icon(
               Icons.sports_score_rounded,
               size: 26,
-              color: AppTheme.primaryRed,
+              color: tokens.combatCrimson,
             ),
           ),
           const SizedBox(width: AppTheme.space16),
@@ -3560,14 +3575,14 @@ class _RefereeScorepadHeroCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Flexible(
+                    Flexible(
                       child: Text(
                         'Live Table Scorepad',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           letterSpacing: 0.2,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -3580,16 +3595,16 @@ class _RefereeScorepadHeroCard extends StatelessWidget {
                         color: Colors.transparent,
                         borderRadius: BorderRadius.circular(4),
                         border: Border.all(
-                          color: const Color(0x80E23B3B),
+                          color: tokens.combatCrimson.withValues(alpha: 0.55),
                           width: 1.0,
                         ),
                       ),
-                      child: const Text(
+                      child: Text(
                         'LIVE',
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryRed,
+                          color: tokens.combatCrimson,
                           letterSpacing: 0.8,
                         ),
                       ),
@@ -3599,10 +3614,10 @@ class _RefereeScorepadHeroCard extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(
+          Icon(
             Icons.arrow_forward_ios_rounded,
             size: 16,
-            color: AppTheme.textSecondary,
+            color: tokens.textSecondary,
           ),
         ],
       ),
@@ -3619,13 +3634,14 @@ class _RefCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return ElevatedActionCard(
       onTap: () {
         HapticFeedback.lightImpact();
         onTap();
       },
       borderRadius: 18,
-      borderColor: const Color(0x38FFFFFF),
+      borderColor: tokens.cardBorder,
       watermark: ForgedWatermarkType.refereeStrap,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: AppTheme.space12),
       child: Column(
@@ -3637,22 +3653,22 @@ class _RefCard extends StatelessWidget {
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: const Color(0x80E23B3B),
+                color: tokens.primaryAccent.withValues(alpha: 0.5),
                 width: 1.0,
               ),
             ),
-            child: Icon(icon, size: 22, color: AppTheme.primaryRed),
+            child: Icon(icon, size: 22, color: tokens.primaryAccent),
           ),
           const SizedBox(height: AppTheme.space8),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
-                color: Colors.white,
+                color: tokens.textPure,
               ),
               textAlign: TextAlign.center,
               maxLines: 1,
@@ -3671,227 +3687,216 @@ class RefereeCertificationsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final tokens = ArmSphereThemeTokens.of(context);
     final certsAsync = ref.watch(refereeCertificationsProvider);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text('Certifications'),
-        actions: const [CrystalHomeButton()],
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.refereeTable,
+      backdropMode: MythicBackdropMode.ambient,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Certifications',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: certsAsync.when(
+          loading: () => const CrystalScreenLoadingView(
+            itemCount: 3,
+            cardHeight: 96,
           ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: 12.0,
-              child: certsAsync.when(
-                loading: () => const CrystalScreenLoadingView(
-                  itemCount: 3,
-                  cardHeight: 96,
+          error: (e, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppTheme.space24),
+              child: ElevatedActionCard(
+                slashVariant: const CrystalSlashVariant.crossedCard(),
+                padding: const EdgeInsets.all(AppTheme.space24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.error_outline, size: 40, color: tokens.combatCrimson),
+                    const SizedBox(height: AppTheme.space12),
+                    Text('Could not load certifications', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: AppTheme.space16),
+                    ElevatedButton(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        ref.invalidate(refereeCertificationsProvider);
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
                 ),
-                error: (e, _) => Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppTheme.space24),
-                    child: ElevatedActionCard(
+              ),
+            ),
+          ),
+          data: (certs) {
+            if (certs.isEmpty) {
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  AppTheme.space24,
+                  12,
+                  AppTheme.space24,
+                  MediaQuery.paddingOf(context).bottom + 36,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: AppTheme.space16),
+                    ElevatedActionCard(
                       slashVariant: const CrystalSlashVariant.crossedCard(),
                       padding: const EdgeInsets.all(AppTheme.space24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.error_outline, size: 40, color: AppTheme.error),
-                          const SizedBox(height: AppTheme.space12),
-                          Text('Could not load certifications', style: theme.textTheme.titleSmall),
-                          const SizedBox(height: AppTheme.space16),
-                          ElevatedButton(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              ref.invalidate(refereeCertificationsProvider);
-                            },
-                            child: const Text('Retry'),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.primaryAccent.withValues(alpha: 0.55),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.workspace_premium_outlined,
+                              size: 36,
+                              color: tokens.primaryAccent,
+                            ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                data: (certs) {
-                  if (certs.isEmpty) {
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppTheme.space24,
-                        kToolbarHeight + 8,
-                        AppTheme.space24,
-                        120,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+                          const SizedBox(height: AppTheme.space12),
+                          Text(
+                            'No organization-issued certifications yet',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: tokens.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: AppTheme.space8),
+                          Text(
+                            'Referee certifications are issued directly by registered ArmSphere sanctioning organizations. Apply for a referee role under an organization to receive your official credential.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: tokens.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
                           const SizedBox(height: AppTheme.space16),
-                          ElevatedActionCard(
-                            slashVariant: const CrystalSlashVariant.crossedCard(),
-                            padding: const EdgeInsets.all(AppTheme.space24),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color: Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: const Color(0x80E23B3B),
-                                      width: 1.0,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.workspace_premium_outlined,
-                                    size: 36,
-                                    color: Color(0xFFD4AF37),
-                                  ),
-                                ),
-                                const SizedBox(height: AppTheme.space12),
-                                const Text(
-                                  'No organization-issued certifications yet',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                    color: AppTheme.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: AppTheme.space8),
-                                const Text(
-                                  'Referee certifications are issued directly by registered ArmSphere sanctioning organizations. Apply for a referee role under an organization to receive your official credential.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppTheme.textSecondary,
-                                    height: 1.4,
-                                  ),
-                                ),
-                                const SizedBox(height: AppTheme.space16),
-                                OutlinedButton.icon(
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    context.push('/settings/roles/apply');
-                                  },
-                                  icon: const Icon(
-                                    Icons.how_to_reg_rounded,
-                                    size: 16,
-                                    color: AppTheme.goldPrimary,
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    side: const BorderSide(
-                                      color: Color(0x80D4AF37),
-                                    ),
-                                  ),
-                                  label: const Text(
-                                    'Apply for Referee Role',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12.5,
-                                      color: AppTheme.goldPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              context.push('/settings/roles/apply');
+                            },
+                            icon: Icon(
+                              Icons.how_to_reg_rounded,
+                              size: 16,
+                              color: tokens.primaryAccent,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: tokens.primaryAccent.withValues(alpha: 0.55),
+                              ),
+                            ),
+                            label: Text(
+                              'Apply for Referee Role',
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                                color: tokens.primaryAccent,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  }
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppTheme.space16,
-                      kToolbarHeight + 16,
-                      AppTheme.space16,
-                      120,
                     ),
-                    itemCount: certs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
-                    itemBuilder: (context, index) {
-                      final c = certs[index];
-                      final status = c['status']?.toString() ?? 'ACTIVE';
-                      final issuedAt = c['issuedAt']?.toString();
-                      final expires = c['expiresAt']?.toString();
-                      final rawIssuer = (c['issuingOrganizationName'] ??
-                              c['issuingBody'] ??
-                              '')
-                          .toString()
-                          .trim();
-                      final issuerName =
-                          ArmSphereFormatters.formatOrganizationName(
-                        rawIssuer,
-                        fallback: 'ArmSphere Verified Organization',
-                      );
-                      final issuedLabel = (issuedAt != null &&
-                              issuedAt.isNotEmpty &&
-                              issuedAt != 'null')
-                          ? 'Issued ${issuedAt.split('T').first}'
-                          : null;
-                      final expiryLabel = (expires == null ||
-                              expires.isEmpty ||
-                              expires == 'null')
-                          ? 'Active Credential'
-                          : 'Expires ${expires.split('T').first}';
-                      return RepaintBoundary(
-                        child: ElevatedActionCard(
-                          slashVariant: index == 0
-                              ? const CrystalSlashVariant.crossedCard()
-                              : CrystalSlashVariant.sequentialRow(index),
-                          padding: const EdgeInsets.all(AppTheme.space16),
-                          child: Row(
+                  ],
+                ),
+              );
+            }
+            return ListView.separated(
+              padding: EdgeInsets.fromLTRB(
+                AppTheme.space16,
+                12,
+                AppTheme.space16,
+                MediaQuery.paddingOf(context).bottom + 36,
+              ),
+              itemCount: certs.length,
+              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
+              itemBuilder: (context, index) {
+                final c = certs[index];
+                final status = c['status']?.toString() ?? 'ACTIVE';
+                final issuedAt = c['issuedAt']?.toString();
+                final expires = c['expiresAt']?.toString();
+                final rawIssuer = (c['issuingOrganizationName'] ??
+                        c['issuingBody'] ??
+                        '')
+                    .toString()
+                    .trim();
+                final issuerName =
+                    ArmSphereFormatters.formatOrganizationName(
+                  rawIssuer,
+                  fallback: 'ArmSphere Verified Organization',
+                );
+                final issuedLabel = (issuedAt != null &&
+                        issuedAt.isNotEmpty &&
+                        issuedAt != 'null')
+                    ? 'Issued ${issuedAt.split('T').first}'
+                    : null;
+                final expiryLabel = (expires == null ||
+                        expires.isEmpty ||
+                        expires == 'null')
+                    ? 'Active Credential'
+                    : 'Expires ${expires.split('T').first}';
+                return RepaintBoundary(
+                  child: ElevatedActionCard(
+                    slashVariant: index == 0
+                        ? const CrystalSlashVariant.crossedCard()
+                        : CrystalSlashVariant.sequentialRow(index),
+                    padding: const EdgeInsets.all(AppTheme.space16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(AppTheme.space10),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.primaryAccent.withValues(alpha: 0.5),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Icon(Icons.verified, size: 24, color: tokens.primaryAccent),
+                        ),
+                        const SizedBox(width: AppTheme.space14),
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(AppTheme.space10),
-                                decoration: BoxDecoration(
-                                  color: Colors.transparent,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: const Color(0x73D4AF37),
-                                    width: 1.0,
-                                  ),
+                              Text(
+                                c['certificationLevel']?.toString() ?? 'Certified Referee',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                  color: tokens.textPrimary,
                                 ),
-                                child: const Icon(Icons.verified, size: 24, color: AppTheme.goldPrimary),
                               ),
-                              const SizedBox(width: AppTheme.space14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      c['certificationLevel']?.toString() ?? 'Certified Referee',
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                        color: AppTheme.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: AppTheme.space4),
-                                    Text(
-                                      'Issued by: $issuerName',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppTheme.goldPrimary,
-                                      ),
-                                    ),
+                              const SizedBox(height: AppTheme.space4),
+                              Text(
+                                'Issued by: $issuerName',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: tokens.primaryAccent,
+                                ),
+                              ),
                                     const SizedBox(height: AppTheme.space8),
                                     Wrap(
                                       spacing: 10,
@@ -3945,10 +3950,7 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                     },
                   );
                 },
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -4311,27 +4313,16 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final challengerDisplayName = _challenger?['displayName']?.toString() ?? 'Corner Red (Select)';
     final opponentDisplayName = _opponent?['displayName']?.toString() ?? 'Corner White (Select)';
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.refereeTable,
+      backdropMode: MythicBackdropMode.ambient,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(),
-        titleSpacing: 8,
-        title: const FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Referee Table Scorepad',
-            maxLines: 1,
-          ),
-        ),
+        title: 'Referee Table Scorepad',
         actions: [
           CrystalIconPillButton(
             tooltip: _isLiveScorepadMode ? 'Switch to Form View' : 'Switch to Table Scorepad',
@@ -4343,368 +4334,369 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
           const CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            10,
+            AppTheme.space16,
+            MediaQuery.paddingOf(context).bottom + 36,
           ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.only(top: kToolbarHeight),
-              child: CrystalVaporDissolve(
-                bottomMargin: 12.0,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppTheme.space16,
-                    12,
-                    AppTheme.space16,
-                    120,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const RefereeOfflineConflictNoticeBanner(),
+              // Mode Toggle Bar with dual-theme glass fill and Champagne Gold active border
+              Container(
+                margin: const EdgeInsets.only(bottom: AppTheme.space16),
+                child: SegmentedButton<bool>(
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return tokens.primaryAccent.withValues(alpha: 0.14);
+                      }
+                      return Colors.transparent;
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return tokens.textPure;
+                      }
+                      return tokens.textSecondary;
+                    }),
+                    iconColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return tokens.primaryAccent;
+                      }
+                      return tokens.textSecondary;
+                    }),
+                    side: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return BorderSide(color: tokens.primaryAccent, width: 1.2);
+                      }
+                      return BorderSide(color: tokens.cardBorder, width: 1.0);
+                    }),
                   ),
+                  segments: const [
+                    ButtonSegment(
+                      value: true,
+                      label: Text('Table Scorepad'),
+                      icon: Icon(Icons.touch_app, size: 16),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      label: Text('Quick Entry'),
+                      icon: Icon(Icons.list_alt, size: 16),
+                    ),
+                  ],
+                  selected: {_isLiveScorepadMode},
+                  onSelectionChanged: (v) {
+                    HapticFeedback.lightImpact();
+                    setState(() => _isLiveScorepadMode = v.first);
+                  },
+                ),
+              ),
+
+              if (_isLiveScorepadMode) ...[
+                // Live Scorepad View
+                if (_challenger == null || _opponent == null)
+                  ElevatedActionCard(
+                    watermark: ForgedWatermarkType.refereeStrap,
+                    slashVariant: const CrystalSlashVariant.crossedCard(
+                      watermark: ForgedWatermarkType.refereeStrap,
+                    ),
+                    padding: const EdgeInsets.all(AppTheme.space24),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.primaryAccent.withValues(alpha: 0.55),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.sports,
+                            size: 36,
+                            color: tokens.primaryAccent,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.space16),
+                        Text(
+                          'Select Table Competitors',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                            color: tokens.textPure,
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.space8),
+                        Text(
+                          'Select athletes for Corner Red and Corner White to unlock the live interactive scorepad.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: tokens.textSecondary, fontSize: 13, height: 1.4),
+                        ),
+                        const SizedBox(height: AppTheme.space20),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  side: BorderSide(color: tokens.combatCrimson.withValues(alpha: 0.55)),
+                                ),
+                                onPressed: () => _pickAthlete(true),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _challenger?['displayName']?.toString() ?? '+ Red Corner',
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: AppTheme.space12),
+                            Expanded(
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                  side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.45)),
+                                ),
+                                onPressed: () => _pickAthlete(false),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    _opponent?['displayName']?.toString() ?? '+ White Corner',
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTheme.space16),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'PRE-BOUT FORMAT & ARM CONFIGURATION',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final (int rounds, String label) in const [
+                              (1, 'Best of 1'),
+                              (3, 'Best of 3'),
+                              (5, 'Best of 5'),
+                              (7, 'Best of 7'),
+                              (99, 'Supermatch Custom'),
+                            ])
+                              ChoiceChip(
+                                label: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _formatRounds == rounds
+                                        ? tokens.primaryAccent
+                                        : tokens.textSecondary,
+                                  ),
+                                ),
+                                selected: _formatRounds == rounds,
+                                selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
+                                backgroundColor: Colors.transparent,
+                                side: BorderSide(
+                                  color: _formatRounds == rounds
+                                      ? tokens.primaryAccent
+                                      : tokens.cardBorder,
+                                ),
+                                onSelected: (_) {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _formatRounds = rounds);
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  LiveScorepadController(
+                    challengerName: challengerDisplayName,
+                    opponentName: opponentDisplayName,
+                    arm: _arm,
+                    maxPoints: _targetWins,
+                    initialFormatRounds: _formatRounds,
+                    onFormatChanged: (r) => setState(() => _formatRounds = r),
+                    onMatchFinished: _handleLiveMatchFinished,
+                  ),
+              ] else ...[
+                // Standard Manual Result Form
+                ElevatedActionCard(
+                  watermark: ForgedWatermarkType.refereeStrap,
+                  slashVariant: const CrystalSlashVariant.crossedCard(
+                    watermark: ForgedWatermarkType.refereeStrap,
+                  ),
+                  padding: const EdgeInsets.all(AppTheme.space20),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const RefereeOfflineConflictNoticeBanner(),
-                      // Mode Toggle Bar with obsidian glass interior and Competition Crimson active border
-                      Container(
-                        margin: const EdgeInsets.only(bottom: AppTheme.space16),
-                        child: SegmentedButton<bool>(
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStateProperty.resolveWith((states) {
-                              if (states.contains(WidgetState.selected)) {
-                                return const Color(0x4D04060B);
-                              }
-                              return Colors.transparent;
-                            }),
+                      _athleteTile(label: 'Challenger (Red Corner)', athlete: _challenger, onTap: () => _pickAthlete(true)),
+                      const SizedBox(height: AppTheme.space12),
+                      _athleteTile(label: 'Opponent (White Corner)', athlete: _opponent, onTap: () => _pickAthlete(false)),
+                      const SizedBox(height: AppTheme.space20),
+                      SegmentedButton<String>(
+                        style: ButtonStyle(
+                          backgroundColor: WidgetStateProperty.resolveWith((states) {
+                            if (states.contains(WidgetState.selected)) {
+                              return tokens.primaryAccent.withValues(alpha: 0.14);
+                            }
+                            return Colors.transparent;
+                          }),
                           foregroundColor: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {
-                              return Colors.white;
+                              return tokens.textPure;
                             }
-                            return const Color(0xFFCBD5E1);
-                          }),
-                          iconColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return const Color(0xFFD4AF37);
-                            }
-                            return const Color(0xFFCBD5E1);
+                            return tokens.textSecondary;
                           }),
                           side: WidgetStateProperty.resolveWith((states) {
                             if (states.contains(WidgetState.selected)) {
-                              return const BorderSide(color: Color(0x80E23B3B), width: 1.2);
+                              return BorderSide(color: tokens.primaryAccent, width: 1.2);
                             }
-                            return const BorderSide(color: Color(0x2EFFFFFF), width: 1.0);
+                            return BorderSide(color: tokens.cardBorder, width: 1.0);
                           }),
                         ),
                         segments: const [
-                          ButtonSegment(
-                            value: true,
-                            label: Text('Table Scorepad'),
-                            icon: Icon(Icons.touch_app, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: false,
-                            label: Text('Quick Entry'),
-                            icon: Icon(Icons.list_alt, size: 16),
-                          ),
+                          ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
+                          ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
                         ],
-                        selected: {_isLiveScorepadMode},
+                        selected: {_arm},
                         onSelectionChanged: (v) {
                           HapticFeedback.lightImpact();
-                          setState(() => _isLiveScorepadMode = v.first);
+                          setState(() => _arm = v.first);
                         },
                       ),
-                    ),
-
-                    if (_isLiveScorepadMode) ...[
-                      // Live Scorepad View
-                      if (_challenger == null || _opponent == null)
-                        ElevatedActionCard(
-                          watermark: ForgedWatermarkType.refereeStrap,
-                          slashVariant: const CrystalSlashVariant.crossedCard(
-                            watermark: ForgedWatermarkType.refereeStrap,
-                          ),
-                          padding: const EdgeInsets.all(AppTheme.space24),
-                          child: Column(
-                    children: [
-                      // 100% transparent crystal wireframe icon badge bordered in 1px crimson with Gold icon
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(0x80E23B3B),
-                            width: 1.0,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.sports,
-                          size: 36,
-                          color: Color(0xFFD4AF37),
-                        ),
-                      ),
                       const SizedBox(height: AppTheme.space16),
-                      const Text(
-                        'Select Table Competitors',
-                        style: TextStyle(fontFamily: AppTheme.fontDisplay, fontWeight: FontWeight.bold, fontSize: 18),
-                      ),
-                      const SizedBox(height: AppTheme.space8),
-                      const Text(
-                        'Select athletes for Corner Red and Corner White to unlock the live interactive scorepad.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, height: 1.4),
-                      ),
-                      const SizedBox(height: AppTheme.space20),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                side: const BorderSide(color: Color(0x66E23B3B)),
-                              ),
-                              onPressed: () => _pickAthlete(true),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _challenger?['displayName']?.toString() ?? '+ Red Corner',
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppTheme.space12),
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                side: const BorderSide(color: Color(0x4DD4AF37)),
-                              ),
-                              onPressed: () => _pickAthlete(false),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  _opponent?['displayName']?.toString() ?? '+ White Corner',
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ),
-                          ),
+                      SegmentedButton<String>(
+                        style: ButtonStyle(
+                          backgroundColor: WidgetStateProperty.resolveWith((states) {
+                            if (states.contains(WidgetState.selected)) {
+                              return tokens.primaryAccent.withValues(alpha: 0.14);
+                            }
+                            return Colors.transparent;
+                          }),
+                          foregroundColor: WidgetStateProperty.resolveWith((states) {
+                            if (states.contains(WidgetState.selected)) {
+                              return tokens.textPure;
+                            }
+                            return tokens.textSecondary;
+                          }),
+                          side: WidgetStateProperty.resolveWith((states) {
+                            if (states.contains(WidgetState.selected)) {
+                              return BorderSide(color: tokens.primaryAccent, width: 1.2);
+                            }
+                            return BorderSide(color: tokens.cardBorder, width: 1.0);
+                          }),
+                        ),
+                        segments: [
+                          ButtonSegment(value: 'challenger', label: Text(_challenger?['displayName']?.toString() ?? 'Challenger wins')),
+                          ButtonSegment(value: 'opponent', label: Text(_opponent?['displayName']?.toString() ?? 'Opponent wins')),
                         ],
+                        selected: {_winnerSide},
+                        onSelectionChanged: (v) {
+                          HapticFeedback.lightImpact();
+                          final nextSide = v.first;
+                          final parts = _score.split('-');
+                          String syncedScore = _score;
+                          if (parts.length == 2) {
+                            final a = int.tryParse(parts[0].trim()) ?? 3;
+                            final b = int.tryParse(parts[1].trim()) ?? 0;
+                            if (nextSide == 'challenger' && a < b) {
+                              syncedScore = '$b-$a';
+                            } else if (nextSide == 'opponent' && a > b) {
+                              syncedScore = '$b-$a';
+                            }
+                          }
+                          setState(() {
+                            _winnerSide = nextSide;
+                            if (_kScoreOptions.contains(syncedScore)) {
+                              _score = syncedScore;
+                            }
+                          });
+                        },
                       ),
                       const SizedBox(height: AppTheme.space16),
-                      const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'PRE-BOUT FORMAT & ARM CONFIGURATION',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final (int rounds, String label) in const [
-                            (1, 'Best of 1'),
-                            (3, 'Best of 3'),
-                            (5, 'Best of 5'),
-                            (7, 'Best of 7'),
-                            (99, 'Supermatch Custom'),
-                          ])
-                            ChoiceChip(
-                              label: Text(
-                                label,
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('quick_score_$_score'),
+                        initialValue: _score,
+                        dropdownColor: tokens.modalSurface,
+                        style: TextStyle(color: tokens.textPure),
+                        decoration: const InputDecoration(labelText: 'Outcome Score'),
+                        items: [
+                          for (final s in _kScoreOptions)
+                            DropdownMenuItem(
+                              value: s,
+                              child: Text(
+                                s,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: _formatRounds == rounds
-                                      ? AppTheme.goldPrimary
-                                      : AppTheme.textSecondary,
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.textPure,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
                                 ),
                               ),
-                              selected: _formatRounds == rounds,
-                              selectedColor: const Color(0x26D4AF37),
-                              backgroundColor: Colors.transparent,
-                              side: BorderSide(
-                                color: _formatRounds == rounds
-                                    ? AppTheme.goldPrimary
-                                    : const Color(0x38FFFFFF),
-                              ),
-                              onSelected: (_) {
-                                HapticFeedback.selectionClick();
-                                setState(() => _formatRounds = rounds);
-                              },
                             ),
                         ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            final parts = val.split('-');
+                            final a = int.tryParse(parts.first.trim()) ?? 3;
+                            final b = int.tryParse(parts.last.trim()) ?? 0;
+                            setState(() {
+                              _score = val;
+                              if (a > b) {
+                                _winnerSide = 'challenger';
+                              } else if (b > a) {
+                                _winnerSide = 'opponent';
+                              }
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: AppTheme.space24),
+                      ElevatedButton(
+                        onPressed: _isLoading ? null : _submit,
+                        child: _isLoading
+                            ? const CircularProgressIndicator()
+                            : const Text('Submit Official Result'),
                       ),
                     ],
                   ),
-                )
-              else
-                LiveScorepadController(
-                  challengerName: challengerDisplayName,
-                  opponentName: opponentDisplayName,
-                  arm: _arm,
-                  maxPoints: _targetWins,
-                  initialFormatRounds: _formatRounds,
-                  onFormatChanged: (r) => setState(() => _formatRounds = r),
-                  onMatchFinished: _handleLiveMatchFinished,
                 ),
-            ] else ...[
-              // Standard Manual Result Form
-              ElevatedActionCard(
-                watermark: ForgedWatermarkType.refereeStrap,
-                slashVariant: const CrystalSlashVariant.crossedCard(
-                  watermark: ForgedWatermarkType.refereeStrap,
-                ),
-                padding: const EdgeInsets.all(AppTheme.space20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _athleteTile(label: 'Challenger (Red Corner)', athlete: _challenger, onTap: () => _pickAthlete(true)),
-                    const SizedBox(height: AppTheme.space12),
-                    _athleteTile(label: 'Opponent (White Corner)', athlete: _opponent, onTap: () => _pickAthlete(false)),
-                    const SizedBox(height: AppTheme.space20),
-                    SegmentedButton<String>(
-                      style: ButtonStyle(
-                        backgroundColor: WidgetStateProperty.all(Colors.transparent),
-                        foregroundColor: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.selected)) {
-                            return Colors.white;
-                          }
-                          return const Color(0xFFCBD5E1);
-                        }),
-                        side: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.selected)) {
-                            return const BorderSide(color: Color(0x80E23B3B), width: 1.2);
-                          }
-                          return const BorderSide(color: Color(0x2EFFFFFF), width: 1.0);
-                        }),
-                      ),
-                      segments: const [
-                        ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
-                        ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
-                      ],
-                      selected: {_arm},
-                      onSelectionChanged: (v) {
-                        HapticFeedback.lightImpact();
-                        setState(() => _arm = v.first);
-                      },
-                    ),
-                    const SizedBox(height: AppTheme.space16),
-                    SegmentedButton<String>(
-                      style: ButtonStyle(
-                        backgroundColor: WidgetStateProperty.all(Colors.transparent),
-                        foregroundColor: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.selected)) {
-                            return Colors.white;
-                          }
-                          return const Color(0xFFCBD5E1);
-                        }),
-                        side: WidgetStateProperty.resolveWith((states) {
-                          if (states.contains(WidgetState.selected)) {
-                            return const BorderSide(color: Color(0x80E23B3B), width: 1.2);
-                          }
-                          return const BorderSide(color: Color(0x2EFFFFFF), width: 1.0);
-                        }),
-                      ),
-                      segments: [
-                        ButtonSegment(value: 'challenger', label: Text(_challenger?['displayName']?.toString() ?? 'Challenger wins')),
-                        ButtonSegment(value: 'opponent', label: Text(_opponent?['displayName']?.toString() ?? 'Opponent wins')),
-                      ],
-                      selected: {_winnerSide},
-                      onSelectionChanged: (v) {
-                        HapticFeedback.lightImpact();
-                        final nextSide = v.first;
-                        final parts = _score.split('-');
-                        String syncedScore = _score;
-                        if (parts.length == 2) {
-                          final a = int.tryParse(parts[0].trim()) ?? 3;
-                          final b = int.tryParse(parts[1].trim()) ?? 0;
-                          if (nextSide == 'challenger' && a < b) {
-                            syncedScore = '$b-$a';
-                          } else if (nextSide == 'opponent' && a > b) {
-                            syncedScore = '$b-$a';
-                          }
-                        }
-                        setState(() {
-                          _winnerSide = nextSide;
-                          if (_kScoreOptions.contains(syncedScore)) {
-                            _score = syncedScore;
-                          }
-                        });
-                      },
-                    ),
-                    const SizedBox(height: AppTheme.space16),
-                    DropdownButtonFormField<String>(
-                      key: ValueKey('quick_score_$_score'),
-                      initialValue: _score,
-                      dropdownColor: AppTheme.overlayG6Surface,
-                      style: const TextStyle(color: AppTheme.textPure),
-                      decoration: const InputDecoration(labelText: 'Outcome Score'),
-                      items: [
-                        for (final s in _kScoreOptions)
-                          DropdownMenuItem(
-                            value: s,
-                            child: Text(
-                              s,
-                              style: const TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textPure,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          final parts = val.split('-');
-                          final a = int.tryParse(parts.first.trim()) ?? 3;
-                          final b = int.tryParse(parts.last.trim()) ?? 0;
-                          setState(() {
-                            _score = val;
-                            if (a > b) {
-                              _winnerSide = 'challenger';
-                            } else if (b > a) {
-                              _winnerSide = 'opponent';
-                            }
-                          });
-                        }
-                      },
-                    ),
-                    const SizedBox(height: AppTheme.space24),
-                    ElevatedButton(
-                      onPressed: _isLoading ? null : _submit,
-                      child: _isLoading
-                          ? const CircularProgressIndicator()
-                          : const Text('Submit Official Result'),
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ],
-          ],
-        ),
-      ),
-              ),
-            ),
           ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _athleteTile({required String label, required Map<String, dynamic>? athlete, required VoidCallback onTap}) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return InkWell(
       onTap: () {
         HapticFeedback.lightImpact();
@@ -4714,12 +4706,12 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(Icons.person_search, color: AppTheme.textSecondary),
+          suffixIcon: Icon(Icons.person_search, color: tokens.textSecondary),
         ),
         child: Text(
           athlete?['displayName']?.toString() ?? 'Tap to search athletes',
           style: TextStyle(
-            color: athlete == null ? AppTheme.textMuted : AppTheme.textPrimary,
+            color: athlete == null ? tokens.textMuted : tokens.textPrimary,
             fontWeight: athlete != null ? FontWeight.w600 : FontWeight.normal,
           ),
           overflow: TextOverflow.ellipsis,
@@ -4770,6 +4762,7 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return CrystalModalSheet(
       title: 'SELECT TABLE COMPETITOR',
       subtitle: 'Search Federation Athletes by Name',
@@ -4785,9 +4778,10 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
               decoration: CrystalModalSheet.inputDecoration(
                 labelText: 'Search athletes by name',
                 prefixIcon: Icons.search_rounded,
+                tokens: tokens,
               ).copyWith(
                 suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded, color: AppTheme.goldPrimary),
+                  icon: Icon(Icons.arrow_forward_rounded, color: tokens.primaryAccent),
                   onPressed: () {
                     CrystalModalSheet.unfocusActiveInput(context);
                     _search();
@@ -4803,19 +4797,19 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_error!, style: const TextStyle(color: AppTheme.error, fontSize: 12)),
+                child: Text(_error!, style: TextStyle(color: tokens.combatCrimson, fontSize: 12)),
               ),
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : (_results.isEmpty && _searchController.text.trim().isNotEmpty && _error == null)
-                      ? const Center(
+                      ? Center(
                           child: Padding(
-                            padding: EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(24),
                             child: Text(
                               'No athletes matched your search. Try a different name or spelling.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
+                              style: TextStyle(color: tokens.textSecondary, fontSize: 13),
                             ),
                           ),
                         )
@@ -4845,13 +4839,13 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                                       color: Colors.transparent,
                                       borderRadius: BorderRadius.circular(10),
                                       border: Border.all(
-                                        color: const Color(0x80E23B3B),
+                                        color: tokens.primaryAccent.withValues(alpha: 0.55),
                                         width: 1.0,
                                       ),
                                     ),
                                     child: Text(
                                       (item['displayName']?.toString() ?? 'A').substring(0, 1).toUpperCase(),
-                                      style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryRed),
+                                      style: TextStyle(fontWeight: FontWeight.bold, color: tokens.primaryAccent),
                                     ),
                                   ),
                                   const SizedBox(width: AppTheme.space12),
@@ -4861,7 +4855,11 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                                       children: [
                                         Text(
                                           item['displayName']?.toString() ?? '',
-                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                            color: tokens.textPrimary,
+                                          ),
                                         ),
                                         const SizedBox(height: AppTheme.space2),
                                         Text(
@@ -4869,12 +4867,12 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                                             item['weightClass']?.toString(),
                                             item['province']?.toString(),
                                           ].where((p) => p != null && p.isNotEmpty).join(' • '),
-                                          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                          style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  const Icon(Icons.add_circle_outline, color: AppTheme.primaryRed),
+                                  Icon(Icons.add_circle_outline, color: tokens.primaryAccent),
                                 ],
                               ),
                             ),
@@ -4934,130 +4932,119 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text('Search Athletes'),
-        actions: const [CrystalHomeButton()],
+    final tokens = ArmSphereThemeTokens.of(context);
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.refereeTable,
+      backdropMode: MythicBackdropMode.ambient,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Search Athletes',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppTheme.space16,
-                kToolbarHeight + 8,
-                AppTheme.space16,
-                24,
+      body: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppTheme.space16,
+          10,
+          AppTheme.space16,
+          MediaQuery.paddingOf(context).bottom + 16,
+        ),
+        child: Column(
+          children: [
+            const SizedBox(height: AppTheme.space8),
+            TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                labelText: 'Enter Ring / Real Name',
+                suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _search),
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: AppTheme.space16),
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      labelText: 'Enter Ring / Real Name',
-                      suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _search),
-                    ),
-                    onSubmitted: (_) => _search(),
-                  ),
-                  const SizedBox(height: AppTheme.space16),
-                  if (_isLoading)
-                    const Expanded(
-                      child: CrystalScreenLoadingView(
-                        itemCount: 4,
-                        cardHeight: 74,
-                        padding: EdgeInsets.zero,
-                      ),
-                    )
-                  else
-                    Expanded(
-                      child: _results.isEmpty
-                          ? Center(
-                              child: Text(
-                                _searchController.text.isEmpty
-                                    ? 'Enter athlete name to verify roster eligibility.'
-                                    : 'No matching athletes found.',
-                                style: const TextStyle(color: AppTheme.textSecondary),
-                              ),
-                            )
-                          : ListView.separated(
-                              padding: const EdgeInsets.only(bottom: 120),
-                              itemCount: _results.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space10),
-                              itemBuilder: (context, index) {
-                                final item = _results[index];
-                                final weightClass = item['weightClass']?.toString();
-                                final province = item['province']?.toString();
-                                return RepaintBoundary(
-                                  child: ElevatedActionCard(
-                                    slashVariant: CrystalSlashVariant.sequentialRow(index),
-                                    padding: const EdgeInsets.all(AppTheme.space14),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 40,
-                                          height: 40,
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: Colors.transparent,
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: const Color(0x80E23B3B),
-                                              width: 1.0,
+              onSubmitted: (_) => _search(),
+            ),
+            const SizedBox(height: AppTheme.space16),
+            if (_isLoading)
+              const Expanded(
+                child: CrystalScreenLoadingView(
+                  itemCount: 4,
+                  cardHeight: 74,
+                  padding: EdgeInsets.zero,
+                ),
+              )
+            else
+              Expanded(
+                child: _results.isEmpty
+                    ? Center(
+                        child: Text(
+                          _searchController.text.isEmpty
+                              ? 'Enter athlete name to verify roster eligibility.'
+                              : 'No matching athletes found.',
+                          style: TextStyle(color: tokens.textSecondary),
+                        ),
+                      )
+                    : CrystalVaporDissolve(
+                        bottomMargin: 8.0,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.only(bottom: 120),
+                          itemCount: _results.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space10),
+                          itemBuilder: (context, index) {
+                            final item = _results[index];
+                            final weightClass = item['weightClass']?.toString();
+                            final province = item['province']?.toString();
+                            return RepaintBoundary(
+                              child: ElevatedActionCard(
+                                slashVariant: CrystalSlashVariant.sequentialRow(index),
+                                padding: const EdgeInsets.all(AppTheme.space14),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Colors.transparent,
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: tokens.primaryAccent.withValues(alpha: 0.55),
+                                          width: 1.0,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        (item['displayName']?.toString() ?? 'A').substring(0, 1).toUpperCase(),
+                                        style: TextStyle(fontWeight: FontWeight.bold, color: tokens.primaryAccent),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppTheme.space14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item['displayName'] ?? '',
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 15,
+                                              color: tokens.textPrimary,
                                             ),
                                           ),
-                                          child: Text(
-                                            (item['displayName']?.toString() ?? 'A').substring(0, 1).toUpperCase(),
-                                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryRed),
+                                          const SizedBox(height: AppTheme.space4),
+                                          Text(
+                                            [weightClass, province].where((p) => p != null && p.isNotEmpty).join(' • '),
+                                            style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                                           ),
-                                        ),
-                                        const SizedBox(width: AppTheme.space14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                item['displayName'] ?? '',
-                                                style: const TextStyle(
-                                                  fontFamily: AppTheme.fontDisplay,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 15,
-                                                  color: AppTheme.textPrimary,
-                                                ),
-                                              ),
-                                              const SizedBox(height: AppTheme.space4),
-                                              Text(
-                                                [weightClass, province].where((p) => p != null && p.isNotEmpty).join(' • '),
-                                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const Icon(Icons.chevron_right, color: AppTheme.textMuted),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                ],
+                                    Icon(Icons.chevron_right, color: tokens.textMuted),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
               ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -5070,123 +5057,116 @@ class EvidenceUploadScreen extends StatelessWidget {
   const EvidenceUploadScreen({super.key});
 
   Future<void> _explainUnsupported(BuildContext context) {
+    final outerTokens = ArmSphereThemeTokens.of(context);
     return showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardSurface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-          side: const BorderSide(color: AppTheme.cardBorder),
-        ),
-        title: const Text('Direct Evidence Protocol', style: TextStyle(fontFamily: AppTheme.fontDisplay)),
-        content: const Text(
-          'Video evidence upload requires federation high-bandwidth storage tiers that have '
-          'not been enabled for this competition level yet. Document and scorepad evidence can be '
-          'attached directly through official match dispute submissions.',
-          style: TextStyle(color: AppTheme.textSecondary, height: 1.4),
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Understood'),
+      barrierColor: outerTokens.scrimBase.withValues(alpha: 0.78),
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+            side: BorderSide(color: tokens.cardBorder),
           ),
-        ],
-      ),
+          title: Text(
+            'Direct Evidence Protocol',
+            style: TextStyle(fontFamily: AppTheme.fontDisplay, color: tokens.textPure),
+          ),
+          content: Text(
+            'Video evidence upload requires federation high-bandwidth storage tiers that have '
+            'not been enabled for this competition level yet. Document and scorepad evidence can be '
+            'attached directly through official match dispute submissions.',
+            style: TextStyle(color: tokens.textSecondary, height: 1.4),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Understood'),
+            ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text('Evidence Upload'),
-        actions: const [CrystalHomeButton()],
+    final tokens = ArmSphereThemeTokens.of(context);
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.refereeTable,
+      backdropMode: MythicBackdropMode.ambient,
+      appBar: const MythicAppBar(
+        leading: CrystalBackButton(),
+        title: 'Evidence Upload',
+        actions: [CrystalHomeButton()],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space24,
+            10,
+            AppTheme.space24,
+            MediaQuery.paddingOf(context).bottom + 36,
           ),
-          SafeArea(
-            bottom: false,
-            child: CrystalVaporDissolve(
-              bottomMargin: 12.0,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTheme.space24,
-                  kToolbarHeight + 8,
-                  AppTheme.space24,
-                  120,
-                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: AppTheme.space16),
+              ElevatedActionCard(
+                slashVariant: const CrystalSlashVariant.crossedCard(),
+                padding: const EdgeInsets.all(AppTheme.space28),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: AppTheme.space16),
-                    ElevatedActionCard(
-                      slashVariant: const CrystalSlashVariant.crossedCard(),
-                      padding: const EdgeInsets.all(AppTheme.space28),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // 100% transparent crystal wireframe icon badge bordered in 1px crimson with Crimson icon
-                          Container(
-                            padding: const EdgeInsets.all(AppTheme.space16),
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0x80E23B3B),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.videocam_off_outlined,
-                              size: 44,
-                              color: Color(0xFFE23B3B),
-                            ),
-                          ),
-                          const SizedBox(height: AppTheme.space20),
-                          const Text(
-                            'Video Evidence Upload',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: AppTheme.space8),
-                          const Text(
-                            'High-bandwidth match video ingest is currently restricted to federation head tables and broadcast feeds.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4),
-                          ),
-                          const SizedBox(height: AppTheme.space24),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.info_outline, size: 18),
-                            label: const Text('Storage Policy & Protocol'),
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              _explainUnsupported(context);
-                            },
-                          ),
-                        ],
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.space16),
+                      decoration: BoxDecoration(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tokens.combatCrimson.withValues(alpha: 0.55),
+                          width: 1.0,
+                        ),
                       ),
+                      child: Icon(
+                        Icons.videocam_off_outlined,
+                        size: 44,
+                        color: tokens.combatCrimson,
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space20),
+                    Text(
+                      'Video Evidence Upload',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space8),
+                    Text(
+                      'High-bandwidth match video ingest is currently restricted to federation head tables and broadcast feeds.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: tokens.textSecondary, height: 1.4),
+                    ),
+                    const SizedBox(height: AppTheme.space24),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.info_outline, size: 18),
+                      label: const Text('Storage Policy & Protocol'),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        _explainUnsupported(context);
+                      },
                     ),
                   ],
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

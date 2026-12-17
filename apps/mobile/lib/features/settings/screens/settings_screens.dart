@@ -7,6 +7,7 @@ import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
@@ -28,17 +29,20 @@ class BlockedUsersScreen extends ConsumerWidget {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaBottom: false,
       backdropDimming: 0.22,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'Blocked Users',
         actions: [CrystalHomeButton()],
       ),
-      body: RefreshIndicator(
-        color: tokens.primaryAccent,
-        backgroundColor: tokens.cardSurface,
-        onRefresh: () async => ref.invalidate(blockedUsersProvider),
+      body: CrystalVaporDissolve(
+        bottomMargin: MainShellScope.dockTopBoundary(context),
+        child: RefreshIndicator(
+          color: tokens.primaryAccent,
+          backgroundColor: tokens.cardSurface,
+          onRefresh: () async => ref.invalidate(blockedUsersProvider),
         child: blockedAsync.when(
           loading: () => const CrystalScreenLoadingView(
             itemCount: 4,
@@ -83,9 +87,9 @@ class BlockedUsersScreen extends ConsumerWidget {
             return ListView.separated(
               padding: EdgeInsets.fromLTRB(
                 AppTheme.space16,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
+                AppTheme.space12,
                 AppTheme.space16,
-                MainShellScope.bottomClearance(context, additionalPadding: 24),
+                MainShellScope.dockedScrollBottomPadding(context),
               ),
               itemCount: blocked.length,
               separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space10),
@@ -168,6 +172,7 @@ class BlockedUsersScreen extends ConsumerWidget {
           },
         ),
       ),
+      ),
     );
   }
 }
@@ -185,17 +190,20 @@ class MyTicketsScreen extends ConsumerWidget {
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stagePassportVault9x16,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaBottom: false,
       backdropDimming: 0.22,
       appBar: const MythicAppBar(
         leading: CrystalBackButton(),
         title: 'My Tickets & Passes',
         actions: [CrystalHomeButton()],
       ),
-      body: RefreshIndicator(
-        color: tokens.primaryAccent,
-        backgroundColor: tokens.cardSurface,
-        onRefresh: () async => ref.invalidate(myTicketsProvider),
+      body: CrystalVaporDissolve(
+        bottomMargin: MainShellScope.dockTopBoundary(context),
+        child: RefreshIndicator(
+          color: tokens.primaryAccent,
+          backgroundColor: tokens.cardSurface,
+          onRefresh: () async => ref.invalidate(myTicketsProvider),
         child: ticketsAsync.when(
           loading: () => const CrystalScreenLoadingView(
             itemCount: 3,
@@ -240,9 +248,9 @@ class MyTicketsScreen extends ConsumerWidget {
             return ListView.separated(
               padding: EdgeInsets.fromLTRB(
                 AppTheme.space16,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
+                AppTheme.space12,
                 AppTheme.space16,
-                MainShellScope.bottomClearance(context, additionalPadding: 24),
+                MainShellScope.dockedScrollBottomPadding(context),
               ),
               itemCount: tickets.length,
               separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
@@ -385,6 +393,7 @@ class MyTicketsScreen extends ConsumerWidget {
             );
           },
         ),
+      ),
       ),
     );
   }

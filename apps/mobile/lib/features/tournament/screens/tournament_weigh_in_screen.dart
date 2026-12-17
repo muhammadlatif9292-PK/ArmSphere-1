@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
+import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/signature_ceremonies.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -128,12 +130,14 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
   }
 
   Future<void> _certifyWeight(Map<String, dynamic> reg) async {
+    final tokens = ArmSphereThemeTokens.of(context);
     final weight = _currentEnteredWeight;
     if (weight == null || weight <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
-          content: Text('Please enter a valid measured scale weight.'),
-          backgroundColor: AppTheme.error,
+          content: const Text('Please enter a valid measured scale weight.'),
+          type: CrystalToastType.error,
+          backgroundColor: tokens.combatCrimson,
         ),
       );
       return;
@@ -146,7 +150,8 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
           content: Text(
             'Cannot certify overweight athlete: ${weight.toStringAsFixed(1)} KG exceeds ${ceiling.toStringAsFixed(1)} KG ceiling. Reassignment required.',
           ),
-          backgroundColor: AppTheme.error,
+          type: CrystalToastType.error,
+          backgroundColor: tokens.combatCrimson,
         ),
       );
       return;
@@ -187,19 +192,21 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
           CrystalSnackBar(
             content: Row(
               children: [
-                const Icon(Icons.verified_rounded, color: Colors.black, size: 18),
+                Icon(Icons.verified_rounded, color: tokens.semanticEmerald, size: 18),
                 const SizedBox(width: 8),
-                Text(
-                  '${reg['athleteName'] ?? 'Athlete'} Certified: ${weight.toStringAsFixed(1)} KG',
-                  style: const TextStyle(
-                    color: Colors.black,
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Text(
+                    '${reg['athleteName'] ?? 'Athlete'} Certified: ${weight.toStringAsFixed(1)} KG',
+                    style: const TextStyle(
+                      color: AppTheme.textPure,
+                      fontFamily: 'Space Grotesk',
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
             ),
-            backgroundColor: const Color(0xFF10B981),
+            type: CrystalToastType.success,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -208,7 +215,11 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
       if (mounted) {
         setState(() => _isBusy = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          CrystalSnackBar(content: Text(e.detail), backgroundColor: AppTheme.error),
+          CrystalSnackBar(
+            content: Text(e.detail),
+            type: CrystalToastType.error,
+            backgroundColor: tokens.combatCrimson,
+          ),
         );
       }
     } catch (e) {
@@ -222,7 +233,8 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(errorMsg),
-            backgroundColor: AppTheme.error,
+            type: CrystalToastType.error,
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       }
@@ -231,48 +243,40 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveTournamentId = widget.tournamentId.isNotEmpty
         ? widget.tournamentId
         : (ref.watch(tournamentProvider).valueOrNull?.firstOrNull?['id']?.toString() ?? '');
 
     if (effectiveTournamentId.isEmpty) {
       final tournamentsAsync = ref.watch(tournamentProvider);
-      return Scaffold(
-        backgroundColor: AppTheme.voidBackground,
-        appBar: AppBar(
-          backgroundColor: AppTheme.voidBackground,
-          elevation: 0,
-          flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.events),
+      return MythicBackdropScaffold(
+        visualSlot: ArmSphereVisualSlot.organizationArena,
+        backdropMode: MythicBackdropMode.ambient,
+        enableEmberVignette: true,
+        safeAreaTop: false,
+        safeAreaBottom: false,
+        appBar: MythicAppBar(
           leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
-          title: const Text(
-            'OFFICIAL WEIGH-IN DESK',
-            style: TextStyle(
-              fontFamily: 'Space Grotesk',
-              fontWeight: FontWeight.w800,
-              fontSize: 14,
-              color: Colors.white,
-              letterSpacing: 0.8,
-            ),
-          ),
+          title: 'OFFICIAL WEIGH-IN DESK',
           actions: const [CrystalHomeButton()],
         ),
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const CrystalStageBackdrop(domain: ArmSphereStageDomain.events),
-            tournamentsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.goldPrimary)),
-              error: (err, _) => Center(
-                child: Text('Error finding tournament: $err', style: const TextStyle(color: AppTheme.error)),
-              ),
-              data: (tournaments) => const Center(
-                child: Text(
-                  'No active tournament found for weigh-in.',
-                  style: TextStyle(color: AppTheme.textMuted),
-                ),
-              ),
+        body: tournamentsAsync.when(
+          loading: () => Center(
+            child: CircularProgressIndicator(color: tokens.primaryAccent),
+          ),
+          error: (err, _) => Center(
+            child: Text(
+              'Error finding tournament: $err',
+              style: TextStyle(color: tokens.combatCrimson),
             ),
-          ],
+          ),
+          data: (tournaments) => Center(
+            child: Text(
+              'No active tournament found for weigh-in.',
+              style: TextStyle(color: tokens.textMuted),
+            ),
+          ),
         ),
       );
     }
@@ -280,66 +284,59 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     final regsAsync = ref.watch(eventRegistrationsProvider(effectiveTournamentId));
     final eventAsync = ref.watch(eventDetailProvider(effectiveTournamentId));
     final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      appBar: AppBar(
-        backgroundColor: AppTheme.voidBackground,
-        elevation: 0,
-        flexibleSpace: const CrystalHeaderStageBar(domain: ArmSphereStageDomain.events),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.organizationArena,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: false,
+      safeAreaBottom: false,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Row(
-              children: [
-                Icon(Icons.scale_rounded, color: AppTheme.goldPrimary, size: 16),
-                SizedBox(width: 6),
-                Text(
-                  'OFFICIAL WEIGH-IN DESK',
-                  style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: Colors.white,
-                    letterSpacing: 0.8,
-                  ),
+            Icon(Icons.scale_rounded, color: tokens.primaryAccent, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'OFFICIAL WEIGH-IN DESK',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  color: tokens.textPrimary,
+                  letterSpacing: 0.8,
                 ),
-              ],
-            ),
-            Text(
-              eventAsync.value?['name']?.toString() ?? 'Federation Marshal Console',
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontSize: 11,
-                color: AppTheme.textMuted,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
+        subtitle: eventAsync.value?['name']?.toString() ?? 'Federation Marshal Console',
         actions: [
           Container(
-            margin: const EdgeInsets.only(right: 8),
+            margin: const EdgeInsets.only(right: 6),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF10B981).withValues(alpha: 0.15),
+              color: tokens.jadeBadgeSurface,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
+              border: Border.all(color: tokens.jadeBadgeBorder),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.lock_clock_rounded, size: 12, color: Color(0xFF10B981)),
-                SizedBox(width: 4),
+                Icon(Icons.lock_clock_rounded, size: 12, color: tokens.semanticEmerald),
+                const SizedBox(width: 4),
                 Text(
                   'SCALE MARSHAL',
                   style: TextStyle(
                     fontFamily: 'Space Grotesk',
                     fontSize: 9.5,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF10B981),
+                    color: tokens.semanticEmerald,
                   ),
                 ),
               ],
@@ -348,21 +345,22 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
           const CrystalHomeButton(),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const CrystalStageBackdrop(domain: ArmSphereStageDomain.events),
-          regsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator(color: AppTheme.goldPrimary)),
+      body: regsAsync.when(
+        loading: () => Center(
+          child: CircularProgressIndicator(color: tokens.primaryAccent),
+        ),
         error: (err, _) => Center(
-          child: Text('Error loading registrations: $err', style: const TextStyle(color: AppTheme.error)),
+          child: Text(
+            'Error loading registrations: $err',
+            style: TextStyle(color: tokens.combatCrimson),
+          ),
         ),
         data: (allRegistrations) {
           if (allRegistrations.isEmpty) {
-            return const Center(
+            return Center(
               child: Text(
                 'No registered athletes found for this tournament.',
-                style: TextStyle(color: AppTheme.textMuted),
+                style: TextStyle(color: tokens.textMuted),
               ),
             );
           }
@@ -387,9 +385,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
           final status = (selected['status']?.toString() ?? '').toUpperCase();
           final isAlreadyCertified = _isCertified || status == 'PASSED' || status == 'WEIGHED';
 
-          return SafeArea(
+          return CrystalVaporDissolve(
+            bottomMargin: bottomInset + 8.0,
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, bottomInset + 20),
               children: [
                 // 1. Registered Athletes Selector Tray
                 _buildAthleteSelectorTray(
@@ -444,8 +443,6 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
             ),
           );
         },
-      ),
-        ],
       ),
     );
   }
@@ -510,6 +507,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     List<Map<String, dynamic>> registrations,
     String effectiveTournamentId,
   ) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final filtered = registrations.where((r) {
       if (_filter == 'PENDING') {
         final status = (r['status']?.toString() ?? '').toUpperCase();
@@ -527,66 +525,71 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
+            Text(
               'SELECT COMPETITOR',
               style: TextStyle(
                 fontFamily: 'Space Grotesk',
                 fontSize: 10.5,
                 fontWeight: FontWeight.w800,
-                color: AppTheme.textMuted,
+                color: tokens.textMuted,
                 letterSpacing: 0.8,
               ),
             ),
-            Row(
-              children: [
-                GestureDetector(
-                  onTap: () => _openWeighInQrScanner(
-                    effectiveTournamentId,
-                    registrations,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.goldActionFill,
-                      borderRadius: BorderRadius.circular(5),
-                      border: Border.all(
-                        color: AppTheme.goldPrimary,
-                        width: 0.9,
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => _openWeighInQrScanner(
+                        effectiveTournamentId,
+                        registrations,
                       ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.qr_code_scanner_rounded,
-                          size: 11,
-                          color: AppTheme.goldPrimary,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
                         ),
-                        SizedBox(width: 4),
-                        Text(
-                          'SCAN QR',
-                          style: TextStyle(
-                            fontFamily: 'Space Grotesk',
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            color: AppTheme.textPure,
-                            letterSpacing: 0.4,
+                        decoration: BoxDecoration(
+                          color: tokens.primaryAccent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: tokens.primaryAccent,
+                            width: 0.9,
                           ),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.qr_code_scanner_rounded,
+                              size: 11,
+                              color: tokens.primaryAccent,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'SCAN QR',
+                              style: TextStyle(
+                                fontFamily: 'Space Grotesk',
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                color: tokens.textPure,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    _filterPill('ALL'),
+                    const SizedBox(width: 6),
+                    _filterPill('PENDING'),
+                    const SizedBox(width: 6),
+                    _filterPill('CERTIFIED'),
+                  ],
                 ),
-                const SizedBox(width: 6),
-                _filterPill('ALL'),
-                const SizedBox(width: 6),
-                _filterPill('PENDING'),
-                const SizedBox(width: 6),
-                _filterPill('CERTIFIED'),
-              ],
+              ),
             ),
           ],
         ),
@@ -594,14 +597,14 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         SizedBox(
           height: 48,
           child: filtered.isEmpty
-              ? const Align(
+              ? Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'No athletes match the current filter.',
                     style: TextStyle(
                       fontFamily: 'Space Grotesk',
                       fontSize: 11,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                     ),
                   ),
                 )
@@ -633,13 +636,13 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppTheme.goldSubtleFill
-                                : AppTheme.obsidianGlassCard,
+                                ? tokens.primaryAccent.withValues(alpha: 0.16)
+                                : tokens.cardSurface,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: isSelected
-                                  ? AppTheme.goldPrimary
-                                  : AppTheme.obsidianGlassBorder,
+                                  ? tokens.primaryAccent
+                                  : tokens.cardBorder,
                               width: isSelected ? 1.5 : 1.0,
                             ),
                           ),
@@ -651,8 +654,8 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: isPassed
-                                      ? const Color(0xFF10B981)
-                                      : (isSelected ? AppTheme.goldPrimary : const Color(0xFF64748B)),
+                                      ? tokens.semanticEmerald
+                                      : (isSelected ? tokens.primaryAccent : tokens.textMuted),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -662,7 +665,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                                   fontFamily: 'Space Grotesk',
                                   fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
                                   fontSize: 12,
-                                  color: isSelected ? Colors.white : AppTheme.textMuted,
+                                  color: isSelected ? tokens.textPure : tokens.textMuted,
                                 ),
                               ),
                             ],
@@ -678,6 +681,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
   }
 
   Widget _filterPill(String label) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final active = _filter == label;
     return Semantics(
       button: true,
@@ -691,10 +695,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
-            color: active ? AppTheme.goldPrimary.withValues(alpha: 0.15) : Colors.transparent,
+            color: active ? tokens.primaryAccent.withValues(alpha: 0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(4),
             border: Border.all(
-              color: active ? AppTheme.goldPrimary : Colors.white12,
+              color: active ? tokens.primaryAccent : tokens.cardBorder,
               width: 0.8,
             ),
           ),
@@ -704,7 +708,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
               fontFamily: 'Space Grotesk',
               fontSize: 9,
               fontWeight: active ? FontWeight.w800 : FontWeight.w500,
-              color: active ? AppTheme.goldPrimary : AppTheme.textMuted,
+              color: active ? tokens.primaryAccent : tokens.textMuted,
             ),
           ),
         ),
@@ -723,6 +727,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     required bool isCertified,
     required bool disableAnimations,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final athleteName = selected['athleteName']?.toString() ?? 'Official Competitor';
     final regId = selected['id']?.toString() ?? 'REG-001';
     final division = selected['division']?.toString() ?? 'SENIOR';
@@ -731,199 +736,197 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
 
     Widget buildPassportContent(double animValue) {
       final borderColor = isCertified
-          ? const Color(0xFF10B981)
+          ? tokens.semanticEmerald
           : (isOverweight
-              ? Color.lerp(const Color(0xFFEF4444), AppTheme.goldPrimary, animValue)!
-              : AppTheme.obsidianGlassBorder);
+              ? Color.lerp(tokens.combatCrimson, tokens.primaryAccent, animValue)!
+              : tokens.cardBorder);
 
       return Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassCard,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: borderColor,
-              width: (isOverweight || isCertified) ? 2.0 : 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-              if (isCertified)
-                BoxShadow(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                )
-              else if (isOverweight)
-                BoxShadow(
-                  color: const Color(0xFFEF4444).withValues(alpha: _pulseAnimation.value * 0.3),
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                ),
-            ],
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: tokens.cardSurface,
+          gradient: tokens.cardGlassGradient,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: borderColor,
+            width: (isOverweight || isCertified) ? 2.0 : 1.0,
           ),
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Top Passport Row: Avatar & Identification
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Avatar with 2px Ring
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isCertified
-                                  ? const Color(0xFF10B981)
-                                  : AppTheme.goldPrimary,
-                              width: 2.0,
-                            ),
-                            gradient: const RadialGradient(
-                              colors: [AppTheme.obsidianGlassCard, AppTheme.obsidianGlassWell],
-                            ),
+          boxShadow: [
+            ...tokens.cardElevationShadows,
+            if (isCertified)
+              BoxShadow(
+                color: tokens.semanticEmerald.withValues(alpha: 0.2),
+                blurRadius: 16,
+                spreadRadius: 1,
+              )
+            else if (isOverweight)
+              BoxShadow(
+                color: tokens.combatCrimson.withValues(alpha: _pulseAnimation.value * 0.3),
+                blurRadius: 16,
+                spreadRadius: 1,
+              ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Top Passport Row: Avatar & Identification
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Avatar with 2px Ring
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isCertified
+                                ? tokens.semanticEmerald
+                                : tokens.primaryAccent,
+                            width: 2.0,
                           ),
-                          child: Center(
-                            child: Text(
-                              athleteName.isNotEmpty ? athleteName[0].toUpperCase() : 'A',
-                              style: const TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 20,
-                                color: Colors.white,
-                              ),
+                          gradient: RadialGradient(
+                            colors: [tokens.cardSurface, tokens.recessedSurface],
+                          ),
+                        ),
+                        child: Center(
+                          child: Text(
+                            athleteName.isNotEmpty ? athleteName[0].toUpperCase() : 'A',
+                            style: TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 20,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      athleteName,
-                                      style: const TextStyle(
-                                        fontFamily: 'Space Grotesk',
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 16,
-                                        color: Colors.white,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: isCertified
-                                          ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                          : AppTheme.goldPrimary.withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(4),
-                                      border: Border.all(
-                                        color: isCertified
-                                            ? const Color(0xFF10B981)
-                                            : AppTheme.goldPrimary,
-                                        width: 0.8,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      isCertified ? 'PASSED' : 'PENDING CHECK',
-                                      style: TextStyle(
-                                        fontFamily: 'Space Grotesk',
-                                        fontSize: 8.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: isCertified
-                                            ? const Color(0xFF10B981)
-                                            : AppTheme.goldPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '$division • $arm • LIC: $license',
-                                style: const TextStyle(
-                                  fontFamily: 'Space Grotesk',
-                                  fontSize: 11,
-                                  color: AppTheme.textMuted,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'PASSPORT ID: ARM-ATH-$regId',
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 9.5,
-                                  color: AppTheme.goldPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 14),
-                    const Divider(color: Color(0xFF334155), height: 1),
-                    const SizedBox(height: 12),
-
-                    // Category Ceiling & Live Limit Indicator
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'CATEGORY CEILING',
-                              style: TextStyle(
-                                fontFamily: 'Space Grotesk',
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textMuted,
-                                letterSpacing: 0.5,
-                              ),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    athleteName,
+                                    style: TextStyle(
+                                      fontFamily: 'Space Grotesk',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                      color: tokens.textPure,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: isCertified
+                                        ? tokens.jadeBadgeSurface
+                                        : tokens.primaryAccent.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                      color: isCertified
+                                          ? tokens.jadeBadgeBorder
+                                          : tokens.primaryAccent,
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isCertified ? 'PASSED' : 'PENDING CHECK',
+                                    style: TextStyle(
+                                      fontFamily: 'Space Grotesk',
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: isCertified
+                                          ? tokens.semanticEmerald
+                                          : tokens.primaryAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              ceiling < 999.0 ? '${ceiling.toStringAsFixed(1)} KG MAX' : 'OPEN / UNLIMITED',
-                              style: const TextStyle(
+                              '$division • $arm • LIC: $license',
+                              style: TextStyle(
                                 fontFamily: 'Space Grotesk',
-                                fontWeight: FontWeight.w900,
-                                fontSize: 14,
-                                color: Colors.white,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                fontSize: 11,
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'PASSPORT ID: ARM-ATH-$regId',
+                              style: TextStyle(
+                                fontFamily: 'monospace',
+                                fontSize: 9.5,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ],
                         ),
-                        Container(
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+                  Divider(color: tokens.cardBorder, height: 1),
+                  const SizedBox(height: 12),
+
+                  // Category Ceiling & Live Limit Indicator
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'CATEGORY CEILING',
+                            style: TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textMuted,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            ceiling < 999.0 ? '${ceiling.toStringAsFixed(1)} KG MAX' : 'OPEN / UNLIMITED',
+                            style: TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 14,
+                              color: tokens.textPure,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Flexible(
+                        child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
                             color: isOverweight
-                                ? const Color(0xFFEF4444).withValues(alpha: 0.15)
+                                ? tokens.combatCrimson.withValues(alpha: 0.15)
                                 : (measured != null
-                                    ? const Color(0xFF10B981).withValues(alpha: 0.15)
-                                    : AppTheme.obsidianGlassWell),
+                                    ? tokens.jadeBadgeSurface
+                                    : tokens.recessedSurface),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
                               color: isOverweight
-                                  ? const Color(0xFFEF4444)
-                                  : (measured != null ? const Color(0xFF10B981) : AppTheme.obsidianGlassBorder),
+                                  ? tokens.combatCrimson
+                                  : (measured != null ? tokens.jadeBadgeBorder : tokens.cardBorder),
                             ),
                           ),
                           child: Text(
@@ -937,74 +940,75 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                               fontWeight: FontWeight.w800,
                               fontSize: 10,
                               color: isOverweight
-                                  ? const Color(0xFFEF4444)
-                                  : (measured != null ? const Color(0xFF10B981) : AppTheme.textMuted),
+                                  ? tokens.combatCrimson
+                                  : (measured != null ? tokens.semanticEmerald : tokens.textMuted),
                               fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // Scale Hardware Calibration Details
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: tokens.recessedSurface,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: tokens.cardBorder, width: 0.8),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.precision_manufacturing_rounded, size: 12, color: tokens.textMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'SCALE: RADWAG C32.60 PRECISION (NIST CALIBRATED 0.05 KG)',
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 8.5,
+                              color: tokens.textMuted,
                             ),
                           ),
                         ),
                       ],
                     ),
-
-                    const SizedBox(height: 10),
-
-                    // Scale Hardware Calibration Details
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppTheme.obsidianGlassWell,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: AppTheme.obsidianGlassBorder, width: 0.8),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.precision_manufacturing_rounded, size: 12, color: AppTheme.textMuted),
-                          SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'SCALE: RADWAG C32.60 PRECISION (NIST CALIBRATED 0.05 KG)',
-                              style: TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: 8.5,
-                                color: AppTheme.textMuted,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
+            ),
 
-              // The SIG-5 Rubber Stamp Overlay when certified!
-              if (isCertified)
-                Positioned.fill(
-                  child: Center(
-                    child: WeighInClearanceStamp(
-                      isApproved: true,
-                      clearanceText: 'SCALE CLEARED',
-                      subText: '${measured?.toStringAsFixed(1) ?? '85.0'} KG • CERTIFIED',
-                      size: 1.25,
-                    ),
+            // The SIG-5 Rubber Stamp Overlay when certified!
+            if (isCertified)
+              Positioned.fill(
+                child: Center(
+                  child: WeighInClearanceStamp(
+                    isApproved: true,
+                    clearanceText: 'SCALE CLEARED',
+                    subText: '${measured?.toStringAsFixed(1) ?? '85.0'} KG • CERTIFIED',
+                    size: 1.25,
                   ),
                 ),
-            ],
-          ),
-        );
-      }
-
-      return Semantics(
-        container: true,
-        label: 'Athlete Digital Passport: $athleteName. License: $license. Division: $division. Arm: $arm. Category limit: ${ceiling < 999.0 ? '${ceiling.toStringAsFixed(1)} kilograms' : 'Open'}. Current status: ${isCertified ? 'Passed and certified' : (isOverweight ? 'Over limit by ${diff.toStringAsFixed(1)} kilograms' : 'Pending weigh-in')}.',
-        child: disableAnimations
-            ? buildPassportContent(0.85)
-            : AnimatedBuilder(
-                animation: _pulseAnimation,
-                builder: (context, child) => buildPassportContent(_pulseAnimation.value),
               ),
+          ],
+        ),
       );
     }
+
+    return Semantics(
+      container: true,
+      label: 'Athlete Digital Passport: $athleteName. License: $license. Division: $division. Arm: $arm. Category limit: ${ceiling < 999.0 ? '${ceiling.toStringAsFixed(1)} kilograms' : 'Open'}. Current status: ${isCertified ? 'Passed and certified' : (isOverweight ? 'Over limit by ${diff.toStringAsFixed(1)} kilograms' : 'Pending weigh-in')}.',
+      child: disableAnimations
+          ? buildPassportContent(0.85)
+          : AnimatedBuilder(
+              animation: _pulseAnimation,
+              builder: (context, child) => buildPassportContent(_pulseAnimation.value),
+            ),
+    );
+  }
 
   // --- 3. Scale Readout Section ---
   Widget _buildScaleReadoutSection({
@@ -1013,36 +1017,39 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     required bool isCertified,
     required double ceiling,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final readoutColor = isOverweight
-        ? const Color(0xFFEF4444)
+        ? tokens.combatCrimson
         : (isCertified
-            ? const Color(0xFF10B981)
-            : (measured != null ? AppTheme.goldPrimary : AppTheme.textMuted));
+            ? tokens.semanticEmerald
+            : (measured != null ? tokens.primaryAccent : tokens.textMuted));
 
     return RepaintBoundary(
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.cardSurface,
+          gradient: tokens.cardGlassGradient,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.obsidianGlassBorder),
+          border: Border.all(color: tokens.cardBorder),
+          boxShadow: tokens.cardElevationShadows,
         ),
         child: Column(
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.monitor_weight_outlined, size: 14, color: AppTheme.goldPrimary),
-                    SizedBox(width: 6),
+                    Icon(Icons.monitor_weight_outlined, size: 14, color: tokens.primaryAccent),
+                    const SizedBox(width: 6),
                     Text(
                       'CALIBRATED SCALE READOUT',
                       style: TextStyle(
                         fontFamily: 'Space Grotesk',
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
-                        color: AppTheme.textMuted,
+                        color: tokens.textMuted,
                         letterSpacing: 0.8,
                       ),
                     ),
@@ -1082,13 +1089,13 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Text(
+                  Text(
                     'KG',
                     style: TextStyle(
                       fontFamily: 'Space Grotesk',
                       fontWeight: FontWeight.w800,
                       fontSize: 18,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                       letterSpacing: 1.0,
                     ),
                   ),
@@ -1102,6 +1109,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
   }
 
   Widget _buildNudgeButton(String label, VoidCallback onTap, bool isCertified) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final semanticLabel = label.startsWith('+')
         ? 'Increase weight by 0.1 kilograms'
         : 'Decrease weight by 0.1 kilograms';
@@ -1115,18 +1123,18 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassWell,
+            color: tokens.recessedSurface,
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: AppTheme.obsidianGlassBorder),
+            border: Border.all(color: tokens.cardBorder),
           ),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: 'Space Grotesk',
               fontWeight: FontWeight.w800,
               fontSize: 10.5,
-              color: Colors.white,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: tokens.textPure,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
@@ -1136,6 +1144,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
 
   // --- 4. Overweight Inline Alert Banner ---
   Widget _buildOverweightWarningBanner(double ceiling, double diff) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Semantics(
       container: true,
       label: 'Disqualification warning: overweight. Athlete exceeds ${ceiling.toStringAsFixed(1)} kilograms limit by ${diff.toStringAsFixed(1)} kilograms. Reassignment required.',
@@ -1143,25 +1152,25 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: const Color(0xFF7F1D1D).withValues(alpha: 0.35),
+          color: tokens.combatCrimson.withValues(alpha: tokens.isLight ? 0.12 : 0.24),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFEF4444), width: 1.2),
+          border: Border.all(color: tokens.combatCrimson, width: 1.2),
         ),
         child: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 20),
+            Icon(Icons.warning_amber_rounded, color: tokens.combatCrimson, size: 20),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'DISQUALIFICATION WARNING: OVERWEIGHT',
                     style: TextStyle(
                       fontFamily: 'Space Grotesk',
                       fontWeight: FontWeight.w800,
                       fontSize: 11,
-                      color: Color(0xFFEF4444),
+                      color: tokens.combatCrimson,
                       letterSpacing: 0.5,
                     ),
                   ),
@@ -1169,10 +1178,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                   Text(
                     'Athlete exceeds ${ceiling.toStringAsFixed(1)} KG limit by +${diff.toStringAsFixed(1)} KG. '
                     'Mandatory 60-min re-weigh window or reassign to heavier weight class.',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Space Grotesk',
                       fontSize: 10,
-                      color: Colors.white70,
+                      color: tokens.textPrimary,
                       height: 1.3,
                     ),
                   ),
@@ -1187,6 +1196,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
 
   // --- 5. 64dp High Tactile Numeric Keypad ---
   Widget _buildTactileNumericKeypad(bool isCertified) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final keys = [
       ['1', '2', '3'],
       ['4', '5', '6'],
@@ -1198,9 +1208,11 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
       child: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: AppTheme.obsidianGlassCard,
+          color: tokens.cardSurface,
+          gradient: tokens.cardGlassGradient,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.obsidianGlassBorder),
+          border: Border.all(color: tokens.cardBorder),
+          boxShadow: tokens.cardElevationShadows,
         ),
         child: Column(
           children: [
@@ -1233,18 +1245,18 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                 child: Container(
                   height: 42,
                   decoration: BoxDecoration(
-                    color: AppTheme.obsidianGlassWell,
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.obsidianGlassBorder),
+                    border: Border.all(color: tokens.cardBorder),
                   ),
                   alignment: Alignment.center,
-                  child: const Text(
+                  child: Text(
                     'CLEAR READING',
                     style: TextStyle(
                       fontFamily: 'Space Grotesk',
                       fontWeight: FontWeight.w700,
                       fontSize: 11,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                       letterSpacing: 0.8,
                     ),
                   ),
@@ -1258,6 +1270,7 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
   }
 
   Widget _buildKeypadButton(String key, bool isCertified) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isBackspace = key == '⌫';
     final action = isBackspace ? 'BACKSPACE' : key;
     final semanticLabel = isBackspace
@@ -1273,28 +1286,30 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
         child: Container(
           height: 64, // Strict 64dp height requirement
           decoration: BoxDecoration(
-            color: AppTheme.obsidianGlassWell,
+            color: tokens.recessedSurface,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppTheme.obsidianGlassBorder),
-            boxShadow: const [
+            border: Border.all(color: tokens.cardBorder),
+            boxShadow: [
               BoxShadow(
-                color: Colors.black45,
+                color: tokens.isLight
+                    ? Colors.black.withValues(alpha: 0.08)
+                    : Colors.black45,
                 blurRadius: 4,
-                offset: Offset(0, 2),
+                offset: const Offset(0, 2),
               ),
             ],
           ),
           alignment: Alignment.center,
           child: isBackspace
-              ? const Icon(Icons.backspace_outlined, size: 20, color: Colors.white)
+              ? Icon(Icons.backspace_outlined, size: 20, color: tokens.textPure)
               : Text(
                   key,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Space Grotesk',
                     fontWeight: FontWeight.w700,
                     fontSize: 22,
-                    color: Colors.white,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: tokens.textPure,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
         ),
@@ -1309,28 +1324,33 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     required bool isOverweight,
     required bool isCertified,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     if (isCertified) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
         decoration: BoxDecoration(
-          color: const Color(0xFF10B981).withValues(alpha: 0.15),
+          color: tokens.jadeBadgeSurface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFF10B981), width: 1.5),
+          border: Border.all(color: tokens.semanticEmerald, width: 1.5),
         ),
-        child: const Row(
+        child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.verified_user_rounded, color: Color(0xFF10B981), size: 20),
-            SizedBox(width: 8),
-            Text(
-              'WEIGH-IN CERTIFIED & SEEDING UNLOCKED',
-              style: TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontWeight: FontWeight.w800,
-                fontSize: 12.5,
-                color: Color(0xFF10B981),
-                letterSpacing: 0.8,
+            Icon(Icons.verified_user_rounded, color: tokens.semanticEmerald, size: 20),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'WEIGH-IN CERTIFIED & SEEDING UNLOCKED',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Space Grotesk',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12.5,
+                  color: tokens.semanticEmerald,
+                  letterSpacing: 0.8,
+                ),
               ),
             ),
           ],
@@ -1339,6 +1359,11 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
     }
 
     final canCertify = measured != null && measured > 0 && !isOverweight && !_isBusy;
+    final disableAnimations = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final onEmerald = tokens.isLight ? Colors.white : const Color(0xFF04140D);
+    final emeraldGradientColors = tokens.isLight
+        ? [tokens.semanticEmerald, const Color(0xFF03523B)]
+        : [tokens.semanticEmerald, const Color(0xFF3E9C77)];
 
     return Row(
       children: [
@@ -1351,24 +1376,24 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(0, 52),
-                side: const BorderSide(color: Color(0xFF334155)),
+                side: BorderSide(color: tokens.cardBorder),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
                 HapticFeedback.selectionClick();
                 ScaffoldMessenger.of(context).showSnackBar(
                   CrystalSnackBar(
-                    content: Text('Use Operations Console to reassign athlete division or weight class.'),
+                    content: const Text('Use Operations Console to reassign athlete division or weight class.'),
                   ),
                 );
               },
-              child: const Text(
+              child: Text(
                 'REASSIGN',
                 style: TextStyle(
                   fontFamily: 'Space Grotesk',
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: AppTheme.textMuted,
+                  color: tokens.textSecondary,
                 ),
               ),
             ),
@@ -1386,20 +1411,19 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
             child: TactilePressWrapper(
               onTap: canCertify ? () => _certifyWeight(selected) : null,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
+                duration: disableAnimations ? Duration.zero : const Duration(milliseconds: 200),
                 height: 52,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
                   gradient: canCertify
-                      ? const LinearGradient(
-                          colors: [Color(0xFF10B981), Color(0xFF059669)],
-                        )
+                      ? LinearGradient(colors: emeraldGradientColors)
                       : null,
-                  color: canCertify ? null : AppTheme.obsidianGlassCard,
+                  color: canCertify ? null : tokens.denseCardSurface,
+                  border: canCertify ? null : Border.all(color: tokens.cardBorder),
                   boxShadow: canCertify
                       ? [
                           BoxShadow(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                            color: tokens.semanticEmerald.withValues(alpha: 0.35),
                             blurRadius: 12,
                             offset: const Offset(0, 3),
                           ),
@@ -1408,10 +1432,10 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                 ),
                 alignment: Alignment.center,
                 child: _isBusy
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: onEmerald),
                       )
                     : Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -1419,17 +1443,21 @@ class _TournamentWeighInScreenState extends ConsumerState<TournamentWeighInScree
                           Icon(
                             Icons.verified_rounded,
                             size: 18,
-                            color: canCertify ? Colors.white : AppTheme.textMuted,
+                            color: canCertify ? onEmerald : tokens.textMuted,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'CERTIFY & SEAL WEIGHT',
-                            style: TextStyle(
-                              fontFamily: 'Space Grotesk',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12.5,
-                              color: canCertify ? Colors.white : AppTheme.textMuted,
-                              letterSpacing: 0.8,
+                          Flexible(
+                            child: Text(
+                              'CERTIFY & SEAL WEIGHT',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'Space Grotesk',
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12.5,
+                                color: canCertify ? onEmerald : tokens.textMuted,
+                                letterSpacing: 0.8,
+                              ),
                             ),
                           ),
                         ],

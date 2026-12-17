@@ -33,8 +33,8 @@ import '../../../core/widgets/mythic_typography.dart';
 const Color _kTeamCardObsidianScrim = Color(0xD60D1017);
 const Color _kTeamHeaderObsidianScrim = Color(0xDC0F1219);
 const Color _kTeamSubtleBorder = Color(0x33FFFFFF);
-const Color _kTeamGoldOutline = Color(0x73D4AF37);
-const Color _kTeamGoldFill = Color(0x22D4AF37);
+const Color _kTeamGoldOutline = Color(0x73D4AF5A);
+const Color _kTeamGoldFill = Color(0x22D4AF5A);
 
 String? _cleanDisplayString(dynamic raw) {
   if (raw == null) return null;
@@ -601,7 +601,7 @@ class _SegmentButton extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0x26D4AF37) : Colors.transparent,
+          color: isSelected ? const Color(0x26D4AF5A) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected ? _kTeamGoldOutline : Colors.transparent,
@@ -1434,7 +1434,7 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                     // 1. Elevated Team Dossier Header Card (~84% obsidian charcoal scrim)
                     ElevatedActionCard(
                       backgroundColor: _kTeamHeaderObsidianScrim,
-                      borderColor: canManage ? const Color(0x59D4AF37) : _kTeamSubtleBorder,
+                      borderColor: canManage ? const Color(0x59D4AF5A) : _kTeamSubtleBorder,
                       padding: const EdgeInsets.all(AppTheme.space16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1676,7 +1676,7 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                             child: ElevatedActionCard(
                               backgroundColor: _kTeamCardObsidianScrim,
                               borderColor: isMemberCaptain
-                                  ? const Color(0x4DD4AF37)
+                                  ? const Color(0x4DD4AF5A)
                                   : _kTeamSubtleBorder,
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               onTap: athleteId.isNotEmpty
@@ -3120,7 +3120,7 @@ class _RoleSelectionTogglePill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0x33D4AF37) : const Color(0x14FFFFFF),
+          color: isSelected ? const Color(0x33D4AF5A) : const Color(0x14FFFFFF),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: isSelected ? _kTeamGoldOutline : _kTeamSubtleBorder,

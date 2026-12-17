@@ -226,7 +226,7 @@ class VenueDetailScreen extends ConsumerWidget {
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
                                     color: isVerified
-                                        ? const Color(0x73D4AF37)
+                                        ? const Color(0x73D4AF5A)
                                         : const Color(0x38FFFFFF),
                                     width: 1.0,
                                   ),

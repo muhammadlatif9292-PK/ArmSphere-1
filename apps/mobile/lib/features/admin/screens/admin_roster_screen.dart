@@ -5,15 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/security/high_stakes_action_guard.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/admin_crystal_widgets.dart';
@@ -141,6 +142,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
 
             return StatefulBuilder(
               builder: (sCtx, setSheetState) {
+                final tokens = ArmSphereThemeTokens.of(sCtx);
                 Future<void> runMutation(
                   Future<void> Function() call,
                   String successMsg, {
@@ -178,7 +180,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         CrystalSnackBar(
                           content: Text(successMsg),
-                          backgroundColor: AppTheme.success,
+                          backgroundColor: tokens.semanticEmerald,
                         ),
                       );
                     }
@@ -188,7 +190,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         CrystalSnackBar(
                           content: Text('Action failed: $e'),
-                          backgroundColor: AppTheme.error,
+                          backgroundColor: tokens.combatCrimson,
                         ),
                       );
                     }
@@ -244,15 +246,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     Container(
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
-                                        color: AppTheme.emerald.withValues(alpha: 0.15),
+                                        color: tokens.semanticEmerald.withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: AppTheme.emerald.withValues(alpha: 0.4),
+                                          color: tokens.semanticEmerald.withValues(alpha: 0.4),
                                         ),
                                       ),
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.verified_rounded,
-                                        color: AppTheme.emerald,
+                                        color: tokens.semanticEmerald,
                                         size: 22,
                                       ),
                                     ),
@@ -260,23 +262,23 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
+                                        children: [
                                           Text(
                                             'OFFICIALLY VERIFIED ATHLETE',
                                             style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontSize: 14.5,
                                               fontWeight: FontWeight.w900,
-                                              color: AppTheme.emerald,
+                                              color: tokens.semanticEmerald,
                                               letterSpacing: 0.5,
                                             ),
                                           ),
-                                          SizedBox(height: 2),
+                                          const SizedBox(height: 2),
                                           Text(
                                             'In good standing • Authorized to compete & officiate',
                                             style: TextStyle(
                                               fontSize: 12,
-                                              color: AppTheme.textSecondary,
+                                              color: tokens.textSecondary,
                                             ),
                                           ),
                                         ],
@@ -288,74 +290,74 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                   decoration: BoxDecoration(
-                                    color: const Color(0x66080C14),
+                                    color: tokens.recessedSurface,
                                     borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: const Color(0x22FFFFFF)),
+                                    border: Border.all(color: tokens.cardBorder),
                                   ),
                                   child: Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                                     children: [
                                       Column(
                                         children: [
-                                          const Text(
+                                          Text(
                                             'WEIGHT CLASS',
                                             style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700,
-                                              color: AppTheme.textMuted,
+                                              color: tokens.textMuted,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             weightCtrl.text,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w800,
-                                              color: AppTheme.textPure,
+                                              color: tokens.textPure,
                                             ),
                                           ),
                                         ],
                                       ),
-                                      Container(width: 1, height: 24, color: const Color(0x22FFFFFF)),
+                                      Container(width: 1, height: 24, color: tokens.cardBorder),
                                       Column(
                                         children: [
-                                          const Text(
+                                          Text(
                                             'RIGHT ARM ELO',
                                             style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700,
-                                              color: AppTheme.textMuted,
+                                              color: tokens.textMuted,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             rightEloCtrl.text,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w800,
-                                              color: AppTheme.goldPrimary,
+                                              color: tokens.primaryAccent,
                                             ),
                                           ),
                                         ],
                                       ),
-                                      Container(width: 1, height: 24, color: const Color(0x22FFFFFF)),
+                                      Container(width: 1, height: 24, color: tokens.cardBorder),
                                       Column(
                                         children: [
-                                          const Text(
+                                          Text(
                                             'LEFT ARM ELO',
                                             style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.w700,
-                                              color: AppTheme.textMuted,
+                                              color: tokens.textMuted,
                                             ),
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
                                             leftEloCtrl.text,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w800,
-                                              color: AppTheme.goldPrimary,
+                                              color: tokens.primaryAccent,
                                             ),
                                           ),
                                         ],
@@ -374,19 +376,19 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               Expanded(
                                 child: OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
-                                    side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
+                                    side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.5)),
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                   ),
                                   onPressed: () => setSheetState(() => activeActionTab = 1),
-                                  icon: const Icon(Icons.tune_rounded, size: 16, color: AppTheme.goldPrimary),
-                                  label: const Text(
+                                  icon: Icon(Icons.tune_rounded, size: 16, color: tokens.primaryAccent),
+                                  label: Text(
                                     'Tune ELO / Profile',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.textPure,
+                                      color: tokens.textPure,
                                     ),
                                   ),
                                 ),
@@ -395,19 +397,19 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               Expanded(
                                 child: OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
-                                    side: BorderSide(color: AppTheme.crimson.withValues(alpha: 0.5)),
+                                    side: BorderSide(color: tokens.combatCrimson.withValues(alpha: 0.5)),
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                     padding: const EdgeInsets.symmetric(vertical: 12),
                                   ),
                                   onPressed: () => setSheetState(() => activeActionTab = 3),
-                                  icon: const Icon(Icons.gavel_rounded, size: 16, color: AppTheme.crimson),
-                                  label: const Text(
+                                  icon: Icon(Icons.gavel_rounded, size: 16, color: tokens.combatCrimson),
+                                  label: Text(
                                     'Sanction / Suspend',
                                     style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.textPure,
+                                      color: tokens.textPure,
                                     ),
                                   ),
                                 ),
@@ -421,27 +423,28 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             TextField(
                               controller: reasonCtrl,
                               maxLines: 2,
-                              style: const TextStyle(
-                                color: AppTheme.textPure,
+                              style: TextStyle(
+                                color: tokens.textPure,
                                 fontSize: 13.5,
                               ),
                               decoration: CrystalModalSheet.inputDecoration(
                                 labelText: 'Revocation / Corrective Note',
                                 hintText: 'State reason to revoke verification or reject credentials...',
+                                tokens: tokens,
                               ),
                             ),
                             const SizedBox(height: 12),
                             CrystalActionButton(
                               label: 'REVOKE VERIFICATION & REJECT',
                               icon: Icons.cancel_outlined,
-                              accentColor: AppTheme.crimson,
+                              accentColor: tokens.combatCrimson,
                               isLoading: isSubmitting,
                               onTap: () {
                                 if (reasonCtrl.text.trim().isEmpty) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     CrystalSnackBar(
                                       content: const Text('An audit reason is required to revoke athlete verification.'),
-                                      backgroundColor: AppTheme.error,
+                                      backgroundColor: tokens.combatCrimson,
                                     ),
                                   );
                                   return;
@@ -470,15 +473,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: AppTheme.crimson.withValues(alpha: 0.15),
+                                    color: tokens.combatCrimson.withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: AppTheme.crimson.withValues(alpha: 0.4),
+                                      color: tokens.combatCrimson.withValues(alpha: 0.4),
                                     ),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.cancel_rounded,
-                                    color: AppTheme.crimson,
+                                    color: tokens.combatCrimson,
                                     size: 22,
                                   ),
                                 ),
@@ -486,23 +489,23 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: const [
+                                    children: [
                                       Text(
                                         'REGISTRATION REJECTED',
                                         style: TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w900,
-                                          color: AppTheme.crimson,
+                                          color: tokens.combatCrimson,
                                           letterSpacing: 0.5,
                                         ),
                                       ),
-                                      SizedBox(height: 2),
+                                      const SizedBox(height: 2),
                                       Text(
                                         'Athlete is currently disqualified from sanctioned events.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.textSecondary,
+                                          color: tokens.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -515,20 +518,21 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           TextField(
                             controller: reasonCtrl,
                             maxLines: 2,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Re-evaluation / Justification Note',
                               hintText: 'Record updated identity document check or appeal note...',
+                              tokens: tokens,
                             ),
                           ),
                           const SizedBox(height: 14),
                           if (!canReview)
-                            const Text(
+                            Text(
                               'Your role or provincial jurisdiction does not permit reviewing this athlete.',
-                              style: TextStyle(fontSize: 12, color: AppTheme.warning),
+                              style: TextStyle(fontSize: 12, color: tokens.semanticAmber),
                             )
                           else
                             Row(
@@ -537,7 +541,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                   child: CrystalActionButton(
                                     label: 'RE-EVALUATE & APPROVE',
                                     icon: Icons.verified_rounded,
-                                    accentColor: AppTheme.success,
+                                    accentColor: tokens.semanticEmerald,
                                     isLoading: isSubmitting,
                                     onTap: () => runMutation(
                                       () => ref.read(adminRepositoryProvider).reviewAthlete(
@@ -566,15 +570,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(8),
                                   decoration: BoxDecoration(
-                                    color: AppTheme.crimson.withValues(alpha: 0.15),
+                                    color: tokens.combatCrimson.withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: AppTheme.crimson.withValues(alpha: 0.4),
+                                      color: tokens.combatCrimson.withValues(alpha: 0.4),
                                     ),
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.gavel_rounded,
-                                    color: AppTheme.crimson,
+                                    color: tokens.combatCrimson,
                                     size: 22,
                                   ),
                                 ),
@@ -585,20 +589,20 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     children: [
                                       Text(
                                         currentStatus == 'BLACKLISTED' ? 'PERMANENTLY BLACKLISTED' : 'DISCIPLINARY SUSPENSION',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 14.5,
                                           fontWeight: FontWeight.w900,
-                                          color: AppTheme.crimson,
+                                          color: tokens.combatCrimson,
                                           letterSpacing: 0.5,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      const Text(
+                                      Text(
                                         'Athlete is serving an active federation sanction.',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: AppTheme.textSecondary,
+                                          color: tokens.textSecondary,
                                         ),
                                       ),
                                     ],
@@ -611,20 +615,21 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           TextField(
                             controller: reasonCtrl,
                             maxLines: 2,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Reinstatement Audit Reason',
                               hintText: 'Record executive ruling or completed suspension period...',
+                              tokens: tokens,
                             ),
                           ),
                           const SizedBox(height: 14),
                           if (!canDiscipline)
-                            const Text(
+                            Text(
                               'Reinstating sanctioned athletes requires National Director or System Admin authority.',
-                              style: TextStyle(fontSize: 12, color: AppTheme.warning),
+                              style: TextStyle(fontSize: 12, color: tokens.semanticAmber),
                             )
                           else
                             Row(
@@ -633,14 +638,14 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                   child: CrystalActionButton(
                                     label: 'LIFT SANCTION & REINSTATE',
                                     icon: Icons.restore_rounded,
-                                    accentColor: AppTheme.success,
+                                    accentColor: tokens.semanticEmerald,
                                     isLoading: isSubmitting,
                                     onTap: () {
                                       if (reasonCtrl.text.trim().isEmpty) {
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           CrystalSnackBar(
                                             content: const Text('An audit reason is required to reinstate a sanctioned athlete.'),
-                                            backgroundColor: AppTheme.error,
+                                            backgroundColor: tokens.combatCrimson,
                                           ),
                                         );
                                         return;
@@ -659,19 +664,19 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      side: BorderSide(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
+                                      side: BorderSide(color: tokens.primaryAccent.withValues(alpha: 0.5)),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       padding: const EdgeInsets.symmetric(vertical: 14),
                                     ),
                                     onPressed: () => setSheetState(() => activeActionTab = 3),
-                                    icon: const Icon(Icons.gavel_rounded, size: 16, color: AppTheme.goldPrimary),
-                                    label: const Text(
+                                    icon: Icon(Icons.gavel_rounded, size: 16, color: tokens.primaryAccent),
+                                    label: Text(
                                       'Sanction Log',
                                       style: TextStyle(
                                         fontFamily: AppTheme.fontDisplay,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w800,
-                                        color: AppTheme.textPure,
+                                        color: tokens.textPure,
                                       ),
                                     ),
                                   ),
@@ -690,15 +695,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     Container(
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
-                                        color: AppTheme.goldPrimary.withValues(alpha: 0.15),
+                                        color: tokens.primaryAccent.withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                                          color: tokens.primaryAccent.withValues(alpha: 0.4),
                                         ),
                                       ),
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.pending_actions_rounded,
-                                        color: AppTheme.goldPrimary,
+                                        color: tokens.primaryAccent,
                                         size: 22,
                                       ),
                                     ),
@@ -706,23 +711,23 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: const [
+                                        children: [
                                           Text(
                                             'PENDING FEDERATION REVIEW',
                                             style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontSize: 14.5,
                                               fontWeight: FontWeight.w900,
-                                              color: AppTheme.goldPrimary,
+                                              color: tokens.primaryAccent,
                                               letterSpacing: 0.5,
                                             ),
                                           ),
-                                          SizedBox(height: 2),
+                                          const SizedBox(height: 2),
                                           Text(
                                             'Awaiting official verification to compete',
                                             style: TextStyle(
                                               fontSize: 12,
-                                              color: AppTheme.textSecondary,
+                                              color: tokens.textSecondary,
                                             ),
                                           ),
                                         ],
@@ -733,9 +738,9 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 const SizedBox(height: 12),
                                 Text(
                                   'Weight Class: ${weightCtrl.text} • Right ELO: ${rightEloCtrl.text} • Left ELO: ${leftEloCtrl.text}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
-                                    color: AppTheme.textSecondary,
+                                    color: tokens.textSecondary,
                                   ),
                                 ),
                               ],
@@ -745,22 +750,23 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           TextField(
                             controller: reasonCtrl,
                             maxLines: 2,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Verification / Review Note',
                               hintText: 'CNIC / passport verified or reason for rejection...',
+                              tokens: tokens,
                             ),
                           ),
                           const SizedBox(height: 14),
                           if (!canReview)
-                            const Text(
+                            Text(
                               'Your role or provincial jurisdiction does not permit reviewing this athlete.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.warning,
+                                color: tokens.semanticAmber,
                               ),
                             )
                           else
@@ -770,7 +776,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                   child: CrystalActionButton(
                                     label: 'APPROVE (VERIFY)',
                                     icon: Icons.verified_rounded,
-                                    accentColor: AppTheme.success,
+                                    accentColor: tokens.semanticEmerald,
                                     isLoading: isSubmitting,
                                     onTap: () => runMutation(
                                       () => ref.read(adminRepositoryProvider).reviewAthlete(
@@ -791,7 +797,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                   child: CrystalActionButton(
                                     label: 'REJECT',
                                     icon: Icons.cancel_rounded,
-                                    accentColor: AppTheme.crimson,
+                                    accentColor: tokens.combatCrimson,
                                     isLoading: isSubmitting,
                                     onTap: () => runMutation(
                                       () => ref.read(adminRepositoryProvider).reviewAthlete(
@@ -818,12 +824,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       if (activeActionTab == 1) ...[
                         TextField(
                           controller: nameCtrl,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Official Display Name',
+                            tokens: tokens,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -832,12 +839,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             Expanded(
                               child: TextField(
                                 controller: weightCtrl,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13.5,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Weight Class',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -845,12 +853,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             Expanded(
                               child: TextField(
                                 controller: provCtrl,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13.5,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Province',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -863,12 +872,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               child: TextField(
                                 controller: rightEloCtrl,
                                 keyboardType: TextInputType.number,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13.5,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Right Arm ELO',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -877,12 +887,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               child: TextField(
                                 controller: leftEloCtrl,
                                 keyboardType: TextInputType.number,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13.5,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Left Arm ELO',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -892,23 +903,24 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         TextField(
                           controller: reasonCtrl,
                           maxLines: 2,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Mandatory Audit Reason for Correction',
                             hintText:
                                 'State official weigh-in or rating audit reason...',
+                            tokens: tokens,
                           ),
                         ),
                         const SizedBox(height: 14),
                         if (!canCorrect)
-                          const Text(
+                          Text(
                             'Only System Admin and National Director can manually override ELO ratings and biometric profiles.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.warning,
+                              color: tokens.semanticAmber,
                             ),
                           )
                         else
@@ -917,7 +929,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             icon: Icons.save_rounded,
                             fullWidth: true,
                             isLoading: isSubmitting,
-                            accentColor: AppTheme.goldPrimary,
+                            accentColor: tokens.primaryAccent,
                             onTap: () {
                               if (reasonCtrl.text.trim().isEmpty) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -925,7 +937,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     content: const Text(
                                       'An audit reason is required to override athlete records.',
                                     ),
-                                    backgroundColor: AppTheme.error,
+                                    backgroundColor: tokens.combatCrimson,
                                   ),
                                 );
                                 return;
@@ -953,25 +965,25 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
 
                       // TAB 2: REFEREE CERTIFICATIONS
                       if (activeActionTab == 2) ...[
-                        const Text(
+                        Text(
                           'ACTIVE REFEREE CERTIFICATIONS',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         const SizedBox(height: 8),
                         if (certs.isEmpty)
-                          const ElevatedActionCard(
-                            padding: EdgeInsets.all(12),
+                          ElevatedActionCard(
+                            padding: const EdgeInsets.all(12),
                             child: Text(
                               'No referee certifications issued for this athlete yet.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                               ),
                             ),
                           )
@@ -996,9 +1008,9 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 padding: const EdgeInsets.all(12),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.workspace_premium_rounded,
-                                      color: AppTheme.goldPrimary,
+                                      color: tokens.primaryAccent,
                                       size: 20,
                                     ),
                                     const SizedBox(width: 10),
@@ -1009,18 +1021,18 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                         children: [
                                           Text(
                                             '$level REFEREE LICENSE',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontSize: 13,
                                               fontWeight: FontWeight.w700,
-                                              color: AppTheme.textPure,
+                                              color: tokens.textPure,
                                             ),
                                           ),
                                           Text(
                                             'Issued by: $authority',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11.5,
-                                              color: AppTheme.goldPrimary,
+                                              color: tokens.primaryAccent,
                                               fontWeight: FontWeight.w600,
                                             ),
                                           ),
@@ -1029,9 +1041,9 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                     ),
                                     if (canManageCerts && certId.isNotEmpty)
                                       IconButton(
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.delete_outline_rounded,
-                                          color: AppTheme.crimson,
+                                          color: tokens.combatCrimson,
                                           size: 19,
                                         ),
                                         tooltip: 'Revoke Certification',
@@ -1051,26 +1063,27 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           }),
                         const SizedBox(height: 14),
                         if (canManageCerts) ...[
-                          const Text(
+                          Text(
                             'ISSUE NEW CERTIFICATION',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.8,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                             ),
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<String>(
                             initialValue: selectedCertLevel,
-                            dropdownColor: const Color(0xF50B101B),
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            dropdownColor: tokens.modalSurface,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Certification Grade',
+                              tokens: tokens,
                             ),
                             items: const [
                               DropdownMenuItem(
@@ -1095,23 +1108,25 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           const SizedBox(height: 10),
                           TextField(
                             controller: certAuthorityCtrl,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Issuing Authority',
+                              tokens: tokens,
                             ),
                           ),
                           const SizedBox(height: 10),
                           TextField(
                             controller: certExpiryCtrl,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13.5,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Expiration Date (YYYY-MM-DD)',
+                              tokens: tokens,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -1120,7 +1135,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             icon: Icons.verified_rounded,
                             fullWidth: true,
                             isLoading: isSubmitting,
-                            accentColor: AppTheme.goldPrimary,
+                            accentColor: tokens.primaryAccent,
                             onTap: () => runMutation(
                               () => ref
                                   .read(adminRepositoryProvider)
@@ -1147,13 +1162,14 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         TextField(
                           controller: suspendDaysCtrl,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Suspension Duration (Days)',
                             hintText: 'e.g., 30, 90, 365',
+                            tokens: tokens,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -1165,8 +1181,8 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               setSheetState(() => sanctionReasonError = null);
                             }
                           },
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
@@ -1174,26 +1190,27 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 'Disciplinary Reason (Required for Suspension)',
                             hintText:
                                 'Cite rulebook article or executive ruling...',
+                            tokens: tokens,
                           ),
                         ),
                         if (sanctionReasonError != null) ...[
                           const SizedBox(height: 6),
                           Text(
                             sanctionReasonError!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.crimson,
+                              color: tokens.combatCrimson,
                             ),
                           ),
                         ],
                         const SizedBox(height: 14),
                         if (!canDiscipline)
-                          const Text(
+                          Text(
                             'Disciplinary suspensions and blacklisting require National Director or System Admin authority.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.warning,
+                              color: tokens.semanticAmber,
                             ),
                           )
                         else ...[
@@ -1203,7 +1220,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 child: CrystalActionButton(
                                   label: 'SUSPEND',
                                   icon: Icons.pause_circle_filled_rounded,
-                                  accentColor: AppTheme.warning,
+                                  accentColor: tokens.semanticAmber,
                                   isLoading: isSubmitting,
                                   onTap: () {
                                     if (reasonCtrl.text.trim().isEmpty) {
@@ -1233,7 +1250,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                 child: CrystalActionButton(
                                   label: 'BLACKLIST',
                                   icon: Icons.gavel_rounded,
-                                  accentColor: AppTheme.crimson,
+                                  accentColor: tokens.combatCrimson,
                                   isLoading: isSubmitting,
                                   onTap: () {
                                     if (reasonCtrl.text.trim().isEmpty) {
@@ -1262,7 +1279,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             label: 'REINSTATE / RECOVER STANDING',
                             icon: Icons.restore_rounded,
                             fullWidth: true,
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             isLoading: isSubmitting,
                             onTap: () {
                               if (reasonCtrl.text.trim().isEmpty) {
@@ -1339,6 +1356,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
               title: 'REFEREE LICENSE & JURISDICTION',
               subtitle: issuingOrg.isNotEmpty
@@ -1372,7 +1390,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         content: Text(
                           'Updated $name to $selectedLevel (${regionCtrl.text.trim()})',
                         ),
-                        backgroundColor: AppTheme.success,
+                        backgroundColor: tokens.semanticEmerald,
                       ),
                     );
                   }
@@ -1382,7 +1400,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Failed to update referee: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -1393,13 +1411,14 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: selectedLevel,
-                    dropdownColor: const Color(0xF50B101B),
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    dropdownColor: tokens.modalSurface,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Officiating License Grade',
+                      tokens: tokens,
                     ),
                     items: const [
                       DropdownMenuItem(
@@ -1422,34 +1441,36 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                   const SizedBox(height: 14),
                   TextField(
                     controller: regionCtrl,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Regional Officiating Coverage',
                       hintText: 'e.g., Punjab, Sindh, National',
+                      tokens: tokens,
                     ),
                   ),
                   const SizedBox(height: 18),
-                  const Divider(color: Color(0x24FFFFFF)),
+                  Divider(color: tokens.cardBorder),
                   const SizedBox(height: 10),
                   TextField(
                     controller: suspendReasonCtrl,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Disciplinary Suspension Reason (Optional)',
                       hintText: 'Enter reason to suspend officiating license...',
+                      tokens: tokens,
                     ),
                   ),
                   const SizedBox(height: 10),
                   CrystalActionButton(
                     label: 'SUSPEND REFEREE LICENSE',
                     icon: Icons.gavel_rounded,
-                    accentColor: AppTheme.crimson,
+                    accentColor: tokens.combatCrimson,
                     isLoading: isSubmitting,
                     onTap: () async {
                       if (suspendReasonCtrl.text.trim().isEmpty) {
@@ -1458,7 +1479,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             content: const Text(
                               'Enter a disciplinary reason before suspending a referee.',
                             ),
-                            backgroundColor: AppTheme.error,
+                            backgroundColor: tokens.combatCrimson,
                           ),
                         );
                         return;
@@ -1476,7 +1497,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           ScaffoldMessenger.of(context).showSnackBar(
                             CrystalSnackBar(
                               content: Text('Suspended referee $name'),
-                              backgroundColor: AppTheme.warning,
+                              backgroundColor: tokens.semanticAmber,
                             ),
                           );
                         }
@@ -1522,105 +1543,106 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
     final nominationsAsync = ref.watch(adminNominationsProvider);
 
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final scrollController = MainShellScope.scrollControllerForTab(context, 1);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.adminCommand,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.governance),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AdminAuthorityHeader(
+              title: 'Roster & Reviews',
+              subtitle:
+                  'Athlete verification, referee licensing, and talent scouting',
+              activeRole: activeRole,
+              jurisdiction: jurisdiction,
+              onRefresh: () =>
+                  _refreshCurrentSegment(selectedSegment, athleteFilter),
+            ),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdminAuthorityHeader(
-                    title: 'Reviews/Applications',
-                    subtitle:
-                        'Athlete verification, referee licensing, and talent scouting pipeline',
-                    activeRole: activeRole,
-                    jurisdiction: jurisdiction,
-                    onRefresh: () =>
-                        _refreshCurrentSegment(selectedSegment, athleteFilter),
+          const SizedBox(height: 4),
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: () async =>
+                    _refreshCurrentSegment(selectedSegment, athleteFilter),
+                child: ListView(
+                  key: const PageStorageKey<String>('admin_tab_roster'),
+                  controller: scrollController,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    listBottomPadding,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.goldPrimary,
-                      backgroundColor: AppTheme.cardSurface,
-                      onRefresh: () async =>
-                          _refreshCurrentSegment(selectedSegment, athleteFilter),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          66,
+                  children: [
+                    AdminSegmentedDeck(
+                      selectedIndex: selectedSegment,
+                      onChanged: (idx) => ref
+                          .read(adminRosterSegmentProvider.notifier)
+                          .state = idx,
+                      segments: [
+                        AdminSegmentItem(
+                          label: 'Athletes',
+                          icon: Icons.people_alt_rounded,
+                          count: athletesAsync.valueOrNull?.length,
                         ),
-                        children: [
-                          AdminSegmentedDeck(
-                            selectedIndex: selectedSegment,
-                            onChanged: (idx) => ref
-                                .read(adminRosterSegmentProvider.notifier)
-                                .state = idx,
-                            segments: [
-                              AdminSegmentItem(
-                                label: 'Athletes',
-                                icon: Icons.people_alt_rounded,
-                                count: athletesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Referees',
-                                icon: Icons.sports_rounded,
-                                count: refereesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Scouting',
-                                icon: Icons.auto_awesome_rounded,
-                                count: nominationsAsync.valueOrNull?.length,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          if (selectedSegment == 0)
-                            _buildAthletesSegment(
-                              athletesAsync: athletesAsync,
-                              activeRole: activeRole,
-                              jurisdiction: jurisdiction,
-                              statusFilter: statusFilter,
-                              athleteFilter: athleteFilter,
-                            )
-                          else if (selectedSegment == 1)
-                            _buildRefereesSegment(
-                              refereesAsync: refereesAsync,
-                              activeRole: activeRole,
-                              jurisdiction: jurisdiction,
-                            )
-                          else
-                            _buildScoutingSegment(
-                              nominationsAsync: nominationsAsync,
-                              activeRole: activeRole,
-                              jurisdiction: jurisdiction,
-                            ),
-                        ],
-                      ),
+                        AdminSegmentItem(
+                          label: 'Referees',
+                          icon: Icons.sports_rounded,
+                          count: refereesAsync.valueOrNull?.length,
+                        ),
+                        AdminSegmentItem(
+                          label: 'Scouting',
+                          icon: Icons.auto_awesome_rounded,
+                          count: nominationsAsync.valueOrNull?.length,
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+
+                    if (selectedSegment == 0)
+                      _buildAthletesSegment(
+                        tokens: tokens,
+                        athletesAsync: athletesAsync,
+                        activeRole: activeRole,
+                        jurisdiction: jurisdiction,
+                        statusFilter: statusFilter,
+                        athleteFilter: athleteFilter,
+                      )
+                    else if (selectedSegment == 1)
+                      _buildRefereesSegment(
+                        tokens: tokens,
+                        refereesAsync: refereesAsync,
+                        activeRole: activeRole,
+                        jurisdiction: jurisdiction,
+                      )
+                    else
+                      _buildScoutingSegment(
+                        tokens: tokens,
+                        nominationsAsync: nominationsAsync,
+                        activeRole: activeRole,
+                        jurisdiction: jurisdiction,
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -1629,6 +1651,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
   }
 
   Widget _buildAthletesSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> athletesAsync,
     required String activeRole,
     required String? jurisdiction,
@@ -1662,10 +1685,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
         ),
         const SizedBox(height: 14),
         if (athletesAsync.isLoading && list.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 42),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 42),
             child: Center(
-              child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+              child: CircularProgressIndicator(color: tokens.primaryAccent),
             ),
           )
         else if (list.isEmpty)
@@ -1713,18 +1736,18 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         color: Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: const Color(0x73D4AF37),
+                          color: tokens.primaryAccent.withValues(alpha: 0.45),
                           width: 1.0,
                         ),
                       ),
                       child: Center(
                         child: Text(
                           name.isNotEmpty ? name[0].toUpperCase() : 'A',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                       ),
@@ -1736,20 +1759,20 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         children: [
                           Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 3),
                           Text(
                             '$province • $weight • R:$rightElo / L:$leftElo',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: tokens.textSecondary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
@@ -1757,9 +1780,9 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     ),
                     _buildStatusChip(status),
                     const SizedBox(width: 6),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                       size: 18,
                     ),
                   ],
@@ -1772,6 +1795,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
   }
 
   Widget _buildRefereesSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> refereesAsync,
     required String activeRole,
     required String? jurisdiction,
@@ -1858,13 +1882,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         color: Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: const Color(0x73D4AF37),
+                          color: tokens.primaryAccent.withValues(alpha: 0.45),
                           width: 1.0,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.sports_rounded,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         size: 20,
                       ),
                     ),
@@ -1875,11 +1899,11 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         children: [
                           Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -1891,16 +1915,16 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                               color: issuingOrg.isNotEmpty
-                                  ? AppTheme.goldPrimary
-                                  : AppTheme.textMuted,
+                                  ? tokens.primaryAccent
+                                  : tokens.textMuted,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'Coverage: $region',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -1908,9 +1932,9 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     ),
                     StatusChip.info(label: level),
                     const SizedBox(width: 6),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
-                      color: AppTheme.textMuted,
+                      color: tokens.textMuted,
                       size: 18,
                     ),
                   ],
@@ -1923,6 +1947,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
   }
 
   Widget _buildScoutingSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> nominationsAsync,
     required String activeRole,
     required String? jurisdiction,
@@ -2006,11 +2031,11 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                         Expanded(
                           child: Text(
                             nominee,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
@@ -2020,18 +2045,18 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     const SizedBox(height: 4),
                     Text(
                       '$city${province.isNotEmpty ? ", $province" : ""}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       reason,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                     ),
                     if (canUpdate && nomId.isNotEmpty) ...[
@@ -2044,7 +2069,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             CrystalHeaderActionPill(
                               label: 'MARK CONTACTED',
                               icon: Icons.phone_in_talk_rounded,
-                              accentColor: AppTheme.info,
+                              accentColor: tokens.combatSteelBlue,
                               onTap: () =>
                                   _updateNomination(nomId, 'CONTACTED'),
                             ),
@@ -2052,7 +2077,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             CrystalHeaderActionPill(
                               label: 'MARK REGISTERED',
                               icon: Icons.how_to_reg_rounded,
-                              accentColor: AppTheme.success,
+                              accentColor: tokens.semanticEmerald,
                               onTap: () =>
                                   _updateNomination(nomId, 'REGISTERED'),
                             ),
@@ -2060,7 +2085,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             CrystalHeaderActionPill(
                               label: 'DECLINE',
                               icon: Icons.close_rounded,
-                              accentColor: AppTheme.crimson,
+                              accentColor: tokens.combatCrimson,
                               onTap: () => _updateNomination(nomId, 'DECLINED'),
                             ),
                         ],
@@ -2076,6 +2101,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
   }
 
   Future<void> _updateNomination(String nominationId, String nextStatus) async {
+    final tokens = ArmSphereThemeTokens.of(context);
     try {
       await ref.read(adminRepositoryProvider).updateNominationStatus(
             nominationId: nominationId,
@@ -2087,7 +2113,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text('Nomination updated to $nextStatus'),
-            backgroundColor: AppTheme.success,
+            backgroundColor: tokens.semanticEmerald,
           ),
         );
       }
@@ -2096,7 +2122,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text('Failed to update nomination: $e'),
-            backgroundColor: AppTheme.error,
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       }

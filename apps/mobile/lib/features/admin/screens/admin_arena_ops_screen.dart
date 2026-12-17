@@ -7,15 +7,16 @@ import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/security/high_stakes_action_guard.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/admin_crystal_widgets.dart';
@@ -143,6 +144,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
               title: 'MATCH INTEGRITY & SCORE OVERRIDE',
               subtitle: '$athleteAName vs. $athleteBName',
@@ -159,7 +161,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       content: const Text(
                         'An official audit reason is mandatory to override match results.',
                       ),
-                      backgroundColor: AppTheme.error,
+                      backgroundColor: tokens.combatCrimson,
                     ),
                   );
                   return;
@@ -197,7 +199,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         content: const Text(
                           'Official match score corrected and ELO ratings recalculated.',
                         ),
-                        backgroundColor: AppTheme.success,
+                        backgroundColor: tokens.semanticEmerald,
                       ),
                     );
                   }
@@ -207,7 +209,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Match override failed: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -228,10 +230,10 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppTheme.overlayG6Surface,
+                        color: tokens.denseCardSurface,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: const Color(0xFFE23B3B).withValues(alpha: 0.45),
+                          color: tokens.combatCrimson.withValues(alpha: 0.45),
                           width: 1.0,
                         ),
                       ),
@@ -246,11 +248,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                   vertical: 2.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE23B3B)
+                                  color: tokens.combatCrimson
                                       .withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                    color: const Color(0xFFE23B3B)
+                                    color: tokens.combatCrimson
                                         .withValues(alpha: 0.45),
                                   ),
                                 ),
@@ -261,11 +263,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                           'OVERRIDDEN'
                                       ? 'SUPERSEDED BOUT (OVERRIDDEN)'
                                       : 'OFFICIAL REFEREE OVERRIDE',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFE23B3B),
+                                    color: tokens.combatCrimson,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
@@ -273,10 +275,10 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               const Spacer(),
                               Text(
                                 'Ref: ${(match['overriddenByRefereeName'] ?? match['refereeName'] ?? 'Assigned Official')}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
                               ),
                             ],
@@ -287,11 +289,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                     'OVERRIDDEN'
                                 ? 'Original Score: ${match['scoreLine'] ?? 'Not Recorded'}  →  Replaced by: ${match['replacedByScore'] ?? 'Override'}'
                                 : 'Overrode Prior Score: ${match['previousScore'] ?? 'Prior'}  →  New Score: ${match['scoreLine'] ?? 'Not Recorded'}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: tokens.textPure,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                           if (match['supersededByMatchId'] != null ||
@@ -301,10 +303,10 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               match['supersededByMatchId'] != null
                                   ? 'Replacement Match ID: ${match['supersededByMatchId']}'
                                   : 'Superseded Match ID: ${match['overridesMatchId']}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF94A3B8),
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: tokens.textMuted,
+                                fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
                           ],
@@ -317,19 +319,19 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               width: double.infinity,
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: AppTheme.obsidianGlassWell,
+                                color: tokens.recessedSurface,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppTheme.overlayG6Border,
+                                  color: tokens.cardBorder,
                                   width: 1.0,
                                 ),
                               ),
                               child: Text(
                                 '"${match['overrideReason'].toString().trim()}"',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontStyle: FontStyle.italic,
-                                  color: Color(0xFFCBD5E1),
+                                  color: tokens.textSecondary,
                                   height: 1.35,
                                 ),
                               ),
@@ -340,14 +342,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     ),
                     const SizedBox(height: 14),
                   ],
-                  const Text(
+                  Text(
                     'SELECT OFFICIAL WINNER',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.8,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -358,7 +360,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           label: athleteAName,
                           icon: Icons.emoji_events_rounded,
                           isPrimary: selectedWinnerId == athleteAId,
-                          accentColor: AppTheme.goldPrimary,
+                          accentColor: tokens.primaryAccent,
                           onTap: () => setSheetState(
                             () => selectedWinnerId = athleteAId,
                           ),
@@ -370,7 +372,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           label: athleteBName,
                           icon: Icons.emoji_events_rounded,
                           isPrimary: selectedWinnerId == athleteBId,
-                          accentColor: AppTheme.goldPrimary,
+                          accentColor: tokens.primaryAccent,
                           onTap: () => setSheetState(
                             () => selectedWinnerId = athleteBId,
                           ),
@@ -385,12 +387,13 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         child: TextField(
                           controller: scoreACtrl,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 14,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: '$athleteAName Score',
+                            tokens: tokens,
                           ),
                         ),
                       ),
@@ -399,12 +402,13 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         child: TextField(
                           controller: scoreBCtrl,
                           keyboardType: TextInputType.number,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 14,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: '$athleteBName Score',
+                            tokens: tokens,
                           ),
                         ),
                       ),
@@ -414,24 +418,25 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                   TextField(
                     controller: reasonCtrl,
                     maxLines: 3,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Mandatory Audit Reason',
                       hintText:
                           'Cite video replay review, referee scorepad error, or arbitration ruling...',
+                      tokens: tokens,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Divider(color: Color(0x24FFFFFF)),
+                  Divider(color: tokens.cardBorder),
                   const SizedBox(height: 10),
                   CrystalActionButton(
                     label: 'VOID MATCH & REVERT ELO IMPACT',
                     icon: Icons.cancel_rounded,
                     fullWidth: true,
-                    accentColor: AppTheme.crimson,
+                    accentColor: tokens.combatCrimson,
                     isLoading: isSubmitting,
                     onTap: () async {
                       final reason = reasonCtrl.text.trim();
@@ -441,7 +446,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             content: const Text(
                               'Enter an official audit reason before voiding a sanctioned match.',
                             ),
-                            backgroundColor: AppTheme.error,
+                            backgroundColor: tokens.combatCrimson,
                           ),
                         );
                         return;
@@ -461,7 +466,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               content: const Text(
                                 'Match voided and ELO rating changes reverted.',
                               ),
-                              backgroundColor: AppTheme.warning,
+                              backgroundColor: tokens.semanticAmber,
                             ),
                           );
                         }
@@ -471,25 +476,25 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       },
                     ),
                     const SizedBox(height: 16),
-                    const Divider(color: Color(0x24FFFFFF)),
+                    Divider(color: tokens.cardBorder),
                     const SizedBox(height: 10),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'OFFICIAL WEIGH-IN & LEDGER OVERRIDE',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         CrystalHeaderActionPill(
                           label: 'INSPECT BOUT',
                           icon: Icons.fact_check_rounded,
-                          accentColor: AppTheme.info,
+                          accentColor: tokens.combatSteelBlue,
                           onTap: () async {
                             try {
                               final data = await ref
@@ -513,9 +518,9 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       const SizedBox(height: 8),
                       Text(
                         inspectedSummary!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: AppTheme.info,
+                          color: tokens.combatSteelBlue,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -527,12 +532,13 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           flex: 3,
                           child: TextField(
                             controller: weighInRegIdCtrl,
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Registration / Athlete ID',
+                              tokens: tokens,
                             ),
                           ),
                         ),
@@ -544,12 +550,13 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             keyboardType: const TextInputType.numberWithOptions(
                               decimal: true,
                             ),
-                            style: const TextStyle(
-                              color: AppTheme.textPure,
+                            style: TextStyle(
+                              color: tokens.textPure,
                               fontSize: 13,
                             ),
                             decoration: CrystalModalSheet.inputDecoration(
                               labelText: 'Weight (kg)',
+                              tokens: tokens,
                             ),
                           ),
                         ),
@@ -563,7 +570,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             label: 'WEIGH-IN PASS',
                             icon: Icons.check_circle_outline_rounded,
                             isPrimary: weighInStatus == 'PASSED',
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             onTap: () async {
                               setSheetState(() {
                                 weighInStatus = 'PASSED';
@@ -587,7 +594,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                       content: const Text(
                                         'Official weigh-in recorded as PASSED.',
                                       ),
-                                      backgroundColor: AppTheme.success,
+                                      backgroundColor: tokens.semanticEmerald,
                                     ),
                                   );
                                 }
@@ -603,7 +610,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             label: 'WEIGH-IN FAIL',
                             icon: Icons.warning_amber_rounded,
                             isPrimary: weighInStatus == 'FAILED',
-                            accentColor: AppTheme.warning,
+                            accentColor: tokens.semanticAmber,
                             onTap: () async {
                               setSheetState(() {
                                 weighInStatus = 'FAILED';
@@ -627,7 +634,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                       content: const Text(
                                         'Official weigh-in marked as FAILED.',
                                       ),
-                                      backgroundColor: AppTheme.warning,
+                                      backgroundColor: tokens.semanticAmber,
                                     ),
                                   );
                                 }
@@ -666,6 +673,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
               title: 'ESTABLISH CHAMPIONSHIP BELT',
               subtitle:
@@ -683,7 +691,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       content: const Text(
                         'Title name and weight class are required.',
                       ),
-                      backgroundColor: AppTheme.error,
+                      backgroundColor: tokens.combatCrimson,
                     ),
                   );
                   return;
@@ -707,7 +715,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         content: Text(
                           'Created championship belt "${nameCtrl.text.trim()}"',
                         ),
-                        backgroundColor: AppTheme.success,
+                        backgroundColor: tokens.semanticEmerald,
                       ),
                     );
                   }
@@ -717,7 +725,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Failed to create belt: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -728,14 +736,15 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Championship Belt Title',
                       hintText:
                           'e.g., Pakistan National Heavyweight Right Arm Title',
+                      tokens: tokens,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -744,13 +753,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: selectedArm,
-                          dropdownColor: AppTheme.overlayG6Surface,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          dropdownColor: tokens.modalSurface,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Arm Category',
+                            tokens: tokens,
                           ),
                           items: const [
                             DropdownMenuItem(
@@ -771,13 +781,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: selectedDivision,
-                          dropdownColor: AppTheme.overlayG6Surface,
-                          style: const TextStyle(
-                            color: AppTheme.textPure,
+                          dropdownColor: tokens.modalSurface,
+                          style: TextStyle(
+                            color: tokens.textPure,
                             fontSize: 13.5,
                           ),
                           decoration: CrystalModalSheet.inputDecoration(
                             labelText: 'Division',
+                            tokens: tokens,
                           ),
                           items: const [
                             DropdownMenuItem(
@@ -805,13 +816,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: weightCtrl,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Weight Class',
                       hintText: 'e.g., 75kg, 85kg, 95kg, 105kg, +105kg',
+                      tokens: tokens,
                     ),
                   ),
                 ],
@@ -859,6 +871,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
 
             return StatefulBuilder(
               builder: (sCtx, setSheetState) {
+                final tokens = ArmSphereThemeTokens.of(sCtx);
                 Future<void> vacateOrStrip(String reasonCode) async {
                   setSheetState(() => isSubmitting = true);
                   try {
@@ -878,7 +891,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           content: Text(
                             'Title "$titleName" marked $reasonCode',
                           ),
-                          backgroundColor: AppTheme.warning,
+                          backgroundColor: tokens.semanticAmber,
                         ),
                       );
                     }
@@ -896,14 +909,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (canManageChampionships) ...[
-                        const Text(
+                        Text(
                           'CHAMPIONSHIP REIGN MANAGEMENT',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -912,13 +925,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             Expanded(
                               child: TextField(
                                 controller: holderIdCtrl,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Champion Athlete ID',
                                   hintText: 'Assign or defend holder ID',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -926,13 +940,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             Expanded(
                               child: TextField(
                                 controller: defenseMatchIdCtrl,
-                                style: const TextStyle(
-                                  color: AppTheme.textPure,
+                                style: TextStyle(
+                                  color: tokens.textPure,
                                   fontSize: 13,
                                 ),
                                 decoration: CrystalModalSheet.inputDecoration(
                                   labelText: 'Defense Match ID',
                                   hintText: 'Optional bout ID',
+                                  tokens: tokens,
                                 ),
                               ),
                             ),
@@ -945,7 +960,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               child: CrystalActionButton(
                                 label: 'ASSIGN HOLDER',
                                 icon: Icons.workspace_premium_rounded,
-                                accentColor: AppTheme.goldPrimary,
+                                accentColor: tokens.primaryAccent,
                                 isLoading: isSubmitting,
                                 onTap: () async {
                                   final targetAthleteId =
@@ -978,7 +993,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                           content: Text(
                                             'Assigned holder for "$titleName".',
                                           ),
-                                          backgroundColor: AppTheme.success,
+                                          backgroundColor: tokens.semanticEmerald,
                                         ),
                                       );
                                     }
@@ -993,7 +1008,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               child: CrystalActionButton(
                                 label: 'LOG DEFENSE',
                                 icon: Icons.shield_rounded,
-                                accentColor: AppTheme.success,
+                                accentColor: tokens.semanticEmerald,
                                 isLoading: isSubmitting,
                                 onTap: () async {
                                   final winnerId = holderIdCtrl.text.trim();
@@ -1029,7 +1044,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                           content: Text(
                                             'Recorded official title defense for "$titleName".',
                                           ),
-                                          backgroundColor: AppTheme.success,
+                                          backgroundColor: tokens.semanticEmerald,
                                         ),
                                       );
                                     }
@@ -1051,7 +1066,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               child: CrystalActionButton(
                                 label: 'VACATE BELT',
                                 icon: Icons.remove_moderator_rounded,
-                                accentColor: AppTheme.warning,
+                                accentColor: tokens.semanticAmber,
                                 isLoading: isSubmitting,
                                 onTap: () => vacateOrStrip('VACATED'),
                               ),
@@ -1061,7 +1076,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               child: CrystalActionButton(
                                 label: 'STRIP TITLE',
                                 icon: Icons.gavel_rounded,
-                                accentColor: AppTheme.crimson,
+                                accentColor: tokens.combatCrimson,
                                 isLoading: isSubmitting,
                                 onTap: () => vacateOrStrip('STRIPPED'),
                               ),
@@ -1070,25 +1085,25 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
-                      const Text(
+                      Text(
                         'HISTORICAL TITLE LINEAGE',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.8,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                       const SizedBox(height: 8),
                       if (lineage.isEmpty)
-                        const ElevatedActionCard(
-                          padding: EdgeInsets.all(14),
+                        ElevatedActionCard(
+                          padding: const EdgeInsets.all(14),
                           child: Text(
                             'No historical title defenses recorded for this belt yet.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         )
@@ -1109,9 +1124,9 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                               padding: const EdgeInsets.all(12),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.military_tech_rounded,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     size: 20,
                                   ),
                                   const SizedBox(width: 10),
@@ -1122,18 +1137,18 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                       children: [
                                         Text(
                                           champ,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontFamily: AppTheme.fontDisplay,
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
-                                            color: AppTheme.textPure,
+                                            color: tokens.textPure,
                                           ),
                                         ),
                                         Text(
                                           'Reign started: $wonAt',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11.5,
-                                            color: AppTheme.textSecondary,
+                                            color: tokens.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -1178,99 +1193,100 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
     );
 
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final scrollController = MainShellScope.scrollControllerForTab(context, 2);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.adminCommand,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.governance),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AdminAuthorityHeader(
+              title: 'Arena Ops',
+              subtitle:
+                  'Sanctioned bout overrides, championship belts, and tournament desks',
+              activeRole: activeRole,
+              jurisdiction: jurisdiction,
+              onRefresh: () => _refreshSegment(selectedSegment),
+            ),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdminAuthorityHeader(
-                    title: 'Bouts',
-                    subtitle:
-                        'Sanctioned bout score overrides, championship belts, and tournament desks',
-                    activeRole: activeRole,
-                    jurisdiction: jurisdiction,
-                    onRefresh: () => _refreshSegment(selectedSegment),
+          const SizedBox(height: 4),
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: () async => _refreshSegment(selectedSegment),
+                child: ListView(
+                  key: const PageStorageKey<String>('admin_tab_arena_ops'),
+                  controller: scrollController,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    listBottomPadding,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.goldPrimary,
-                      backgroundColor: AppTheme.cardSurface,
-                      onRefresh: () async => _refreshSegment(selectedSegment),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          66,
+                  children: [
+                    AdminSegmentedDeck(
+                      selectedIndex: selectedSegment,
+                      onChanged: (idx) => ref
+                          .read(adminArenaOpsSegmentProvider.notifier)
+                          .state = idx,
+                      segments: [
+                        AdminSegmentItem(
+                          label: 'Match Oversight',
+                          icon: Icons.sports_mma_rounded,
+                          count: matchesAsync.valueOrNull?.length,
                         ),
-                        children: [
-                          AdminSegmentedDeck(
-                            selectedIndex: selectedSegment,
-                            onChanged: (idx) => ref
-                                .read(adminArenaOpsSegmentProvider.notifier)
-                                .state = idx,
-                            segments: [
-                              AdminSegmentItem(
-                                label: 'Match Oversight',
-                                icon: Icons.sports_mma_rounded,
-                                count: matchesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Belt Titles',
-                                icon: Icons.workspace_premium_rounded,
-                                count: titlesAsync.valueOrNull?.length,
-                              ),
-                              AdminSegmentItem(
-                                label: 'Tournaments',
-                                icon: Icons.emoji_events_rounded,
-                                count: tournamentsAsync.valueOrNull?.length,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-
-                          if (selectedSegment == 0)
-                            _buildMatchOversightSegment(
-                              matchesAsync: matchesAsync,
-                              activeRole: activeRole,
-                              jurisdiction: jurisdiction,
-                            )
-                          else if (selectedSegment == 1)
-                            _buildBeltTitlesSegment(
-                              titlesAsync: titlesAsync,
-                              challengesAsync: challengesAsync,
-                              canManageChampionships: canManageChampionships,
-                            )
-                          else
-                            _buildTournamentsSegment(
-                              tournamentsAsync: tournamentsAsync,
-                            ),
-                        ],
-                      ),
+                        AdminSegmentItem(
+                          label: 'Belt Titles',
+                          icon: Icons.workspace_premium_rounded,
+                          count: titlesAsync.valueOrNull?.length,
+                        ),
+                        AdminSegmentItem(
+                          label: 'Tournaments',
+                          icon: Icons.emoji_events_rounded,
+                          count: tournamentsAsync.valueOrNull?.length,
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+
+                    if (selectedSegment == 0)
+                      _buildMatchOversightSegment(
+                        tokens: tokens,
+                        matchesAsync: matchesAsync,
+                        activeRole: activeRole,
+                        jurisdiction: jurisdiction,
+                      )
+                    else if (selectedSegment == 1)
+                      _buildBeltTitlesSegment(
+                        tokens: tokens,
+                        titlesAsync: titlesAsync,
+                        challengesAsync: challengesAsync,
+                        canManageChampionships: canManageChampionships,
+                      )
+                    else
+                      _buildTournamentsSegment(
+                        tokens: tokens,
+                        tournamentsAsync: tournamentsAsync,
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -1279,6 +1295,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
   }
 
   Widget _buildMatchOversightSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> matchesAsync,
     required String activeRole,
     required String? jurisdiction,
@@ -1395,7 +1412,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                 ),
                 padding: const EdgeInsets.all(14),
                 borderColor: (isOverriddenStatus || isReplacementOverride)
-                    ? const Color(0xFFE23B3B).withValues(alpha: 0.45)
+                    ? tokens.combatCrimson.withValues(alpha: 0.45)
                     : null,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1406,11 +1423,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         Expanded(
                           child: Text(
                             '${ArmSphereFormatters.formatArmLabel(arm, uppercase: true)} • $weight',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               letterSpacing: 0.6,
                             ),
                           ),
@@ -1425,11 +1442,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                   vertical: 2.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE23B3B)
+                                  color: tokens.combatCrimson
                                       .withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                    color: const Color(0xFFE23B3B)
+                                    color: tokens.combatCrimson
                                         .withValues(alpha: 0.45),
                                   ),
                                 ),
@@ -1437,11 +1454,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                   match['previousScore'] != null
                                       ? 'OVERRIDE (WAS ${match['previousScore']})'
                                       : 'OVERRIDE',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFE23B3B),
+                                    color: tokens.combatCrimson,
                                     letterSpacing: 0.4,
                                   ),
                                 ),
@@ -1455,11 +1472,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                   vertical: 2.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE23B3B)
+                                  color: tokens.combatCrimson
                                       .withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(
-                                    color: const Color(0xFFE23B3B)
+                                    color: tokens.combatCrimson
                                         .withValues(alpha: 0.45),
                                   ),
                                 ),
@@ -1467,11 +1484,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                                   match['replacedByScore'] != null
                                       ? 'OVERRIDDEN → ${match['replacedByScore']}'
                                       : 'OVERRIDDEN',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
-                                    color: Color(0xFFE23B3B),
+                                    color: tokens.combatCrimson,
                                     letterSpacing: 0.4,
                                   ),
                                 ),
@@ -1490,11 +1507,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         Expanded(
                           child: Text(
                             aName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
@@ -1507,18 +1524,18 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                             color: Colors.transparent,
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: const Color(0x80E23B3B),
+                              color: tokens.combatCrimson.withValues(alpha: 0.50),
                               width: 1.0,
                             ),
                           ),
                           child: Text(
                             '$scoreA  —  $scoreB',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: tokens.textPure,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                         ),
@@ -1526,11 +1543,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           child: Text(
                             bName,
                             textAlign: TextAlign.end,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
@@ -1545,10 +1562,10 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: AppTheme.obsidianGlassWell,
+                          color: tokens.recessedSurface,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
-                            color: AppTheme.overlayG6Border,
+                            color: tokens.cardBorder,
                             width: 1.0,
                           ),
                         ),
@@ -1556,20 +1573,20 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           'Referee Override Reason: "$overrideReason"',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
-                            color: Color(0xFFCBD5E1),
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ),
                     ],
                     if (canOverride) ...[
                       const SizedBox(height: 8),
-                      const Text(
+                      Text(
                         'Tap to inspect override chain, correct official score, or void match result',
                         style: TextStyle(
                           fontSize: 11,
-                          color: AppTheme.textMuted,
+                          color: tokens.textMuted,
                         ),
                       ),
                     ],
@@ -1583,6 +1600,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
   }
 
   Widget _buildBeltTitlesSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> titlesAsync,
     required AsyncValue<List<Map<String, dynamic>>> challengesAsync,
     required bool canManageChampionships,
@@ -1594,7 +1612,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'OFFICIAL CHAMPIONSHIP BELTS',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -1603,7 +1621,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
             fontSize: 12,
             fontWeight: FontWeight.w800,
             letterSpacing: 1.0,
-            color: AppTheme.goldPrimary,
+            color: tokens.primaryAccent,
           ),
         ),
         if (canManageChampionships) ...[
@@ -1615,7 +1633,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
               CrystalHeaderActionPill(
                 label: 'Sync Prestige',
                 icon: Icons.auto_fix_high_rounded,
-                accentColor: AppTheme.info,
+                accentColor: tokens.combatSteelBlue,
                 onTap: () async {
                   try {
                     await ref
@@ -1628,7 +1646,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           content: const Text(
                             'Pound-for-pound championship prestige scores recalculated.',
                           ),
-                          backgroundColor: AppTheme.success,
+                          backgroundColor: tokens.semanticEmerald,
                         ),
                       );
                     }
@@ -1637,7 +1655,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         CrystalSnackBar(
                           content: Text('Prestige sync failed: $e'),
-                          backgroundColor: AppTheme.error,
+                          backgroundColor: tokens.combatCrimson,
                         ),
                       );
                     }
@@ -1647,7 +1665,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
               CrystalHeaderActionPill(
                 label: 'Create Belt',
                 icon: Icons.add_rounded,
-                accentColor: AppTheme.goldPrimary,
+                accentColor: tokens.primaryAccent,
                 onTap: _openCreateBeltSheet,
               ),
             ],
@@ -1681,7 +1699,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                   canManageChampionships: canManageChampionships,
                 ),
                 padding: const EdgeInsets.all(14),
-                borderColor: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                borderColor: tokens.primaryAccent.withValues(alpha: 0.4),
                 child: Row(
                   children: [
                     Container(
@@ -1690,13 +1708,13 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         color: Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: const Color(0x73D4AF37),
+                          color: tokens.primaryAccent.withValues(alpha: 0.45),
                           width: 1.0,
                         ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.workspace_premium_rounded,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                         size: 22,
                       ),
                     ),
@@ -1707,19 +1725,19 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         children: [
                           Text(
                             name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 3),
                           Text(
                             '$div • ${ArmSphereFormatters.formatArmLabel(arm)} • $weight • Holder: $holder',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -1736,14 +1754,14 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
 
         if (challenges.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'PENDING TITLE CHALLENGES',
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 12,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.0,
-              color: AppTheme.goldPrimary,
+              color: tokens.primaryAccent,
             ),
           ),
           const SizedBox(height: 10),
@@ -1760,11 +1778,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                   children: [
                     Text(
                       '$challenger challenges for $titleName',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                       ),
                     ),
                     if (canManageChampionships && chId.isNotEmpty) ...[
@@ -1774,7 +1792,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           CrystalHeaderActionPill(
                             label: 'SANCTION CHALLENGE',
                             icon: Icons.check_rounded,
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             onTap: () async {
                               await ref
                                   .read(adminRepositoryProvider)
@@ -1790,7 +1808,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           CrystalHeaderActionPill(
                             label: 'DECLINE',
                             icon: Icons.close_rounded,
-                            accentColor: AppTheme.crimson,
+                            accentColor: tokens.combatCrimson,
                             onTap: () async {
                               await ref
                                   .read(adminRepositoryProvider)
@@ -1816,6 +1834,7 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
   }
 
   Widget _buildTournamentsSegment({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> tournamentsAsync,
   }) {
     final events =
@@ -1859,11 +1878,11 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                         Expanded(
                           child: Text(
                             title,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                         ),
@@ -1873,9 +1892,9 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                     const SizedBox(height: 4),
                     Text(
                       city,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                     ),
                     if (id.isNotEmpty) ...[
@@ -1887,28 +1906,28 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
                           CrystalHeaderActionPill(
                             label: 'OPS CONSOLE',
                             icon: Icons.dashboard_customize_rounded,
-                            accentColor: AppTheme.goldPrimary,
+                            accentColor: tokens.primaryAccent,
                             onTap: () =>
                                 context.push('/tournament/$id/operations'),
                           ),
                           CrystalHeaderActionPill(
                             label: 'WEIGH-IN DESK',
                             icon: Icons.monitor_weight_rounded,
-                            accentColor: AppTheme.info,
+                            accentColor: tokens.combatSteelBlue,
                             onTap: () =>
                                 context.push('/tournament/$id/weigh-in'),
                           ),
                           CrystalHeaderActionPill(
                             label: 'BRACKETS',
                             icon: Icons.account_tree_rounded,
-                            accentColor: AppTheme.crimson,
+                            accentColor: tokens.combatCrimson,
                             onTap: () =>
                                 context.push('/tournament/$id/brackets'),
                           ),
                           CrystalHeaderActionPill(
                             label: 'PODIUM AWARDS',
                             icon: Icons.emoji_events_rounded,
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             onTap: () => context.push('/tournament/$id/awards'),
                           ),
                         ],

@@ -4,16 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/security/high_stakes_action_guard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../widgets/admin_crystal_widgets.dart';
@@ -53,6 +54,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             final needsJurisdiction = selectedRole == 'PROVINCIAL_DIRECTOR';
             return CrystalModalSheet(
               title: 'DIRECT FEDERATION ROLE GRANT',
@@ -73,7 +75,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       content: const Text(
                         'Target User ID and official justification are required.',
                       ),
-                      backgroundColor: AppTheme.error,
+                      backgroundColor: tokens.combatCrimson,
                     ),
                   );
                   return;
@@ -84,7 +86,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       content: const Text(
                         'Provincial Director grants require an assigned province jurisdiction.',
                       ),
-                      backgroundColor: AppTheme.error,
+                      backgroundColor: tokens.combatCrimson,
                     ),
                   );
                   return;
@@ -124,7 +126,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                         content: Text(
                           'Granted ${AdminPermissions.formatRoleName(selectedRole)} to $uid',
                         ),
-                        backgroundColor: AppTheme.success,
+                        backgroundColor: tokens.semanticEmerald,
                       ),
                     );
                   }
@@ -134,7 +136,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Role grant failed: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -145,35 +147,37 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                 children: [
                   TextField(
                     controller: userIdCtrl,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Target User / Athlete ID',
                       hintText: 'e.g., usr_94810a or athlete UUID',
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.person_search_rounded,
                         size: 18,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
+                      tokens: tokens,
                     ),
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<String>(
                     initialValue: selectedRole,
-                    dropdownColor: const Color(0xF50B101B),
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    dropdownColor: tokens.modalSurface,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Federation Role to Grant',
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.military_tech_rounded,
                         size: 18,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
+                      tokens: tokens,
                     ),
                     items: AdminPermissions.allFederationRoles
                         .where((r) => r != 'ATHLETE')
@@ -194,18 +198,19 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     const SizedBox(height: 14),
                     TextField(
                       controller: jurisdictionCtrl,
-                      style: const TextStyle(
-                        color: AppTheme.textPure,
+                      style: TextStyle(
+                        color: tokens.textPure,
                         fontSize: 13.5,
                       ),
                       decoration: CrystalModalSheet.inputDecoration(
                         labelText: 'Provincial Jurisdiction',
                         hintText: 'e.g., Punjab, Sindh, KPK, Balochistan',
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                           Icons.location_city_rounded,
                           size: 18,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
+                        tokens: tokens,
                       ),
                     ),
                   ],
@@ -213,14 +218,15 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                   TextField(
                     controller: reasonCtrl,
                     maxLines: 3,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Official Audit Justification',
                       hintText:
                           'Record certificate verification or executive directive reference...',
+                      tokens: tokens,
                     ),
                   ),
                 ],
@@ -262,6 +268,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             final String primaryLabel = currentStatus == 'APPROVED'
                 ? 'Revoke & Reject Role'
                 : (currentStatus == 'REJECTED'
@@ -319,8 +326,8 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                           'Application for $applicantName marked $decision',
                         ),
                         backgroundColor: decision == 'APPROVED'
-                            ? AppTheme.success
-                            : AppTheme.warning,
+                            ? tokens.semanticEmerald
+                            : tokens.semanticAmber,
                       ),
                     );
                   }
@@ -330,7 +337,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Review failed: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -349,11 +356,11 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                           children: [
                             Text(
                               AdminPermissions.formatRoleName(targetRole),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                             if (currentStatus == 'APPROVED')
@@ -367,18 +374,18 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                         const SizedBox(height: 8),
                         Text(
                           'Credential / Cert ID: $certNumber',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: AppTheme.textPure,
+                            color: tokens.textPure,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           notes,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                             height: 1.4,
                           ),
                         ),
@@ -394,7 +401,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                             label: 'APPROVE',
                             icon: Icons.verified_rounded,
                             isPrimary: decision == 'APPROVED',
-                            accentColor: AppTheme.success,
+                            accentColor: tokens.semanticEmerald,
                             onTap: () =>
                                 setSheetState(() => decision = 'APPROVED'),
                           ),
@@ -405,7 +412,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                             label: 'REJECT',
                             icon: Icons.block_rounded,
                             isPrimary: decision == 'REJECTED',
-                            accentColor: AppTheme.crimson,
+                            accentColor: tokens.combatCrimson,
                             onTap: () =>
                                 setSheetState(() => decision = 'REJECTED'),
                           ),
@@ -416,23 +423,26 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.emerald.withValues(alpha: 0.12),
+                        color: tokens.semanticEmerald.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: AppTheme.emerald.withValues(alpha: 0.3),
+                          color: tokens.semanticEmerald.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Row(
-                        children: const [
-                          Icon(Icons.check_circle_rounded,
-                              color: AppTheme.emerald, size: 20),
-                          SizedBox(width: 10),
+                        children: [
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: tokens.semanticEmerald,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'This role credential is active and verified. Tap below if you need to revoke or disqualify.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.textPure,
+                                color: tokens.textPure,
                               ),
                             ),
                           ),
@@ -443,23 +453,26 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.crimson.withValues(alpha: 0.12),
+                        color: tokens.combatCrimson.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: AppTheme.crimson.withValues(alpha: 0.3),
+                          color: tokens.combatCrimson.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Row(
-                        children: const [
-                          Icon(Icons.cancel_rounded,
-                              color: AppTheme.crimson, size: 20),
-                          SizedBox(width: 10),
+                        children: [
+                          Icon(
+                            Icons.cancel_rounded,
+                            color: tokens.combatCrimson,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'This application was rejected. Tap below to re-evaluate and grant the role credential.',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.textPure,
+                                color: tokens.textPure,
                               ),
                             ),
                           ),
@@ -471,8 +484,8 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                   TextField(
                     controller: notesCtrl,
                     maxLines: 3,
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
@@ -482,6 +495,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       hintText: currentStatus == 'APPROVED'
                           ? 'State mandatory reason to revoke this granted credential...'
                           : 'Add verification notes or reason for rejection...',
+                      tokens: tokens,
                     ),
                   ),
                 ],
@@ -506,6 +520,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
               title: 'EXPORT REGULATORY REPORT',
               subtitle:
@@ -531,7 +546,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                         content: Text(
                           'Exported $selectedReport ($selectedFormat • $count records) to federation archive.',
                         ),
-                        backgroundColor: AppTheme.success,
+                        backgroundColor: tokens.semanticEmerald,
                       ),
                     );
                   }
@@ -541,7 +556,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text('Export failed: $e'),
-                        backgroundColor: AppTheme.error,
+                        backgroundColor: tokens.combatCrimson,
                       ),
                     );
                   }
@@ -552,18 +567,19 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                 children: [
                   DropdownButtonFormField<String>(
                     initialValue: selectedReport,
-                    dropdownColor: const Color(0xF50B101B),
-                    style: const TextStyle(
-                      color: AppTheme.textPure,
+                    dropdownColor: tokens.modalSurface,
+                    style: TextStyle(
+                      color: tokens.textPure,
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
                       labelText: 'Dataset Scope',
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.dataset_rounded,
                         size: 18,
-                        color: AppTheme.goldPrimary,
+                        color: tokens.primaryAccent,
                       ),
+                      tokens: tokens,
                     ),
                     items: const [
                       DropdownMenuItem(
@@ -595,7 +611,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                           label: 'CSV SPREADSHEET',
                           icon: Icons.table_chart_rounded,
                           isPrimary: selectedFormat == 'CSV',
-                          accentColor: AppTheme.goldPrimary,
+                          accentColor: tokens.primaryAccent,
                           onTap: () =>
                               setSheetState(() => selectedFormat = 'CSV'),
                         ),
@@ -606,7 +622,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                           label: 'JSON PAYLOAD',
                           icon: Icons.data_object_rounded,
                           isPrimary: selectedFormat == 'JSON',
-                          accentColor: AppTheme.info,
+                          accentColor: tokens.combatSteelBlue,
                           onTap: () =>
                               setSheetState(() => selectedFormat = 'JSON'),
                         ),
@@ -719,248 +735,185 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
       ),
     );
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
-    final double bottomDockGap = insideRootShell
-        ? (kFloatingDockTotalHeight - 34.0)
-        : 0.0;
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBody: true,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.adminCommand,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.governance),
+          // 1. Compact Transparent Top Title Row
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: AdminAuthorityHeader(
+              title: 'Executive Command',
+              subtitle:
+                  'Federation oversight, role credentials, and ecosystem telemetry',
+              activeRole: activeRole,
+              jurisdiction: jurisdiction,
+              onRefresh: _refreshAll,
+            ),
           ),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Compact 48px Transparent Top Title Row
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: AdminAuthorityHeader(
-                    title: 'Executive Command',
-                    subtitle:
-                        'Federation oversight, role credentials, and ecosystem telemetry',
-                    activeRole: activeRole,
-                    jurisdiction: jurisdiction,
-                    onRefresh: _refreshAll,
+          const SizedBox(height: 4),
+          // 2. Expanded Scrollable Body with Top & Bottom 3D Vapor-Dissolve
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: RefreshIndicator(
+                color: tokens.primaryAccent,
+                backgroundColor: tokens.cardSurface,
+                onRefresh: () async => _refreshAll(),
+                child: ListView(
+                  key: const PageStorageKey<String>('admin_tab_command'),
+                  controller: MainShellScope.scrollControllerForTab(context, 0),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    10,
+                    16,
+                    listBottomPadding,
                   ),
-                ),
-                const SizedBox(height: 8),
-                // 2. Expanded Scrollable Body with Top & Bottom 3D Vapor-Dissolve
-                Expanded(
-                  child: CrystalVaporDissolve(
-                    bottomMargin: bottomDockGap,
-                    child: RefreshIndicator(
-                      color: AppTheme.goldPrimary,
-                      backgroundColor: AppTheme.cardSurface,
-                      onRefresh: () async => _refreshAll(),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          16,
-                          12,
-                          16,
-                          66,
-                        ),
-                        children: [
-                          // Actionable Backlog Triage Grid (2x2)
-                Row(
                   children: [
-                    Expanded(
-                      child: AdminKpiCrystalCard(
-                        key: const ValueKey('admin_kpi_pending_athletes'),
-                        label: 'Athlete Reviews',
-                        value: '$pendingVerifications',
-                        subtitle: 'Review in Roster',
-                        icon: Icons.verified_user_rounded,
-                        accentColor: AppTheme.goldPrimary,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          ref.read(adminRosterSegmentProvider.notifier).state =
-                              0;
-                          ref
-                              .read(adminRosterStatusFilterProvider.notifier)
-                              .state = 'PENDING';
-                          MainShellScope.goToMainTab(context, 1);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: AdminKpiCrystalCard(
-                        key: const ValueKey('admin_kpi_open_disputes'),
-                        label: 'Open Disputes',
-                        value: '$openDisputes',
-                        subtitle: 'Arbitrate Rulings',
-                        icon: Icons.gavel_rounded,
-                        accentColor: AppTheme.crimson,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          ref
-                              .read(adminGovernanceSegmentProvider.notifier)
-                              .state = 0;
-                          MainShellScope.goToMainTab(context, 3);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AdminKpiCrystalCard(
-                        key: const ValueKey('admin_kpi_role_apps'),
-                        label: 'Role Applications',
-                        value: '${pendingRoleApps.length}',
-                        subtitle:
-                            canManageRoles ? 'Awaiting Grant' : 'Registry Total: $totalAthletes',
-                        icon: Icons.badge_rounded,
-                        accentColor: AppTheme.info,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          MainShellScope.goToMainTab(context, 1);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: AdminKpiCrystalCard(
-                        key: const ValueKey('admin_kpi_matches_ops'),
-                        label: 'Sanctioned Bouts',
-                        value: '$totalMatches',
-                        subtitle: 'Open Arena Ops',
-                        icon: Icons.emoji_events_rounded,
-                        accentColor: AppTheme.success,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          ref
-                              .read(adminArenaOpsSegmentProvider.notifier)
-                              .state = 0;
-                          MainShellScope.goToMainTab(context, 2);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 22),
-
-                // 3. Federation Role Applications & Direct Role Grants
-                if (canManageRoles) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'FEDERATION ROLE APPLICATIONS',
-                          maxLines: 2,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                            color: AppTheme.goldPrimary,
+                    // Actionable Backlog Triage Grid (2x2)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AdminKpiCrystalCard(
+                            key: const ValueKey('admin_kpi_pending_athletes'),
+                            label: 'Athlete Reviews',
+                            value: '$pendingVerifications',
+                            subtitle: 'Review in Roster',
+                            icon: Icons.verified_user_rounded,
+                            accentColor: tokens.primaryAccent,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref.read(adminRosterSegmentProvider.notifier).state =
+                                  0;
+                              ref
+                                  .read(adminRosterStatusFilterProvider.notifier)
+                                  .state = 'PENDING';
+                              MainShellScope.goToMainTab(context, 1);
+                            },
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      CrystalHeaderActionPill(
-                        label: 'GRANT ROLE',
-                        icon: Icons.add_moderator_rounded,
-                        accentColor: AppTheme.goldPrimary,
-                        onTap: () => _openGrantRoleSheet(activeRole),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (pendingRoleApps.isEmpty)
-                    ElevatedActionCard(
-                      padding: const EdgeInsets.all(16),
-                      watermark: ForgedWatermarkType.adminOctagonShield,
-                      child: Row(
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AdminKpiCrystalCard(
+                            key: const ValueKey('admin_kpi_open_disputes'),
+                            label: 'Open Disputes',
+                            value: '$openDisputes',
+                            subtitle: 'Arbitrate Rulings',
+                            icon: Icons.gavel_rounded,
+                            accentColor: tokens.combatCrimson,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(adminGovernanceSegmentProvider.notifier)
+                                  .state = 0;
+                              MainShellScope.goToMainTab(context, 3);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AdminKpiCrystalCard(
+                            key: const ValueKey('admin_kpi_role_apps'),
+                            label: 'Role Applications',
+                            value: '${pendingRoleApps.length}',
+                            subtitle:
+                                canManageRoles ? 'Awaiting Grant' : 'Registry Total: $totalAthletes',
+                            icon: Icons.badge_rounded,
+                            accentColor: tokens.combatSteelBlue,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              MainShellScope.goToMainTab(context, 1);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AdminKpiCrystalCard(
+                            key: const ValueKey('admin_kpi_matches_ops'),
+                            label: 'Sanctioned Bouts',
+                            value: '$totalMatches',
+                            subtitle: 'Open Arena Ops',
+                            icon: Icons.emoji_events_rounded,
+                            accentColor: tokens.semanticEmerald,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(adminArenaOpsSegmentProvider.notifier)
+                                  .state = 0;
+                              MainShellScope.goToMainTab(context, 2);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 3. Federation Role Applications & Direct Role Grants
+                    if (canManageRoles) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0x6610B981),
-                                width: 1.0,
+                          Expanded(
+                            child: Text(
+                              'FEDERATION ROLE APPLICATIONS',
+                              maxLines: 2,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                                color: tokens.primaryAccent,
+                                shadows: tokens.adaptiveTextShadows,
                               ),
-                            ),
-                            child: const Icon(
-                              Icons.verified_rounded,
-                              color: AppTheme.success,
-                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'All Role Applications Cleared',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.textPure,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'No pending Referee, Operator, or Director applications in queue. Use Grant Role to issue credentials directly.',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          CrystalHeaderActionPill(
+                            label: 'GRANT ROLE',
+                            icon: Icons.add_moderator_rounded,
+                            accentColor: tokens.primaryAccent,
+                            onTap: () => _openGrantRoleSheet(activeRole),
                           ),
                         ],
                       ),
-                    )
-                  else
-                    ...pendingRoleApps.take(5).map((appItem) {
-                      final applicant = appItem['applicantName']?.toString() ??
-                          appItem['displayName']?.toString() ??
-                          appItem['email']?.toString() ??
-                          appItem['userId']?.toString() ??
-                          'Applicant';
-                      final reqRole =
-                          appItem['role']?.toString() ?? 'REFEREE';
-                      final cert =
-                          appItem['certificationNumber']?.toString() ??
-                              'Standard Review';
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: ElevatedActionCard(
-                          onTap: () => _openReviewRoleApplicationSheet(appItem),
-                          padding: const EdgeInsets.all(14),
+                      const SizedBox(height: 10),
+                      if (pendingRoleApps.isEmpty)
+                        ElevatedActionCard(
+                          padding: const EdgeInsets.all(16),
                           watermark: ForgedWatermarkType.adminOctagonShield,
                           child: Row(
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: Colors.transparent,
+                                  color: tokens.recessedSurface,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: const Color(0x73D4AF37),
+                                    color: tokens.semanticEmerald.withValues(alpha: 0.40),
                                     width: 1.0,
                                   ),
                                 ),
                                 child: Icon(
-                                  AdminPermissions.roleIcon(reqRole),
-                                  color: AppTheme.goldPrimary,
+                                  Icons.verified_rounded,
+                                  color: tokens.semanticEmerald,
                                   size: 20,
                                 ),
                               ),
@@ -970,318 +923,381 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      applicant,
-                                      style: const TextStyle(
+                                      'All Role Applications Cleared',
+                                      style: TextStyle(
                                         fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 14.5,
+                                        fontSize: 14,
                                         fontWeight: FontWeight.w700,
-                                        color: AppTheme.textPure,
+                                        color: tokens.textPure,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      '${AdminPermissions.formatRoleName(reqRole)} • Cert: $cert',
-                                      style: const TextStyle(
+                                      'No pending Referee, Operator, or Director applications in queue. Use Grant Role to issue credentials directly.',
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: AppTheme.textSecondary,
+                                        color: tokens.textSecondary,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
-                              const StatusChip.warning(label: 'REVIEW'),
                             ],
                           ),
-                        ),
-                      );
-                    }),
-                  const SizedBox(height: 18),
-                ],
-
-                // 4. Ecosystem Telemetry & ELO Distribution Histogram
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'ECOSYSTEM TELEMETRY',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.9,
-                          color: AppTheme.goldPrimary,
-                        ),
-                      ),
-                    ),
-                    if (canExport) ...[
-                      const SizedBox(width: 10),
-                      CrystalHeaderActionPill(
-                        label: 'EXPORT REPORT',
-                        icon: Icons.download_rounded,
-                        accentColor: AppTheme.info,
-                        onTap: _openExportReportSheet,
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 10),
-                _buildEloDistributionCard(
-                  eloDistAsync: eloDistAsync,
-                  analyticsAsync: analyticsAsync,
-                  stats: stats,
-                  allAthletes: allAthletes,
-                ),
-                const SizedBox(height: 18),
-
-                // 4b. Federation Maintenance & Prestige Sync
-                if (activeRole == 'SYSTEM_ADMIN' ||
-                    activeRole == 'SUPER_ADMIN' ||
-                    activeRole == 'FEDERATION_ADMIN') ...[
-                  ElevatedActionCard(
-                    padding: const EdgeInsets.all(14),
-                    watermark: ForgedWatermarkType.adminOctagonShield,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(
-                              Icons.memory_rounded,
-                              size: 16,
-                              color: AppTheme.goldPrimary,
-                            ),
-                            SizedBox(width: 8),
-                            Text(
-                              'FEDERATION MAINTENANCE & PRESTIGE SYNC',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: AppTheme.goldPrimary,
+                        )
+                      else
+                        ...pendingRoleApps.take(5).map((appItem) {
+                          final applicant = appItem['applicantName']?.toString() ??
+                              appItem['displayName']?.toString() ??
+                              appItem['email']?.toString() ??
+                              appItem['userId']?.toString() ??
+                              'Applicant';
+                          final reqRole =
+                              appItem['role']?.toString() ?? 'REFEREE';
+                          final cert =
+                              appItem['certificationNumber']?.toString() ??
+                                  'Standard Review';
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ElevatedActionCard(
+                              onTap: () => _openReviewRoleApplicationSheet(appItem),
+                              padding: const EdgeInsets.all(14),
+                              watermark: ForgedWatermarkType.adminOctagonShield,
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: tokens.recessedSurface,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                        width: 1.0,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      AdminPermissions.roleIcon(reqRole),
+                                      color: tokens.primaryAccent,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          applicant,
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: tokens.textPure,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${AdminPermissions.formatRoleName(reqRole)} • Cert: $cert',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: tokens.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const StatusChip.warning(label: 'REVIEW'),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            CrystalActionButton(
-                              label: 'Sync Standings',
-                              icon: Icons.sync_rounded,
-                              fullWidth: true,
-                              accentColor: AppTheme.info,
-                              onTap: () async {
-                                HapticFeedback.mediumImpact();
-                                try {
-                                  await ref
-                                      .read(adminRepositoryProvider)
-                                      .runScheduledJobs();
-                                  _refreshAll();
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: const Text(
-                                          'Scheduled federation jobs executed and telemetry refreshed.',
-                                        ),
-                                        backgroundColor: AppTheme.success,
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: Text(
-                                          'Job dispatch queued: $e',
-                                        ),
-                                        backgroundColor: AppTheme.warning,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
+                          );
+                        }),
+                      const SizedBox(height: 18),
+                    ],
+
+                    // 4. Ecosystem Telemetry & ELO Distribution Histogram
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'ECOSYSTEM TELEMETRY',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: tokens.primaryAccent,
+                              shadows: tokens.adaptiveTextShadows,
                             ),
-                            const SizedBox(height: 10),
-                            CrystalActionButton(
-                              label: 'RECOMPUTE ELO',
-                              icon: Icons.workspace_premium_rounded,
-                              fullWidth: true,
-                              accentColor: AppTheme.goldPrimary,
-                              onTap: () async {
-                                HapticFeedback.mediumImpact();
-                                try {
-                                  await ref
-                                      .read(adminRepositoryProvider)
-                                      .recomputePrestigeScores();
-                                  await AdminCrossAppSync
-                                      .syncChampionshipMutations(ref);
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: const Text(
-                                          'Pound-for-pound prestige ratings recalculated.',
-                                        ),
-                                        backgroundColor: AppTheme.success,
-                                      ),
-                                    );
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: Text(
-                                          'Prestige recompute failed: $e',
-                                        ),
-                                        backgroundColor: AppTheme.warning,
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                            ),
-                          ],
+                          ),
                         ),
+                        if (canExport) ...[
+                          const SizedBox(width: 10),
+                          CrystalHeaderActionPill(
+                            label: 'EXPORT REPORT',
+                            icon: Icons.download_rounded,
+                            accentColor: tokens.combatSteelBlue,
+                            onTap: _openExportReportSheet,
+                          ),
+                        ],
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
+                    const SizedBox(height: 10),
+                    _buildEloDistributionCard(
+                      tokens: tokens,
+                      eloDistAsync: eloDistAsync,
+                      analyticsAsync: analyticsAsync,
+                      stats: stats,
+                      allAthletes: allAthletes,
+                    ),
+                    const SizedBox(height: 18),
 
-                // 5. Sanctioning Organizations Directory & Provisioning
-                ElevatedActionCard(
-                  onTap: () => context.push('/organizations'),
-                  padding: const EdgeInsets.all(14),
-                  borderRadius: 16.0,
-                  borderColor: const Color(0x38FFFFFF),
-                  slashVariant: const CrystalSlashVariant.sequentialRow(
-                    1,
-                    1.0,
-                    AppTheme.emerald,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppTheme.emerald.withValues(alpha: 0.5),
-                            width: 1.0,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.account_balance_rounded,
-                          color: AppTheme.emerald,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
+                    // 4b. Federation Maintenance & Prestige Sync
+                    if (activeRole == 'SYSTEM_ADMIN' ||
+                        activeRole == 'SUPER_ADMIN' ||
+                        activeRole == 'FEDERATION_ADMIN') ...[
+                      ElevatedActionCard(
+                        padding: const EdgeInsets.all(14),
+                        watermark: ForgedWatermarkType.adminOctagonShield,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Sanctioning Organizations & Federations',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPure,
-                              ),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.memory_rounded,
+                                  size: 16,
+                                  color: tokens.primaryAccent,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'FEDERATION MAINTENANCE & PRESTIGE SYNC',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.8,
+                                    color: tokens.primaryAccent,
+                                  ),
+                                ),
+                              ],
                             ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Directory of approved bodies • Tap to view or provision a new organization & code',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textSecondary,
-                              ),
+                            const SizedBox(height: 12),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                CrystalActionButton(
+                                  label: 'Sync Standings',
+                                  icon: Icons.sync_rounded,
+                                  fullWidth: true,
+                                  accentColor: tokens.combatSteelBlue,
+                                  onTap: () async {
+                                    HapticFeedback.mediumImpact();
+                                    try {
+                                      await ref
+                                          .read(adminRepositoryProvider)
+                                          .runScheduledJobs();
+                                      _refreshAll();
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          CrystalSnackBar(
+                                            content: const Text(
+                                              'Scheduled federation jobs executed and telemetry refreshed.',
+                                            ),
+                                            backgroundColor: tokens.semanticEmerald,
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          CrystalSnackBar(
+                                            content: Text(
+                                              'Job dispatch queued: $e',
+                                            ),
+                                            backgroundColor: tokens.semanticAmber,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 10),
+                                CrystalActionButton(
+                                  label: 'RECOMPUTE ELO',
+                                  icon: Icons.workspace_premium_rounded,
+                                  fullWidth: true,
+                                  accentColor: tokens.primaryAccent,
+                                  onTap: () async {
+                                    HapticFeedback.mediumImpact();
+                                    try {
+                                      await ref
+                                          .read(adminRepositoryProvider)
+                                          .recomputePrestigeScores();
+                                      await AdminCrossAppSync
+                                          .syncChampionshipMutations(ref);
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          CrystalSnackBar(
+                                            content: const Text(
+                                              'Pound-for-pound prestige ratings recalculated.',
+                                            ),
+                                            backgroundColor: tokens.semanticEmerald,
+                                          ),
+                                        );
+                                      }
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          CrystalSnackBar(
+                                            content: Text(
+                                              'Prestige recompute failed: $e',
+                                            ),
+                                            backgroundColor: tokens.semanticAmber,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTheme.emerald,
-                      ),
+                      const SizedBox(height: 14),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 12),
 
-                // 6. Quick Access to Settings Role Switcher
-                ElevatedActionCard(
-                  onTap: () => context.push('/settings/roles'),
-                  padding: const EdgeInsets.all(14),
-                  borderRadius: 16.0,
-                  borderColor: const Color(0x38FFFFFF),
-                  slashVariant: const CrystalSlashVariant.sequentialRow(
-                    0,
-                    1.0,
-                    AppTheme.goldPrimary,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: const Color(0x73D4AF37),
-                            width: 1.0,
+                    // 5. Sanctioning Organizations Directory & Provisioning
+                    ElevatedActionCard(
+                      onTap: () => context.push('/organizations'),
+                      padding: const EdgeInsets.all(14),
+                      borderRadius: 16.0,
+                      borderColor: tokens.cardBorder,
+                      slashVariant: CrystalSlashVariant.sequentialRow(
+                        1,
+                        1.0,
+                        tokens.semanticEmerald,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: tokens.recessedSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.semanticEmerald.withValues(alpha: 0.5),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.account_balance_rounded,
+                              color: tokens.semanticEmerald,
+                              size: 20,
+                            ),
                           ),
-                        ),
-                        child: const Icon(
-                          Icons.swap_horiz_rounded,
-                          color: AppTheme.goldPrimary,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Workspace Persona & Account Roles',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.textPure,
-                              ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Sanctioning Organizations & Federations',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.textPure,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Directory of approved bodies • Tap to view or provision a new organization & code',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
-                            SizedBox(height: 2),
-                            Text(
-                              'Switch between Admin Mode and personal Athlete Mode in Settings',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ],
-                  ),
-                ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: tokens.semanticEmerald,
+                          ),
                         ],
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+
+                    // 6. Quick Access to Settings Role Switcher
+                    ElevatedActionCard(
+                      onTap: () => context.push('/settings/roles'),
+                      padding: const EdgeInsets.all(14),
+                      borderRadius: 16.0,
+                      borderColor: tokens.cardBorder,
+                      slashVariant: CrystalSlashVariant.sequentialRow(
+                        0,
+                        1.0,
+                        tokens.primaryAccent,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                              color: tokens.recessedSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.primaryAccent.withValues(alpha: 0.45),
+                                width: 1.0,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.swap_horiz_rounded,
+                              color: tokens.primaryAccent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Workspace Persona & Account Roles',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.textPure,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Switch between Admin Mode and personal Athlete Mode in Settings',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: tokens.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: tokens.primaryAccent,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -1290,6 +1306,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
   }
 
   Widget _buildEloDistributionCard({
+    required ArmSphereThemeTokens tokens,
     required AsyncValue<List<Map<String, dynamic>>> eloDistAsync,
     required AsyncValue<Map<String, dynamic>> analyticsAsync,
     required Map<String, dynamic> stats,
@@ -1390,7 +1407,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Right vs. Left Arm ELO',
                   overflow: TextOverflow.ellipsis,
@@ -1398,19 +1415,19 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPure,
+                    color: tokens.textPure,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Text(
                 'Avg ELO $avgElo • $activeTournaments Events',
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.goldPrimary,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: tokens.primaryAccent,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -1447,22 +1464,22 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                     children: [
                       Text(
                         label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.textSecondary,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: tokens.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       Text(
                         'R: $rightVal  •  L: $leftVal',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.textPure,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: tokens.textPure,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -1473,10 +1490,10 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(
-                              color: const Color(0x26FFFFFF),
+                              color: tokens.cardBorder,
                               width: 1.0,
                             ),
                           ),
@@ -1486,7 +1503,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                               value: rightRatio,
                               minHeight: 6,
                               backgroundColor: Colors.transparent,
-                              color: AppTheme.crimson,
+                              color: tokens.combatCrimson,
                             ),
                           ),
                         ),
@@ -1495,10 +1512,10 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Colors.transparent,
+                            color: tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(4),
                             border: Border.all(
-                              color: const Color(0x26FFFFFF),
+                              color: tokens.cardBorder,
                               width: 1.0,
                             ),
                           ),
@@ -1508,7 +1525,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                               value: leftRatio,
                               minHeight: 6,
                               backgroundColor: Colors.transparent,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                             ),
                           ),
                         ),
@@ -1526,28 +1543,28 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: AppTheme.crimson,
+                  color: tokens.combatCrimson,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'Right Arm Rating',
-                style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 11, color: tokens.textSecondary),
               ),
               const SizedBox(width: 16),
               Container(
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: AppTheme.goldPrimary,
+                  color: tokens.primaryAccent,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),
               const SizedBox(width: 6),
-              const Text(
+              Text(
                 'Left Arm Rating',
-                style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 11, color: tokens.textSecondary),
               ),
             ],
           ),

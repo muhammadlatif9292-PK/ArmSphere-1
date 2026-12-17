@@ -86,13 +86,14 @@ class _OrganizationPortalEntryScreenState
     final selected = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       backgroundColor: tokens.modalSurface,
-      barrierColor: const Color(0xBD000000),
+      barrierColor: Colors.black.withValues(alpha: tokens.isLight ? 0.55 : 0.74),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
         final sheetTokens = ArmSphereThemeTokens.of(sheetContext);
+        final onAccent = sheetTokens.isLight ? Colors.white : Colors.black;
         return SafeArea(
           child: Container(
             key: const ValueKey<String>('portal_federation_picker_sheet'),
@@ -120,7 +121,7 @@ class _OrganizationPortalEntryScreenState
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppTheme.forgedCardBorder,
+                      color: sheetTokens.cardBorder,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -132,12 +133,12 @@ class _OrganizationPortalEntryScreenState
                       width: 3.5,
                       height: 16,
                       decoration: BoxDecoration(
-                        color: AppTheme.mythicGold,
+                        color: sheetTokens.primaryAccent,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'SELECT SANCTIONING FEDERATION',
                         maxLines: 2,
@@ -147,16 +148,18 @@ class _OrganizationPortalEntryScreenState
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                           letterSpacing: 0.8,
-                          color: AppTheme.mythicGoldLight,
+                          color: sheetTokens.isLight
+                              ? sheetTokens.primaryAccent
+                              : sheetTokens.primaryAccentLight,
                         ),
                       ),
                     ),
                     IconButton(
                       tooltip: 'Close federation picker',
                       onPressed: () => Navigator.of(sheetContext).pop(),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
-                        color: AppTheme.textSecondary,
+                        color: sheetTokens.textSecondary,
                         size: 20,
                       ),
                     ),
@@ -168,25 +171,25 @@ class _OrganizationPortalEntryScreenState
                     padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.shield_outlined,
                           size: 40,
-                          color: AppTheme.textSecondary,
+                          color: sheetTokens.textSecondary,
                         ),
                         const SizedBox(height: 12),
-                        const Text(
+                        Text(
                           'No Organizations Found',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.textPure,
+                            color: sheetTokens.textPure,
                           ),
                         ),
                         const SizedBox(height: 16),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.mythicGold,
-                            foregroundColor: Colors.black,
+                            backgroundColor: sheetTokens.primaryAccent,
+                            foregroundColor: onAccent,
                           ),
                           onPressed: () {
                             Navigator.of(sheetContext).pop();
@@ -234,13 +237,13 @@ class _OrganizationPortalEntryScreenState
                               : name,
                           child: ForgedSurfaceCard(
                             backgroundColor: isSelected
-                                ? const Color(0xFF232630)
-                                : AppTheme.forgedCard,
+                                ? sheetTokens.denseCardSurface
+                                : sheetTokens.cardSurface,
                             borderColor: isSelected
-                                ? AppTheme.forgedNavActiveBorder
-                                : AppTheme.forgedCardBorder,
+                                ? sheetTokens.primaryAccent
+                                : sheetTokens.cardBorder,
                             edgeAccentColor:
-                                isSelected ? AppTheme.mythicGold : null,
+                                isSelected ? sheetTokens.primaryAccent : null,
                             borderRadius: 14,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -256,21 +259,23 @@ class _OrganizationPortalEntryScreenState
                                   padding: const EdgeInsets.all(9),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? AppTheme.forgedNavActiveFill
-                                        : AppTheme.mythicCanvas,
+                                        ? sheetTokens.primaryAccent
+                                            .withValues(alpha: 0.14)
+                                        : sheetTokens.recessedSurface,
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
                                       color: isSelected
-                                          ? AppTheme.forgedNavActiveBorder
-                                          : AppTheme.forgedCardBorder,
+                                          ? sheetTokens.primaryAccent
+                                              .withValues(alpha: 0.55)
+                                          : sheetTokens.cardBorder,
                                     ),
                                   ),
                                   child: Icon(
                                     Icons.shield_outlined,
                                     size: 19,
                                     color: isSelected
-                                        ? AppTheme.mythicGoldLight
-                                        : AppTheme.textSecondary,
+                                        ? sheetTokens.primaryAccent
+                                        : sheetTokens.textSecondary,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -287,8 +292,8 @@ class _OrganizationPortalEntryScreenState
                                           fontWeight: FontWeight.w800,
                                           fontSize: 13.5,
                                           color: isSelected
-                                              ? AppTheme.mythicGoldLight
-                                              : AppTheme.textPure,
+                                              ? sheetTokens.primaryAccent
+                                              : sheetTokens.textPure,
                                         ),
                                       ),
                                       if (locationLabel.isNotEmpty) ...[
@@ -297,9 +302,9 @@ class _OrganizationPortalEntryScreenState
                                           locationLabel,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11.5,
-                                            color: AppTheme.textSecondary,
+                                            color: sheetTokens.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -312,8 +317,8 @@ class _OrganizationPortalEntryScreenState
                                       ? Icons.check_circle_rounded
                                       : Icons.radio_button_off_rounded,
                                   color: isSelected
-                                      ? AppTheme.mythicGold
-                                      : AppTheme.forgedCardBorder,
+                                      ? sheetTokens.primaryAccent
+                                      : sheetTokens.cardBorder,
                                   size: 20,
                                 ),
                               ],
@@ -388,6 +393,10 @@ class _OrganizationPortalEntryScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final accentTitle = tokens.isLight
+        ? tokens.primaryAccent
+        : tokens.primaryAccentLight;
     final orgName = ArmSphereFormatters.formatOrganizationName(
       _selectedOrganization?['name']?.toString(),
       fallback: 'Select Approved Federation',
@@ -413,422 +422,437 @@ class _OrganizationPortalEntryScreenState
         }
       },
       child: MythicBackdropScaffold(
-      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
-      classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
-      enableEmberVignette: true,
-      backdropDimming: 0.24,
-      resizeToAvoidBottomInset: true,
-      extendBodyBehindAppBar: false,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ── Top Forged Mythic Slate Header ────────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: Row(
-                children: [
-                  Semantics(
-                    button: true,
-                    label: 'Back',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/welcome');
-                        }
-                      },
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: AppTheme.forgedCard,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: AppTheme.forgedCardBorder,
-                            width: 1.0,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 18,
-                          color: AppTheme.textPure,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppTheme.forgedNavActiveFill,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppTheme.forgedNavActiveBorder,
-                        width: 1.1,
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.shield_outlined,
-                      color: AppTheme.mythicGoldLight,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'ORGANIZATION PORTAL',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                            letterSpacing: 0.9,
-                            color: AppTheme.mythicGoldLight,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'SANCTIONING BODIES & EXECUTIVE CONTROL DECK',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10,
-                            letterSpacing: 0.6,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const Divider(
-              height: 1,
-              thickness: 1,
-              color: AppTheme.forgedCardBorder,
-            ),
-
-            Expanded(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // ── Step 1: Approved Sanctioning Federation ────────
-                        const _PortalStepHeader(
-                          stepNumber: 1,
-                          title: 'APPROVED SANCTIONING FEDERATION',
-                        ),
-                        const SizedBox(height: 10),
-                        ForgedSurfaceCard(
-                          key: const ValueKey<String>(
-                            'portal_federation_selector_card',
-                          ),
-                          backgroundColor: AppTheme.forgedCard,
-                          borderColor: AppTheme.forgedNavActiveBorder,
-                          borderRadius: 16,
-                          padding: const EdgeInsets.all(15),
-                          semanticLabel:
-                              'Selected federation: $orgName. Tap to change federation.',
-                          onTap: _isLoadingOrganizations
-                              ? null
-                              : _openOrganizationPickerSheet,
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.forgedNavActiveFill,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: AppTheme.forgedNavActiveBorder,
-                                  ),
-                                ),
-                                child: const Icon(
-                                  Icons.verified_user_outlined,
-                                  color: AppTheme.mythicGoldLight,
-                                  size: 22,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _isLoadingOrganizations
-                                    ? const Text(
-                                        'Loading verified federations...',
-                                        style: TextStyle(
-                                          fontFamily: AppTheme.fontDisplay,
-                                          fontSize: 13,
-                                          color: AppTheme.textSecondary,
-                                        ),
-                                      )
-                                    : Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          StaticSafeNameText(
-                                            orgName,
-                                            maxLines: 2,
-                                            style: const TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 14.5,
-                                              color: AppTheme.textPure,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            locationSubtitle.isNotEmpty
-                                                ? '$locationSubtitle • $orgSanction'
-                                                : orgSanction,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppTheme.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.forgedNavActiveFill,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: AppTheme.forgedNavActiveBorder,
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'CHANGE',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.6,
-                                        color: AppTheme.mythicGoldLight,
-                                      ),
-                                    ),
-                                    SizedBox(width: 3),
-                                    Icon(
-                                      Icons.expand_more_rounded,
-                                      size: 15,
-                                      color: AppTheme.mythicGoldLight,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        // ── Step 2: Cryptographic Access Code ──────────────
-                        const _PortalStepHeader(
-                          stepNumber: 2,
-                          title: 'CRYPTOGRAPHIC ACCESS CODE',
-                        ),
-                        const SizedBox(height: 10),
-                        AnimatedContainer(
-                          duration: ReducedMotion.duration(
-                            context,
-                            const Duration(milliseconds: 140),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 4,
-                          ),
+        visualSlot: ArmSphereVisualSlot.organizationArena,
+        classicAssetOverride: ArmSphereAssets.stageAuthWalkout,
+        enableEmberVignette: true,
+        backdropDimming: 0.24,
+        resizeToAvoidBottomInset: true,
+        extendBodyBehindAppBar: false,
+        body: SafeArea(
+          child: Column(
+            children: [
+              // ── Top Dual-Theme Header ────────────────────────────────────
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Row(
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: 'Back',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go('/welcome');
+                          }
+                        },
+                        child: Container(
+                          width: 42,
+                          height: 42,
                           decoration: BoxDecoration(
-                            color: AppTheme.forgedCard,
-                            borderRadius: BorderRadius.circular(16),
+                            color: tokens.cardSurface,
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: _isCodeFocused
-                                  ? AppTheme.mythicGold
-                                  : AppTheme.forgedCardBorder,
-                              width: _isCodeFocused ? 1.5 : 1.1,
+                              color: tokens.cardBorder,
+                              width: 1.0,
                             ),
                           ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.key_rounded,
-                                color: _isCodeFocused
-                                    ? AppTheme.mythicGoldLight
-                                    : AppTheme.textSecondary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: TextField(
-                                  controller: _codeController,
-                                  focusNode: _codeFocusNode,
-                                  obscureText: _obscureCode,
-                                  textCapitalization:
-                                      TextCapitalization.characters,
-                                  textInputAction: TextInputAction.done,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  onSubmitted: (_) => _submitAccessCode(),
-                                  style: const TextStyle(
-                                    fontFamily: 'JetBrains Mono',
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
-                                    letterSpacing: 1.6,
-                                    color: AppTheme.mythicGoldLight,
-                                  ),
-                                  decoration: const InputDecoration(
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    filled: false,
-                                    hintText: 'ORG-2026-XXXX',
-                                    hintStyle: TextStyle(
-                                      fontFamily: 'JetBrains Mono',
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
-                                      letterSpacing: 1.4,
-                                      color: AppTheme.textMuted,
-                                    ),
-                                  ),
-                                  inputFormatters: [
-                                    TextInputFormatter.withFunction(
-                                      (oldValue, newValue) => newValue.copyWith(
-                                        text: newValue.text.toUpperCase(),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    _obscureCode = !_obscureCode;
-                                  });
-                                },
-                                tooltip: _obscureCode
-                                    ? 'Reveal Access Code'
-                                    : 'Hide Access Code',
-                                icon: Icon(
-                                  _obscureCode
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: AppTheme.mythicGold,
-                                  size: 20,
-                                ),
-                              ),
-                            ],
+                          child: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            size: 18,
+                            color: tokens.textPure,
                           ),
                         ),
-
-                        const SizedBox(height: 26),
-
-                        // ── Unlock Executive Deck CTA Button ───────────────
-                        Semantics(
-                          button: true,
-                          label: 'Unlock Executive Deck',
-                          child: Container(
-                            height: 54,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  AppTheme.warmEmber,
-                                  Color(0xFF1F160E),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: AppTheme.mythicGold,
-                                width: 1.35,
-                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: tokens.primaryAccent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tokens.primaryAccent.withValues(alpha: 0.55),
+                          width: 1.1,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.shield_outlined,
+                        color: accentTitle,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'ORGANIZATION PORTAL',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                              letterSpacing: 0.9,
+                              color: accentTitle,
                             ),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap:
-                                    _isSubmitting ? null : _submitAccessCode,
-                                child: Center(
-                                  child: _isSubmitting
-                                      ? const SizedBox(
-                                          width: 22,
-                                          height: 22,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2.3,
-                                            valueColor:
-                                                AlwaysStoppedAnimation<Color>(
-                                              AppTheme.mythicGoldLight,
-                                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'SANCTIONING BODIES & EXECUTIVE CONTROL DECK',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10,
+                              letterSpacing: 0.6,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: tokens.cardBorder,
+              ),
+
+              Expanded(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // ── Step 1: Approved Sanctioning Federation ────────
+                          const _PortalStepHeader(
+                            stepNumber: 1,
+                            title: 'APPROVED SANCTIONING FEDERATION',
+                          ),
+                          const SizedBox(height: 10),
+                          ForgedSurfaceCard(
+                            key: const ValueKey<String>(
+                              'portal_federation_selector_card',
+                            ),
+                            backgroundColor: tokens.cardSurface,
+                            borderColor: tokens.primaryAccent.withValues(alpha: 0.5),
+                            borderRadius: 16,
+                            padding: const EdgeInsets.all(15),
+                            semanticLabel:
+                                'Selected federation: $orgName. Tap to change federation.',
+                            onTap: _isLoadingOrganizations
+                                ? null
+                                : _openOrganizationPickerSheet,
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: tokens.primaryAccent
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: tokens.primaryAccent
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.verified_user_outlined,
+                                    color: accentTitle,
+                                    size: 22,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: _isLoadingOrganizations
+                                      ? Text(
+                                          'Loading verified federations...',
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 13,
+                                            color: tokens.textSecondary,
                                           ),
                                         )
-                                      // Scale the CTA down instead of overflowing
-                                      // at narrow widths / large text scales.
-                                      : const FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                            Icon(
-                                              Icons.lock_open_rounded,
-                                              size: 19,
-                                              color: AppTheme.mythicGoldLight,
-                                            ),
-                                            SizedBox(width: 10),
-                                            Text(
-                                              'UNLOCK EXECUTIVE DECK',
+                                      : Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            StaticSafeNameText(
+                                              orgName,
+                                              maxLines: 2,
                                               style: TextStyle(
-                                                fontFamily:
-                                                    AppTheme.fontDisplay,
+                                                fontFamily: AppTheme.fontDisplay,
+                                                fontWeight: FontWeight.w800,
                                                 fontSize: 14.5,
-                                                fontWeight: FontWeight.w900,
-                                                letterSpacing: 1.0,
-                                                color: AppTheme.mythicGoldLight,
+                                                color: tokens.textPure,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              locationSubtitle.isNotEmpty
+                                                  ? '$locationSubtitle • $orgSanction'
+                                                  : orgSanction,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: tokens.textSecondary,
                                               ),
                                             ),
                                           ],
                                         ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: tokens.primaryAccent
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: tokens.primaryAccent
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'CHANGE',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.6,
+                                          color: accentTitle,
+                                        ),
                                       ),
+                                      const SizedBox(width: 3),
+                                      Icon(
+                                        Icons.expand_more_rounded,
+                                        size: 15,
+                                        color: accentTitle,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 22),
+
+                          // ── Step 2: Cryptographic Access Code ──────────────
+                          const _PortalStepHeader(
+                            stepNumber: 2,
+                            title: 'CRYPTOGRAPHIC ACCESS CODE',
+                          ),
+                          const SizedBox(height: 10),
+                          AnimatedContainer(
+                            duration: ReducedMotion.duration(
+                              context,
+                              const Duration(milliseconds: 140),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.recessedSurface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: _isCodeFocused
+                                    ? tokens.primaryAccent
+                                    : tokens.cardBorder,
+                                width: _isCodeFocused ? 1.5 : 1.1,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.key_rounded,
+                                  color: _isCodeFocused
+                                      ? accentTitle
+                                      : tokens.textSecondary,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _codeController,
+                                    focusNode: _codeFocusNode,
+                                    obscureText: _obscureCode,
+                                    textCapitalization:
+                                        TextCapitalization.characters,
+                                    textInputAction: TextInputAction.done,
+                                    autocorrect: false,
+                                    enableSuggestions: false,
+                                    onSubmitted: (_) => _submitAccessCode(),
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontMono,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      letterSpacing: 1.6,
+                                      color: accentTitle,
+                                    ),
+                                    decoration: InputDecoration(
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      filled: false,
+                                      hintText: 'ORG-2026-XXXX',
+                                      hintStyle: TextStyle(
+                                        fontFamily: AppTheme.fontMono,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                        letterSpacing: 1.4,
+                                        color: tokens.textMuted,
+                                      ),
+                                    ),
+                                    inputFormatters: [
+                                      TextInputFormatter.withFunction(
+                                        (oldValue, newValue) => newValue.copyWith(
+                                          text: newValue.text.toUpperCase(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() {
+                                      _obscureCode = !_obscureCode;
+                                    });
+                                  },
+                                  tooltip: _obscureCode
+                                      ? 'Reveal Access Code'
+                                      : 'Hide Access Code',
+                                  icon: Icon(
+                                    _obscureCode
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: tokens.primaryAccent,
+                                    size: 20,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 26),
+
+                          // ── Unlock Executive Deck CTA Button ───────────────
+                          Semantics(
+                            button: true,
+                            label: 'Unlock Executive Deck',
+                            child: Container(
+                              height: 54,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: tokens.isLight
+                                      ? [
+                                          tokens.primaryAccent,
+                                          tokens.primaryAccentDeep,
+                                        ]
+                                      : [
+                                          tokens.warmEmberAccent,
+                                          tokens.denseCardSurface,
+                                        ],
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: tokens.primaryAccent,
+                                  width: 1.35,
+                                ),
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap:
+                                      _isSubmitting ? null : _submitAccessCode,
+                                  child: Center(
+                                    child: _isSubmitting
+                                        ? SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.3,
+                                              valueColor:
+                                                  AlwaysStoppedAnimation<Color>(
+                                                tokens.isLight
+                                                    ? Colors.white
+                                                    : accentTitle,
+                                              ),
+                                            ),
+                                          )
+                                        // Scale the CTA down instead of overflowing
+                                        // at narrow widths / large text scales.
+                                        : FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.lock_open_rounded,
+                                                  size: 19,
+                                                  color: tokens.isLight
+                                                      ? Colors.white
+                                                      : accentTitle,
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Text(
+                                                  'UNLOCK EXECUTIVE DECK',
+                                                  style: TextStyle(
+                                                    fontFamily:
+                                                        AppTheme.fontDisplay,
+                                                    fontSize: 14.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 1.0,
+                                                    color: tokens.isLight
+                                                        ? Colors.white
+                                                        : accentTitle,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -848,6 +872,7 @@ class _PortalStepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -858,7 +883,7 @@ class _PortalStepHeader extends StatelessWidget {
             width: 3.5,
             height: 15,
             decoration: BoxDecoration(
-              color: AppTheme.mythicGold,
+              color: tokens.primaryAccent,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -867,11 +892,13 @@ class _PortalStepHeader extends StatelessWidget {
         TabularMetricText(
           '$stepNumber.',
           key: ValueKey<String>('portal_step_${stepNumber}_numeral'),
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 12,
             fontWeight: FontWeight.w900,
-            color: AppTheme.mythicGoldLight,
+            color: tokens.isLight
+                ? tokens.primaryAccent
+                : tokens.primaryAccentLight,
           ),
         ),
         const SizedBox(width: 6),
@@ -880,12 +907,12 @@ class _PortalStepHeader extends StatelessWidget {
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontSize: 11.5,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.7,
-              color: AppTheme.textPure,
+              color: tokens.textPure,
             ),
           ),
         ),

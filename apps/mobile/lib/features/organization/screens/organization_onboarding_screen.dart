@@ -9,8 +9,10 @@ import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/sticky_form_scaffold.dart';
 
 const List<String> _kProvinces = [
@@ -70,27 +72,33 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
   Future<void> _pickFoundationDate() async {
     HapticFeedback.selectionClick();
     final now = DateTime.now();
+    final tokens = ArmSphereThemeTokens.of(context);
     final picked = await showDatePicker(
       context: context,
       initialDate: _foundationDate ?? DateTime(2015, 1, 1),
       firstDate: DateTime(1950),
       lastDate: now,
-      builder: (context, child) {
+      builder: (dialogContext, child) {
+        final dTokens = ArmSphereThemeTokens.of(dialogContext);
+        final baseTheme = dTokens.isLight ? ThemeData.light() : ThemeData.dark();
+        final onAccent = dTokens.isLight ? Colors.white : Colors.black;
         return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: AppTheme.goldPrimary,
-              onPrimary: Colors.black,
-              surface: AppTheme.obsidianGlassHeader,
-              onSurface: Colors.white,
+          data: baseTheme.copyWith(
+            colorScheme: baseTheme.colorScheme.copyWith(
+              primary: dTokens.primaryAccent,
+              onPrimary: onAccent,
+              surface: dTokens.modalSurface,
+              onSurface: dTokens.textPure,
             ),
-            dialogBackgroundColor: AppTheme.obsidianGlassHeader,
+            dialogTheme: DialogThemeData(
+              backgroundColor: dTokens.modalSurface,
+            ),
           ),
           child: child!,
         );
       },
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _foundationDate = picked;
       });
@@ -148,6 +156,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final session = ref.watch(organizationSessionProvider);
     final orgName = ArmSphereFormatters.formatOrganizationName(
       session.orgName,
@@ -155,21 +164,11 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
     );
 
     return StickyFormScaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: const CrystalBackButton(),
-        title: const Text(
-          'FEDERATION ONBOARDING',
-          style: TextStyle(
-            fontFamily: AppTheme.fontDisplay,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        actions: const [
+      stageDomain: ArmSphereStageDomain.governance,
+      appBar: const MythicAppBar(
+        title: 'FEDERATION ONBOARDING',
+        leading: CrystalBackButton(),
+        actions: [
           CrystalHomeButton(),
           SizedBox(width: 8),
         ],
@@ -185,19 +184,21 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
           children: [
             // 1. Organization Identity Banner
             ElevatedActionCard(
-              borderColor: AppTheme.goldPrimary.withValues(alpha: 0.45),
+              borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.goldPrimary.withValues(alpha: 0.12),
+                      color: tokens.primaryAccent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5)),
+                      border: Border.all(
+                        color: tokens.primaryAccent.withValues(alpha: 0.5),
+                      ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.account_balance_rounded,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                       size: 26,
                     ),
                   ),
@@ -208,21 +209,21 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                       children: [
                         Text(
                           orgName.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.w900,
                             fontSize: 13,
-                            color: AppTheme.goldPrimary,
+                            color: tokens.primaryAccent,
                             letterSpacing: 0.5,
                           ),
                         ),
                         const SizedBox(height: 3),
-                        const Text(
+                        Text(
                           'OFFICIAL GOVERNING BODY PROFILE SETUP',
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                             letterSpacing: 0.4,
                           ),
                         ),
@@ -236,13 +237,14 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             const SizedBox(height: 24),
 
             // 2. Section Header: Leadership
-            _buildSectionHeader('EXECUTIVE LEADERSHIP', Icons.person_outline),
+            _buildSectionHeader(tokens, 'EXECUTIVE LEADERSHIP', Icons.person_outline),
             const SizedBox(height: 12),
 
             TextFormField(
               controller: _presidentNameCtrl,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
+                tokens: tokens,
                 label: 'President / Director Full Name',
                 hint: 'e.g. Qaiser Khan',
                 icon: Icons.person_outline,
@@ -264,15 +266,21 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
                 decoration: BoxDecoration(
-                  color: const Color(0x4704060B),
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _foundationDate != null ? AppTheme.goldPrimary.withValues(alpha: 0.6) : const Color(0x38FFFFFF),
+                    color: _foundationDate != null
+                        ? tokens.primaryAccent.withValues(alpha: 0.6)
+                        : tokens.cardBorder,
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.calendar_today_outlined, color: AppTheme.goldPrimary, size: 20),
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      color: tokens.primaryAccent,
+                      size: 20,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -280,13 +288,19 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                             ? 'Select Date of Foundation'
                             : 'Founded: ${DateFormat('MMMM d, yyyy').format(_foundationDate!)}',
                         style: TextStyle(
-                          color: _foundationDate == null ? AppTheme.textSecondary : Colors.white,
+                          color: _foundationDate == null
+                              ? tokens.textSecondary
+                              : tokens.textPure,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const Icon(Icons.edit_calendar_outlined, color: AppTheme.goldPrimary, size: 18),
+                    Icon(
+                      Icons.edit_calendar_outlined,
+                      color: tokens.primaryAccent,
+                      size: 18,
+                    ),
                   ],
                 ),
               ),
@@ -295,38 +309,43 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             const SizedBox(height: 24),
 
             // 3. Section Header: Jurisdiction
-            _buildSectionHeader('JURISDICTION & HEADQUARTERS', Icons.location_on_outlined),
+            _buildSectionHeader(
+              tokens,
+              'JURISDICTION & HEADQUARTERS',
+              Icons.location_on_outlined,
+            ),
             const SizedBox(height: 12),
 
             // Province Dropdown
             DropdownButtonFormField<String>(
               value: _selectedProvince,
-              dropdownColor: AppTheme.obsidianGlassHeader,
+              dropdownColor: tokens.modalSurface,
               borderRadius: BorderRadius.circular(14),
               elevation: 16,
-              iconEnabledColor: AppTheme.goldPrimary,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              iconEnabledColor: tokens.primaryAccent,
+              style: TextStyle(
+                color: tokens.textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
               decoration: _buildInputDecoration(
+                tokens: tokens,
                 label: 'Provincial Jurisdiction',
                 hint: 'Select Province',
                 icon: Icons.map_outlined,
               ).copyWith(
-                fillColor: Colors.transparent,
+                fillColor: tokens.recessedSurface,
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(
-                    color: AppTheme.goldPrimary.withValues(alpha: 0.35),
+                    color: tokens.primaryAccent.withValues(alpha: 0.35),
                     width: 1.1,
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppTheme.goldPrimary,
+                  borderSide: BorderSide(
+                    color: tokens.primaryAccent,
                     width: 1.6,
                   ),
                 ),
@@ -337,8 +356,8 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                       alignment: Alignment.centerLeft,
                       child: Text(
                         prov,
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
@@ -357,7 +376,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                         border: idx < _kProvinces.length - 1
                             ? Border(
                                 bottom: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.08),
+                                  color: tokens.cardBorder.withValues(alpha: 0.45),
                                   width: 0.8,
                                 ),
                               )
@@ -365,8 +384,8 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
                       ),
                       child: Text(
                         _kProvinces[idx],
-                        style: const TextStyle(
-                          color: AppTheme.textPrimary,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
@@ -383,8 +402,9 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
 
             TextFormField(
               controller: _cityCtrl,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
+                tokens: tokens,
                 label: 'Headquarters City',
                 hint: 'e.g. Islamabad, Lahore, Peshawar',
                 icon: Icons.location_city_outlined,
@@ -400,14 +420,19 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             const SizedBox(height: 24),
 
             // 4. Section Header: Official Communications
-            _buildSectionHeader('OFFICIAL COMMUNICATIONS', Icons.contact_mail_outlined),
+            _buildSectionHeader(
+              tokens,
+              'OFFICIAL COMMUNICATIONS',
+              Icons.contact_mail_outlined,
+            ),
             const SizedBox(height: 12),
 
             TextFormField(
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
+                tokens: tokens,
                 label: 'Official Contact Email',
                 hint: 'e.g. contact@yourorganization.org',
                 icon: Icons.email_outlined,
@@ -419,8 +444,9 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
             TextFormField(
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
+                tokens: tokens,
                 label: 'Official Contact Phone',
                 hint: 'e.g. +92 51 8904410',
                 icon: Icons.phone_outlined,
@@ -434,19 +460,23 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon) {
+  Widget _buildSectionHeader(
+    ArmSphereThemeTokens tokens,
+    String title,
+    IconData icon,
+  ) {
     return Row(
       children: [
-        Icon(icon, color: AppTheme.goldPrimary, size: 16),
+        Icon(icon, color: tokens.primaryAccent, size: 16),
         const SizedBox(width: 8),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontSize: 11,
             fontWeight: FontWeight.w800,
             letterSpacing: 1.0,
-            color: AppTheme.goldPrimary,
+            color: tokens.primaryAccent,
           ),
         ),
       ],
@@ -454,6 +484,7 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
   }
 
   InputDecoration _buildInputDecoration({
+    required ArmSphereThemeTokens tokens,
     required String label,
     required String hint,
     required IconData icon,
@@ -461,23 +492,23 @@ class _OrganizationOnboardingScreenState extends ConsumerState<OrganizationOnboa
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      labelStyle: const TextStyle(color: AppTheme.textSecondary, fontSize: 13),
-      hintStyle: const TextStyle(color: Color(0x55FFFFFF), fontSize: 12),
-      prefixIcon: Icon(icon, color: AppTheme.goldPrimary, size: 20),
+      labelStyle: TextStyle(color: tokens.textSecondary, fontSize: 13),
+      hintStyle: TextStyle(color: tokens.textMuted, fontSize: 12),
+      prefixIcon: Icon(icon, color: tokens.primaryAccent, size: 20),
       filled: true,
-      fillColor: Colors.transparent,
+      fillColor: tokens.recessedSurface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+        borderSide: BorderSide(color: tokens.cardBorder),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+        borderSide: BorderSide(color: tokens.cardBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppTheme.goldPrimary, width: 1.5),
+        borderSide: BorderSide(color: tokens.primaryAccent, width: 1.5),
       ),
     );
   }

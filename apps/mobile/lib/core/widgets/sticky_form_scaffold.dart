@@ -173,9 +173,10 @@ class StickyFormScaffold extends StatelessWidget {
       scaffoldBody = SafeArea(bottom: false, child: scaffoldBody);
     }
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final effectiveBg =
         (backgroundColor == null || backgroundColor == Colors.transparent)
-            ? AppTheme.voidBackground
+            ? tokens.canvas
             : backgroundColor!;
 
     return ColoredBox(

@@ -4,14 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/routing/app_router.dart';
 import '../../../core/security/admin_permissions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 
@@ -37,10 +40,6 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     return AdminPermissions.formatRoleName(role);
   }
 
-  String _roleContextDescription(String role) {
-    return AdminPermissions.roleContextDescription(role);
-  }
-
   IconData _roleIcon(String role) {
     return AdminPermissions.roleIcon(role);
   }
@@ -48,15 +47,15 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
   String _roleCardSubtitle(String role) {
     final upper = role.trim().toUpperCase();
     if (upper == 'ATHLETE') {
-      return 'Compete in sanctioned tournaments, earn ELO, and climb rankings.';
+      return 'Compete, earn ELO & rank up.';
     }
     if (upper == 'REFEREE') {
-      return 'Table-side match officiating, judging, and rule enforcement.';
+      return 'Table-side officiating & scoring.';
     }
     if (AdminPermissions.isAdminWorkspaceRole(upper)) {
-      return 'Federation governance, approvals, rankings oversight, and compliance.';
+      return 'Governance, approvals & compliance.';
     }
-    return _roleContextDescription(role);
+    return AdminPermissions.roleContextDescription(role);
   }
 
   Future<void> _confirmAndSwitchRole(
@@ -74,6 +73,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     if (_isLoading) return;
 
     HapticFeedback.lightImpact();
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool isTargetAdmin = AdminPermissions.isAdminWorkspaceRole(targetRole);
     final bool isTargetReferee = upperTarget == 'REFEREE';
 
@@ -85,57 +85,43 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
       builder: (ctx) => CrystalModalSheet(
         title: 'Switch to ${_formatRoleName(targetRole)}?',
         subtitle: isTargetAdmin
-            ? 'Activates 5-Tab Native Admin Dock (Command, Roster, Arena Ops, Governance, Dossier)'
+            ? 'Opens the 5-tab Federation Admin workspace.'
             : (isTargetReferee
-                ? 'Activates Certified Referee Workspace'
-                : 'Activates Standard Athlete Workspace & Navigation Dock'),
+                ? 'Opens the Certified Referee workspace.'
+                : 'Opens the Athlete workspace.'),
         headerIcon: _roleIcon(targetRole),
+        accentColor: tokens.primaryAccent,
         primaryActionLabel: 'Switch Role',
         primaryActionIcon: Icons.swap_horiz_rounded,
         secondaryActionLabel: 'Cancel',
         onPrimaryAction: () => Navigator.of(ctx).pop(true),
         onSecondaryAction: () => Navigator.of(ctx).pop(false),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _roleContextDescription(targetRole),
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppTheme.textSecondary,
-                height: 1.45,
+        child: Container(
+          padding: const EdgeInsets.all(AppTheme.space12),
+          decoration: BoxDecoration(
+            color: tokens.recessedSurface,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+            border: Border.all(color: tokens.cardBorder),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: tokens.primaryAccent,
               ),
-            ),
-            const SizedBox(height: AppTheme.space12),
-            Container(
-              padding: const EdgeInsets.all(AppTheme.space12),
-              decoration: BoxDecoration(
-                color: AppTheme.elevatedSurface,
-                borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                border: Border.all(color: AppTheme.cardBorder),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 16,
-                    color: AppTheme.goldPrimary,
+              const SizedBox(width: AppTheme.space8),
+              Expanded(
+                child: Text(
+                  'Currently active: ${_formatRoleName(currentActiveRole)}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: tokens.textSecondary,
                   ),
-                  const SizedBox(width: AppTheme.space8),
-                  Expanded(
-                    child: Text(
-                      'Currently active: ${_formatRoleName(currentActiveRole)}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -149,10 +135,6 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     try {
       await ref.read(authProvider.notifier).switchActiveRole(targetRole);
       if (mounted || router != null) {
-        // Pop all pushed routes (e.g., /settings/roles and /settings) from the
-        // current branch stack before navigating to /home so that tapping the 5th
-        // bottom navigation button (Dossier / Passport) opens the root profile
-        // screen of the new role instead of a leftover Settings screen.
         if (router != null) {
           int safety = 0;
           try {
@@ -170,7 +152,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
             CrystalSnackBar(
               duration: const Duration(milliseconds: 2200),
               content: Text('Switched persona to ${_formatRoleName(targetRole)}'),
-              backgroundColor: AppTheme.goldPrimary,
+              backgroundColor: tokens.primaryAccent,
             ),
           );
       }
@@ -179,7 +161,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(e.toString()),
-            backgroundColor: AppTheme.error,
+            backgroundColor: tokens.combatCrimson,
           ),
         );
       }
@@ -191,21 +173,22 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
   Widget _buildRoleSelectionCards(
     List<String> verifiedRoles,
     String activeRole,
+    ArmSphereThemeTokens tokens,
   ) {
     final filteredRoles = verifiedRoles.where((r) {
       final upper = r.trim().toUpperCase();
       return upper != 'TOURNAMENT_OPERATOR' &&
-             upper != 'ORGANIZATION_LEADER' &&
-             upper != 'OPERATOR' &&
-             upper != 'ORGANIZATION';
+          upper != 'ORGANIZATION_LEADER' &&
+          upper != 'OPERATOR' &&
+          upper != 'ORGANIZATION';
     }).toList();
 
     if (filteredRoles.isEmpty) {
-      return const ElevatedActionCard(
-        padding: EdgeInsets.all(AppTheme.space16),
+      return ElevatedActionCard(
+        padding: const EdgeInsets.all(AppTheme.space16),
         child: Text(
-          'No verified roles found for this account.',
-          style: TextStyle(color: AppTheme.textSecondary),
+          'No verified roles found.',
+          style: TextStyle(color: tokens.textSecondary),
         ),
       );
     }
@@ -217,7 +200,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
         physics: const NeverScrollableScrollPhysics(),
         itemCount: filteredRoles.length,
         separatorBuilder: (_, __) =>
-            const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
+            Divider(height: 1, thickness: 1, color: tokens.cardBorder),
         itemBuilder: (context, index) {
           final role = filteredRoles[index];
           final isCurrentActive =
@@ -236,8 +219,8 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
               leading: Icon(
                 _roleIcon(role),
                 color: isCurrentActive
-                    ? AppTheme.goldPrimary
-                    : AppTheme.textSecondary,
+                    ? tokens.primaryAccent
+                    : tokens.textSecondary,
               ),
               title: Text(
                 _formatRoleName(role),
@@ -246,21 +229,21 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                       ? FontWeight.bold
                       : FontWeight.w600,
                   color: isCurrentActive
-                      ? AppTheme.textPrimary
-                      : AppTheme.textSecondary,
+                      ? tokens.textPrimary
+                      : tokens.textSecondary,
                 ),
               ),
               subtitle: Text(
                 _roleCardSubtitle(role),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                 ),
               ),
               trailing: isCurrentActive
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_circle,
-                      color: AppTheme.success,
+                      color: tokens.semanticEmerald,
                       size: 22,
                     )
                   : TextButton(
@@ -281,6 +264,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final authState = ref.watch(authProvider);
     final rawVerified = authState.verifiedRoles;
     final bool hasAthleteEligibility = rawVerified.contains('ATHLETE') ||
@@ -296,9 +280,9 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     final List<String> verifiedRoles = rawWithAthlete.where((r) {
       final upper = r.trim().toUpperCase();
       return upper != 'TOURNAMENT_OPERATOR' &&
-             upper != 'ORGANIZATION_LEADER' &&
-             upper != 'OPERATOR' &&
-             upper != 'ORGANIZATION';
+          upper != 'ORGANIZATION_LEADER' &&
+          upper != 'OPERATOR' &&
+          upper != 'ORGANIZATION';
     }).toList();
 
     final rawActiveRole = authState.activeRole ??
@@ -307,25 +291,24 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     final pendingApplications = authState.pendingRoleApplications.where((app) {
       final r = (app['role'] ?? '').toString().trim().toUpperCase();
       return r != 'TOURNAMENT_OPERATOR' &&
-             r != 'ORGANIZATION_LEADER' &&
-             r != 'OPERATOR' &&
-             r != 'ORGANIZATION';
+          r != 'ORGANIZATION_LEADER' &&
+          r != 'OPERATOR' &&
+          r != 'ORGANIZATION';
     }).toList();
     final bool isInAdminMode = AdminPermissions.isAdminWorkspaceRole(activeRole);
     final String? jurisdiction =
         AdminPermissions.resolveJurisdiction(authState.userProfile);
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        flexibleSpace:
-            const CrystalHeaderStageBar(domain: ArmSphereStageDomain.passport),
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.passportSanctum,
+      enableEmberVignette: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
+      backdropDimming: 0.24,
+      appBar: MythicAppBar(
         leading: const CrystalBackButton(),
-        title: const Text('Account Roles'),
+        title: 'Account Roles',
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -337,235 +320,211 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.passport),
-          ),
-          RefreshIndicator(
-            onRefresh: () async {
-              await ref.read(authProvider.notifier).refreshUserRoles();
-            },
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                AppTheme.space16,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + AppTheme.space16,
-                AppTheme.space16,
-                MainShellScope.isInsideShell(context)
-                    ? MainShellScope.bottomClearance(
-                        context,
-                        additionalPadding: 36,
-                      )
-                    : kFloatingDockTotalHeight +
-                        MediaQuery.paddingOf(context).bottom +
-                        36,
-              ),
-              children: [
-                // Current Active Persona Callout
-                ElevatedActionCard(
-                  padding: const EdgeInsets.all(AppTheme.space16),
-                  borderColor: isInAdminMode
-                      ? const Color(0x80E23B3B)
-                      : const Color(0x73D4AF37),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(AppTheme.space10),
-                            decoration: BoxDecoration(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0x73D4AF37),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Icon(
-                              _roleIcon(activeRole),
-                              color: AppTheme.goldPrimary,
-                              size: 24,
+      body: CrystalVaporDissolve(
+        bottomMargin: MainShellScope.dockTopBoundary(context),
+        child: RefreshIndicator(
+          color: tokens.primaryAccent,
+          backgroundColor: tokens.cardSurface,
+          onRefresh: () async {
+            await ref.read(authProvider.notifier).refreshUserRoles();
+          },
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              AppTheme.space12,
+              AppTheme.space16,
+              MainShellScope.dockedScrollBottomPadding(context),
+            ),
+            children: [
+              // Current Active Persona Callout
+              ElevatedActionCard(
+                padding: const EdgeInsets.all(AppTheme.space16),
+                borderColor: isInAdminMode
+                    ? tokens.combatCrimson.withValues(alpha: 0.52)
+                    : tokens.primaryAccent.withValues(alpha: 0.45),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(AppTheme.space10),
+                          decoration: BoxDecoration(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tokens.primaryAccent.withValues(alpha: 0.45),
+                              width: 1.0,
                             ),
                           ),
-                          const SizedBox(width: AppTheme.space12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  isInAdminMode
-                                      ? 'Active Client Persona • ADMIN MODE'
-                                      : (activeRole.trim().toUpperCase() ==
-                                              'REFEREE'
-                                          ? 'Active Client Persona • REFEREE MODE'
-                                          : 'Active Client Persona • ATHLETE MODE'),
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppTheme.goldPrimary,
-                                    letterSpacing: 0.5,
-                                  ),
+                          child: Icon(
+                            _roleIcon(activeRole),
+                            color: tokens.primaryAccent,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: AppTheme.space12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'ACTIVE ROLE',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: tokens.primaryAccent,
+                                  letterSpacing: 0.8,
                                 ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatRoleName(activeRole),
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: tokens.textPrimary,
+                                ),
+                              ),
+                              if (jurisdiction != null &&
+                                  activeRole.toUpperCase() ==
+                                      'PROVINCIAL_DIRECTOR') ...[
                                 const SizedBox(height: 2),
                                 Text(
-                                  _formatRoleName(activeRole),
-                                  style: const TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textPrimary,
+                                  'Province: $jurisdiction',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: tokens.primaryAccentLight,
                                   ),
                                 ),
-                                if (jurisdiction != null &&
-                                    activeRole.toUpperCase() ==
-                                        'PROVINCIAL_DIRECTOR') ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Assigned Province: $jurisdiction',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppTheme.goldLight,
-                                    ),
-                                  ),
-                                ],
                               ],
-                            ),
+                            ],
                           ),
-                          const StatusChip.success(label: 'Active'),
-                        ],
-                      ),
-                      const SizedBox(height: AppTheme.space12),
-                      Text(
-                        _roleCardSubtitle(activeRole),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppTheme.textSecondary,
-                          height: 1.4,
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppTheme.space24),
-
-                // Section: Verified Roles
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'VERIFIED ROLES (${verifiedRoles.length})',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.1,
-                        color: AppTheme.textSecondary,
-                      ),
+                        const StatusChip.success(label: 'Active'),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: AppTheme.space10),
-
-                _buildRoleSelectionCards(verifiedRoles, activeRole),
-
-                const SizedBox(height: AppTheme.space24),
-
-                // Section: Pending Role Applications
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
+                    const SizedBox(height: AppTheme.space10),
                     Text(
-                      'PENDING APPLICATIONS (${pendingApplications.length})',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.1,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppTheme.space10),
-
-                if (pendingApplications.isEmpty)
-                  const ElevatedActionCard(
-                    padding: EdgeInsets.all(AppTheme.space16),
-                    child: Text(
-                      'No pending role applications.',
+                      _roleCardSubtitle(activeRole),
                       style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 13,
+                        fontSize: 12,
+                        color: tokens.textSecondary,
+                        height: 1.35,
                       ),
                     ),
-                  )
-                else
-                  ElevatedActionCard(
-                    padding: EdgeInsets.zero,
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: pendingApplications.length,
-                      separatorBuilder: (_, __) =>
-                          const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
-                      itemBuilder: (context, index) {
-                        final app = pendingApplications[index];
-                        final appRole = app['role']?.toString() ?? 'ROLE';
-                        final certNum =
-                            app['certificationNumber']?.toString();
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTheme.space20),
 
-                        return Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: AppTheme.space16,
-                              vertical: AppTheme.space4,
-                            ),
-                            leading: const Icon(
-                              Icons.pending_actions,
-                              color: AppTheme.warning,
-                            ),
-                            title: Text(
-                              _formatRoleName(appRole),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              certNum != null && certNum.isNotEmpty
-                                  ? 'Cert: $certNum'
-                                  : 'Submitted for federation review',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                            trailing: const StatusChip.warning(
-                              label: 'PENDING',
+              // Section: Verified Roles
+              Text(
+                'VERIFIED ROLES (${verifiedRoles.length})',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.1,
+                  color: tokens.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppTheme.space10),
+
+              _buildRoleSelectionCards(verifiedRoles, activeRole, tokens),
+
+              const SizedBox(height: AppTheme.space20),
+
+              // Section: Pending Role Applications
+              Text(
+                'PENDING APPLICATIONS (${pendingApplications.length})',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.1,
+                  color: tokens.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppTheme.space10),
+
+              if (pendingApplications.isEmpty)
+                ElevatedActionCard(
+                  padding: const EdgeInsets.all(AppTheme.space16),
+                  child: Text(
+                    'No pending role applications.',
+                    style: TextStyle(
+                      color: tokens.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                )
+              else
+                ElevatedActionCard(
+                  padding: EdgeInsets.zero,
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: pendingApplications.length,
+                    separatorBuilder: (_, __) =>
+                        Divider(height: 1, thickness: 1, color: tokens.cardBorder),
+                    itemBuilder: (context, index) {
+                      final app = pendingApplications[index];
+                      final appRole = app['role']?.toString() ?? 'ROLE';
+                      final certNum =
+                          app['certificationNumber']?.toString();
+
+                      return Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: AppTheme.space16,
+                            vertical: AppTheme.space4,
+                          ),
+                          leading: Icon(
+                            Icons.pending_actions,
+                            color: tokens.semanticAmber,
+                          ),
+                          title: Text(
+                            _formatRoleName(appRole),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textPrimary,
                             ),
                           ),
-                        );
-                      },
-                    ),
+                          subtitle: Text(
+                            certNum != null && certNum.isNotEmpty
+                                ? 'Cert: $certNum'
+                                : 'Submitted for review',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          trailing: const StatusChip.warning(
+                            label: 'PENDING',
+                          ),
+                        ),
+                      );
+                    },
                   ),
-
-                const SizedBox(height: AppTheme.space32),
-
-                // Action: Apply for Role
-                CrystalActionButton(
-                  label: 'Apply for Federation Role',
-                  icon: Icons.add_moderator_rounded,
-                  fullWidth: true,
-                  accentColor: AppTheme.goldPrimary,
-                  onTap: () => context.push('/settings/roles/apply'),
                 ),
-                const SizedBox(height: AppTheme.space16),
-              ],
-            ),
+
+              const SizedBox(height: AppTheme.space24),
+
+              // Action: Apply for Role
+              CrystalActionButton(
+                label: 'Apply for Federation Role',
+                icon: Icons.add_moderator_rounded,
+                fullWidth: true,
+                accentColor: tokens.primaryAccent,
+                onTap: () => context.push('/settings/roles/apply'),
+              ),
+              const SizedBox(height: AppTheme.space16),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -3446,7 +3446,7 @@ class _TournamentBracketsScreenState extends ConsumerState<TournamentBracketsScr
                               surfaceTintColor: Colors.transparent,
                               side: BorderSide(
                                 color: b['id']?.toString() == selected
-                                    ? const Color(0x73D4AF37)
+                                    ? const Color(0x73D4AF5A)
                                     : const Color(0x2EFFFFFF),
                                 width: b['id']?.toString() == selected ? 1.2 : 1.0,
                               ),
@@ -3566,7 +3566,7 @@ class _TournamentBracketsScreenState extends ConsumerState<TournamentBracketsScr
                     decoration: BoxDecoration(
                       color: Colors.transparent,
                       borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                      border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                      border: Border.all(color: const Color(0x73D4AF5A), width: 1.0),
                     ),
                     child: Text(
                       bracket['format']?.toString() == 'DOUBLE_ELIMINATION'

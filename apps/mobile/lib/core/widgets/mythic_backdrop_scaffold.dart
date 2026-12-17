@@ -371,9 +371,15 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.showBottomBorder = true,
   });
 
+  double get _resolvedToolbarHeight {
+    if (toolbarHeight != null) return toolbarHeight!;
+    if (subtitle != null && subtitle!.trim().isNotEmpty) return 52.0;
+    return 46.0;
+  }
+
   @override
   Size get preferredSize => Size.fromHeight(
-        (toolbarHeight ?? kToolbarHeight) + (bottom?.preferredSize.height ?? 0.0),
+        _resolvedToolbarHeight + (bottom?.preferredSize.height ?? 0.0),
       );
 
   Widget? _buildTitle(ArmSphereThemeTokens tokens) {
@@ -387,7 +393,7 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
               fontWeight: FontWeight.w700,
-              fontSize: 18,
+              fontSize: 17.5,
               color: tokens.textPure,
               letterSpacing: 0.2,
               shadows: tokens.adaptiveTextShadows,
@@ -410,7 +416,7 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontFamily: AppTheme.fontBody,
-            fontSize: 11.5,
+            fontSize: 11,
             color: tokens.textSecondary,
           ),
         ),
@@ -428,6 +434,7 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      toolbarHeight: _resolvedToolbarHeight,
       iconTheme: IconThemeData(color: tokens.textPure, size: 22),
       actionsIconTheme: IconThemeData(color: tokens.textPure, size: 22),
       systemOverlayStyle: isLight
@@ -443,7 +450,6 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
       centerTitle: centerTitle,
       automaticallyImplyLeading: automaticallyImplyLeading,
-      toolbarHeight: toolbarHeight,
       leadingWidth: leadingWidth,
       leading: leading,
       actions: actions,

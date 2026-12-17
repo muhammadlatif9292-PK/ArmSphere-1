@@ -1,15 +1,16 @@
 // lib/core/widgets/ambient_particle_background.dart
 import 'package:flutter/material.dart';
+import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
 import '../theme/app_theme.dart';
 import 'armsphere_image.dart';
+import 'mythic_asset_image.dart';
 
 /// Full-Screen Crystal-Clear 9:16 Stage Background Substrate
 ///
 /// Renders a 100% sharp, unblurred, full-viewport (`Positioned.fill`) 9:16 stage
 /// artwork at 100% native opacity with `Alignment.topCenter` and the Crystal-Clear
-/// Top Showcase 4-stop vertical scrim (`stops: [0.0, 0.36, 0.62, 1.0]`).
-/// Zero stardust particles, zero cubic grids, and zero milky opacity filters.
+/// Top Showcase edge vignette. Supports both Classic Arena and Forged Mythic.
 class AmbientParticleBackground extends StatelessWidget {
   final Widget? child;
   final Color? particleColor;
@@ -26,38 +27,27 @@ class AmbientParticleBackground extends StatelessWidget {
     this.isAdminMode = false,
   });
 
-  String _resolvePrimaryAsset() {
-    if (backgroundAsset != null && backgroundAsset!.isNotEmpty) {
-      return ArmSphereAssets.resolveSemanticAsset(backgroundAsset!);
-    }
+  ArmSphereVisualSlot _resolveVisualSlot() {
     if (isAdminMode) {
-      switch (tabIndex) {
-        case 4: // Official Dossier
-          return ArmSphereAssets.stagePassportVault;
-        default: // Command, Roster, Arena Ops, Governance
-          return ArmSphereAssets.stageAdminGovernance;
-      }
+      return tabIndex == 4
+          ? ArmSphereVisualSlot.passportSanctum
+          : ArmSphereVisualSlot.adminCommand;
     }
-    switch (tabIndex) {
-      case 0: // Arena
-        return ArmSphereAssets.stageArena;
-      case 1: // Discover
-        return ArmSphereAssets.stageDiscover;
-      case 2: // Events / Championships
-        return ArmSphereAssets.stageChampionshipBelts;
-      case 3: // Community
-        return ArmSphereAssets.stageCommunity;
-      case 4: // Passport
-        return ArmSphereAssets.stagePassportVault;
-      default:
-        return ArmSphereAssets.stageArena;
-    }
+    return switch (tabIndex) {
+      0 => ArmSphereVisualSlot.arenaBackdrop,
+      1 => ArmSphereVisualSlot.landmarkIslamabad,
+      2 => ArmSphereVisualSlot.championshipBelt,
+      3 => ArmSphereVisualSlot.landmarkLahore,
+      4 => ArmSphereVisualSlot.passportSanctum,
+      _ => ArmSphereVisualSlot.arenaBackdrop,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
-    final resolvedAsset = _resolvePrimaryAsset();
+    final customAsset = backgroundAsset?.trim();
+    final bool hasCustomAsset = customAsset != null && customAsset.isNotEmpty;
     final view = View.maybeOf(context);
     final double dpr =
         view?.devicePixelRatio ?? MediaQuery.devicePixelRatioOf(context);
@@ -86,15 +76,26 @@ class AmbientParticleBackground extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     ColoredBox(color: tokens.canvas),
-                    ArmSphereImage(
-                      assetPath: resolvedAsset,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      width: double.infinity,
-                      height: double.infinity,
-                      excludeFromSemantics: true,
-                      showLoadingIndicator: false,
-                    ),
+                    if (hasCustomAsset)
+                      ArmSphereImage(
+                        assetPath: ArmSphereAssets.resolveSemanticAsset(customAsset),
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        width: double.infinity,
+                        height: double.infinity,
+                        excludeFromSemantics: true,
+                        showLoadingIndicator: false,
+                      )
+                    else
+                      MythicAssetImage(
+                        visualSlot: _resolveVisualSlot(),
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        width: double.infinity,
+                        height: double.infinity,
+                        enableEmberAccent: !tokens.isLight,
+                        excludeFromSemantics: true,
+                      ),
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

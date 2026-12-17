@@ -263,8 +263,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Switch to Certified Referee?'), findsOneWidget);
-    expect(find.text('Activates Certified Referee Workspace'), findsOneWidget);
-    expect(find.textContaining('Table-side match officiating'), findsNWidgets(2));
+    expect(find.text('Opens the Certified Referee workspace.'), findsOneWidget);
+    expect(find.text('Table-side officiating & scoring.'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.text('Switch Role'), findsOneWidget);
 

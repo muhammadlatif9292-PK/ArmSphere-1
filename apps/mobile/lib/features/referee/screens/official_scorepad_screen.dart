@@ -6,11 +6,13 @@ import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/count_up_text.dart';
 import '../../../core/audio/sound_service.dart';
 import '../../../core/widgets/celebration_overlay.dart';
@@ -208,6 +210,7 @@ class _OfficialScorepadScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final user = ref.watch(authProvider).userProfile ?? {};
     final match = widget.match ?? {};
 
@@ -220,14 +223,13 @@ class _OfficialScorepadScreenState
 
     return WillPopScope(
       onWillPop: _handleWillPop,
-      child: Scaffold(
-        backgroundColor: AppTheme.voidBackground,
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
+      child: MythicBackdropScaffold(
+        visualSlot: ArmSphereVisualSlot.refereeTable,
+        backdropMode: MythicBackdropMode.ambient,
+        safeAreaBottom: true,
+        appBar: MythicAppBar(
+          title: 'OFFICIAL SCOREPAD',
+          subtitle: 'ArmSphere Official Certification Surface',
           leading: CrystalBackButton(
             onPressed: () async {
               if (await _handleWillPop()) {
@@ -241,34 +243,11 @@ class _OfficialScorepadScreenState
               }
             },
           ),
-          title: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'OFFICIAL SCOREPAD',
-                style: TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 14,
-                  letterSpacing: 0.8,
-                ),
-              ),
-              Text(
-                'ArmSphere Official Certification Surface',
-                style: TextStyle(
-                  color: AppTheme.textMuted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
           actions: [
             IconButton(
               icon: Icon(
                 _isOffline ? Icons.wifi_off : Icons.wifi,
-                color: _isOffline ? AppTheme.warning : AppTheme.success,
+                color: _isOffline ? tokens.semanticAmber : tokens.semanticEmerald,
                 size: 20,
               ),
               tooltip: _isOffline ? 'Offline Mode' : 'Online Sync',
@@ -280,16 +259,17 @@ class _OfficialScorepadScreenState
                     content: Text(_isOffline
                         ? 'Switched to Encrypted Local Draft Mode'
                         : 'Switched to Authoritative Live Federation Sync'),
-                    backgroundColor:
-                        _isOffline ? AppTheme.warning : AppTheme.success,
+                    backgroundColor: _isOffline
+                        ? tokens.semanticAmber
+                        : tokens.semanticEmerald,
                     duration: const Duration(seconds: 2),
                   ),
                 );
               },
             ),
             IconButton(
-              icon: const Icon(Icons.sync_problem,
-                  color: AppTheme.textMuted, size: 20),
+              icon: Icon(Icons.sync_problem,
+                  color: tokens.textMuted, size: 20),
               tooltip: 'Simulate Conflict',
               onPressed: () {
                 HapticFeedback.selectionClick();
@@ -312,25 +292,18 @@ class _OfficialScorepadScreenState
             ),
           ],
         ),
-        body: Stack(
-          fit: StackFit.expand,
+        body: Column(
           children: [
-            const Positioned.fill(
-              child: CrystalStageBackdrop(domain: ArmSphereStageDomain.referee),
-            ),
-            SafeArea(
-              child: Column(
-                children: [
-                  // OFFLINE & CONCURRENT CONFLICT WARNING STRIPS
-                  _buildOperationalStatusBanner(),
+            // OFFLINE & CONCURRENT CONFLICT WARNING STRIPS
+            _buildOperationalStatusBanner(),
 
-              Expanded(
-                child: CrystalVaporDissolve(
-                  bottomMargin: 8.0,
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(
-                        16.0, 150.0, 16.0, 120.0),
+            Expanded(
+              child: CrystalVaporDissolve(
+                bottomMargin: 8.0,
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                      16.0, 12.0, 16.0, 48.0),
                     child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -403,13 +376,10 @@ class _OfficialScorepadScreenState
                   ),
                 ),
               ),
-              ),
+            ),
 
-              // PART 15 — PRIMARY CERTIFICATION ACTION BAR
-              _buildCertificationBottomBar(athleteAName, athleteBName),
-            ],
-          ),
-        ),
+            // PART 15 — PRIMARY CERTIFICATION ACTION BAR
+            _buildCertificationBottomBar(athleteAName, athleteBName),
           ],
         ),
       ),
@@ -463,7 +433,7 @@ class _OfficialScorepadScreenState
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: const BoxDecoration(
               color: Colors.transparent,
-              border: Border(bottom: BorderSide(color: Color(0x73D4AF37), width: 1)),
+              border: Border(bottom: BorderSide(color: Color(0x73D4AF5A), width: 1)),
             ),
             child: const Row(
               children: [
@@ -485,9 +455,16 @@ class _OfficialScorepadScreenState
         if (_hasConcurrentConflict)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: Colors.transparent,
-              border: Border(bottom: BorderSide(color: Color(0x80E23B3B), width: 1)),
+              border: Border(
+                bottom: BorderSide(
+                  color: ArmSphereThemeTokens.of(context)
+                      .combatCrimson
+                      .withValues(alpha: 0.55),
+                  width: 1,
+                ),
+              ),
             ),
             child: Row(
               children: [
@@ -534,7 +511,7 @@ class _OfficialScorepadScreenState
 
     return ElevatedActionCard(
       padding: const EdgeInsets.all(14),
-      borderColor: const Color(0x73D4AF37),
+      borderColor: const Color(0x73D4AF5A),
       boxShadow: const [],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -551,7 +528,7 @@ class _OfficialScorepadScreenState
                       color: Colors.transparent,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                          color: const Color(0x73D4AF37)),
+                          color: const Color(0x73D4AF5A)),
                     ),
                     child: Text(
                       table.toString().toUpperCase(),
@@ -605,12 +582,16 @@ class _OfficialScorepadScreenState
                 decoration: BoxDecoration(
                   color: Colors.transparent,
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: const Color(0x80E23B3B)),
+                  border: Border.all(
+                    color: ArmSphereThemeTokens.of(context)
+                        .primaryAccent
+                        .withValues(alpha: 0.55),
+                  ),
                 ),
                 child: Text(
                   'Best of $_maxRounds',
-                  style: const TextStyle(
-                    color: AppTheme.primaryAccent,
+                  style: TextStyle(
+                    color: ArmSphereThemeTokens.of(context).primaryAccent,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -791,7 +772,7 @@ class _OfficialScorepadScreenState
                       decoration: BoxDecoration(
                         color: Colors.transparent,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                        border: Border.all(color: const Color(0x73D4AF5A), width: 1.0),
                       ),
                       alignment: Alignment.center,
                       child: const Text('MA',
@@ -856,12 +837,18 @@ class _OfficialScorepadScreenState
                       decoration: BoxDecoration(
                         color: Colors.transparent,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0x80E23B3B), width: 1.0),
+                        border: Border.all(
+                          color: ArmSphereThemeTokens.of(context)
+                              .combatCrimson
+                              .withValues(alpha: 0.55),
+                          width: 1.0,
+                        ),
                       ),
                       alignment: Alignment.center,
-                      child: const Text('TK',
+                      child: Text('TK',
                           style: TextStyle(
-                              color: AppTheme.primaryAccent,
+                              color: ArmSphereThemeTokens.of(context)
+                                  .combatCrimson,
                               fontSize: 11,
                               fontWeight: FontWeight.bold)),
                     ),
@@ -967,7 +954,7 @@ class _OfficialScorepadScreenState
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? const Color(0x73D4AF37) : const Color(0x2EFFFFFF),
+            color: isSelected ? const Color(0x73D4AF5A) : const Color(0x2EFFFFFF),
             width: isSelected ? 1.2 : 1.0,
           ),
         ),
@@ -1034,7 +1021,7 @@ class _OfficialScorepadScreenState
                   ),
                   DropdownButton<int>(
                     value: _maxRounds,
-                    dropdownColor: const Color(0xFF070A11),
+                    dropdownColor: ArmSphereThemeTokens.of(context).modalSurface,
                     underline: const SizedBox.shrink(),
                     isDense: true,
                     items: const [
@@ -1091,7 +1078,7 @@ class _OfficialScorepadScreenState
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: _isMatchComplete ? const Color(0x99D4AF37) : const Color(0x38FFFFFF),
+                color: _isMatchComplete ? const Color(0x99D4AF5A) : const Color(0x38FFFFFF),
                 width: _isMatchComplete ? 1.2 : 1.0,
               ),
             ),
@@ -1172,7 +1159,7 @@ class _OfficialScorepadScreenState
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0x26D4AF37),
+                color: const Color(0x26D4AF5A),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppTheme.goldPrimary, width: 1.0),
               ),
@@ -1254,10 +1241,14 @@ class _OfficialScorepadScreenState
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: winner == 'A'
-                          ? const Color(0x73D4AF37)
+                          ? ArmSphereThemeTokens.of(context)
+                              .primaryAccent
+                              .withValues(alpha: 0.55)
                           : winner == 'B'
-                              ? const Color(0x80E23B3B)
-                              : const Color(0x2EFFFFFF),
+                              ? ArmSphereThemeTokens.of(context)
+                                  .combatCrimson
+                                  .withValues(alpha: 0.55)
+                              : ArmSphereThemeTokens.of(context).cardBorder,
                     ),
                   ),
                   child: Row(
@@ -1320,7 +1311,7 @@ class _OfficialScorepadScreenState
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
                                   color: winner == 'A'
-                                      ? const Color(0x73D4AF37)
+                                      ? const Color(0x73D4AF5A)
                                       : const Color(0x2EFFFFFF),
                                   width: winner == 'A' ? 1.2 : 1.0,
                                 ),
@@ -1356,8 +1347,11 @@ class _OfficialScorepadScreenState
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
                                   color: winner == 'B'
-                                      ? const Color(0x80E23B3B)
-                                      : const Color(0x2EFFFFFF),
+                                      ? ArmSphereThemeTokens.of(context)
+                                          .combatCrimson
+                                          .withValues(alpha: 0.6)
+                                      : ArmSphereThemeTokens.of(context)
+                                          .cardBorder,
                                   width: winner == 'B' ? 1.2 : 1.0,
                                 ),
                               ),
@@ -1365,8 +1359,10 @@ class _OfficialScorepadScreenState
                                 'B WINS',
                                 style: TextStyle(
                                   color: winner == 'B'
-                                      ? AppTheme.primaryAccent
-                                      : AppTheme.textMuted,
+                                      ? ArmSphereThemeTokens.of(context)
+                                          .combatCrimson
+                                      : ArmSphereThemeTokens.of(context)
+                                          .textMuted,
                                   fontSize: 9,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -1429,7 +1425,7 @@ class _OfficialScorepadScreenState
                   decoration: BoxDecoration(
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: const Color(0x73D4AF37)),
+                    border: Border.all(color: const Color(0x73D4AF5A)),
                   ),
                   child: const Row(
                     children: [
@@ -1482,7 +1478,7 @@ class _OfficialScorepadScreenState
                         decoration: BoxDecoration(
                           color: Colors.transparent,
                           borderRadius: BorderRadius.circular(4),
-                          border: Border.all(color: const Color(0x73D4AF37)),
+                          border: Border.all(color: const Color(0x73D4AF5A)),
                         ),
                         child: Text(
                           'R${f['round']}',
@@ -1842,7 +1838,7 @@ class _OfficialScorepadScreenState
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: winner != null
-              ? const Color(0x73D4AF37)
+              ? const Color(0x73D4AF5A)
               : const Color(0x38FFFFFF),
           width: 1.0,
         ),
@@ -1895,7 +1891,7 @@ class _OfficialScorepadScreenState
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: winner != null
-                        ? const Color(0x73D4AF37)
+                        ? const Color(0x73D4AF5A)
                         : const Color(0x38FFFFFF),
                   ),
                 ),
@@ -1971,17 +1967,20 @@ class _OfficialScorepadScreenState
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(
-                        color: const Color(0x80E23B3B)),
+                        color: ArmSphereThemeTokens.of(context)
+                            .primaryAccent
+                            .withValues(alpha: 0.55)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       Icon(Icons.camera_alt,
-                          color: AppTheme.primaryAccent, size: 12),
-                      SizedBox(width: 4),
+                          color: ArmSphereThemeTokens.of(context).primaryAccent,
+                          size: 12),
+                      const SizedBox(width: 4),
                       Text(
                         'ATTACH EVIDENCE',
                         style: TextStyle(
-                          color: AppTheme.primaryAccent,
+                          color: ArmSphereThemeTokens.of(context).primaryAccent,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -2055,8 +2054,12 @@ class _OfficialScorepadScreenState
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: errors.isEmpty
-              ? const Color(0x6610B981)
-              : const Color(0x73D4AF37),
+              ? ArmSphereThemeTokens.of(context)
+                  .semanticEmerald
+                  .withValues(alpha: 0.5)
+              : ArmSphereThemeTokens.of(context)
+                  .primaryAccent
+                  .withValues(alpha: 0.5),
           width: 1.0,
         ),
         boxShadow: const [],
@@ -2072,8 +2075,8 @@ class _OfficialScorepadScreenState
                   Icon(
                     errors.isEmpty ? Icons.check_circle : Icons.error_outline,
                     color: errors.isEmpty
-                        ? AppTheme.success
-                        : AppTheme.warning,
+                        ? ArmSphereThemeTokens.of(context).semanticEmerald
+                        : ArmSphereThemeTokens.of(context).semanticAmber,
                     size: 16,
                   ),
                   const SizedBox(width: 6),
@@ -2147,7 +2150,7 @@ class _OfficialScorepadScreenState
             decoration: BoxDecoration(
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+              border: Border.all(color: const Color(0x73D4AF5A), width: 1.0),
             ),
             child: const Icon(Icons.gavel, color: AppTheme.goldLight, size: 20),
           ),
@@ -2173,7 +2176,7 @@ class _OfficialScorepadScreenState
                       decoration: BoxDecoration(
                         color: Colors.transparent,
                         borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: const Color(0x73D4AF37)),
+                        border: Border.all(color: const Color(0x73D4AF5A)),
                       ),
                       child: const Text(
                         'Class A Chief Referee',
@@ -2276,17 +2279,25 @@ class _OfficialScorepadScreenState
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               backgroundColor: Colors.transparent,
-              side: const BorderSide(color: Color(0x6610B981), width: 1.2),
+              side: BorderSide(
+                color: ArmSphereThemeTokens.of(context)
+                    .semanticEmerald
+                    .withValues(alpha: 0.5),
+                width: 1.2,
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
               ),
             ),
             onPressed: () => context.pop(),
-            icon: const Icon(Icons.check, color: AppTheme.success),
-            label: const Text(
+            icon: Icon(
+              Icons.check,
+              color: ArmSphereThemeTokens.of(context).semanticEmerald,
+            ),
+            label: Text(
               'RETURN TO ASSIGNED MATCHES',
               style: TextStyle(
-                color: AppTheme.success,
+                color: ArmSphereThemeTokens.of(context).semanticEmerald,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
                 fontFamily: AppTheme.fontDisplay,
@@ -2320,7 +2331,7 @@ class _OfficialScorepadScreenState
                   ),
                   side: BorderSide(
                     color: canCertify
-                        ? const Color(0x73D4AF37)
+                        ? const Color(0x73D4AF5A)
                         : const Color(0x38FFFFFF),
                     width: canCertify ? 1.2 : 1.0,
                   ),
@@ -2641,43 +2652,52 @@ class _OfficialScorepadScreenState
   Future<bool> _handleWillPop() async {
     if (_isCertified) return true;
 
+    final outerTokens = ArmSphereThemeTokens.of(context);
     final shouldLeave = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF070A11),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0x73D4AF37)),
-        ),
-        title: const Text(
-          'UNSAVED OFFICIAL DATA',
-          style: TextStyle(
-            color: AppTheme.textPrimary,
-            fontFamily: AppTheme.fontDisplay,
-            fontSize: 14,
-          ),
-        ),
-        content: const Text(
-          'You have uncertified scorepad data recorded. Leaving now will retain the local draft status.',
-          style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Continue Editing',
-                style: TextStyle(color: AppTheme.textMuted)),
-          ),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              backgroundColor: Colors.transparent,
-              side: const BorderSide(color: Color(0x73D4AF37)),
+      barrierColor: outerTokens.scrimBase.withValues(alpha: 0.78),
+      builder: (ctx) {
+        final tokens = ArmSphereThemeTokens.of(ctx);
+        return AlertDialog(
+          backgroundColor: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: tokens.primaryAccent.withValues(alpha: 0.45),
             ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Save Draft & Exit',
-                style: TextStyle(color: AppTheme.goldPrimary)),
           ),
-        ],
-      ),
+          title: Text(
+            'UNSAVED OFFICIAL DATA',
+            style: TextStyle(
+              color: tokens.textPure,
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 14,
+            ),
+          ),
+          content: Text(
+            'You have uncertified scorepad data recorded. Leaving now will retain the local draft status.',
+            style: TextStyle(color: tokens.textSecondary, fontSize: 12),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Continue Editing',
+                  style: TextStyle(color: tokens.textMuted)),
+            ),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                side: BorderSide(
+                  color: tokens.primaryAccent.withValues(alpha: 0.5),
+                ),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text('Save Draft & Exit',
+                  style: TextStyle(color: tokens.primaryAccent)),
+            ),
+          ],
+        );
+      },
     );
 
     return shouldLeave ?? false;

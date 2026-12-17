@@ -353,7 +353,7 @@ class _CrystalToastPillBody extends StatelessWidget {
     final Color accent = _accentColor();
     final Color borderColor =
         (type == CrystalToastType.info || type == CrystalToastType.warning)
-            ? const Color(0x80D4AF37)
+            ? const Color(0x80D4AF5A)
             : accent.withValues(alpha: 0.65);
 
     return ClipRRect(

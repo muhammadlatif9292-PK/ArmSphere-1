@@ -4,15 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/providers/organization_session_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_modal_sheet.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/main_shell_screen.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 
 /// Organization-Issued Referee Certifications Management Screen
 ///
@@ -239,26 +241,29 @@ class _OrganizationCertificationsScreenState
         (req['fullName'] ?? req['displayName'] ?? 'Athlete').toString();
     final requestId = req['id']?.toString() ?? '';
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final approved = await CrystalModalSheet.show<bool>(
       context: context,
       title: 'APPROVE & CERTIFY REFEREE',
       subtitle: 'Issue official ${_orgName()} referee credentials to $athleteName.',
       icon: Icons.verified_user_rounded,
-      accentColor: AppTheme.emerald,
+      accentColor: tokens.semanticEmerald,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final mTokens = ArmSphereThemeTokens.of(ctx);
+          final onAccent = mTokens.isLight ? Colors.white : Colors.black;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'CERTIFICATION LEVEL',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.9,
-                  color: AppTheme.goldPrimary,
+                  color: mTokens.primaryAccent,
                 ),
               ),
               const SizedBox(height: 8),
@@ -274,16 +279,16 @@ class _OrganizationCertificationsScreenState
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: active ? Colors.black : AppTheme.textPrimary,
+                        color: active ? onAccent : mTokens.textPrimary,
                       ),
                     ),
                     selected: active,
-                    selectedColor: AppTheme.goldPrimary,
-                    backgroundColor: AppTheme.obsidianGlassCard,
+                    selectedColor: mTokens.primaryAccent,
+                    backgroundColor: mTokens.denseCardSurface,
                     side: BorderSide(
                       color: active
-                          ? AppTheme.goldPrimary
-                          : const Color(0x38FFFFFF),
+                          ? mTokens.primaryAccent
+                          : mTokens.cardBorder,
                     ),
                     onSelected: (_) =>
                         setSheetState(() => selectedLevel = level),
@@ -295,17 +300,18 @@ class _OrganizationCertificationsScreenState
                 controller: notesCtrl,
                 maxLines: 2,
                 scrollPadding: const EdgeInsets.only(bottom: 140),
-                style: const TextStyle(color: AppTheme.textPure, fontSize: 13.5),
+                style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
                   labelText: 'Issuance Notes (Optional)',
                   hintText: 'e.g. Verified rules exam & regional clinic completion',
+                  tokens: mTokens,
                 ),
               ),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.emerald,
-                  foregroundColor: Colors.black,
+                  backgroundColor: mTokens.semanticEmerald,
+                  foregroundColor: onAccent,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -334,12 +340,12 @@ class _OrganizationCertificationsScreenState
                         }
                       },
                 icon: isSubmitting
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.black,
+                          color: onAccent,
                         ),
                       )
                     : const Icon(Icons.verified_rounded, size: 18),
@@ -380,14 +386,16 @@ class _OrganizationCertificationsScreenState
         (req['fullName'] ?? req['displayName'] ?? 'Athlete').toString();
     final requestId = req['id']?.toString() ?? '';
 
+    final tokens = ArmSphereThemeTokens.of(context);
     final declined = await CrystalModalSheet.show<bool>(
       context: context,
       title: 'DECLINE REQUEST',
       subtitle: 'Decline referee certification request from $athleteName.',
       icon: Icons.cancel_outlined,
-      accentColor: AppTheme.crimson,
+      accentColor: tokens.combatCrimson,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final mTokens = ArmSphereThemeTokens.of(ctx);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -396,16 +404,17 @@ class _OrganizationCertificationsScreenState
                 controller: reasonCtrl,
                 maxLines: 3,
                 scrollPadding: const EdgeInsets.only(bottom: 140),
-                style: const TextStyle(color: AppTheme.textPure, fontSize: 13.5),
+                style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
                   labelText: 'Reason / Feedback (Optional)',
                   hintText: 'Provide helpful guidance for re-application...',
+                  tokens: mTokens,
                 ),
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.crimson,
+                  backgroundColor: mTokens.combatCrimson,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
@@ -476,6 +485,7 @@ class _OrganizationCertificationsScreenState
         (athlete['displayName'] ?? athlete['fullName'] ?? 'Athlete').toString();
     final athleteId = athlete['athleteId']?.toString();
     final userId = athlete['userId']?.toString();
+    final tokens = ArmSphereThemeTokens.of(context);
 
     final granted = await CrystalModalSheet.show<bool>(
       context: context,
@@ -483,21 +493,23 @@ class _OrganizationCertificationsScreenState
       subtitle:
           'Directly certify $athleteName as an Official Referee under ${_orgName()}.',
       icon: Icons.workspace_premium_rounded,
-      accentColor: AppTheme.goldPrimary,
+      accentColor: tokens.primaryAccent,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final mTokens = ArmSphereThemeTokens.of(ctx);
+          final onAccent = mTokens.isLight ? Colors.white : Colors.black;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
+              Text(
                 'CERTIFICATION LEVEL',
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.9,
-                  color: AppTheme.goldPrimary,
+                  color: mTokens.primaryAccent,
                 ),
               ),
               const SizedBox(height: 8),
@@ -513,16 +525,16 @@ class _OrganizationCertificationsScreenState
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: active ? Colors.black : AppTheme.textPrimary,
+                        color: active ? onAccent : mTokens.textPrimary,
                       ),
                     ),
                     selected: active,
-                    selectedColor: AppTheme.goldPrimary,
-                    backgroundColor: AppTheme.obsidianGlassCard,
+                    selectedColor: mTokens.primaryAccent,
+                    backgroundColor: mTokens.denseCardSurface,
                     side: BorderSide(
                       color: active
-                          ? AppTheme.goldPrimary
-                          : const Color(0x38FFFFFF),
+                          ? mTokens.primaryAccent
+                          : mTokens.cardBorder,
                     ),
                     onSelected: (_) =>
                         setSheetState(() => selectedLevel = level),
@@ -534,17 +546,18 @@ class _OrganizationCertificationsScreenState
                 controller: notesCtrl,
                 maxLines: 2,
                 scrollPadding: const EdgeInsets.only(bottom: 140),
-                style: const TextStyle(color: AppTheme.textPure, fontSize: 13.5),
+                style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
                   labelText: 'Certification Notes (Optional)',
                   hintText: 'e.g. Appointed after regional table examination',
+                  tokens: mTokens,
                 ),
               ),
               const SizedBox(height: 20),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.goldPrimary,
-                  foregroundColor: Colors.black,
+                  backgroundColor: mTokens.primaryAccent,
+                  foregroundColor: onAccent,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -573,12 +586,12 @@ class _OrganizationCertificationsScreenState
                         }
                       },
                 icon: isSubmitting
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.black,
+                          color: onAccent,
                         ),
                       )
                     : const Icon(Icons.verified_rounded, size: 18),
@@ -618,15 +631,17 @@ class _OrganizationCertificationsScreenState
     final name = (cert['fullName'] ?? cert['displayName'] ?? 'Official').toString();
     final level = (cert['certificationLevel'] ?? 'Official').toString();
     final certId = cert['id']?.toString() ?? '';
+    final tokens = ArmSphereThemeTokens.of(context);
 
     final revoked = await CrystalModalSheet.show<bool>(
       context: context,
       title: 'REVOKE CERTIFICATION',
       subtitle: 'Revoke $level credentials issued by ${_orgName()} for $name?',
       icon: Icons.gpp_bad_outlined,
-      accentColor: AppTheme.crimson,
+      accentColor: tokens.combatCrimson,
       builder: (sheetCtx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final mTokens = ArmSphereThemeTokens.of(ctx);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -635,16 +650,17 @@ class _OrganizationCertificationsScreenState
                 controller: reasonCtrl,
                 maxLines: 3,
                 scrollPadding: const EdgeInsets.only(bottom: 140),
-                style: const TextStyle(color: AppTheme.textPure, fontSize: 13.5),
+                style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
                   labelText: 'Revocation Reason (Optional)',
                   hintText: 'State reason for revoking this official certification...',
+                  tokens: mTokens,
                 ),
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.crimson,
+                  backgroundColor: mTokens.combatCrimson,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
@@ -706,6 +722,7 @@ class _OrganizationCertificationsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final pendingCount = _requests
         .where((r) => (r['status'] ?? '').toString().toUpperCase() == 'PENDING')
         .length;
@@ -713,11 +730,14 @@ class _OrganizationCertificationsScreenState
         .where((o) => (o['status'] ?? '').toString().toUpperCase() == 'ACTIVE')
         .length;
 
-    return Scaffold(
-      backgroundColor: AppTheme.voidBackground,
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.organizationArena,
+      backdropMode: MythicBackdropMode.ambient,
+      enableEmberVignette: true,
+      safeAreaTop: false,
+      safeAreaBottom: false,
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        backgroundColor: const Color(0xD90A0D14),
+      appBar: MythicAppBar(
         leading: CrystalBackButton(
           fallbackRoute: '/organization/deck',
           onPressed: () {
@@ -730,24 +750,26 @@ class _OrganizationCertificationsScreenState
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
+            Text(
               'Referee Certifications',
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontWeight: FontWeight.w900,
                 fontSize: 17,
-                color: AppTheme.textPure,
+                color: tokens.textPure,
+                shadows: tokens.adaptiveTextShadows,
               ),
             ),
             Text(
               _orgName(),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontBody,
                 fontSize: 11.5,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -757,15 +779,15 @@ class _OrganizationCertificationsScreenState
           IconButton(
             tooltip: 'Refresh',
             onPressed: _loadAll,
-            icon: const Icon(Icons.refresh_rounded, color: AppTheme.goldPrimary),
+            icon: Icon(Icons.refresh_rounded, color: tokens.primaryAccent),
           ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: AppTheme.goldPrimary,
+          indicatorColor: tokens.primaryAccent,
           indicatorWeight: 2.5,
-          labelColor: AppTheme.goldPrimary,
-          unselectedLabelColor: AppTheme.textSecondary,
+          labelColor: tokens.primaryAccent,
+          unselectedLabelColor: tokens.textSecondary,
           labelStyle: const TextStyle(
             fontFamily: AppTheme.fontDisplay,
             fontWeight: FontWeight.w800,
@@ -784,39 +806,32 @@ class _OrganizationCertificationsScreenState
           ],
         ),
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(
-              domain: ArmSphereStageDomain.events,
-              scrimOpacity: 0.78,
-            ),
-          ),
-          TabBarView(
-            controller: _tabController,
-            children: [
-              _buildRequestsTab(),
-              _buildCertifyAthleteTab(),
-              _buildCertifiedOfficialsTab(),
-            ],
-          ),
-        ],
+      body: CrystalVaporDissolve(
+        bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildRequestsTab(tokens),
+            _buildCertifyAthleteTab(tokens),
+            _buildCertifiedOfficialsTab(tokens),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildRequestsTab() {
+  Widget _buildRequestsTab(ArmSphereThemeTokens tokens) {
     if (_loadingRequests) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+      return Center(
+        child: CircularProgressIndicator(color: tokens.primaryAccent),
       );
     }
     if (_requestsError != null) {
-      return _buildErrorState(_requestsError!, _fetchRequests);
+      return _buildErrorState(tokens, _requestsError!, _fetchRequests);
     }
     if (_requests.isEmpty) {
       return _buildEmptyState(
+        tokens,
         icon: Icons.inbox_outlined,
         title: 'No Referee Requests Yet',
         subtitle:
@@ -824,11 +839,17 @@ class _OrganizationCertificationsScreenState
       );
     }
 
+    final onAccent = tokens.isLight ? Colors.white : Colors.black;
     return RefreshIndicator(
-      color: AppTheme.goldPrimary,
+      color: tokens.primaryAccent,
       onRefresh: _fetchRequests,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          MediaQuery.paddingOf(context).bottom + 40,
+        ),
         itemCount: _requests.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
@@ -854,13 +875,14 @@ class _OrganizationCertificationsScreenState
                   children: [
                     CircleAvatar(
                       radius: 20,
-                      backgroundColor: AppTheme.goldPrimary.withValues(alpha: 0.16),
+                      backgroundColor:
+                          tokens.primaryAccent.withValues(alpha: 0.16),
                       child: Text(
                         name.isNotEmpty ? name[0].toUpperCase() : 'R',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.w900,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                         ),
                       ),
                     ),
@@ -873,11 +895,11 @@ class _OrganizationCertificationsScreenState
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w800,
                               fontSize: 15,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -887,15 +909,15 @@ class _OrganizationCertificationsScreenState
                                 : 'Registered Athlete • ELO $elo',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    _buildStatusPill(status),
+                    _buildStatusPill(tokens, status),
                   ],
                 ),
                 if (experience.isNotEmpty) ...[
@@ -904,16 +926,18 @@ class _OrganizationCertificationsScreenState
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: const Color(0x33000000),
+                      color: tokens.recessedSurface,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0x22FFFFFF)),
+                      border: Border.all(
+                        color: tokens.cardBorder.withValues(alpha: 0.7),
+                      ),
                     ),
                     child: Text(
                       experience,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         height: 1.4,
-                        color: AppTheme.textPrimary,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
@@ -921,9 +945,9 @@ class _OrganizationCertificationsScreenState
                 const SizedBox(height: 10),
                 Text(
                   'Submitted $createdStr',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: AppTheme.textMuted,
+                    color: tokens.textMuted,
                   ),
                 ),
                 if (isPending) ...[
@@ -933,9 +957,10 @@ class _OrganizationCertificationsScreenState
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.crimson,
+                            foregroundColor: tokens.combatCrimson,
                             side: BorderSide(
-                              color: AppTheme.crimson.withValues(alpha: 0.55),
+                              color:
+                                  tokens.combatCrimson.withValues(alpha: 0.55),
                             ),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(
@@ -959,8 +984,8 @@ class _OrganizationCertificationsScreenState
                         flex: 2,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.emerald,
-                            foregroundColor: Colors.black,
+                            backgroundColor: tokens.semanticEmerald,
+                            foregroundColor: onAccent,
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -989,7 +1014,8 @@ class _OrganizationCertificationsScreenState
     );
   }
 
-  Widget _buildCertifyAthleteTab() {
+  Widget _buildCertifyAthleteTab(ArmSphereThemeTokens tokens) {
+    final onAccent = tokens.isLight ? Colors.white : Colors.black;
     return Column(
       children: [
         Padding(
@@ -999,18 +1025,18 @@ class _OrganizationCertificationsScreenState
             onChanged: _onSearchChanged,
             scrollPadding: const EdgeInsets.only(bottom: 140),
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: const TextStyle(color: AppTheme.textPure, fontSize: 14),
+            style: TextStyle(color: tokens.textPure, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Search registered athletes by name or city...',
-              hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 13),
-              prefixIcon: const Icon(
+              hintStyle: TextStyle(color: tokens.textMuted, fontSize: 13),
+              prefixIcon: Icon(
                 Icons.search_rounded,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
               ),
               suffixIcon: _searchCtrl.text.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear_rounded, size: 18),
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                       onPressed: () {
                         _searchCtrl.clear();
                         _fetchAthletes('');
@@ -1018,19 +1044,19 @@ class _OrganizationCertificationsScreenState
                     )
                   : null,
               filled: true,
-              fillColor: const Color(0x990D121D),
+              fillColor: tokens.recessedSurface,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                borderSide: BorderSide(color: tokens.cardBorder),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: Color(0x38FFFFFF)),
+                borderSide: BorderSide(color: tokens.cardBorder),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(
-                  color: AppTheme.goldPrimary,
+                borderSide: BorderSide(
+                  color: tokens.primaryAccent,
                   width: 1.4,
                 ),
               ),
@@ -1039,14 +1065,20 @@ class _OrganizationCertificationsScreenState
         ),
         Expanded(
           child: _loadingAthletes
-              ? const Center(
-                  child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+              ? Center(
+                  child: CircularProgressIndicator(
+                    color: tokens.primaryAccent,
+                  ),
                 )
               : _athletesError != null
                   ? _buildErrorState(
-                      _athletesError!, () => _fetchAthletes(_searchCtrl.text))
+                      tokens,
+                      _athletesError!,
+                      () => _fetchAthletes(_searchCtrl.text),
+                    )
                   : _athletes.isEmpty
                       ? _buildEmptyState(
+                          tokens,
                           icon: Icons.person_search_rounded,
                           title: 'No Registered Athletes Found',
                           subtitle: _searchCtrl.text.trim().isEmpty
@@ -1054,10 +1086,15 @@ class _OrganizationCertificationsScreenState
                               : 'No athletes matched "${_searchCtrl.text.trim()}". Try another name or city.',
                         )
                       : RefreshIndicator(
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           onRefresh: () => _fetchAthletes(_searchCtrl.text),
                           child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 48),
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              4,
+                              16,
+                              MediaQuery.paddingOf(context).bottom + 40,
+                            ),
                             itemCount: _athletes.length,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 10),
@@ -1089,16 +1126,16 @@ class _OrganizationCertificationsScreenState
                                       children: [
                                         CircleAvatar(
                                           radius: 20,
-                                          backgroundColor: AppTheme.goldPrimary
+                                          backgroundColor: tokens.primaryAccent
                                               .withValues(alpha: 0.16),
                                           child: Text(
                                             name.isNotEmpty
                                                 ? name[0].toUpperCase()
                                                 : 'A',
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontWeight: FontWeight.w900,
-                                              color: AppTheme.goldPrimary,
+                                              color: tokens.primaryAccent,
                                             ),
                                           ),
                                         ),
@@ -1112,12 +1149,12 @@ class _OrganizationCertificationsScreenState
                                                 name,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontFamily:
                                                       AppTheme.fontDisplay,
                                                   fontWeight: FontWeight.w800,
                                                   fontSize: 15,
-                                                  color: AppTheme.textPure,
+                                                  color: tokens.textPure,
                                                 ),
                                               ),
                                               const SizedBox(height: 2),
@@ -1130,9 +1167,9 @@ class _OrganizationCertificationsScreenState
                                                 ].join(' • '),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 12,
-                                                  color: AppTheme.textSecondary,
+                                                  color: tokens.textSecondary,
                                                 ),
                                               ),
                                             ],
@@ -1149,23 +1186,21 @@ class _OrganizationCertificationsScreenState
                                           vertical: 9,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AppTheme.emerald
-                                              .withValues(alpha: 0.12),
+                                          color: tokens.jadeBadgeSurface,
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           border: Border.all(
-                                            color: AppTheme.emerald
-                                                .withValues(alpha: 0.4),
+                                            color: tokens.jadeBadgeBorder,
                                           ),
                                         ),
                                         child: Row(
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.verified_rounded,
                                               size: 16,
-                                              color: AppTheme.emerald,
+                                              color: tokens.semanticEmerald,
                                             ),
                                             const SizedBox(width: 6),
                                             Flexible(
@@ -1173,12 +1208,12 @@ class _OrganizationCertificationsScreenState
                                                 'Certified Official${activeLevel != null && activeLevel.isNotEmpty ? ' • $activeLevel' : ''}',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontFamily:
                                                       AppTheme.fontDisplay,
                                                   fontWeight: FontWeight.w800,
                                                   fontSize: 12,
-                                                  color: AppTheme.emerald,
+                                                  color: tokens.semanticEmerald,
                                                 ),
                                               ),
                                             ),
@@ -1191,8 +1226,8 @@ class _OrganizationCertificationsScreenState
                                         child: FilledButton.icon(
                                           style: FilledButton.styleFrom(
                                             backgroundColor:
-                                                AppTheme.goldPrimary,
-                                            foregroundColor: Colors.black,
+                                                tokens.primaryAccent,
+                                            foregroundColor: onAccent,
                                             padding: const EdgeInsets.symmetric(
                                               vertical: 11,
                                             ),
@@ -1229,17 +1264,18 @@ class _OrganizationCertificationsScreenState
     );
   }
 
-  Widget _buildCertifiedOfficialsTab() {
+  Widget _buildCertifiedOfficialsTab(ArmSphereThemeTokens tokens) {
     if (_loadingOfficials) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+      return Center(
+        child: CircularProgressIndicator(color: tokens.primaryAccent),
       );
     }
     if (_officialsError != null) {
-      return _buildErrorState(_officialsError!, _fetchOfficials);
+      return _buildErrorState(tokens, _officialsError!, _fetchOfficials);
     }
     if (_officials.isEmpty) {
       return _buildEmptyState(
+        tokens,
         icon: Icons.verified_user_outlined,
         title: 'No Certified Officials Yet',
         subtitle:
@@ -1248,10 +1284,15 @@ class _OrganizationCertificationsScreenState
     }
 
     return RefreshIndicator(
-      color: AppTheme.goldPrimary,
+      color: tokens.primaryAccent,
       onRefresh: _fetchOfficials,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          MediaQuery.paddingOf(context).bottom + 40,
+        ),
         itemCount: _officials.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
@@ -1272,6 +1313,8 @@ class _OrganizationCertificationsScreenState
             cert['city']?.toString(),
             cert['province']?.toString(),
           ]);
+          final statusColor =
+              isActive ? tokens.semanticEmerald : tokens.combatCrimson;
 
           return ElevatedActionCard(
             padding: const EdgeInsets.all(16),
@@ -1285,18 +1328,16 @@ class _OrganizationCertificationsScreenState
                       height: 40,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: (isActive ? AppTheme.emerald : AppTheme.crimson)
-                            .withValues(alpha: 0.14),
+                        color: statusColor.withValues(alpha: 0.14),
                         border: Border.all(
-                          color: (isActive ? AppTheme.emerald : AppTheme.crimson)
-                              .withValues(alpha: 0.45),
+                          color: statusColor.withValues(alpha: 0.45),
                         ),
                       ),
                       child: Icon(
                         isActive
                             ? Icons.verified_user_rounded
                             : Icons.gpp_bad_outlined,
-                        color: isActive ? AppTheme.emerald : AppTheme.crimson,
+                        color: statusColor,
                         size: 20,
                       ),
                     ),
@@ -1309,11 +1350,11 @@ class _OrganizationCertificationsScreenState
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w800,
                               fontSize: 15,
-                              color: AppTheme.textPure,
+                              color: tokens.textPure,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -1321,26 +1362,26 @@ class _OrganizationCertificationsScreenState
                             level,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w700,
                               fontSize: 12.5,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    _buildStatusPill(status),
+                    _buildStatusPill(tokens, status),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Text(
                   'Issued by: $issuer',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1349,9 +1390,9 @@ class _OrganizationCertificationsScreenState
                     'Issued $issuedDate',
                     if (city.isNotEmpty) city,
                   ].join(' • '),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
                 if (isActive) ...[
@@ -1360,9 +1401,9 @@ class _OrganizationCertificationsScreenState
                     alignment: Alignment.centerRight,
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppTheme.crimson,
+                        foregroundColor: tokens.combatCrimson,
                         side: BorderSide(
-                          color: AppTheme.crimson.withValues(alpha: 0.5),
+                          color: tokens.combatCrimson.withValues(alpha: 0.5),
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -1393,19 +1434,19 @@ class _OrganizationCertificationsScreenState
     );
   }
 
-  Widget _buildStatusPill(String status) {
-    Color color;
+  Widget _buildStatusPill(ArmSphereThemeTokens tokens, String status) {
+    final Color color;
     switch (status) {
       case 'ACTIVE':
       case 'APPROVED':
-        color = AppTheme.emerald;
+        color = tokens.semanticEmerald;
         break;
       case 'REJECTED':
       case 'REVOKED':
-        color = AppTheme.crimson;
+        color = tokens.combatCrimson;
         break;
       default:
-        color = AppTheme.goldPrimary;
+        color = tokens.primaryAccent;
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1427,7 +1468,8 @@ class _OrganizationCertificationsScreenState
     );
   }
 
-  Widget _buildEmptyState({
+  Widget _buildEmptyState(
+    ArmSphereThemeTokens tokens, {
     required IconData icon,
     required String title,
     required String subtitle,
@@ -1440,26 +1482,26 @@ class _OrganizationCertificationsScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 42, color: AppTheme.goldPrimary),
+              Icon(icon, size: 42, color: tokens.primaryAccent),
               const SizedBox(height: 12),
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
                   fontSize: 16,
                   fontWeight: FontWeight.w800,
-                  color: AppTheme.textPure,
+                  color: tokens.textPure,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                 ),
               ),
             ],
@@ -1469,7 +1511,12 @@ class _OrganizationCertificationsScreenState
     );
   }
 
-  Widget _buildErrorState(String message, Future<void> Function() onRetry) {
+  Widget _buildErrorState(
+    ArmSphereThemeTokens tokens,
+    String message,
+    Future<void> Function() onRetry,
+  ) {
+    final onAccent = tokens.isLight ? Colors.white : Colors.black;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -1478,22 +1525,25 @@ class _OrganizationCertificationsScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline_rounded,
-                  size: 38, color: AppTheme.crimson),
+              Icon(
+                Icons.error_outline_rounded,
+                size: 38,
+                color: tokens.combatCrimson,
+              ),
               const SizedBox(height: 10),
               Text(
                 message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
-                  color: AppTheme.textPrimary,
+                  color: tokens.textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.goldPrimary,
-                  foregroundColor: Colors.black,
+                  backgroundColor: tokens.primaryAccent,
+                  foregroundColor: onAccent,
                 ),
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh_rounded, size: 16),

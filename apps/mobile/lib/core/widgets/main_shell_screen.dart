@@ -18,6 +18,13 @@ const double kFloatingDockBottomMargin = 12.0;
 const double kFloatingDockTotalHeight =
     kFloatingDockHeight + kFloatingDockBottomMargin;
 
+/// Compact global AppBar toolbar height (`~10dp` tighter than `56dp`) while
+/// remaining strictly inside `SafeArea(top: true)` below the system status bar.
+const double kCompactToolbarHeight = 46.0;
+
+/// Compact dual-line AppBar toolbar height when a concise subtitle is shown.
+const double kCompactDualLineToolbarHeight = 52.0;
+
 /// App-level route observer so root screens inside [MainShellScreen] (such as
 /// [CommunityFeedScreen]) reliably tear down media via [RouteAware] when
 /// child routes or modals are pushed over them.

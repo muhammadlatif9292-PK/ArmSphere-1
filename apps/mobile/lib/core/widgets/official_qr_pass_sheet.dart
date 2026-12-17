@@ -650,18 +650,10 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
               ),
               const SizedBox(height: 10),
 
-              // Verification Tier Row & Amber Sanctioned Verification Banner
-              AthleteVerificationBadge(
-                info: badge,
-                onTap: badge.isTier2Sanctioned
-                    ? null
-                    : () {
-                        Navigator.of(context).pop();
-                        context.push('/verification');
-                      },
-              ),
-              if (!badge.isTier2Sanctioned) ...[
-                const SizedBox(height: 10),
+              // Single unified Verification CTA when unverified, or Sanctioned Tier badge when cleared
+              if (badge.isTier2Sanctioned)
+                AthleteVerificationBadge(info: badge)
+              else
                 InkWell(
                   key: const ValueKey<String>('qr_pass_verification_banner'),
                   onTap: () {
@@ -673,7 +665,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 9,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       color: tokens.semanticAmber.withValues(alpha: 0.12),
@@ -692,7 +684,9 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Complete Verification →',
+                            '${badge.label} • Complete Verification →',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 11.5,
@@ -710,8 +704,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                     ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
 
               // High-Contrast Pure White QR Plate inside Obsidian-Steel & Champagne-Gold Foil Frame
               Center(
@@ -843,7 +836,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                             credential.activeDivisionLabel != null
                                 ? '${credential.activeDivisionLabel}'
                                     '${credential.guestCount > 0 ? ' • +${credential.guestCount} Guest${credential.guestCount == 1 ? '' : 's'}' : ''}'
-                                : 'Present at venue gate, official weigh-in, and assigned match table.',
+                                : 'Show at gate, weigh-in & table.',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

@@ -1055,7 +1055,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                         color: Colors.transparent,
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
-                                          color: isWin ? const Color(0x80D4AF37) : const Color(0x80E23B3B),
+                                          color: isWin ? const Color(0x80D4AF5A) : const Color(0x80E23B3B),
                                           width: 1.0,
                                         ),
                                       ),

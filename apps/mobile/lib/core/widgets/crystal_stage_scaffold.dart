@@ -86,10 +86,10 @@ class CrystalStageBackdrop extends ConsumerWidget {
       ArmSphereStageDomain.arena ||
       ArmSphereStageDomain.venues ||
       ArmSphereStageDomain.teams ||
-      ArmSphereStageDomain.referee ||
-      ArmSphereStageDomain.governance ||
       ArmSphereStageDomain.authWalkout =>
         ArmSphereVisualSlot.arenaBackdrop,
+      ArmSphereStageDomain.referee => ArmSphereVisualSlot.refereeTable,
+      ArmSphereStageDomain.governance => ArmSphereVisualSlot.adminCommand,
       ArmSphereStageDomain.discover => ArmSphereVisualSlot.landmarkIslamabad,
       ArmSphereStageDomain.community => ArmSphereVisualSlot.landmarkLahore,
       ArmSphereStageDomain.events ||
@@ -129,7 +129,17 @@ class CrystalStageBackdrop extends ConsumerWidget {
                       fallbackAsset: preset.primaryAsset,
                       excludeFromSemantics: true,
                     )
-                  else ...[
+                  else if (tokens.isForgedMythic && domainVisualSlot != null)
+                    MythicAssetImage(
+                      visualSlot: domainVisualSlot,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      width: double.infinity,
+                      height: double.infinity,
+                      enableEmberAccent: true,
+                      excludeFromSemantics: true,
+                    )
+                  else
                     ArmSphereImage(
                       assetPath: ArmSphereAssets.resolveSemanticAsset(
                         preset.primaryAsset,
@@ -140,17 +150,6 @@ class CrystalStageBackdrop extends ConsumerWidget {
                       height: double.infinity,
                       excludeFromSemantics: true,
                     ),
-                    if (tokens.isForgedMythic && domainVisualSlot != null)
-                      MythicAssetImage(
-                        visualSlot: domainVisualSlot,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        width: double.infinity,
-                        height: double.infinity,
-                        enableEmberAccent: true,
-                        excludeFromSemantics: true,
-                      ),
-                  ],
 
                   // 3. Edge-Only Showcase Backdrop Scrim (MYTH-VISUAL-RESCUE)
                   //    Protects status bar (0%–14%) & bottom dock (82%–100%)
@@ -339,7 +338,7 @@ class _VisualCustomizationStudioSheet extends ConsumerWidget {
                     color: Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: const Color(0x73D4AF37),
+                      color: const Color(0x73D4AF5A),
                       width: 1.0,
                     ),
                   ),
@@ -616,7 +615,7 @@ class _VisualCustomizationStudioSheet extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isAuto
-                                ? const Color(0x73D4AF37)
+                                ? const Color(0x73D4AF5A)
                                 : const Color(0x38FFFFFF),
                             width: isAuto ? 1.5 : 1.0,
                           ),
@@ -733,7 +732,7 @@ class _PresetThumbnailTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isSelected
-                ? const Color(0x73D4AF37)
+                ? const Color(0x73D4AF5A)
                 : const Color(0x38FFFFFF),
             width: isSelected ? 1.5 : 1.0,
           ),

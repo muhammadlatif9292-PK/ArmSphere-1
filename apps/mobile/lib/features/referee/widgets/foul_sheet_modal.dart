@@ -1,4 +1,4 @@
-import 'dart:ui';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
@@ -57,12 +57,14 @@ class FoulSheetModal extends StatefulWidget {
     String? initialCorner,
     required void Function(Map<String, dynamic> foulData) onFoulConfirmed,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     HapticFeedback.mediumImpact();
     return showModalBottomSheet(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: tokens.scrimBase.withValues(alpha: 0.78),
       builder: (context) => FoulSheetModal(
         athleteAName: athleteAName,
         athleteBName: athleteBName,
@@ -189,30 +191,29 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isAthleteASelected = _selectedAthlete == widget.athleteAName;
+    final crimson = tokens.combatCrimson;
+    final steelBlue = tokens.combatSteelBlue;
 
     return DraggableScrollableSheet(
       initialChildSize: 0.75,
       minChildSize: 0.50,
       maxChildSize: 0.92,
       builder: (context, scrollController) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xC2070A11),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                border: Border.all(color: AppTheme.borderSubtle, width: 1.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.8),
-                    blurRadius: 24,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
+        return Container(
+          decoration: BoxDecoration(
+            color: tokens.modalSurface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            border: Border.all(color: tokens.cardBorder, width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: tokens.scrimBase.withValues(alpha: tokens.isLight ? 0.22 : 0.78),
+                blurRadius: 24,
+                offset: const Offset(0, -4),
               ),
+            ],
+          ),
           child: Column(
             children: [
               // ── Knurled Steel Grip Handle (Material 1) ──────────────────────
@@ -221,7 +222,7 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                 width: 38,
                 height: 4.5,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF64748B),
+                  color: tokens.textMuted.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(2.5),
                 ),
               ),
@@ -237,12 +238,12 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                         Container(
                           width: 8,
                           height: 8,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFFEF4444),
+                            color: crimson,
                             boxShadow: [
                               BoxShadow(
-                                color: Color(0x88EF4444),
+                                color: crimson.withValues(alpha: 0.5),
                                 blurRadius: 6,
                                 spreadRadius: 1,
                               ),
@@ -250,14 +251,14 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        const Text(
+                        Text(
                           'OFFICIAL TABLE FOUL CALL',
                           style: TextStyle(
                             fontFamily: 'Space Grotesk',
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.8,
-                            color: AppTheme.textPrimary,
+                            color: tokens.textPure,
                           ),
                         ),
                       ],
@@ -265,18 +266,18 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                       decoration: BoxDecoration(
-                        color: AppTheme.elevatedSurface,
+                        color: tokens.recessedSurface,
                         borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                        border: Border.all(color: AppTheme.borderSubtle, width: 0.8),
+                        border: Border.all(color: tokens.cardBorder, width: 0.9),
                       ),
                       child: Text(
                         'ROUND ${widget.currentRound}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Space Grotesk',
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                          color: AppTheme.goldPrimary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: tokens.primaryAccent,
                         ),
                       ),
                     ),
@@ -284,7 +285,7 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                 ),
               ),
 
-              const Divider(color: AppTheme.borderSubtle, height: 12),
+              Divider(color: tokens.cardBorder, height: 12),
 
               // ── Corner Selection (48dp Touch Targets) ──────────────────────
               Padding(
@@ -303,13 +304,11 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: isAthleteASelected
-                                ? const Color(0xFFEF4444).withValues(alpha: 0.2)
-                                : AppTheme.cardSurface,
+                                ? crimson.withValues(alpha: 0.18)
+                                : tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                             border: Border.all(
-                              color: isAthleteASelected
-                                  ? const Color(0xFFEF4444)
-                                  : AppTheme.borderSubtle,
+                              color: isAthleteASelected ? crimson : tokens.cardBorder,
                               width: isAthleteASelected ? 1.5 : 1.0,
                             ),
                           ),
@@ -319,9 +318,9 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                               Container(
                                 width: 10,
                                 height: 10,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: Color(0xFFEF4444),
+                                  color: crimson,
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -330,13 +329,13 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'RED CORNER',
                                       style: TextStyle(
                                         fontFamily: 'Space Grotesk',
                                         fontSize: 8.5,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFFEF4444),
+                                        color: crimson,
                                       ),
                                     ),
                                     Text(
@@ -350,8 +349,8 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                             ? FontWeight.w800
                                             : FontWeight.w600,
                                         color: isAthleteASelected
-                                            ? AppTheme.textPrimary
-                                            : AppTheme.textMuted,
+                                            ? tokens.textPrimary
+                                            : tokens.textMuted,
                                       ),
                                     ),
                                   ],
@@ -375,13 +374,11 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
                             color: !isAthleteASelected
-                                ? const Color(0xFF38BDF8).withValues(alpha: 0.2)
-                                : AppTheme.cardSurface,
+                                ? steelBlue.withValues(alpha: 0.18)
+                                : tokens.recessedSurface,
                             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                             border: Border.all(
-                              color: !isAthleteASelected
-                                  ? const Color(0xFF38BDF8)
-                                  : AppTheme.borderSubtle,
+                              color: !isAthleteASelected ? steelBlue : tokens.cardBorder,
                               width: !isAthleteASelected ? 1.5 : 1.0,
                             ),
                           ),
@@ -391,9 +388,9 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                               Container(
                                 width: 10,
                                 height: 10,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  color: Color(0xFF38BDF8),
+                                  color: steelBlue,
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -402,13 +399,13 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
+                                    Text(
                                       'BLUE CORNER',
                                       style: TextStyle(
                                         fontFamily: 'Space Grotesk',
                                         fontSize: 8.5,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFF38BDF8),
+                                        color: steelBlue,
                                       ),
                                     ),
                                     Text(
@@ -422,8 +419,8 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                             ? FontWeight.w800
                                             : FontWeight.w600,
                                         color: !isAthleteASelected
-                                            ? AppTheme.textPrimary
-                                            : AppTheme.textMuted,
+                                            ? tokens.textPrimary
+                                            : tokens.textMuted,
                                       ),
                                     ),
                                   ],
@@ -443,15 +440,15 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                 height: 42,
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppTheme.cardSurface,
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                  border: Border.all(color: AppTheme.borderSubtle, width: 0.8),
+                  border: Border.all(color: tokens.cardBorder, width: 0.9),
                 ),
                 child: Row(
                   children: [
-                    _buildCategoryTab('ELBOW', 'ELBOW FOULS'),
-                    _buildCategoryTab('TECHNICAL', 'SLIP & POSITION'),
-                    _buildCategoryTab('CONDUCT', 'CONDUCT'),
+                    _buildCategoryTab('ELBOW', 'ELBOW FOULS', tokens),
+                    _buildCategoryTab('TECHNICAL', 'SLIP & POSITION', tokens),
+                    _buildCategoryTab('CONDUCT', 'CONDUCT', tokens),
                   ],
                 ),
               ),
@@ -477,13 +474,11 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0xFFEF4444).withValues(alpha: 0.15)
-                              : AppTheme.cardSurface,
+                              ? crimson.withValues(alpha: 0.14)
+                              : tokens.recessedSurface,
                           borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                           border: Border.all(
-                            color: isSelected
-                                ? const Color(0xFFEF4444)
-                                : AppTheme.borderSubtle,
+                            color: isSelected ? crimson : tokens.cardBorder,
                             width: isSelected ? 1.4 : 1.0,
                           ),
                         ),
@@ -495,9 +490,7 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                   ? Icons.radio_button_checked
                                   : Icons.radio_button_off,
                               size: 18,
-                              color: isSelected
-                                  ? const Color(0xFFEF4444)
-                                  : AppTheme.textMuted,
+                              color: isSelected ? crimson : tokens.textMuted,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
@@ -517,8 +510,8 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                                 ? FontWeight.w800
                                                 : FontWeight.w600,
                                             color: isSelected
-                                                ? AppTheme.textPrimary
-                                                : AppTheme.textSecondary,
+                                                ? tokens.textPrimary
+                                                : tokens.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -527,17 +520,16 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                           padding: const EdgeInsets.symmetric(
                                               horizontal: 6, vertical: 2),
                                           decoration: BoxDecoration(
-                                            color: const Color(0xFFEF4444)
-                                                .withValues(alpha: 0.25),
+                                            color: crimson.withValues(alpha: 0.22),
                                             borderRadius: BorderRadius.circular(3),
                                           ),
-                                          child: const Text(
+                                          child: Text(
                                             'DQ WARNING',
                                             style: TextStyle(
                                               fontFamily: 'Space Grotesk',
                                               fontSize: 8.5,
                                               fontWeight: FontWeight.bold,
-                                              color: Color(0xFFEF4444),
+                                              color: crimson,
                                             ),
                                           ),
                                         ),
@@ -546,10 +538,10 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                                   const SizedBox(height: 3),
                                   Text(
                                     rule.description,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 11,
-                                      color: AppTheme.textMuted,
+                                      color: tokens.textMuted,
                                       height: 1.3,
                                     ),
                                   ),
@@ -566,14 +558,19 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
 
               // ── Action Footer: 52dp Confirm Button ──────────────────────────
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  12,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 14,
+                ),
                 child: SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
                     onPressed: _selectedRule == null ? null : _confirmFoul,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFEF4444),
+                      backgroundColor: crimson,
                       foregroundColor: Colors.white,
                       elevation: 4,
                       shape: RoundedRectangleBorder(
@@ -585,15 +582,17 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
                       children: [
                         const Icon(Icons.gavel, size: 18, color: Colors.white),
                         const SizedBox(width: 8),
-                        Text(
-                          'LOG FOUL: ${_selectedRule?.title ?? 'SELECT FOUL'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Space Grotesk',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
+                        Flexible(
+                          child: Text(
+                            'LOG FOUL: ${_selectedRule?.title ?? 'SELECT FOUL'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],
@@ -603,14 +602,16 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
               ),
             ],
           ),
-        ),
-          ),
         );
       },
     );
   }
 
-  Widget _buildCategoryTab(String catKey, String label) {
+  Widget _buildCategoryTab(
+    String catKey,
+    String label,
+    ArmSphereThemeTokens tokens,
+  ) {
     final isSelected = _selectedCategory == catKey;
     return Expanded(
       child: GestureDetector(
@@ -618,15 +619,19 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
           HapticFeedback.selectionClick();
           setState(() {
             _selectedCategory = catKey;
-            _selectedRule = _currentGroupRules.isNotEmpty ? _currentGroupRules.first : null;
+            _selectedRule =
+                _currentGroupRules.isNotEmpty ? _currentGroupRules.first : null;
           });
         },
         child: Container(
           decoration: BoxDecoration(
-            color: isSelected ? AppTheme.elevatedSurface : Colors.transparent,
+            color: isSelected ? tokens.cardSurface : Colors.transparent,
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             border: isSelected
-                ? Border.all(color: AppTheme.goldPrimary.withValues(alpha: 0.5), width: 1.0)
+                ? Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.55),
+                    width: 1.0,
+                  )
                 : null,
           ),
           alignment: Alignment.center,
@@ -637,7 +642,7 @@ class _FoulSheetModalState extends State<FoulSheetModal> {
               fontFamily: 'Space Grotesk',
               fontSize: 10,
               fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-              color: isSelected ? AppTheme.goldPrimary : AppTheme.textMuted,
+              color: isSelected ? tokens.primaryAccent : tokens.textMuted,
               letterSpacing: 0.4,
             ),
           ),

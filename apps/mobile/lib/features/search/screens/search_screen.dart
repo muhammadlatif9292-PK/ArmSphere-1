@@ -188,7 +188,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                               shape: BoxShape.circle,
                               color: Colors.transparent,
                               border: Border.all(
-                                color: const Color(0x73D4AF37),
+                                color: const Color(0x73D4AF5A),
                                 width: 1.0,
                               ),
                             ),
@@ -260,7 +260,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                                 foregroundColor: AppTheme.goldPrimary,
                                 elevation: 0,
                                 shadowColor: Colors.transparent,
-                                side: const BorderSide(color: Color(0x73D4AF37), width: 1.0),
+                                side: const BorderSide(color: Color(0x73D4AF5A), width: 1.0),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
                                 ),

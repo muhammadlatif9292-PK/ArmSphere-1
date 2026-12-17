@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
@@ -59,53 +60,55 @@ class _ChampionshipsListScreenState
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final championshipsAsync = ref.watch(championshipProvider);
-    final topShowcaseInset =
-        MediaQuery.paddingOf(context).top + kToolbarHeight + 84.0;
-    final bottomInset =
-        MainShellScope.bottomClearance(context, additionalPadding: 44);
+    const double topShowcaseInset = 64.0;
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double bottomInset = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 24.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: const MythicAppBar(
         title: 'Championship Titles',
         subtitle: 'Sanctioned Federation Belts & Divisions',
         leading: CrystalBackButton(),
         actions: [CrystalHomeButton()],
       ),
-      body: RefreshIndicator(
-        color: tokens.primaryAccent,
-        backgroundColor: tokens.modalSurface,
-        onRefresh: () async => ref.invalidate(championshipProvider),
-        child: championshipsAsync.when(
-          loading: () => ListView.separated(
-            padding: EdgeInsets.fromLTRB(
-              AppTheme.space16,
-              topShowcaseInset,
-              AppTheme.space16,
-              bottomInset,
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: RefreshIndicator(
+          color: tokens.primaryAccent,
+          backgroundColor: tokens.modalSurface,
+          onRefresh: () async => ref.invalidate(championshipProvider),
+          child: championshipsAsync.when(
+            loading: () => ListView.separated(
+              padding: EdgeInsets.fromLTRB(
+                AppTheme.space16,
+                topShowcaseInset,
+                AppTheme.space16,
+                bottomInset,
+              ),
+              itemCount: 4,
+              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
+              itemBuilder: (_, __) => const SkeletonPlaceholder(
+                height: 100,
+                borderRadius: AppTheme.radiusMedium,
+              ),
             ),
-            itemCount: 4,
-            separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
-            itemBuilder: (_, __) => const SkeletonPlaceholder(
-              height: 100,
-              borderRadius: AppTheme.radiusMedium,
-            ),
-          ),
-          error: (e, _) => Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.paddingOf(context).top + kToolbarHeight,
-            ),
-            child: AppErrorView(
+            error: (e, _) => AppErrorView(
               error: e,
               title: 'Could not load championship titles',
               onRetry: () => ref.invalidate(championshipProvider),
               onSecondaryAction: () => context.go('/'),
               secondaryActionLabel: 'Return to Home',
             ),
-          ),
-          data: (allChampionships) {
+            data: (allChampionships) {
             final championships =
                 allChampionships.where(_matchesDivision).toList();
 
@@ -284,6 +287,7 @@ class _ChampionshipsListScreenState
           },
         ),
       ),
+      ),
     );
   }
 }
@@ -327,35 +331,42 @@ class ChampionshipDetailScreen extends ConsumerWidget {
         authState.userProfile?['athleteId']?.toString() ??
         '';
 
-    final topShowcaseInset =
-        MediaQuery.paddingOf(context).top + kToolbarHeight + 84.0;
-    final bottomInset =
-        MainShellScope.bottomClearance(context, additionalPadding: 44);
+    const double topShowcaseInset = 64.0;
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double bottomInset = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 24.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
+      safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: const MythicAppBar(
         title: 'Title Lineage Ledger',
         subtitle: 'Belt Defense History & Contender Queue',
         leading: CrystalBackButton(),
         actions: [CrystalHomeButton()],
       ),
-      body: RefreshIndicator(
-        color: tokens.primaryAccent,
-        backgroundColor: tokens.modalSurface,
-        onRefresh: () async {
-          ref.invalidate(beltLineageProvider(championshipId));
-          ref.invalidate(championshipChallengesProvider);
-        },
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppTheme.space16,
-            topShowcaseInset,
-            AppTheme.space16,
-            bottomInset,
-          ),
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: RefreshIndicator(
+          color: tokens.primaryAccent,
+          backgroundColor: tokens.modalSurface,
+          onRefresh: () async {
+            ref.invalidate(beltLineageProvider(championshipId));
+            ref.invalidate(championshipChallengesProvider);
+          },
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              topShowcaseInset,
+              AppTheme.space16,
+              bottomInset,
+            ),
           children: [
             // 1. Title Belt Dossier Card
             ForgedSurfaceCard(
@@ -875,6 +886,7 @@ class ChampionshipDetailScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

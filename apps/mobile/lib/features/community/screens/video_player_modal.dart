@@ -1270,7 +1270,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                       onPressed: _retryPlayback,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.goldPrimary,
-                        side: const BorderSide(color: Color(0x80D4AF37)),
+                        side: const BorderSide(color: Color(0x80D4AF5A)),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 6,
@@ -1364,7 +1364,7 @@ class _InlineCombatVideoPlayerState extends State<InlineCombatVideoPlayer> {
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0x66D4AF37)),
+                      border: Border.all(color: const Color(0x66D4AF5A)),
                     ),
                     child: const Icon(
                       Icons.close_rounded,
@@ -1969,7 +1969,7 @@ class _VideoPlayerModalState extends State<VideoPlayerModal> {
                                         onPressed: () => _copyShareLink(context),
                                         style: OutlinedButton.styleFrom(
                                           foregroundColor: AppTheme.goldLight,
-                                          side: const BorderSide(color: Color(0x73D4AF37)),
+                                          side: const BorderSide(color: Color(0x73D4AF5A)),
                                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                           shape: RoundedRectangleBorder(
                                             borderRadius: BorderRadius.circular(8),

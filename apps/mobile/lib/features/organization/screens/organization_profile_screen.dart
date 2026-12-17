@@ -13,8 +13,10 @@ import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -66,11 +68,19 @@ class _OrganizationsDirectoryScreenState
     final bool isSystemAdmin =
         activeRole == 'SYSTEM_ADMIN' || activeRole == 'SUPER_ADMIN';
 
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: MythicAppBar(
         title: 'Organizations',
         subtitle: 'Sanctioned Federations & Leagues',
@@ -91,9 +101,11 @@ class _OrganizationsDirectoryScreenState
           const SizedBox(width: 8),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
-        children: [
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, listBottomPadding),
+          children: [
           // Read-Only Federation Directory Banner
           ForgedSurfaceCard(
             borderColor: tokens.primaryAccent.withValues(alpha: 0.35),
@@ -329,7 +341,8 @@ class _OrganizationsDirectoryScreenState
               );
             },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -511,11 +524,19 @@ class _OrganizationProfileScreenState
     final refereesAsync =
         ref.watch(organizationOfficialsProvider(widget.organizationId));
 
+    final bool insideRootShell = MainShellScope.isInsideShell(context);
+    final double bottomDockGap =
+        insideRootShell ? MainShellScope.dockTopBoundary(context) : 0.0;
+    final double listBottomPadding = insideRootShell
+        ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
+        : (MediaQuery.paddingOf(context).bottom + 24.0);
+
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       safeAreaTop: true,
+      safeAreaBottom: false,
       appBar: MythicAppBar(
         title: 'Organization',
         subtitle: 'Sanctioned Events & Archive',
@@ -536,47 +557,49 @@ class _OrganizationProfileScreenState
           const SizedBox(width: 8),
         ],
       ),
-      body: orgAsync.when(
-        loading: () => Center(
-          child: CircularProgressIndicator(color: tokens.primaryAccent),
-        ),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Could not load organization dossier: $err',
-              style: TextStyle(color: tokens.textSecondary),
+      body: CrystalVaporDissolve(
+        bottomMargin: bottomDockGap,
+        child: orgAsync.when(
+          loading: () => Center(
+            child: CircularProgressIndicator(color: tokens.primaryAccent),
+          ),
+          error: (err, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Could not load organization dossier: $err',
+                style: TextStyle(color: tokens.textSecondary),
+              ),
             ),
           ),
-        ),
-        data: (org) {
-          final name = ArmSphereFormatters.formatOrganizationName(
-            org['name']?.toString(),
-            fallback: 'Sanctioning Organization',
-          );
-          final presidentName = (org['presidentName'] ??
-                  org['promoterName'] ??
-                  'Sanctioning Official')
-              .toString();
-          final sanctioningBody = ArmSphereFormatters.formatOrganizationName(
-            org['sanctioningBody']?.toString(),
-            fallback: 'Official Sanctioning Authority',
-          );
-          final city = (org['city'] ?? '').toString();
-          final country = (org['country'] ?? '').toString();
-          final description = (org['description'] ?? '').toString();
-          final status = (org['status'] ?? 'VERIFIED').toString().toUpperCase();
-          final isVerified = status == 'VERIFIED' || status == 'APPROVED';
-          final foundationParsed = org['foundationDate'] != null
-              ? DateTime.tryParse(org['foundationDate'].toString())?.year
-              : null;
-          final foundedYear = org['foundedYear']?.toString() ??
-              foundationParsed?.toString() ??
-              '2020';
+          data: (org) {
+            final name = ArmSphereFormatters.formatOrganizationName(
+              org['name']?.toString(),
+              fallback: 'Sanctioning Organization',
+            );
+            final presidentName = (org['presidentName'] ??
+                    org['promoterName'] ??
+                    'Sanctioning Official')
+                .toString();
+            final sanctioningBody = ArmSphereFormatters.formatOrganizationName(
+              org['sanctioningBody']?.toString(),
+              fallback: 'Official Sanctioning Authority',
+            );
+            final city = (org['city'] ?? '').toString();
+            final country = (org['country'] ?? '').toString();
+            final description = (org['description'] ?? '').toString();
+            final status = (org['status'] ?? 'VERIFIED').toString().toUpperCase();
+            final isVerified = status == 'VERIFIED' || status == 'APPROVED';
+            final foundationParsed = org['foundationDate'] != null
+                ? DateTime.tryParse(org['foundationDate'].toString())?.year
+                : null;
+            final foundedYear = org['foundedYear']?.toString() ??
+                foundationParsed?.toString() ??
+                '2020';
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 48),
-            children: [
+            return ListView(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, listBottomPadding),
+              children: [
               // 1. Stage Hero Header
               ForgedSurfaceCard(
                 padding: const EdgeInsets.all(20),
@@ -755,9 +778,10 @@ class _OrganizationProfileScreenState
                 _buildChampionshipBeltsTab(context, championsAsync)
               else
                 _buildRefereesTab(context, refereesAsync, org),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

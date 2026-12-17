@@ -27,12 +27,13 @@ class CrystalNavCapsuleIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final borderColor = accentBorderColor ?? const Color(0x38FFFFFF);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final borderColor = accentBorderColor ?? tokens.cardBorder;
     return Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.recessedSurface.withValues(alpha: 0.45),
         shape: BoxShape.circle,
         border: Border.all(
           color: borderColor,
@@ -51,13 +52,13 @@ class CrystalNavCapsuleIcon extends StatelessWidget {
   }
 }
 
-/// Reusable 38x38px circular wireframe-crystal icon pill button (`Colors.transparent` fill, `1px #38FFFFFF` border)
+/// Reusable 38x38px circular wireframe-crystal icon pill button
 /// for top header actions (search, notifications, settings, refresh, role switch).
 class CrystalIconPillButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onPressed;
   final String? tooltip;
-  final Color iconColor;
+  final Color? iconColor;
   final double iconSize;
   final Color? borderColor;
   final Widget? badgeOverlay;
@@ -67,7 +68,7 @@ class CrystalIconPillButton extends StatelessWidget {
     required this.icon,
     this.onPressed,
     this.tooltip,
-    this.iconColor = AppTheme.textPure,
+    this.iconColor,
     this.iconSize = 18.0,
     this.borderColor,
     this.badgeOverlay,
@@ -75,14 +76,16 @@ class CrystalIconPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final effectiveIconColor = iconColor ?? tokens.textPure;
     Widget pill = Container(
       width: 38,
       height: 38,
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.recessedSurface.withValues(alpha: 0.45),
         shape: BoxShape.circle,
         border: Border.all(
-          color: borderColor ?? const Color(0x38FFFFFF),
+          color: borderColor ?? tokens.cardBorder,
           width: 1.0,
         ),
         boxShadow: const [],
@@ -93,7 +96,7 @@ class CrystalIconPillButton extends StatelessWidget {
           Icon(
             icon,
             size: iconSize,
-            color: iconColor,
+            color: effectiveIconColor,
           ),
           if (badgeOverlay != null) badgeOverlay!,
         ],
@@ -195,6 +198,7 @@ class CrystalBackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Semantics(
       button: true,
       label: tooltip,
@@ -207,14 +211,15 @@ class CrystalBackButton extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _handlePress(context),
-            child: const SizedBox(
+            child: SizedBox(
               width: 44,
               height: 44,
               child: Center(
                 child: CrystalNavCapsuleIcon(
                   icon: Icons.arrow_back_ios_new_rounded,
                   iconSize: 17,
-                  iconColor: AppTheme.textPure,
+                  iconColor: tokens.textPure,
+                  accentBorderColor: tokens.cardBorder,
                 ),
               ),
             ),
@@ -269,6 +274,7 @@ class CrystalHomeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: Semantics(
@@ -290,9 +296,9 @@ class CrystalHomeButton extends StatelessWidget {
                   child: CrystalNavCapsuleIcon(
                     icon: Icons.home_rounded,
                     iconSize: 18,
-                    iconColor: AppTheme.textPure,
+                    iconColor: tokens.textPure,
                     accentBorderColor:
-                        AppTheme.crimson.withValues(alpha: 0.45),
+                        tokens.primaryAccent.withValues(alpha: 0.45),
                   ),
                 ),
               ),
@@ -319,19 +325,17 @@ class CrystalHeaderActionPill extends StatelessWidget {
     this.icon,
     this.onTap,
     this.onPressed,
-    this.accentColor = AppTheme.goldPrimary,
+    this.accentColor = AppTheme.mythicGold,
   });
 
   VoidCallback? get _effectiveCallback => onTap ?? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final callback = _effectiveCallback;
-    final effectiveBorder = accentColor == AppTheme.goldPrimary
-        ? const Color(0x73D4AF37)
-        : accentColor == AppTheme.crimson
-            ? const Color(0x80E23B3B)
-            : accentColor.withValues(alpha: 0.55);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final Color effectiveAccent =
+        accentColor == AppTheme.mythicGold ? tokens.primaryAccent : accentColor;
+    final Color effectiveBorder = effectiveAccent.withValues(alpha: 0.50);
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: Center(
@@ -347,7 +351,7 @@ class CrystalHeaderActionPill extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 34),
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.transparent,
+              color: tokens.recessedSurface.withValues(alpha: 0.50),
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
                 color: effectiveBorder,
@@ -362,19 +366,19 @@ class CrystalHeaderActionPill extends StatelessWidget {
                   Icon(
                     icon,
                     size: 14,
-                    color: accentColor,
+                    color: effectiveAccent,
                   ),
                   const SizedBox(width: 5),
                 ],
                 Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
-                    color: AppTheme.textPure,
+                    color: tokens.textPure,
                     letterSpacing: 0.5,
-                    shadows: AppTheme.crystalTextShadows,
+                    shadows: tokens.adaptiveTextShadows,
                   ),
                 ),
               ],
@@ -404,7 +408,7 @@ class CrystalActionButton extends StatelessWidget {
     this.icon,
     VoidCallback? onTap,
     VoidCallback? onPressed,
-    this.accentColor = AppTheme.goldPrimary,
+    this.accentColor = AppTheme.mythicGold,
     this.isPrimary = true,
     bool? fullWidth,
     bool? expand,
@@ -415,15 +419,14 @@ class CrystalActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final Color resolvedAccent =
+        accentColor == AppTheme.mythicGold ? tokens.primaryAccent : accentColor;
     final Color effectiveAccent =
-        isPrimary ? accentColor : AppTheme.textSecondary;
+        isPrimary ? resolvedAccent : tokens.textSecondary;
     final Color borderColor = !isPrimary
-        ? const Color(0x38FFFFFF)
-        : effectiveAccent == AppTheme.goldPrimary
-            ? const Color(0x73D4AF37)
-            : effectiveAccent == AppTheme.crimson
-                ? const Color(0x80E23B3B)
-                : effectiveAccent.withValues(alpha: 0.65);
+        ? tokens.cardBorder
+        : effectiveAccent.withValues(alpha: 0.55);
 
     final Widget buttonBody = Container(
       width: fullWidth ? double.infinity : null,
@@ -431,7 +434,9 @@ class CrystalActionButton extends StatelessWidget {
       padding:
           padding ?? const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: isPrimary
+            ? effectiveAccent.withValues(alpha: 0.12)
+            : tokens.recessedSurface.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: borderColor,
@@ -446,7 +451,7 @@ class CrystalActionButton extends StatelessWidget {
                 height: 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.0,
-                  color: isPrimary ? effectiveAccent : AppTheme.textPure,
+                  color: isPrimary ? effectiveAccent : tokens.textPure,
                 ),
               )
             : FittedBox(
@@ -459,7 +464,7 @@ class CrystalActionButton extends StatelessWidget {
                       Icon(
                         icon,
                         size: 17,
-                        color: isPrimary ? effectiveAccent : AppTheme.textPure,
+                        color: isPrimary ? effectiveAccent : tokens.textPure,
                       ),
                       const SizedBox(width: 8),
                     ],
@@ -472,9 +477,9 @@ class CrystalActionButton extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.4,
                         color: isPrimary
-                            ? AppTheme.textPure
-                            : AppTheme.textSecondary,
-                        shadows: AppTheme.crystalTextShadows,
+                            ? tokens.textPure
+                            : tokens.textSecondary,
+                        shadows: tokens.adaptiveTextShadows,
                       ),
                     ),
                   ],
@@ -509,17 +514,18 @@ class CrystalFloatingActionButton extends StatelessWidget {
     required this.onPressed,
     this.icon = Icons.add_rounded,
     this.tooltip,
-    this.accentColor = AppTheme.goldPrimary,
+    this.accentColor = AppTheme.mythicGold,
     this.heroTag,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Color effectiveBorder = accentColor == AppTheme.goldPrimary
-        ? const Color(0x73D4AF37)
-        : accentColor == AppTheme.crimson
-            ? const Color(0x80E23B3B)
-            : accentColor.withValues(alpha: 0.65);
+    final tokens = ArmSphereThemeTokens.of(context);
+    final Color effectiveAccent =
+        accentColor == AppTheme.mythicGold ? tokens.primaryAccent : accentColor;
+    final Color effectiveBorder = effectiveAccent == AppTheme.crimson
+        ? const Color(0x80E23B3B)
+        : effectiveAccent.withValues(alpha: 0.55);
 
     final Widget button = Semantics(
       button: true,
@@ -552,7 +558,7 @@ class CrystalFloatingActionButton extends StatelessWidget {
             child: Icon(
               icon,
               size: 26,
-              color: accentColor,
+              color: effectiveAccent,
             ),
           ),
         ),
@@ -616,11 +622,12 @@ class CrystalAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Size get preferredSize => Size.fromHeight(
-        kToolbarHeight + (bottom?.preferredSize.height ?? 0.0),
+        kCompactToolbarHeight + (bottom?.preferredSize.height ?? 0.0),
       );
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool isInsideShell = MainShellScope.isInsideShell(context);
     final Widget? resolvedLeading = !showBackButton || isInsideShell
         ? null
@@ -639,6 +646,7 @@ class CrystalAppBar extends StatelessWidget implements PreferredSizeWidget {
       surfaceTintColor: Colors.transparent,
       elevation: elevation,
       scrolledUnderElevation: 0,
+      toolbarHeight: kCompactToolbarHeight,
       centerTitle: centerTitle,
       automaticallyImplyLeading: false,
       leading: resolvedLeading,
@@ -649,12 +657,13 @@ class CrystalAppBar extends StatelessWidget implements PreferredSizeWidget {
                   titleText!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 19,
+                    fontSize: 17.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.4,
-                    color: AppTheme.textPure,
+                    color: tokens.textPure,
+                    shadows: tokens.adaptiveTextShadows,
                   ),
                 )
               : null),

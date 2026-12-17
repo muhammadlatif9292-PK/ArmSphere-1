@@ -26,72 +26,75 @@ void showHoldFullTextPopup(
   showDialog<void>(
     context: context,
     barrierColor: Colors.black.withValues(alpha: 0.65),
-    builder: (ctx) => Dialog(
-      backgroundColor: AppTheme.obsidianGlassHeader,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppTheme.goldPrimary, width: 1.4),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null && title.trim().isNotEmpty) ...[
-              Row(
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    color: AppTheme.goldPrimary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title.trim().toUpperCase(),
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                        letterSpacing: 0.6,
-                        color: AppTheme.goldPrimary,
+    builder: (ctx) {
+      final tokens = ArmSphereThemeTokens.of(ctx);
+      return Dialog(
+        backgroundColor: tokens.modalSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: tokens.primaryAccent, width: 1.4),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (title != null && title.trim().isNotEmpty) ...[
+                Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: tokens.primaryAccent,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        title.trim().toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 12,
+                          letterSpacing: 0.6,
+                          color: tokens.primaryAccent,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                const SizedBox(height: 10),
+              ],
+              Text(
+                cleaned,
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.4,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPrimary,
+                ),
               ),
-              const SizedBox(height: 10),
-            ],
-            Text(
-              cleaned,
-              style: const TextStyle(
-                fontSize: 15,
-                height: 1.4,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'CLOSE',
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                    color: AppTheme.goldPrimary,
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(
+                    'CLOSE',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12,
+                      color: tokens.primaryAccent,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -111,16 +114,17 @@ class HoldToInspectText extends StatelessWidget {
   Widget build(BuildContext context) {
     final trimmed = fullText.trim();
     if (trimmed.isEmpty) return child;
+    final tokens = ArmSphereThemeTokens.of(context);
     return Tooltip(
       message: trimmed,
       preferBelow: false,
       decoration: BoxDecoration(
-        color: const Color(0xF5111622),
+        color: tokens.modalSurface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.goldPrimary, width: 1.2),
+        border: Border.all(color: tokens.primaryAccent, width: 1.2),
       ),
-      textStyle: const TextStyle(
-        color: AppTheme.textPrimary,
+      textStyle: TextStyle(
+        color: tokens.textPrimary,
         fontSize: 12.5,
         fontWeight: FontWeight.w700,
       ),
@@ -326,17 +330,19 @@ class Card2AppliedAthletesView extends StatefulWidget {
       });
     }
 
+    final hostTokens = ArmSphereThemeTokens.of(context);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFA0B0F19),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+      backgroundColor: hostTokens.modalSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: hostTokens.cardBorder, width: 1.0),
       ),
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             return GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
@@ -358,21 +364,21 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
                               color:
-                                  AppTheme.goldPrimary.withValues(alpha: 0.14),
+                                  tokens.primaryAccent.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: AppTheme.goldPrimary
+                                color: tokens.primaryAccent
                                     .withValues(alpha: 0.45),
                               ),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.person_add_alt_1_rounded,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               size: 18,
                             ),
                           ),
                           const SizedBox(width: 10),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'ADD ATHLETE TO REGISTRY',
                               maxLines: 1,
@@ -381,16 +387,16 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                 fontFamily: AppTheme.fontDisplay,
                                 fontWeight: FontWeight.w900,
                                 fontSize: 16,
-                                color: AppTheme.textPrimary,
+                                color: tokens.textPrimary,
                                 letterSpacing: 0.5,
                               ),
                             ),
                           ),
                           IconButton(
                             onPressed: () => Navigator.of(sheetCtx).pop(),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -401,13 +407,13 @@ class Card2AppliedAthletesView extends StatefulWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'ATHLETE FULL NAME',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w800,
                               fontSize: 11,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               letterSpacing: 0.6,
                             ),
                           ),
@@ -416,8 +422,8 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             controller: nameCtrl,
                             onTapOutside: (_) =>
                                 FocusManager.instance.primaryFocus?.unfocus(),
-                            style: const TextStyle(
-                              color: AppTheme.textPrimary,
+                            style: TextStyle(
+                              color: tokens.textPrimary,
                               fontSize: 14,
                             ),
                             decoration: const InputDecoration(
@@ -434,21 +440,21 @@ class Card2AppliedAthletesView extends StatefulWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(
-                            children: const [
+                            children: [
                               SizedBox(
                                 width: 14,
                                 height: 14,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
+                                  valueColor: AlwaysStoppedAnimation<Color>(tokens.primaryAccent),
                                 ),
                               ),
-                              SizedBox(width: 8),
+                              const SizedBox(width: 8),
                               Text(
                                 'Searching athlete database...',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
                               ),
                             ],
@@ -460,9 +466,9 @@ class Card2AppliedAthletesView extends StatefulWidget {
                           margin: const EdgeInsets.only(top: 8),
                           constraints: const BoxConstraints(maxHeight: 140),
                           decoration: BoxDecoration(
-                            color: AppTheme.obsidianGlassCard,
+                            color: tokens.cardSurface,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0x38FFFFFF)),
+                            border: Border.all(color: tokens.cardBorder),
                           ),
                           child: ListView.separated(
                             shrinkWrap: true,
@@ -496,23 +502,23 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                                   decoration: BoxDecoration(
-                                    color: const Color(0x22FFFFFF),
+                                    color: tokens.recessedSurface,
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.check_circle_outline_rounded, size: 14, color: AppTheme.goldPrimary),
+                                      Icon(Icons.check_circle_outline_rounded, size: 14, color: tokens.primaryAccent),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
                                           aClub.isNotEmpty ? '$aName • $aClub' : aName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: tokens.textPrimary),
                                         ),
                                       ),
                                       if (aElo.isNotEmpty)
-                                        Text('ELO $aElo', style: const TextStyle(fontFamily: AppTheme.fontMono, fontSize: 11, color: AppTheme.goldPrimary)),
+                                        Text('ELO $aElo', style: TextStyle(fontFamily: AppTheme.fontMono, fontSize: 11, color: tokens.primaryAccent)),
                                     ],
                                   ),
                                 ),
@@ -525,24 +531,24 @@ class Card2AppliedAthletesView extends StatefulWidget {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'WEIGHT & ARM DIVISION',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w800,
                               fontSize: 11,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               letterSpacing: 0.6,
                             ),
                           ),
                           const SizedBox(height: 6),
                           DropdownButtonFormField<String>(
                             initialValue: selectedDiv['label'],
-                            dropdownColor: AppTheme.obsidianGlassHeader,
+                            dropdownColor: tokens.modalSurface,
                             borderRadius: BorderRadius.circular(12),
                             elevation: 8,
-                            style: const TextStyle(
-                              color: AppTheme.textPrimary,
+                            style: TextStyle(
+                              color: tokens.textPrimary,
                               fontSize: 13,
                             ),
                             decoration: const InputDecoration(
@@ -575,13 +581,13 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'ELO RATING',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 11,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -592,7 +598,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                   onTapOutside: (_) =>
                                       FocusManager.instance.primaryFocus?.unfocus(),
                                   style:
-                                      const TextStyle(color: AppTheme.textPrimary),
+                                      TextStyle(color: tokens.textPrimary),
                                   decoration: const InputDecoration(
                                     isDense: true,
                                     prefixIcon:
@@ -607,13 +613,13 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'CLUB / CITY',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 11,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -623,7 +629,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                   onTapOutside: (_) =>
                                       FocusManager.instance.primaryFocus?.unfocus(),
                                   style:
-                                      const TextStyle(color: AppTheme.textPrimary),
+                                      TextStyle(color: tokens.textPrimary),
                                   decoration: const InputDecoration(
                                     isDense: true,
                                     prefixIcon:
@@ -643,13 +649,13 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'VERIFIED PR SUMMARY',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 11,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -659,7 +665,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                   onTapOutside: (_) =>
                                       FocusManager.instance.primaryFocus?.unfocus(),
                                   style:
-                                      const TextStyle(color: AppTheme.textPrimary),
+                                      TextStyle(color: tokens.textPrimary),
                                   decoration: const InputDecoration(
                                     isDense: true,
                                     prefixIcon: Icon(Icons.bolt_rounded, size: 18),
@@ -673,13 +679,13 @@ class Card2AppliedAthletesView extends StatefulWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
+                                Text(
                                   'MAX LIFT (KG)',
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontWeight: FontWeight.w800,
                                     fontSize: 11,
-                                    color: AppTheme.goldPrimary,
+                                    color: tokens.primaryAccent,
                                     letterSpacing: 0.6,
                                   ),
                                 ),
@@ -693,7 +699,7 @@ class Card2AppliedAthletesView extends StatefulWidget {
                                   onTapOutside: (_) =>
                                       FocusManager.instance.primaryFocus?.unfocus(),
                                   style:
-                                      const TextStyle(color: AppTheme.textPrimary),
+                                      TextStyle(color: tokens.textPrimary),
                                   decoration: const InputDecoration(
                                     isDense: true,
                                   ),
@@ -794,31 +800,36 @@ class Card2AppliedAthletesView extends StatefulWidget {
                         child: Container(
                           height: 48,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF2A2111), Color(0xFF141008)],
+                            gradient: LinearGradient(
+                              colors: [
+                                tokens.primaryAccent.withValues(
+                                  alpha: tokens.isLight ? 0.16 : 0.22,
+                                ),
+                                tokens.recessedSurface,
+                              ],
                             ),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               width: 1.3,
                             ),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
                                 Icons.person_add_alt_1_rounded,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                                 size: 18,
                               ),
-                              SizedBox(width: 8),
+                              const SizedBox(width: 8),
                               Text(
                                 'ADD ATHLETE TO REGISTRY',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.w900,
                                   fontSize: 12.5,
-                                  color: AppTheme.textPrimary,
+                                  color: tokens.textPrimary,
                                   letterSpacing: 0.6,
                                 ),
                               ),
@@ -965,6 +976,9 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final chips = _buildCategoryChipsData();
     final eloRanked = _getEloRankedAthletes();
     final filteredAthletes = _getFilteredAthletes();
@@ -1005,8 +1019,8 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                     final isSelected = _selectedCategoryFilter == chip['key'];
                     final isAll = chip['key'] == 'ALL';
                     final activeColor = isAll
-                        ? const Color(0xFFE23B3B) // Competition Crimson
-                        : AppTheme.goldPrimary; // 24k Gold
+                        ? tokens.combatCrimson
+                        : tokens.primaryAccent;
                     final fullChipText =
                         chip['fullLabel'] ?? '${chip['label']} (${chip['count']})';
                     return HoldToInspectText(
@@ -1022,7 +1036,9 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                           });
                         },
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
+                          duration: disableAnimations
+                              ? Duration.zero
+                              : const Duration(milliseconds: 160),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 13,
                             vertical: 9,
@@ -1033,26 +1049,30 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                     colors: isAll
-                                        ? const [
-                                            Color(0xFF3A1216),
-                                            Color(0xFF1A090B),
+                                        ? [
+                                            tokens.combatCrimson.withValues(
+                                              alpha: tokens.isLight ? 0.16 : 0.24,
+                                            ),
+                                            tokens.denseCardSurface,
                                           ]
-                                        : const [
-                                            Color(0xFF2B2210),
-                                            Color(0xFF141008),
+                                        : [
+                                            tokens.primaryAccent.withValues(
+                                              alpha: tokens.isLight ? 0.18 : 0.24,
+                                            ),
+                                            tokens.denseCardSurface,
                                           ],
                                   )
-                                : const LinearGradient(
+                                : LinearGradient(
                                     colors: [
-                                      AppTheme.obsidianGlassCard,
-                                      AppTheme.obsidianGlassWell,
+                                      tokens.cardSurface,
+                                      tokens.recessedSurface,
                                     ],
                                   ),
                             borderRadius: BorderRadius.circular(11),
                             border: Border.all(
                               color: isSelected
                                   ? activeColor
-                                  : AppTheme.obsidianGlassBorder,
+                                  : tokens.cardBorder,
                               width: isSelected ? 1.3 : 1.0,
                             ),
                           ),
@@ -1063,8 +1083,8 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
                               color: isSelected
-                                  ? AppTheme.textPrimary
-                                  : AppTheme.textSecondary,
+                                  ? tokens.textPrimary
+                                  : tokens.textSecondary,
                               fontFeatures: const [
                                 FontFeature.tabularFigures()
                               ],
@@ -1083,14 +1103,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
           TextField(
             onChanged: (v) => setState(() => _searchQuery = v),
             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13.5),
+            style: TextStyle(color: tokens.textPrimary, fontSize: 13.5),
             decoration: InputDecoration(
               isDense: true,
               hintText: 'Search name, club, or division',
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
               ),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
@@ -1110,14 +1130,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
             Container(
               padding: const EdgeInsets.all(22),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: tokens.cardSurface,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0x38FFFFFF), width: 1.0),
+                border: Border.all(color: tokens.cardBorder, width: 1.0),
               ),
-              child: const Center(
+              child: Center(
                 child: Text(
                   'No athletes match the selected division or search query.',
-                  style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5),
+                  style: TextStyle(color: tokens.textMuted, fontSize: 12.5),
                 ),
               ),
             )
@@ -1150,10 +1170,10 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                       (athlete['athleteName'] ?? 'Athlete').toString();
 
                   final Color statusColor = isVerified
-                      ? AppTheme.emerald
+                      ? tokens.semanticEmerald
                       : isUnmatched
-                          ? AppTheme.crimson
-                          : AppTheme.warning;
+                          ? tokens.combatCrimson
+                          : tokens.semanticAmber;
                   final String statusLabel = isVerified
                       ? 'Verified'
                       : isUnmatched
@@ -1171,14 +1191,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                         vertical: 13,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0x52070A12),
+                        color: tokens.cardSurface,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isVerified
-                              ? AppTheme.emerald.withValues(alpha: 0.5)
+                              ? tokens.jadeBadgeBorder
                               : isUnmatched
-                                  ? AppTheme.crimson.withValues(alpha: 0.6)
-                                  : const Color(0x2EFFFFFF),
+                                  ? tokens.combatCrimson.withValues(alpha: 0.6)
+                                  : tokens.cardBorder,
                           width: 1.0,
                         ),
                       ),
@@ -1195,13 +1215,13 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
                                   color: seedNum <= 3
-                                      ? AppTheme.goldPrimary.withValues(alpha: 0.14)
-                                      : AppTheme.obsidian,
+                                      ? tokens.primaryAccent.withValues(alpha: 0.14)
+                                      : tokens.recessedSurface,
                                   borderRadius: BorderRadius.circular(9),
                                   border: Border.all(
                                     color: seedNum <= 3
-                                        ? AppTheme.goldPrimary.withValues(alpha: 0.6)
-                                        : const Color(0x2EFFFFFF),
+                                        ? tokens.primaryAccent.withValues(alpha: 0.6)
+                                        : tokens.cardBorder,
                                   ),
                                 ),
                                 child: Text(
@@ -1211,8 +1231,8 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     fontWeight: FontWeight.w900,
                                     fontSize: 11.5,
                                     color: seedNum <= 3
-                                        ? AppTheme.goldPrimary
-                                        : AppTheme.textSecondary,
+                                        ? tokens.primaryAccent
+                                        : tokens.textSecondary,
                                   ),
                                 ),
                               ),
@@ -1224,12 +1244,12 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     athleteName,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontWeight: FontWeight.w800,
                                       fontSize: 14.5,
                                       height: 1.25,
-                                      color: AppTheme.textPrimary,
+                                      color: tokens.textPrimary,
                                     ),
                                   ),
                                 ),
@@ -1246,10 +1266,14 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: statusColor.withValues(alpha: 0.13),
+                                    color: isVerified
+                                        ? tokens.jadeBadgeSurface
+                                        : statusColor.withValues(alpha: 0.13),
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
-                                      color: statusColor.withValues(alpha: 0.55),
+                                      color: isVerified
+                                          ? tokens.jadeBadgeBorder
+                                          : statusColor.withValues(alpha: 0.55),
                                     ),
                                   ),
                                   child: Row(
@@ -1293,48 +1317,48 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppTheme.goldSubtleFill,
+                                    color: tokens.primaryAccent.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(6),
                                     border: Border.all(
-                                      color: AppTheme.goldOutline,
+                                      color: tokens.primaryAccent.withValues(alpha: 0.45),
                                     ),
                                   ),
                                   child: Text(
                                     divTag,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.goldPrimary,
+                                      color: tokens.primaryAccent,
                                     ),
                                   ),
                                 ),
                                 Text(
                                   eloText,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
-                                    color: AppTheme.textPrimary,
-                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    color: tokens.textPrimary,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
                                 if (clubName != null)
                                   Text(
                                     '• $clubName',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11.5,
-                                      color: AppTheme.textSecondary,
+                                      color: tokens.textSecondary,
                                     ),
                                   ),
                                 if (prKg != null)
                                   Text(
                                     '• PR ${prKg.toStringAsFixed(0)}kg',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
-                                      color: AppTheme.cyan,
+                                      color: tokens.combatSteelBlue,
                                     ),
                                   ),
                               ],
@@ -1812,6 +1836,7 @@ class _Card4WeighInVerificationViewState
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (sheetCtx, setSheetState) {
+            final tokens = ArmSphereThemeTokens.of(sheetCtx);
             final rawInput = weightController.text.trim().replaceAll(',', '.');
             final parsedWeight = double.tryParse(rawInput);
             final bool hasValidWeight =
@@ -1841,11 +1866,15 @@ class _Card4WeighInVerificationViewState
             return Padding(
               padding: EdgeInsets.only(bottom: bottomInset),
               child: Container(
-                decoration: const BoxDecoration(
-                  color: AppTheme.obsidianGlassHeader,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                decoration: BoxDecoration(
+                  color: tokens.modalSurface,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
                   border: Border(
-                    top: BorderSide(color: AppTheme.goldOutline, width: 1.4),
+                    top: BorderSide(
+                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                      width: 1.4,
+                    ),
                   ),
                 ),
                 child: SafeArea(
@@ -1861,7 +1890,7 @@ class _Card4WeighInVerificationViewState
                             width: 40,
                             height: 4,
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.22),
+                              color: tokens.textMuted.withValues(alpha: 0.35),
                               borderRadius: BorderRadius.circular(2),
                             ),
                           ),
@@ -1876,11 +1905,11 @@ class _Card4WeighInVerificationViewState
                                 children: [
                                   Text(
                                     name,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 19,
                                       fontWeight: FontWeight.w900,
-                                      color: AppTheme.textPrimary,
+                                      color: tokens.textPrimary,
                                       height: 1.2,
                                     ),
                                   ),
@@ -1896,30 +1925,37 @@ class _Card4WeighInVerificationViewState
                                           vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: AppTheme.goldPrimary.withValues(alpha: 0.14),
-                                          borderRadius: BorderRadius.circular(8),
+                                          color: tokens.primaryAccent
+                                              .withValues(alpha: 0.14),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
                                           border: Border.all(
-                                            color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                            color: tokens.primaryAccent
+                                                .withValues(alpha: 0.45),
                                           ),
                                         ),
                                         child: Text(
                                           divisionLabel,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w800,
-                                            color: AppTheme.goldPrimary,
+                                            color: tokens.primaryAccent,
                                           ),
                                         ),
                                       ),
                                       Text(
                                         isOpenClass
                                             ? 'Open Class — No Weight Cap'
-                                            : 'Max Limit: ' + ceilingKg.toStringAsFixed(1) + ' kg',
-                                        style: const TextStyle(
+                                            : 'Max Limit: ' +
+                                                ceilingKg.toStringAsFixed(1) +
+                                                ' kg',
+                                        style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
-                                          color: AppTheme.textSecondary,
-                                          fontFeatures: [FontFeature.tabularFigures()],
+                                          color: tokens.textSecondary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures()
+                                          ],
                                         ),
                                       ),
                                     ],
@@ -1929,9 +1965,9 @@ class _Card4WeighInVerificationViewState
                             ),
                             IconButton(
                               onPressed: () => Navigator.of(sheetCtx).pop(),
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.close_rounded,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                               ),
                             ),
                           ],
@@ -1944,27 +1980,29 @@ class _Card4WeighInVerificationViewState
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.12),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.45),
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.45),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               children: [
                                 Icon(
                                   Icons.info_outline_rounded,
                                   size: 16,
-                                  color: AppTheme.goldPrimary,
+                                  color: tokens.primaryAccent,
                                 ),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     'Registered division is not active in this tournament. Enter scale weight to move athlete to an eligible division.',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: AppTheme.textPrimary,
+                                      color: tokens.textPrimary,
                                       height: 1.35,
                                     ),
                                   ),
@@ -1974,13 +2012,13 @@ class _Card4WeighInVerificationViewState
                           ),
                         ],
                         const SizedBox(height: 18),
-                        const Text(
+                        Text(
                           'Measured Scale Weight (kg)',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.3,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1994,12 +2032,12 @@ class _Card4WeighInVerificationViewState
                             FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                           ],
                           onChanged: (_) => setSheetState(() {}),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 26,
                             fontWeight: FontWeight.w900,
-                            color: AppTheme.textPrimary,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: tokens.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                           decoration: InputDecoration(
                             hintText: '0.0',
@@ -2007,22 +2045,22 @@ class _Card4WeighInVerificationViewState
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 26,
                               fontWeight: FontWeight.w800,
-                              color: Colors.white.withValues(alpha: 0.22),
+                              color: tokens.textMuted.withValues(alpha: 0.4),
                             ),
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.monitor_weight_outlined,
-                              color: AppTheme.goldPrimary,
+                              color: tokens.primaryAccent,
                               size: 24,
                             ),
                             suffixText: 'kg',
-                            suffixStyle: const TextStyle(
+                            suffixStyle: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                             filled: true,
-                            fillColor: AppTheme.obsidianGlassWell,
+                            fillColor: tokens.recessedSurface,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 16,
@@ -2030,19 +2068,19 @@ class _Card4WeighInVerificationViewState
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                               borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.14),
+                                color: tokens.cardBorder,
                               ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                               borderSide: BorderSide(
-                                color: Colors.white.withValues(alpha: 0.14),
+                                color: tokens.cardBorder,
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(
-                                color: AppTheme.goldPrimary,
+                              borderSide: BorderSide(
+                                color: tokens.primaryAccent,
                                 width: 1.5,
                               ),
                             ),
@@ -2056,17 +2094,17 @@ class _Card4WeighInVerificationViewState
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.04),
+                              color: tokens.recessedSurface,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
+                                color: tokens.cardBorder,
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Enter the official scale weight in kilograms to validate division eligibility.',
                               style: TextStyle(
                                 fontSize: 12.5,
-                                color: AppTheme.textSecondary,
+                                color: tokens.textSecondary,
                               ),
                             ),
                           ),
@@ -2077,29 +2115,30 @@ class _Card4WeighInVerificationViewState
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.emerald.withValues(alpha: 0.14),
+                              color: tokens.jadeBadgeSurface,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: AppTheme.emerald.withValues(alpha: 0.55),
+                                color: tokens.jadeBadgeBorder,
                               ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.check_circle_rounded,
-                                  color: AppTheme.emerald,
+                                  color: tokens.semanticEmerald,
                                   size: 18,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    '✓ MAKES WEIGHT — ELIGIBLE FOR ' + compactDiv.toUpperCase(),
-                                    style: const TextStyle(
+                                    '✓ MAKES WEIGHT — ELIGIBLE FOR ' +
+                                        compactDiv.toUpperCase(),
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.3,
-                                      color: AppTheme.emerald,
+                                      color: tokens.semanticEmerald,
                                     ),
                                   ),
                                 ),
@@ -2119,8 +2158,10 @@ class _Card4WeighInVerificationViewState
                                 );
                               },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.emerald,
-                                foregroundColor: const Color(0xFF06140D),
+                                backgroundColor: tokens.semanticEmerald,
+                                foregroundColor: tokens.isLight
+                                    ? Colors.white
+                                    : const Color(0xFF06140D),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -2143,31 +2184,35 @@ class _Card4WeighInVerificationViewState
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.crimson.withValues(alpha: 0.14),
+                              color:
+                                  tokens.combatCrimson.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: AppTheme.crimson.withValues(alpha: 0.55),
+                                color:
+                                    tokens.combatCrimson.withValues(alpha: 0.55),
                               ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.warning_amber_rounded,
-                                  color: AppTheme.crimson,
+                                  color: tokens.combatCrimson,
                                   size: 18,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     overByKg > 0
-                                        ? '⚠ OVER LIMIT BY +' + overByKg.toStringAsFixed(1) + ' KG'
+                                        ? '⚠ OVER LIMIT BY +' +
+                                            overByKg.toStringAsFixed(1) +
+                                            ' KG'
                                         : '⚠ REQUIRES ELIGIBLE TOURNAMENT DIVISION',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontFamily: AppTheme.fontDisplay,
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 0.3,
-                                      color: AppTheme.crimson,
+                                      color: tokens.combatCrimson,
                                     ),
                                   ),
                                 ),
@@ -2189,8 +2234,10 @@ class _Card4WeighInVerificationViewState
                                   );
                                 },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppTheme.goldPrimary,
-                                  foregroundColor: const Color(0xFF0A0D14),
+                                  backgroundColor: tokens.primaryAccent,
+                                  foregroundColor: tokens.isLight
+                                      ? Colors.white
+                                      : const Color(0xFF0A0D14),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(14),
                                   ),
@@ -2220,9 +2267,10 @@ class _Card4WeighInVerificationViewState
                                 );
                               },
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.crimson,
+                                foregroundColor: tokens.combatCrimson,
                                 side: BorderSide(
-                                  color: AppTheme.crimson.withValues(alpha: 0.65),
+                                  color: tokens.combatCrimson
+                                      .withValues(alpha: 0.65),
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
@@ -2278,6 +2326,7 @@ class _Card4WeighInVerificationViewState
   }
 
   Widget _buildSearchResultRow(Map<String, dynamic> athlete) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final name = _athleteDisplayName(athlete);
     final compactDiv = compactDivisionTag(_athleteDivisionLabel(athlete));
     final status =
@@ -2287,24 +2336,24 @@ class _Card4WeighInVerificationViewState
     final Color badgeColor;
     final String badgeText;
     if (status == 'VERIFIED') {
-      badgeColor = AppTheme.emerald;
+      badgeColor = tokens.semanticEmerald;
       badgeText = measured != null
           ? '✓ ' + measured.toStringAsFixed(1) + ' kg'
           : '✓ Verified';
     } else if (status == 'OVERWEIGHT') {
-      badgeColor = AppTheme.crimson;
+      badgeColor = tokens.combatCrimson;
       badgeText = measured != null
           ? 'Overweight • ' + measured.toStringAsFixed(1) + ' kg'
           : 'Overweight';
     } else {
-      badgeColor = AppTheme.goldPrimary;
+      badgeColor = tokens.primaryAccent;
       badgeText = 'Tap to Weigh In';
     }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -2314,7 +2363,7 @@ class _Card4WeighInVerificationViewState
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: AppTheme.obsidianGlassBorder,
+                color: tokens.cardBorder,
               ),
             ),
             child: Row(
@@ -2327,10 +2376,10 @@ class _Card4WeighInVerificationViewState
                         name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           height: 1.2,
                         ),
                       ),
@@ -2346,18 +2395,20 @@ class _Card4WeighInVerificationViewState
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                                color:
+                                    tokens.primaryAccent.withValues(alpha: 0.4),
                               ),
                             ),
                             child: Text(
                               compactDiv,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ),
@@ -2367,10 +2418,14 @@ class _Card4WeighInVerificationViewState
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: badgeColor.withValues(alpha: 0.14),
+                              color: status == 'VERIFIED'
+                                  ? tokens.jadeBadgeSurface
+                                  : badgeColor.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: badgeColor.withValues(alpha: 0.45),
+                                color: status == 'VERIFIED'
+                                    ? tokens.jadeBadgeBorder
+                                    : badgeColor.withValues(alpha: 0.45),
                               ),
                             ),
                             child: Text(
@@ -2379,7 +2434,9 @@ class _Card4WeighInVerificationViewState
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: badgeColor,
-                                fontFeatures: const [FontFeature.tabularFigures()],
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
                               ),
                             ),
                           ),
@@ -2389,9 +2446,9 @@ class _Card4WeighInVerificationViewState
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: AppTheme.textSecondary,
+                  color: tokens.textSecondary,
                   size: 20,
                 ),
               ],
@@ -2403,6 +2460,7 @@ class _Card4WeighInVerificationViewState
   }
 
   Widget _buildVerifiedAthleteRow(Map<String, dynamic> athlete) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final name = _athleteDisplayName(athlete);
     final compactDiv = compactDivisionTag(_athleteDivisionLabel(athlete));
     final measured = (athlete['measuredWeightKg'] as num?)?.toDouble();
@@ -2410,7 +2468,7 @@ class _Card4WeighInVerificationViewState
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: AppTheme.obsidianGlassCard,
+        color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -2420,7 +2478,7 @@ class _Card4WeighInVerificationViewState
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppTheme.emerald.withValues(alpha: 0.32),
+                color: tokens.jadeBadgeBorder,
               ),
             ),
             child: Row(
@@ -2434,10 +2492,10 @@ class _Card4WeighInVerificationViewState
                         name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
+                          color: tokens.textPrimary,
                           height: 1.25,
                         ),
                       ),
@@ -2453,30 +2511,34 @@ class _Card4WeighInVerificationViewState
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: AppTheme.goldPrimary.withValues(alpha: 0.14),
+                              color:
+                                  tokens.primaryAccent.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: AppTheme.goldPrimary.withValues(alpha: 0.4),
+                                color:
+                                    tokens.primaryAccent.withValues(alpha: 0.4),
                               ),
                             ),
                             child: Text(
                               compactDiv,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppTheme.goldPrimary,
+                                color: tokens.primaryAccent,
                               ),
                             ),
                           ),
                           if (measured != null && measured > 0)
                             Text(
                               measured.toStringAsFixed(1) + ' kg',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.fontDisplay,
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w900,
-                                color: AppTheme.textPrimary,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: tokens.textPrimary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
                               ),
                             ),
                         ],
@@ -2491,27 +2553,27 @@ class _Card4WeighInVerificationViewState
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.emerald.withValues(alpha: 0.14),
+                    color: tokens.jadeBadgeSurface,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: AppTheme.emerald.withValues(alpha: 0.55),
+                      color: tokens.jadeBadgeBorder,
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.check_rounded,
                         size: 14,
-                        color: AppTheme.emerald,
+                        color: tokens.semanticEmerald,
                       ),
-                      SizedBox(width: 4),
+                      const SizedBox(width: 4),
                       Text(
                         'Verified',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.emerald,
+                          color: tokens.semanticEmerald,
                         ),
                       ),
                     ],
@@ -2527,6 +2589,7 @@ class _Card4WeighInVerificationViewState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final verified = _verifiedAthletes;
     final totalCount = _athletesList.length;
     final searchMatches = _searchMatches;
@@ -2554,10 +2617,10 @@ class _Card4WeighInVerificationViewState
             key: const ValueKey('card4_profile_qr_scan_card'),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: AppTheme.goldOutline,
+                color: tokens.primaryAccent.withValues(alpha: 0.45),
                 width: 1.2,
               ),
             ),
@@ -2569,41 +2632,43 @@ class _Card4WeighInVerificationViewState
                   child: OutlinedButton.icon(
                     onPressed: _openProfileQrScannerSheet,
                     style: OutlinedButton.styleFrom(
-                      backgroundColor: AppTheme.goldActionFill,
-                      foregroundColor: AppTheme.textPure,
-                      side: const BorderSide(
-                        color: AppTheme.goldPrimary,
+                      backgroundColor: tokens.primaryAccent.withValues(
+                        alpha: tokens.isLight ? 0.14 : 0.16,
+                      ),
+                      foregroundColor: tokens.textPure,
+                      side: BorderSide(
+                        color: tokens.primaryAccent,
                         width: 1.3,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.qr_code_scanner_rounded,
                       size: 22,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
-                    label: const Text(
+                    label: Text(
                       'Scan Profile QR Code',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 15,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.2,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   "Scan athlete's Profile QR to weigh in",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
               ],
@@ -2621,28 +2686,28 @@ class _Card4WeighInVerificationViewState
                 _searchQuery = value;
               });
             },
-            style: const TextStyle(
-              color: AppTheme.textPrimary,
+            style: TextStyle(
+              color: tokens.textPrimary,
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
             ),
             decoration: InputDecoration(
               hintText: 'Search athlete by name...',
-              hintStyle: const TextStyle(
-                color: AppTheme.textMuted,
+              hintStyle: TextStyle(
+                color: tokens.textMuted,
                 fontSize: 14,
               ),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
-                color: AppTheme.goldPrimary,
+                color: tokens.primaryAccent,
                 size: 20,
               ),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         size: 18,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                       onPressed: () {
                         _searchController.clear();
@@ -2651,27 +2716,27 @@ class _Card4WeighInVerificationViewState
                     )
                   : null,
               filled: true,
-              fillColor: AppTheme.obsidianGlassCard,
+              fillColor: tokens.cardSurface,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 14,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(
-                  color: AppTheme.obsidianGlassBorder,
+                borderSide: BorderSide(
+                  color: tokens.cardBorder,
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(
-                  color: AppTheme.obsidianGlassBorder,
+                borderSide: BorderSide(
+                  color: tokens.cardBorder,
                 ),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(
-                  color: AppTheme.goldPrimary,
+                borderSide: BorderSide(
+                  color: tokens.primaryAccent,
                   width: 1.4,
                 ),
               ),
@@ -2688,17 +2753,17 @@ class _Card4WeighInVerificationViewState
                   vertical: 16,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.obsidianGlassCard,
+                  color: tokens.cardSurface,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppTheme.obsidianGlassBorder,
+                    color: tokens.cardBorder,
                   ),
                 ),
                 child: Text(
                   'No registered athletes matching "$trimmedQuery".',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: AppTheme.textSecondary,
+                    color: tokens.textSecondary,
                   ),
                 ),
               )
@@ -2716,12 +2781,12 @@ class _Card4WeighInVerificationViewState
               Expanded(
                 child: Text(
                   'Verified Athletes (' + verified.length.toString() + ')',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 0.2,
-                    color: AppTheme.textPrimary,
+                    color: tokens.textPrimary,
                   ),
                 ),
               ),
@@ -2731,19 +2796,22 @@ class _Card4WeighInVerificationViewState
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: AppTheme.emerald.withValues(alpha: 0.14),
+                  color: tokens.jadeBadgeSurface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: AppTheme.emerald.withValues(alpha: 0.45),
+                    color: tokens.jadeBadgeBorder,
                   ),
                 ),
                 child: Text(
-                  verified.length.toString() + ' / ' + totalCount.toString() + ' Verified',
-                  style: const TextStyle(
+                  verified.length.toString() +
+                      ' / ' +
+                      totalCount.toString() +
+                      ' Verified',
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.emerald,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: tokens.semanticEmerald,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -2755,10 +2823,10 @@ class _Card4WeighInVerificationViewState
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: tokens.cardSurface,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: AppTheme.obsidianGlassBorder,
+                  color: tokens.cardBorder,
                 ),
               ),
               child: Column(
@@ -2766,16 +2834,16 @@ class _Card4WeighInVerificationViewState
                   Icon(
                     Icons.verified_user_outlined,
                     size: 32,
-                    color: AppTheme.textMuted.withValues(alpha: 0.7),
+                    color: tokens.textMuted.withValues(alpha: 0.7),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
+                  Text(
                     'No verified athletes yet. Scan a Profile QR or search by name above.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13.5,
                       height: 1.4,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                   ),
                 ],
@@ -3099,6 +3167,7 @@ class _SpectatorEntranceQrGateViewState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final checkedInAthletes = _athletes
         .where((a) =>
             a['checkedInAtGate'] == true || a['entranceCheckedIn'] == true)
@@ -3126,10 +3195,10 @@ class _SpectatorEntranceQrGateViewState
             key: const ValueKey('venue_entrance_qr_scanner_card'),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: AppTheme.emerald.withValues(alpha: 0.5),
+                color: tokens.jadeBadgeBorder,
                 width: 1.3,
               ),
             ),
@@ -3142,13 +3211,16 @@ class _SpectatorEntranceQrGateViewState
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: AppTheme.emerald.withValues(alpha: 0.14),
+                        color: tokens.jadeBadgeSurface,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppTheme.emerald, width: 1.2),
+                        border: Border.all(
+                          color: tokens.semanticEmerald,
+                          width: 1.2,
+                        ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.qr_code_scanner_rounded,
-                        color: AppTheme.emerald,
+                        color: tokens.semanticEmerald,
                         size: 20,
                       ),
                     ),
@@ -3157,23 +3229,23 @@ class _SpectatorEntranceQrGateViewState
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'ARENA GATE QR VERIFICATION',
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
                               fontWeight: FontWeight.w900,
                               fontSize: 12.5,
-                              color: AppTheme.emerald,
+                              color: tokens.semanticEmerald,
                               letterSpacing: 0.5,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$checkedInAthletes Athletes Checked In • $checkedInSpectators Spectators Entered',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppTheme.textSecondary,
+                              color: tokens.textSecondary,
                             ),
                           ),
                         ],
@@ -3188,28 +3260,30 @@ class _SpectatorEntranceQrGateViewState
                     key: const ValueKey('venue_entrance_open_camera_button'),
                     onPressed: _openGateCameraScanner,
                     style: OutlinedButton.styleFrom(
-                      backgroundColor: AppTheme.goldActionFill,
-                      foregroundColor: AppTheme.textPure,
-                      side: const BorderSide(
-                        color: AppTheme.goldPrimary,
+                      backgroundColor: tokens.primaryAccent.withValues(
+                        alpha: tokens.isLight ? 0.14 : 0.16,
+                      ),
+                      foregroundColor: tokens.textPure,
+                      side: BorderSide(
+                        color: tokens.primaryAccent,
                         width: 1.2,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.qr_code_scanner_rounded,
                       size: 19,
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
-                    label: const Text(
+                    label: Text(
                       'OPEN CAMERA QR SCANNER',
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontWeight: FontWeight.w900,
                         fontSize: 12.5,
-                        color: AppTheme.textPure,
+                        color: tokens.textPure,
                         letterSpacing: 0.4,
                       ),
                     ),
@@ -3221,21 +3295,21 @@ class _SpectatorEntranceQrGateViewState
                   controller: _gateScanQrController,
                   onTapOutside: (_) =>
                       FocusManager.instance.primaryFocus?.unfocus(),
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
+                  style: TextStyle(
+                    color: tokens.textPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                   decoration: InputDecoration(
                     isDense: true,
                     filled: true,
-                    fillColor: AppTheme.obsidianGlassWell,
+                    fillColor: tokens.recessedSurface,
                     labelText: 'Athlete Profile QR Code or Name',
                     hintText: 'Or paste Profile QR Code / Athlete Name...',
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.qr_code_2_rounded,
                       size: 18,
-                      color: AppTheme.emerald,
+                      color: tokens.semanticEmerald,
                     ),
                     suffixIcon: _gateScanQrController.text.isNotEmpty
                         ? IconButton(
@@ -3263,28 +3337,34 @@ class _SpectatorEntranceQrGateViewState
                   child: Container(
                     height: 44,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF0E3325), Color(0xFF071B13)],
+                      gradient: LinearGradient(
+                        colors: [
+                          tokens.jadeBadgeSurface,
+                          tokens.denseCardSurface,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(11),
-                      border: Border.all(color: AppTheme.emerald, width: 1.3),
+                      border: Border.all(
+                        color: tokens.semanticEmerald,
+                        width: 1.3,
+                      ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           Icons.verified_user_rounded,
                           size: 16,
-                          color: AppTheme.emerald,
+                          color: tokens.semanticEmerald,
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Text(
                           'VERIFY PROFILE QR AT GATE',
                           style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.w900,
                             fontSize: 12,
-                            color: AppTheme.emerald,
+                            color: tokens.semanticEmerald,
                             letterSpacing: 0.5,
                           ),
                         ),
@@ -3300,15 +3380,18 @@ class _SpectatorEntranceQrGateViewState
                         'venue_entrance_verified_allowed_banner'),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.emerald.withValues(alpha: 0.14),
+                      color: tokens.jadeBadgeSurface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.emerald, width: 1.3),
+                      border: Border.all(
+                        color: tokens.semanticEmerald,
+                        width: 1.3,
+                      ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.verified_rounded,
-                          color: AppTheme.emerald,
+                          color: tokens.semanticEmerald,
                           size: 26,
                         ),
                         const SizedBox(width: 10),
@@ -3316,29 +3399,29 @@ class _SpectatorEntranceQrGateViewState
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'VERIFIED — ALLOWED TO ENTER ✓',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.w900,
                                   fontSize: 13,
-                                  color: AppTheme.emerald,
+                                  color: tokens.semanticEmerald,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 '${_lastVerifiedGateEntry!['holderName']} • ${_lastVerifiedGateEntry!['roleBadge']}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12,
-                                  color: AppTheme.textPrimary,
+                                  color: tokens.textPrimary,
                                 ),
                               ),
                               Text(
                                 '${_lastVerifiedGateEntry!['feeStatus']} • QR: ${_lastVerifiedGateEntry!['qrCode']}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.textSecondary,
+                                  color: tokens.textSecondary,
                                 ),
                               ),
                             ],
@@ -3357,30 +3440,30 @@ class _SpectatorEntranceQrGateViewState
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: AppTheme.obsidianGlassCard,
+              color: tokens.cardSurface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.obsidianGlassBorder),
+              border: Border.all(color: tokens.cardBorder),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'SPECTATOR & ATHLETE GUEST PASS POLICY',
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.w900,
                           fontSize: 11.5,
-                          color: AppTheme.goldPrimary,
+                          color: tokens.primaryAccent,
                           letterSpacing: 0.6,
                         ),
                       ),
                     ),
                     Switch.adaptive(
                       value: _spectatorEnabled,
-                      activeColor: AppTheme.emerald,
+                      activeColor: tokens.semanticEmerald,
                       onChanged: (v) {
                         FocusManager.instance.primaryFocus?.unfocus();
                         setState(() => _spectatorEnabled = v);
@@ -3398,7 +3481,7 @@ class _SpectatorEntranceQrGateViewState
                           key: const ValueKey('spectator_mode_free_chip'),
                           selected: _spectatorMode == 'FREE',
                           selectedColor:
-                              AppTheme.emerald.withValues(alpha: 0.22),
+                              tokens.semanticEmerald.withValues(alpha: 0.22),
                           label: const Text(
                             'Free Spectating',
                             style: TextStyle(
@@ -3420,7 +3503,7 @@ class _SpectatorEntranceQrGateViewState
                           key: const ValueKey('spectator_mode_paid_chip'),
                           selected: _spectatorMode == 'PAID',
                           selectedColor:
-                              AppTheme.goldPrimary.withValues(alpha: 0.22),
+                              tokens.primaryAccent.withValues(alpha: 0.22),
                           label: const Text(
                             'Paid Ticket (PKR)',
                             style: TextStyle(
@@ -3446,8 +3529,8 @@ class _SpectatorEntranceQrGateViewState
                       onTapOutside: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
                       onChanged: (_) => _pushConfigUpdate(),
-                      style: const TextStyle(
-                        color: AppTheme.textPrimary,
+                      style: TextStyle(
+                        color: tokens.textPrimary,
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
                       ),
@@ -3462,12 +3545,12 @@ class _SpectatorEntranceQrGateViewState
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Guests per Competing Athlete',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textSecondary,
+                          color: tokens.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -3480,7 +3563,7 @@ class _SpectatorEntranceQrGateViewState
                               key: ValueKey('athlete_guest_allowance_$count'),
                               selected: _athleteGuestAllowance == count,
                               selectedColor:
-                                  AppTheme.goldPrimary.withValues(alpha: 0.25),
+                                  tokens.primaryAccent.withValues(alpha: 0.25),
                               label: Text(
                                 '$count',
                                 style: const TextStyle(
@@ -3512,12 +3595,12 @@ class _SpectatorEntranceQrGateViewState
               padding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: AppTheme.obsidianGlassCard,
+                color: tokens.cardSurface,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: pass['checkedInAtGate'] == true
-                      ? AppTheme.emerald.withValues(alpha: 0.5)
-                      : AppTheme.obsidianGlassBorder,
+                      ? tokens.jadeBadgeBorder
+                      : tokens.cardBorder,
                 ),
               ),
               child: Row(
@@ -3528,18 +3611,18 @@ class _SpectatorEntranceQrGateViewState
                       children: [
                         Text(
                           (pass['holderName'] ?? 'Spectator').toString(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
-                            color: AppTheme.textPrimary,
+                            color: tokens.textPrimary,
                           ),
                         ),
                         Text(
                           '${pass['passType']} • ${pass['qrCode']}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
-                            color: AppTheme.textSecondary,
+                            color: tokens.textSecondary,
                           ),
                         ),
                       ],
@@ -3556,20 +3639,20 @@ class _SpectatorEntranceQrGateViewState
                       ),
                       decoration: BoxDecoration(
                         color: pass['checkedInAtGate'] == true
-                            ? AppTheme.emerald.withValues(alpha: 0.18)
-                            : AppTheme.obsidian,
+                            ? tokens.jadeBadgeSurface
+                            : tokens.recessedSurface,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppTheme.emerald),
+                        border: Border.all(color: tokens.semanticEmerald),
                       ),
                       child: Text(
                         pass['checkedInAtGate'] == true
                             ? 'ENTERED ✓'
                             : 'SCAN IN',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.w900,
                           fontSize: 10.5,
-                          color: AppTheme.emerald,
+                          color: tokens.semanticEmerald,
                         ),
                       ),
                     ),

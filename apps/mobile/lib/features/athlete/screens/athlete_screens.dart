@@ -258,7 +258,7 @@ class _AthleteDashboardScreenState
                 // TOP MINIMAL BRAND HEADER (Search, Inbox & Notifications)
                 // ========================================================
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
                   child: _buildBrandHeader(
                     context,
                     profile,
@@ -297,7 +297,7 @@ class _AthleteDashboardScreenState
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.fromLTRB(
                           16,
-                          12,
+                          8,
                           16,
                           scrollBottomPadding,
                         ),
@@ -672,19 +672,19 @@ class _AthleteDashboardScreenState
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Row(
                   children: [
-                    // 40x40 Crest Emblem framed in 1px metallic gold border
+                    // 36x36 Crest Emblem framed in 1px metallic gold border
                     Container(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(9),
                         color: tokens.cardSurface.withValues(alpha: 0.72),
                         border: Border.all(
                           color: tokens.primaryAccent.withValues(alpha: 0.50),
@@ -692,11 +692,11 @@ class _AthleteDashboardScreenState
                         ),
                       ),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(8),
                         child: Image.asset(
                           ArmSphereAssets.teamCrestDefault,
-                          width: 40,
-                          height: 40,
+                          width: 36,
+                          height: 36,
                           fit: BoxFit.cover,
                           filterQuality: FilterQuality.high,
                         ),
@@ -2159,7 +2159,16 @@ class _AthleteDashboardScreenState
                                       ),
                                     )
                                   : !trainingPreview.hasData
-                                      ? _buildNeutralRecoveryView(tokens)
+                                      ? _buildNeutralRecoveryView(
+                                          tokens,
+                                          compact: stackTraining ||
+                                              MediaQuery.sizeOf(context).width <
+                                                  390 ||
+                                              MediaQuery.textScalerOf(context)
+                                                      .scale(12) /
+                                                  12 >=
+                                                  1.2,
+                                        )
                                       : _buildPopulatedTrainingPreview(
                                           tokens: tokens,
                                           preview: trainingPreview,
@@ -2273,14 +2282,19 @@ class _AthleteDashboardScreenState
     );
   }
 
-  Widget _buildNeutralRecoveryView(ArmSphereThemeTokens tokens) {
+  Widget _buildNeutralRecoveryView(
+    ArmSphereThemeTokens tokens, {
+    bool compact = false,
+  }) {
+    final double badgeSize = compact ? 28.0 : 34.0;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: badgeSize,
+          height: badgeSize,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(compact ? 8 : 10),
             color: tokens.primaryAccent.withValues(alpha: 0.10),
             border: Border.all(
               color: tokens.primaryAccent.withValues(alpha: 0.45),
@@ -2288,35 +2302,39 @@ class _AthleteDashboardScreenState
             ),
           ),
           child: Center(
-            child: Icon(Icons.add_rounded,
-                size: 18, color: tokens.primaryAccent),
+            child: Icon(
+              Icons.add_rounded,
+              size: compact ? 15 : 18,
+              color: tokens.primaryAccent,
+            ),
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: compact ? 6 : 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 '9 Core Lifts',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
+                softWrap: true,
                 style: TextStyle(
                   fontFamily: AppTheme.fontDisplay,
-                  fontSize: 11.5,
+                  fontSize: compact ? 11.0 : 11.5,
                   fontWeight: FontWeight.w700,
                   color: tokens.textPrimary,
-                  height: 1.15,
+                  height: 1.12,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
-                'Log & track max PRs',
+                'Track lift PRs',
                 style: TextStyle(
                   fontSize: 9.5,
                   color: tokens.textSecondary,
-                  height: 1.2,
+                  height: 1.15,
                 ),
                 maxLines: 2,
                 softWrap: true,
@@ -3242,7 +3260,7 @@ class DualRolePersonaSwitcher extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0x73D4AF37), width: 1.0),
+                border: Border.all(color: const Color(0x73D4AF5A), width: 1.0),
               ),
               child: const Icon(Icons.verified_user_outlined,
                   size: 16, color: AppTheme.goldPrimary),
@@ -3316,7 +3334,7 @@ class DualRolePersonaSwitcher extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
                     color: !isOfficialActive
-                        ? const Color(0x73D4AF37)
+                        ? const Color(0x73D4AF5A)
                         : const Color(0x2EFFFFFF),
                     width: !isOfficialActive ? 1.2 : 1.0,
                   ),
@@ -3469,15 +3487,16 @@ class AthleteProfileScreen extends ConsumerWidget {
     final tokens = ArmSphereThemeTokens.of(context);
     final bool insideRootShell = MainShellScope.isInsideShell(context);
     final double statusBarTop = MediaQuery.paddingOf(context).top;
-    const double compactAppBarHeight = 48.0;
+    const double compactAppBarHeight = 44.0;
     final double topBarBottom = statusBarTop + compactAppBarHeight;
     final double viewportHeight = MediaQuery.sizeOf(context).height;
-    // Align the 112x112 circular fighter avatar dead-center inside the circular
-    // medal/laurel halo in BOTH Forged Mythic (~17.2% Y) and Classic Arena (~19.5% Y).
+    // Align the 112x112 circular fighter avatar dead-center inside the golden
+    // laurel wreath halo of bg_passport_sanctum_halo.webp (~16.0% Y) and
+    // Classic Arena medal ring (~18.5% Y).
     final double targetHaloCenterY =
-        viewportHeight * (tokens.isForgedMythic ? 0.172 : 0.195);
+        viewportHeight * (tokens.isForgedMythic ? 0.160 : 0.185);
     final double haloTopPadding =
-        (targetHaloCenterY - topBarBottom - 58.0).clamp(4.0, 28.0);
+        (targetHaloCenterY - topBarBottom - 56.0).clamp(2.0, 22.0);
     final double passportDockBoundary = MainShellScope.dockTopBoundary(context);
     final double passportBottomPadding =
         MainShellScope.dockedScrollBottomPadding(context);
@@ -4597,13 +4616,14 @@ class AthleteProfileScreen extends ConsumerWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.goldPrimary.withValues(alpha: 0.22)
+              ? tokens.primaryAccent.withValues(alpha: 0.22)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(99),
         ),
@@ -4614,7 +4634,7 @@ class AthleteProfileScreen extends ConsumerWidget {
             fontSize: 9.5,
             fontWeight: FontWeight.w800,
             letterSpacing: 0.6,
-            color: selected ? AppTheme.goldPrimary : AppTheme.textSecondary,
+            color: selected ? tokens.primaryAccentLight : tokens.textSecondary,
           ),
         ),
       ),
@@ -4635,30 +4655,31 @@ class AthleteProfileScreen extends ConsumerWidget {
       builder: (sheetCtx) {
         return Consumer(
           builder: (ctx, sheetRef, _) {
+            final tokens = ArmSphereThemeTokens.of(ctx);
             final unitSystem = sheetRef.watch(measurementUnitProvider);
             final historyAsync =
                 sheetRef.watch(biometricsHistoryProvider(athleteId));
 
             return CrystalModalSheet(
-              title: 'BIOMETRIC MEASUREMENT HISTORY',
-              subtitle:
-                  'Audit trail of self-reported edits & official tape verifications',
+              title: 'Tape History',
+              subtitle: 'Self-reported edits & official weigh-ins',
               headerIcon: Icons.history_edu_rounded,
+              accentColor: tokens.primaryAccent,
               secondaryActionLabel: 'Close',
               child: SizedBox(
                 height: 360,
                 child: historyAsync.when(
-                  loading: () => const Center(
+                  loading: () => Center(
                     child: CircularProgressIndicator(
-                      color: AppTheme.goldPrimary,
+                      color: tokens.primaryAccent,
                     ),
                   ),
                   error: (err, _) => Center(
                     child: Text(
                       'Could not load measurement history: $err',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                     ),
                   ),
@@ -6299,7 +6320,7 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
       decoration: AppTheme.recessedObsidianWellDecoration(
         radius: 14,
-        borderColor: const Color(0x73D4AF37),
+        borderColor: const Color(0x73D4AF5A),
       ),
       child: Column(
         children: [
@@ -6533,8 +6554,9 @@ class AthleteAchievementsScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
-      extendBodyBehindAppBar: true,
+      extendBodyBehindAppBar: false,
       appBar: AppBar(
+        toolbarHeight: kCompactToolbarHeight,
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -6555,50 +6577,57 @@ class AthleteAchievementsScreen extends ConsumerWidget {
           const Positioned.fill(
             child: CrystalStageBackdrop(domain: ArmSphereStageDomain.arena),
           ),
-          SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-              16,
-              MediaQuery.paddingOf(context).bottom + 36,
-            ),
-            child: Column(
-              children: [
-                AchievementsSection(athleteData: profileAsync.value),
-                const SizedBox(height: 24),
-                ElevatedActionCard(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Row(
+          SafeArea(
+            top: false,
+            bottom: false,
+            child: CrystalVaporDissolve(
+              bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  12,
+                  16,
+                  MediaQuery.paddingOf(context).bottom + 36,
+                ),
+                child: Column(
+                  children: [
+                    AchievementsSection(athleteData: profileAsync.value),
+                    const SizedBox(height: 24),
+                    ElevatedActionCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(Icons.verified_outlined,
-                              size: 18, color: AppTheme.goldPrimary),
-                          SizedBox(width: 8),
-                          Text(
-                            'Certified Honors Verification',
+                          const Row(
+                            children: [
+                              Icon(Icons.verified_outlined,
+                                  size: 18, color: AppTheme.mythicGold),
+                              SizedBox(width: 8),
+                              Text(
+                                'Certified Honors Verification',
+                                style: TextStyle(
+                                  fontFamily: 'Space Grotesk',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Achievements in ArmSphere are conferred automatically based on certified tournament reports, referee scorepads, and official ELO rating recalculations. Medals are secured cryptographically using SHA-256 state hashing to prevent tampering.',
                             style: TextStyle(
-                              fontFamily: 'Space Grotesk',
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: AppTheme.textPrimary,
-                            ),
+                                height: 1.5,
+                                fontSize: 13,
+                                color: AppTheme.textSecondary),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Achievements in ArmSphere are conferred automatically based on certified tournament reports, referee scorepads, and official ELO rating recalculations. Medals are secured cryptographically using SHA-256 state hashing to prevent tampering.',
-                        style: TextStyle(
-                            height: 1.5,
-                            fontSize: 13,
-                            color: AppTheme.textSecondary),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],

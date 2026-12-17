@@ -224,7 +224,7 @@ class _OlympicMedalBadgeState extends State<OlympicMedalBadge>
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: item.isRecent
-                ? const Color(0x73D4AF37)
+                ? const Color(0x73D4AF5A)
                 : const Color(0x38FFFFFF),
             width: 1.0,
           ),

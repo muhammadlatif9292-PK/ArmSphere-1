@@ -20,7 +20,7 @@ import '../../../core/widgets/crystal_toast.dart';
 /// Supreme Sports Authority & Anti-Drift:
 /// - Real Data or Honest State: Never renders fabricated medalists or mock categories.
 /// - Viewport: Deep Void Black (`#070A11`) with Champagne Gold ambient lighting.
-/// - Centerpiece: 3-tier podium (1st Gold `#D4AF37`, 2nd Silver `#CBD5E1`, 3rd Bronze `#D97706`).
+/// - Centerpiece: 3-tier podium (1st Gold `#D4AF5A`, 2nd Silver `#CBD5E1`, 3rd Bronze `#D97706`).
 /// - Ceremony Sequence (T4 Tier, 600ms): 3 tiers rise from bottom margin (40ms stagger),
 ///   championship trophy glides in with specular shimmer, 24 gold particles dissipate outward.
 /// - Particle effects auto-terminate strictly after 600ms to preserve GPU thermals.
@@ -167,7 +167,7 @@ class _TournamentAwardsCeremonyScreenState
         'province': m['province']?.toString() ?? 'Pakistan',
         'record': (record != null && record.isNotEmpty) ? record : (is1st ? 'Undefeated Champion' : 'Medalist'),
         'eloGain': eloGain ?? '',
-        'color': is1st ? const Color(0xFFD4AF37) : is2nd ? const Color(0xFFCBD5E1) : const Color(0xFFD97706),
+        'color': is1st ? const Color(0xFFD4AF5A) : is2nd ? const Color(0xFFCBD5E1) : const Color(0xFFD97706),
         'trophy': is1st ? Icons.emoji_events_rounded : is2nd ? Icons.military_tech_rounded : Icons.workspace_premium_rounded,
         'avatar': cleanName.isNotEmpty ? cleanName.substring(0, 1).toUpperCase() : 'A',
         'avatarUrl': (rawAvatarUrl != null && rawAvatarUrl.isNotEmpty) ? rawAvatarUrl : null,
@@ -383,8 +383,8 @@ class _TournamentAwardsCeremonyScreenState
           shape: BoxShape.circle,
           gradient: RadialGradient(
             colors: [
-              const Color(0xFFD4AF37).withValues(alpha: 0.18),
-              const Color(0xFFD4AF37).withValues(alpha: 0.04),
+              const Color(0xFFD4AF5A).withValues(alpha: 0.18),
+              const Color(0xFFD4AF5A).withValues(alpha: 0.04),
               Colors.transparent,
             ],
           ),
@@ -654,14 +654,14 @@ class _TournamentAwardsCeremonyScreenState
                               tierIndex: 0,
                               athlete: gold,
                               pillarHeight: 142,
-                              accentColor: const Color(0xFFD4AF37),
+                              accentColor: const Color(0xFFD4AF5A),
                               trophyIcon: Icons.emoji_events_rounded,
                               rankNumber: '1',
                               isChampion: true,
                             )
                           : _buildReservedPedestal(
                               pillarHeight: 142,
-                              accentColor: const Color(0xFFD4AF37),
+                              accentColor: const Color(0xFFD4AF5A),
                               rankNumber: '1',
                               label: 'CHAMPION',
                             ),
@@ -1221,12 +1221,12 @@ class _TournamentAwardsCeremonyScreenState
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFFD4AF37), Color(0xFFB45309)],
+            colors: [Color(0xFFD4AF5A), Color(0xFFB45309)],
           ),
           borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFD4AF37).withValues(alpha: 0.35),
+              color: const Color(0xFFD4AF5A).withValues(alpha: 0.35),
               blurRadius: 14,
               offset: const Offset(0, 4),
             ),
@@ -1462,12 +1462,12 @@ class _TournamentAwardsCeremonyScreenState
                               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                               decoration: BoxDecoration(
                                 gradient: const LinearGradient(
-                                  colors: [Color(0xFFD4AF37), Color(0xFFB45309)],
+                                  colors: [Color(0xFFD4AF5A), Color(0xFFB45309)],
                                 ),
                                 borderRadius: BorderRadius.circular(8),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFFD4AF37).withValues(alpha: 0.3),
+                                    color: const Color(0xFFD4AF5A).withValues(alpha: 0.3),
                                     blurRadius: 10,
                                   ),
                                 ],

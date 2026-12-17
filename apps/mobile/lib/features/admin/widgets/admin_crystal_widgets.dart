@@ -6,8 +6,7 @@ import '../../../core/security/admin_permissions.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_horizontal_chip_strip.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_slash_painter.dart';
-import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 
 /// Top Authority Header for the 5 Native Admin Tabs.
@@ -36,6 +35,7 @@ class AdminAuthorityHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final isProvincial = activeRole.toUpperCase() == 'PROVINCIAL_DIRECTOR';
     final badgeText = AdminPermissions.shortRoleBadge(activeRole);
 
@@ -43,25 +43,25 @@ class AdminAuthorityHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          height: 48,
+          height: 42,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: const Color(0x4704060B),
+                  color: tokens.recessedSurface,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: const Color(0x73D4AF37),
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
                     width: 1.0,
                   ),
                   boxShadow: const [],
                 ),
                 child: Icon(
                   AdminPermissions.roleIcon(activeRole),
-                  color: AppTheme.goldPrimary,
-                  size: 19,
+                  color: tokens.primaryAccent,
+                  size: 18,
                 ),
               ),
               const SizedBox(width: 10),
@@ -75,13 +75,13 @@ class AdminAuthorityHeader extends StatelessWidget {
                       Text(
                         title,
                         maxLines: 1,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          fontSize: 20,
+                          fontSize: 18.0,
                           fontWeight: FontWeight.w700,
-                          color: AppTheme.textPure,
+                          color: tokens.textPure,
                           letterSpacing: -0.3,
-                          shadows: AppTheme.crystalTextShadows,
+                          shadows: tokens.adaptiveTextShadows,
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -91,23 +91,23 @@ class AdminAuthorityHeader extends StatelessWidget {
                           vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.transparent,
+                          color: tokens.primaryAccent.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
-                            color: const Color(0x80E23B3B),
+                            color: tokens.primaryAccent.withValues(alpha: 0.55),
                             width: 1.0,
                           ),
                         ),
                         child: Text(
                           badgeText,
                           maxLines: 1,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 9.5,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.7,
-                            color: AppTheme.textPure,
-                            shadows: AppTheme.crystalTextShadows,
+                            color: tokens.primaryAccentLight,
+                            shadows: tokens.adaptiveTextShadows,
                           ),
                         ),
                       ),
@@ -123,7 +123,7 @@ class AdminAuthorityHeader extends StatelessWidget {
                 const SizedBox(width: 6),
                 CrystalIconPillButton(
                   icon: Icons.refresh_rounded,
-                  iconColor: AppTheme.goldPrimary,
+                  iconColor: tokens.primaryAccent,
                   tooltip: 'Synchronize Data',
                   onPressed: () {
                     CrystalModalSheet.unfocusActiveInput(context);
@@ -137,9 +137,22 @@ class AdminAuthorityHeader extends StatelessWidget {
         if (isProvincial &&
             jurisdiction != null &&
             jurisdiction!.trim().isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           AdminJurisdictionBanner(jurisdiction: jurisdiction!),
         ],
+        const SizedBox(height: 6),
+        Container(
+          height: 1.0,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                tokens.cardBorder.withValues(alpha: 0.0),
+                tokens.cardBorder,
+                tokens.cardBorder.withValues(alpha: 0.0),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -156,35 +169,36 @@ class AdminJurisdictionBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       key: const ValueKey<String>('admin_locked_jurisdiction_banner'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: Colors.transparent,
+        color: tokens.recessedSurface,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: const Color(0x73D4AF37),
+          color: tokens.primaryAccent.withValues(alpha: 0.45),
           width: 1.0,
         ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.place_rounded,
             size: 15,
-            color: AppTheme.goldPrimary,
+            color: tokens.primaryAccent,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'JURISDICTION: ${jurisdiction.toUpperCase()}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.goldLight,
+                color: tokens.primaryAccentLight,
                 letterSpacing: 0.3,
-                shadows: AppTheme.crystalTextShadows,
+                shadows: tokens.adaptiveTextShadows,
               ),
             ),
           ),
@@ -225,15 +239,20 @@ class AdminSegmentedDeck extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: AppTheme.recessedObsidianWellDecoration(radius: 16),
+      decoration: BoxDecoration(
+        color: tokens.recessedSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: tokens.cardBorder, width: 1.0),
+      ),
       child: Row(
         children: [
           for (int i = 0; i < segments.length; i++) ...[
             if (i > 0) const SizedBox(width: 4),
             Expanded(
-              child: _buildSegment(context, i, segments[i]),
+              child: _buildSegment(context, tokens, i, segments[i]),
             ),
           ],
         ],
@@ -241,7 +260,12 @@ class AdminSegmentedDeck extends StatelessWidget {
     );
   }
 
-  Widget _buildSegment(BuildContext context, int index, AdminSegmentItem item) {
+  Widget _buildSegment(
+    BuildContext context,
+    ArmSphereThemeTokens tokens,
+    int index,
+    AdminSegmentItem item,
+  ) {
     final bool isSelected = index == selectedIndex;
     final bool isDense = segments.length >= 4;
     final String compositeLabel = item.count != null
@@ -258,7 +282,9 @@ class AdminSegmentedDeck extends StatelessWidget {
         }
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         constraints: const BoxConstraints(minHeight: 42),
         padding: EdgeInsets.symmetric(
@@ -266,12 +292,14 @@ class AdminSegmentedDeck extends StatelessWidget {
           vertical: 8,
         ),
         decoration: BoxDecoration(
-          color: Colors.transparent,
+          color: isSelected
+              ? tokens.primaryAccent.withValues(alpha: 0.14)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
-                ? const Color(0x80E23B3B)
-                : const Color(0x2EFFFFFF),
+                ? tokens.primaryAccent.withValues(alpha: 0.58)
+                : tokens.cardBorder,
             width: isSelected ? 1.2 : 1.0,
           ),
           boxShadow: const [],
@@ -286,9 +314,9 @@ class AdminSegmentedDeck extends StatelessWidget {
                     fontFamily: AppTheme.fontDisplay,
                     fontSize: 12.0,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                    color: isSelected ? AppTheme.textPure : const Color(0xFFCBD5E1),
+                    color: isSelected ? tokens.textPure : tokens.textSecondary,
                     fontFeatures: const [FontFeature.tabularFigures()],
-                    shadows: AppTheme.crystalTextShadows,
+                    shadows: tokens.adaptiveTextShadows,
                   ),
                 )
               : Row(
@@ -298,7 +326,9 @@ class AdminSegmentedDeck extends StatelessWidget {
                     Icon(
                       item.icon,
                       size: 15,
-                      color: isSelected ? AppTheme.crimson : const Color(0xFFCBD5E1),
+                      color: isSelected
+                          ? tokens.primaryAccent
+                          : tokens.textSecondary,
                     ),
                     const SizedBox(width: 5),
                     Text(
@@ -307,8 +337,8 @@ class AdminSegmentedDeck extends StatelessWidget {
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12.0,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                        color: isSelected ? AppTheme.textPure : const Color(0xFFCBD5E1),
-                        shadows: AppTheme.crystalTextShadows,
+                        color: isSelected ? tokens.textPure : tokens.textSecondary,
+                        shadows: tokens.adaptiveTextShadows,
                       ),
                     ),
                     if (item.count != null) ...[
@@ -323,8 +353,8 @@ class AdminSegmentedDeck extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                           border: Border.all(
                             color: isSelected
-                                ? const Color(0x80E23B3B)
-                                : const Color(0x2EFFFFFF),
+                                ? tokens.primaryAccent.withValues(alpha: 0.58)
+                                : tokens.cardBorder,
                             width: 1.0,
                           ),
                         ),
@@ -334,9 +364,11 @@ class AdminSegmentedDeck extends StatelessWidget {
                             fontFamily: AppTheme.fontDisplay,
                             fontSize: 10.0,
                             fontWeight: FontWeight.w700,
-                            color: isSelected ? Colors.white : const Color(0xFFCBD5E1),
+                            color: isSelected
+                                ? tokens.textPure
+                                : tokens.textSecondary,
                             fontFeatures: const [FontFeature.tabularFigures()],
-                            shadows: AppTheme.crystalTextShadows,
+                            shadows: tokens.adaptiveTextShadows,
                           ),
                         ),
                       ),
@@ -374,6 +406,7 @@ class AdminCrystalSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -382,29 +415,29 @@ class AdminCrystalSearchBar extends StatelessWidget {
           onChanged: onChanged,
           onTapOutside: (_) =>
               CrystalModalSheet.unfocusActiveInput(context),
-          style: const TextStyle(
-            color: AppTheme.textPrimary,
+          style: TextStyle(
+            color: tokens.textPrimary,
             fontSize: 13.5,
-            shadows: AppTheme.crystalTextShadows,
+            shadows: tokens.adaptiveTextShadows,
           ),
           decoration: InputDecoration(
             hintText: hintText,
-            hintStyle: const TextStyle(
-              color: AppTheme.textMuted,
+            hintStyle: TextStyle(
+              color: tokens.textMuted,
               fontSize: 13,
-              shadows: AppTheme.crystalTextShadows,
+              shadows: tokens.adaptiveTextShadows,
             ),
-            prefixIcon: const Icon(
+            prefixIcon: Icon(
               Icons.search_rounded,
               size: 19,
-              color: AppTheme.goldPrimary,
+              color: tokens.primaryAccent,
             ),
             suffixIcon: controller.text.isNotEmpty
                 ? IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       size: 18,
-                      color: AppTheme.textSecondary,
+                      color: tokens.textSecondary,
                     ),
                     onPressed: () {
                       CrystalModalSheet.unfocusActiveInput(context);
@@ -413,19 +446,19 @@ class AdminCrystalSearchBar extends StatelessWidget {
                   )
                 : null,
             filled: true,
-            fillColor: Colors.transparent,
+            fillColor: tokens.recessedSurface,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0x38FFFFFF), width: 1.0),
+              borderSide: BorderSide(color: tokens.cardBorder, width: 1.0),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(
-                color: AppTheme.goldPrimary,
+              borderSide: BorderSide(
+                color: tokens.primaryAccent,
                 width: 1.3,
               ),
             ),
@@ -496,6 +529,7 @@ class AdminCrystalSearchBar extends StatelessWidget {
   }
 
   Widget _buildFilterChip(BuildContext context, String value) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final bool isSelected = selectedFilter == value;
     final String label = filterLabelBuilder != null
         ? filterLabelBuilder!(value)
@@ -508,17 +542,19 @@ class AdminCrystalSearchBar extends StatelessWidget {
         onFilterSelected!(value);
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0x28D4AF37)
-              : const Color(0x4704060B),
+              ? tokens.primaryAccent.withValues(alpha: 0.16)
+              : tokens.recessedSurface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
             color: isSelected
-                ? const Color(0x73D4AF37)
-                : const Color(0x2EFFFFFF),
+                ? tokens.primaryAccent.withValues(alpha: 0.55)
+                : tokens.cardBorder,
             width: isSelected ? 1.2 : 1.0,
           ),
         ),
@@ -528,9 +564,9 @@ class AdminCrystalSearchBar extends StatelessWidget {
             fontFamily: AppTheme.fontDisplay,
             fontSize: 10.5,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? AppTheme.goldPrimary : const Color(0xFFCBD5E1),
+            color: isSelected ? tokens.primaryAccentLight : tokens.textSecondary,
             letterSpacing: 0.35,
-            shadows: AppTheme.crystalTextShadows,
+            shadows: tokens.adaptiveTextShadows,
           ),
         ),
       ),
@@ -559,12 +595,13 @@ class AdminKpiCrystalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
     return TactilePressWrapper(
       onTap: onTap,
-      child: ElevatedActionCard(
+      child: ForgedSurfaceCard(
         padding: const EdgeInsets.all(14),
         borderColor: accentColor.withValues(alpha: 0.45),
-        watermark: ForgedWatermarkType.adminOctagonShield,
+        edgeAccentColor: accentColor.withValues(alpha: 0.65),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -579,12 +616,12 @@ class AdminKpiCrystalCard extends StatelessWidget {
                     child: Text(
                       label.toUpperCase(),
                       maxLines: 1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.35,
-                        color: AppTheme.textSecondary,
+                        color: tokens.textSecondary,
                       ),
                     ),
                   ),
@@ -593,7 +630,7 @@ class AdminKpiCrystalCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
-                    color: Colors.transparent,
+                    color: tokens.recessedSurface,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: accentColor.withValues(alpha: 0.55),
@@ -607,12 +644,12 @@ class AdminKpiCrystalCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
-                color: AppTheme.textPure,
-                fontFeatures: [FontFeature.tabularFigures()],
+                color: tokens.textPure,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
             const SizedBox(height: 4),
