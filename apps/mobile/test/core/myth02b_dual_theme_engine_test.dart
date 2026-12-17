@@ -120,7 +120,7 @@ void main() {
   });
 
   group('MYTH-02B ArmSphereAssetResolver & Graceful Fallback', () {
-    test('resolves all 10 ArmSphereVisualSlots cleanly in both themes', () {
+    test('resolves all ArmSphereVisualSlots cleanly in both themes', () {
       final expectedClassic = <ArmSphereVisualSlot, String>{
         ArmSphereVisualSlot.arenaBackdrop: ArmSphereAssets.stageArena9x16,
         ArmSphereVisualSlot.roleHeroGrip: ArmSphereAssets.heroWelcomeGrip,
@@ -140,6 +140,10 @@ void main() {
             ArmSphereAssets.stageDiscover9x16,
         ArmSphereVisualSlot.landmarkLahore:
             ArmSphereAssets.stageCommunity9x16,
+        ArmSphereVisualSlot.refereeTable: ArmSphereAssets.stageReferee9x16,
+        ArmSphereVisualSlot.adminCommand:
+            ArmSphereAssets.stageAdminGovernance9x16,
+        ArmSphereVisualSlot.organizationArena: ArmSphereAssets.stageArena9x16,
       };
 
       final expectedMythic = <ArmSphereVisualSlot, String>{
@@ -163,6 +167,12 @@ void main() {
             'assets/mythic/landmark_islamabad_faisal.webp',
         ArmSphereVisualSlot.landmarkLahore:
             'assets/mythic/landmark_lahore_minar.webp',
+        ArmSphereVisualSlot.refereeTable:
+            'assets/mythic/bg_arena_mythic_obsidian.webp',
+        ArmSphereVisualSlot.adminCommand:
+            'assets/mythic/bg_arena_mythic_obsidian.webp',
+        ArmSphereVisualSlot.organizationArena:
+            'assets/mythic/bg_arena_mythic_obsidian.webp',
       };
 
       for (final slot in ArmSphereVisualSlot.values) {

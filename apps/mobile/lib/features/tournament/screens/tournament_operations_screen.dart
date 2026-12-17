@@ -11,6 +11,7 @@ import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';

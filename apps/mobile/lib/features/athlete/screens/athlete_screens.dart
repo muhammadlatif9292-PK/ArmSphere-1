@@ -4318,7 +4318,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: _buildUnitToggleChip(ref, unitSystem),
+                    child: _buildUnitToggleChip(context, ref, unitSystem),
                   ),
                 ),
                 if (athleteId.isNotEmpty)
@@ -4574,6 +4574,7 @@ class AthleteProfileScreen extends ConsumerWidget {
   }
 
   Widget _buildUnitToggleChip(
+    BuildContext context,
     WidgetRef ref,
     MeasurementUnitSystem currentUnit,
   ) {
@@ -4587,6 +4588,7 @@ class AthleteProfileScreen extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _buildUnitChipOption(
+            context,
             label: 'METRIC (cm / kg)',
             selected: currentUnit == MeasurementUnitSystem.metric,
             onTap: () {
@@ -4597,6 +4599,7 @@ class AthleteProfileScreen extends ConsumerWidget {
             },
           ),
           _buildUnitChipOption(
+            context,
             label: 'IMPERIAL (in / lbs)',
             selected: currentUnit == MeasurementUnitSystem.imperial,
             onTap: () {
@@ -4611,7 +4614,8 @@ class AthleteProfileScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildUnitChipOption({
+  Widget _buildUnitChipOption(
+    BuildContext context, {
     required String label,
     required bool selected,
     required VoidCallback onTap,

@@ -1073,14 +1073,17 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                   color: tokens.primaryAccent,
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  'FEDERATION MAINTENANCE & PRESTIGE SYNC',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                    color: tokens.primaryAccent,
+                                Expanded(
+                                  child: Text(
+                                    'FEDERATION MAINTENANCE & PRESTIGE SYNC',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.8,
+                                      color: tokens.primaryAccent,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1420,14 +1423,17 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Avg ELO $avgElo • $activeTournaments Events',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: tokens.primaryAccent,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: Text(
+                  'Avg ELO $avgElo • $activeTournaments Events',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: tokens.primaryAccent,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -1462,16 +1468,20 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      Flexible(
+                        child: Text(
+                          label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: tokens.textSecondary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         'R: $rightVal  •  L: $leftVal',
                         style: TextStyle(
@@ -1537,7 +1547,9 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
             );
           }),
           const SizedBox(height: 4),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 4,
             children: [
               Container(
                 width: 10,

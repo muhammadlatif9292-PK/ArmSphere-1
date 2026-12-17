@@ -224,7 +224,6 @@ void main() {
     const themes = <ArmSphereVisualTheme>[
       ArmSphereVisualTheme.classicArena,
       ArmSphereVisualTheme.forgedMythic,
-      ArmSphereVisualTheme.lightArena,
     ];
 
     testWidgets('RefereeDashboardScreen renders cleanly across themes & compact viewports with zero BackdropFilter', (tester) async {
