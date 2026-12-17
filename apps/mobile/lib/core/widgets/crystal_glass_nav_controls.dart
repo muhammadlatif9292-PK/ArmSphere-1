@@ -332,6 +332,7 @@ class CrystalHeaderActionPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final callback = _effectiveCallback;
     final tokens = ArmSphereThemeTokens.of(context);
     final Color effectiveAccent =
         accentColor == AppTheme.mythicGold ? tokens.primaryAccent : accentColor;

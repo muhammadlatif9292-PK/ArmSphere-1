@@ -468,7 +468,7 @@ void main() {
               tester.widget<MythicBackdropScaffold>(backdropFinder);
           expect(
             backdrop.visualSlot,
-            equals(ArmSphereVisualSlot.arenaBackdrop),
+            equals(ArmSphereVisualSlot.organizationArena),
           );
           expect(
             backdrop.resolvedBackgroundAsset(tester.element(backdropFinder)),

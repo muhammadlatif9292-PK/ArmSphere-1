@@ -66,13 +66,15 @@ void main() {
 
       final forged = ArmSphereThemeTokens.forgedMythic();
       final classic = ArmSphereThemeTokens.classicArena();
-      final light = ArmSphereThemeTokens.champagneLight();
+      final light = ArmSphereThemeTokens.lightArena();
 
-      for (final t in [forged, classic, light]) {
+      for (final t in [forged, classic]) {
         expect(t.primaryAccent, const Color(0xFFD4AF5A));
         expect(t.primaryAccentLight, const Color(0xFFF2CE7E));
         expect(t.primaryAccentDeep, const Color(0xFF9E7424));
       }
+      expect(light.isLight, isTrue);
+      expect(AppTheme.meetsWcagAa(light.primaryAccent, light.canvas), isTrue);
     });
 
     test('2. Compact toolbar metrics protect Android status bar without oversized vertical bloat', () {
@@ -111,9 +113,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final appBarRect = tester.getRect(find.byType(AppBar));
-      expect(appBarRect.top, greaterThanOrEqualTo(32.0));
-      expect(appBarRect.height, equals(kCompactToolbarHeight));
+      final toolbarRect = tester.getRect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(NavigationToolbar),
+        ),
+      );
+      expect(toolbarRect.top, greaterThanOrEqualTo(32.0));
+      expect(toolbarRect.height, equals(kCompactToolbarHeight));
       expect(tester.takeException(), isNull);
     });
 

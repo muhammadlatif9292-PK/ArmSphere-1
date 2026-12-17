@@ -556,7 +556,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Bouts'), findsOneWidget);
+        expect(find.text('Arena Ops'), findsOneWidget);
         expect(find.text('Match Oversight'), findsOneWidget);
         expect(find.text('Belt Titles'), findsOneWidget);
         expect(find.text('Tournaments'), findsOneWidget);
@@ -605,7 +605,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Open Dispute'), findsOneWidget);
+        expect(find.text('Governance'), findsOneWidget);
         expect(find.text('Disputes 1'), findsOneWidget);
         expect(find.text('Moderation 0'), findsOneWidget);
         expect(find.text('Gyms 0'), findsOneWidget);
@@ -670,7 +670,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Official Dossier & Audit'), findsOneWidget);
+        expect(find.text('Official Dossier'), findsOneWidget);
         expect(
           find.text('SHA-256 Hash Chain Integrity: VALID'),
           findsOneWidget,
