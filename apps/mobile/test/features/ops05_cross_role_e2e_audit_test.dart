@@ -357,7 +357,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: Scaffold(
               body: ArenaNextCompetitionCard(
                 summary: summary,
@@ -481,7 +481,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: MatchSubmissionScreen(match: matchPayload),
               ),
@@ -536,6 +536,8 @@ void main() {
           'scoreWinnerMismatch': false,
           'scoreUnit': 'Pins',
           'pinDominanceAvailable': true,
+          'pinCountA': 3,
+          'pinCountB': 1,
           'status': 'COMPLETED',
         };
         final dossier = resolveBoutDossierPresentation(canonicalBout);
@@ -593,7 +595,7 @@ void main() {
           ProviderScope(
             overrides: adminOverrides,
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: const MainShellScope(
                 isRootTab: true,
                 activeTabIndex: 0,
@@ -614,7 +616,7 @@ void main() {
           ProviderScope(
             overrides: adminOverrides,
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: const MainShellScope(
                 isRootTab: true,
                 activeTabIndex: 2,
@@ -624,7 +626,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Match Oversight 1'), findsOneWidget);
+        await expectMatchOversightSegmentCount(tester, '1');
       },
     );
 
@@ -748,6 +750,8 @@ void main() {
         expect(tester.takeException(), isNull);
 
         // Switch Athlete -> Referee via AccountRolesScreen -> lands directly on /referee/dashboard
+        await tester.ensureVisible(find.text('Certified Referee'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Certified Referee'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Switch Role'));
@@ -772,6 +776,8 @@ void main() {
 
         // Switch to System Admin -> RoleAwareHomeScreen renders AdminCommandScreen in Classic Arena
         router.go('/settings/roles');
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('System Administrator'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('System Administrator'));
         await tester.pumpAndSettle();
@@ -815,7 +821,7 @@ void main() {
               tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
             ],
             child: MaterialApp(
-              theme: AppTheme.classicArenaTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
               builder: (ctx, child) => MediaQuery(
                 data: MediaQuery.of(ctx).copyWith(
                   size: const Size(360, 800),
@@ -868,8 +874,20 @@ void main() {
   });
 }
 
-extension _ShareCardIsolationCheck on ShareableFighterCardWidget {
-  static bool debugDescriptionContainsOfficialQrPattern(String shareUrl) {
-    return shareUrl.contains('ARMSPHERE-ATHLETE-QR:');
-  }
+/// The Arena Ops deck renders each segment as `label` + separate count badge,
+/// so the oversight total is verified inside the 'Match Oversight' segment
+/// rather than as a single `'Match Oversight <n>'` text.
+Future<void> expectMatchOversightSegmentCount(
+  WidgetTester tester,
+  String count,
+) async {
+  final label = find.text('Match Oversight');
+  expect(label, findsOneWidget);
+  final segment = find
+      .ancestor(of: label, matching: find.byType(AnimatedContainer))
+      .first;
+  expect(
+    find.descendant(of: segment, matching: find.text(count)),
+    findsOneWidget,
+  );
 }

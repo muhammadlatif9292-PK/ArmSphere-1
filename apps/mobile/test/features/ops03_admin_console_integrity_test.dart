@@ -427,7 +427,17 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Arena Ops'), findsOneWidget);
-        expect(find.text('Match Oversight 2'), findsOneWidget);
+        // The segmented deck renders 'Match Oversight' + a separate count
+        // badge; assert the count inside that segment, not a merged string.
+        final oversightLabel = find.text('Match Oversight');
+        expect(oversightLabel, findsOneWidget);
+        final oversightSegment = find
+            .ancestor(of: oversightLabel, matching: find.byType(AnimatedContainer))
+            .first;
+        expect(
+          find.descendant(of: oversightSegment, matching: find.text('2')),
+          findsOneWidget,
+        );
       },
     );
 

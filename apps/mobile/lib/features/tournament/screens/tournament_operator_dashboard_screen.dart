@@ -3083,10 +3083,16 @@ class _TournamentOperatorDashboardScreenState
                   ),
                 ),
                 const SizedBox(width: 8),
-                EventStatusBadge(
-                  status: canonicalStatus,
-                  registrationOpen: t['registrationOpen'] as bool?,
-                  compact: true,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: EventStatusBadge(
+                      status: canonicalStatus,
+                      registrationOpen: t['registrationOpen'] as bool?,
+                      compact: true,
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 IconButton(

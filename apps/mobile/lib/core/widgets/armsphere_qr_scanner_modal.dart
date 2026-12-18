@@ -154,7 +154,7 @@ class _ArmSphereQrScannerScreenState<T>
     _scanLineController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dismissCrystalOverlayToast();
@@ -326,7 +326,7 @@ class _ArmSphereQrScannerScreenState<T>
         _isClosing = true;
         HapticFeedback.mediumImpact();
         await _safeStopCamera();
-        if (mounted) {
+        if (mounted && Navigator.of(context).canPop()) {
           Navigator.of(context).pop<T>(result.data);
         }
         return;
@@ -379,10 +379,32 @@ class _ArmSphereQrScannerScreenState<T>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncScanLineAnimation();
+  }
+
+  void _syncScanLineAnimation() {
+    if (!mounted) return;
+    final disableAnimations =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final shouldAnimate = !disableAnimations &&
+        _permissionState == _CameraPermissionState.granted;
+    if (shouldAnimate) {
+      if (!_scanLineController.isAnimating) {
+        _scanLineController.repeat(reverse: true);
+      }
+    } else if (_scanLineController.isAnimating) {
+      _scanLineController.stop();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final disableAnimations =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    _syncScanLineAnimation();
 
     return PopScope(
       canPop: false,

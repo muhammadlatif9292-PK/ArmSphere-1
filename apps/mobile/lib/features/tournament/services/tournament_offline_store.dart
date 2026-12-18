@@ -277,6 +277,16 @@ class TournamentOfflineStore {
     if (RegExp(r'^\d+(\.\d+)?$').hasMatch(withoutLeadingDash)) {
       return '${withoutLeadingDash}kg';
     }
+    var plusCore = withoutLeadingDash;
+    if (plusCore.endsWith('kg')) {
+      plusCore = plusCore.substring(0, plusCore.length - 2);
+    }
+    if (plusCore.endsWith('+')) {
+      final bracketBase = plusCore.substring(0, plusCore.length - 1);
+      if (RegExp(r'^\d+(?:\.\d+)?$').hasMatch(bracketBase)) {
+        return '${bracketBase}kg+';
+      }
+    }
     return withoutLeadingDash;
   }
 
@@ -2502,6 +2512,7 @@ class TournamentOfflineStore {
       'loserName': resolvedLoserName,
       'scoreLine': effectiveScoreLine,
       'freedTable': freedTable,
+      'eloTransferDelta': eloDelta,
       'autoAssignedSummary': autoAssignedSummary,
       'autoAssignedNextMatchup': autoAssignedSummary != null
           ? <String, dynamic>{'summary': autoAssignedSummary}

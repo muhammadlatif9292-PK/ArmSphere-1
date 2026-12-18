@@ -1320,7 +1320,9 @@ class _RefereeDashboardScreenState
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -1344,7 +1346,6 @@ class _RefereeDashboardScreenState
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -1490,16 +1491,21 @@ class _RefereeDashboardScreenState
                               : AppTheme.emerald,
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          _scannedRaw1 == null
-                              ? 'SCAN 1ST ATHLETE QR CODE'
-                              : 'SCAN 2ND ATHLETE QR CODE',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13.5,
-                            color: AppTheme.textPrimary,
-                            letterSpacing: 0.5,
+                        Flexible(
+                          child: Text(
+                            _scannedRaw1 == null
+                                ? 'SCAN 1ST ATHLETE QR CODE'
+                                : 'SCAN 2ND ATHLETE QR CODE',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13.5,
+                              color: AppTheme.textPrimary,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],

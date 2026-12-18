@@ -1,0 +1,265 @@
+{
+  "version": "5",
+  "dialect": "pg",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1783404074867,
+      "tag": "0000_absurd_jack_murdock",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1783554616354,
+      "tag": "0001_simple_steel_serpent",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1783654716354,
+      "tag": "0002_alter_community_posts",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1783654816354,
+      "tag": "0003_add_athlete_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1783654916354,
+      "tag": "0004_add_stripe_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1783655016354,
+      "tag": "0005_add_stripe_customer_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1783655116354,
+      "tag": "0006_add_processed_stripe_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1784191439431,
+      "tag": "0007_fantastic_texas_twister",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1784191439432,
+      "tag": "0008_add_training_log_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1784191439433,
+      "tag": "0009_spectator_ticketing",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1786095795921,
+      "tag": "0010_special_mojo",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1786095800000,
+      "tag": "0011_auth_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1786420291248,
+      "tag": "0012_swift_tenebrous",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1786443048429,
+      "tag": "0013_busy_captain_midlands",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1786444533429,
+      "tag": "0014_tiny_leader",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1787346119265,
+      "tag": "0015_tiny_phalanx",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1787432519265,
+      "tag": "0016_provincial_jurisdiction",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1787432519266,
+      "tag": "0017_add_missing_province_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1787432519267,
+      "tag": "0018_performance_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1787432519268,
+      "tag": "0019_multi_role_grants_and_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1787432519269,
+      "tag": "0020_event_scoped_tables_and_queues",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1787432519270,
+      "tag": "0021_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1787432519271,
+      "tag": "0022_sparring_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1787432519272,
+      "tag": "0023_hash_mfa_recovery_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1787432519273,
+      "tag": "0024_polymorphic_dispute_match_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1787432519274,
+      "tag": "0025_org_issued_referee_certifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1787432519275,
+      "tag": "0026_canonical_profile_qr_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "5",
+      "when": 1787432519276,
+      "tag": "0027_event_step1_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1787432519277,
+      "tag": "0028_fix_organization_armwrestling_typo",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1787432519278,
+      "tag": "0029_event_schedule_milestones",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1787432519279,
+      "tag": "0030_team_location_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1787432519280,
+      "tag": "0031_match_integrity_and_overrides",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1787432519281,
+      "tag": "0032_club_wars_team_challenges",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1787432519282,
+      "tag": "0033_pakistani_identity_verification",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1787432519283,
+      "tag": "0034_biometrics_trust_history_and_weighins",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1787432519284,
+      "tag": "0035_pkr_manual_tournament_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1787432519285,
+      "tag": "0036_reconcile_schema_drift",
+      "breakpoints": true
+    }
+  ]
+}

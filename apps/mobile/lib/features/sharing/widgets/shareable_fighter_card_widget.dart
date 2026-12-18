@@ -41,6 +41,15 @@ class ShareableFighterCardWidget extends StatelessWidget {
     this.linkConfig,
   });
 
+  /// Debug/test guard asserting that a public share-card payload or URL never
+  /// leaks the official arena check-in QR pattern
+  /// (`ARMSPHERE-ATHLETE-QR:<userId>`), which is reserved exclusively for
+  /// [OfficialQrPassSheet] gate verification.
+  @visibleForTesting
+  static bool debugDescriptionContainsOfficialQrPattern(String description) {
+    return description.contains('ARMSPHERE-ATHLETE-QR:');
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveConfig = linkConfig ?? PublicShareLinkConfig.active;

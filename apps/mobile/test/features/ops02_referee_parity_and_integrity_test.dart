@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
 import 'package:mobile/core/providers/referee_provider.dart';
+import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/widgets/crystal_glass_nav_controls.dart';
@@ -210,7 +211,7 @@ void main() {
 
         await tester.tap(find.byIcon(Icons.swap_horiz_rounded));
         await tester.pumpAndSettle();
-        expect(find.text('Switch Active Persona'), findsOneWidget);
+        expect(find.byType(AccountRolesScreen), findsOneWidget);
       },
     );
 

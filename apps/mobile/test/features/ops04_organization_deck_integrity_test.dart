@@ -286,7 +286,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: Card2AppliedAthletesView(
                   tournament: const {
@@ -326,7 +326,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: Card2AppliedAthletesView(
                   tournament: const {
@@ -365,9 +365,10 @@ void main() {
         String? validatedQr;
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: ArmSphereQrScannerScreen<String>(
               title: 'Arena Gate QR Scanner',
+              subtitle: 'Align the athlete Profile QR inside the frame',
               manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
               manualButtonLabel: 'Verify Code',
               searchableAthletes: const [
@@ -393,14 +394,19 @@ void main() {
             ),
           ),
         );
-        await tester.pump();
-
-        // Expand Manual QR / Registered Athlete Search accordion
-        await tester.tap(find.text('Enter QR / Athlete Search'));
         await tester.pumpAndSettle();
 
+        // Camera permission plugins are absent under flutter_test, so the
+        // scanner falls back to manual entry (which auto-expands). Only tap
+        // the accordion label if the athlete search field is not yet visible.
         final searchField =
-            find.byKey(const ValueKey('armsphere_qr_athlete_search'));
+            find.byKey(const ValueKey('armsphere_qr_athlete_search_input'));
+        if (searchField.evaluate().isEmpty) {
+          await tester.tap(
+            find.text('Enter Profile QR, ID, or Search Athlete'),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(searchField, findsOneWidget);
         await tester.enterText(searchField, 'Salman');
         await tester.pumpAndSettle();

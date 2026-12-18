@@ -8,6 +8,7 @@ import '../storage/secure_storage.dart';
 
 class OrganizationSessionState {
   final String? orgId;
+  final String? orgSlug;
   final String? orgName;
   final String? province;
   final String? city;
@@ -18,6 +19,7 @@ class OrganizationSessionState {
 
   const OrganizationSessionState({
     this.orgId,
+    this.orgSlug,
     this.orgName,
     this.province,
     this.city,
@@ -29,6 +31,7 @@ class OrganizationSessionState {
 
   OrganizationSessionState copyWith({
     String? orgId,
+    String? orgSlug,
     String? orgName,
     String? province,
     String? city,
@@ -39,6 +42,7 @@ class OrganizationSessionState {
   }) {
     return OrganizationSessionState(
       orgId: orgId ?? this.orgId,
+      orgSlug: orgSlug ?? this.orgSlug,
       orgName: orgName ?? this.orgName,
       province: province ?? this.province,
       city: city ?? this.city,
@@ -51,6 +55,7 @@ class OrganizationSessionState {
 
   Map<String, dynamic> toJson() => {
     'orgId': orgId,
+    'orgSlug': orgSlug,
     'orgName': orgName,
     'province': province,
     'city': city,
@@ -63,6 +68,7 @@ class OrganizationSessionState {
   factory OrganizationSessionState.fromJson(Map<String, dynamic> json) {
     return OrganizationSessionState(
       orgId: json['orgId']?.toString(),
+      orgSlug: json['orgSlug']?.toString(),
       orgName: json['orgName']?.toString(),
       province: json['province']?.toString(),
       city: json['city']?.toString(),
@@ -123,6 +129,7 @@ class OrganizationSessionNotifier extends StateNotifier<OrganizationSessionState
 
     state = OrganizationSessionState(
       orgId: (org['id'] ?? organizationId).toString(),
+      orgSlug: org['slug']?.toString(),
       orgName: (org['name'] ?? 'Organization').toString(),
       province: org['province']?.toString(),
       city: org['city']?.toString(),
