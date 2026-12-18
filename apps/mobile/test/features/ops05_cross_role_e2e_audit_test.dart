@@ -22,6 +22,7 @@ import 'package:mobile/core/routing/app_router.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
 import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/utils/match_result_semantics.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/mythic_backdrop_scaffold.dart';
@@ -357,7 +358,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: Scaffold(
               body: ArenaNextCompetitionCard(
                 summary: summary,
@@ -481,7 +482,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: MatchSubmissionScreen(match: matchPayload),
               ),
@@ -593,7 +594,7 @@ void main() {
           ProviderScope(
             overrides: adminOverrides,
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: const MainShellScope(
                 isRootTab: true,
                 activeTabIndex: 0,
@@ -614,7 +615,7 @@ void main() {
           ProviderScope(
             overrides: adminOverrides,
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: const MainShellScope(
                 isRootTab: true,
                 activeTabIndex: 2,
