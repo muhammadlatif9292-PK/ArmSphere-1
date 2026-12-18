@@ -44,6 +44,9 @@ _*.json
 _p*_logs/
 Screen_Recording_*.mp4
 Screenshot_*.png
+# Load-bearing exception: the Drizzle migration journal is a required source
+# file (its _-prefix matches the debris rule above and got it dropped twice).
+!apps/api/migrations/meta/_journal.json
 /handoff/
 /design around them/
 arm_wrestling_*.webp

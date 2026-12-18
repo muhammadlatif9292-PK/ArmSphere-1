@@ -30,6 +30,12 @@ const List<double> _kNoirMonochromeMatrix = <double>[
 ///   (verified NEVER to contain `ARMSPHERE-ATHLETE-QR:`).
 /// - Path B: omits QR cleanly and displays the athlete's `@handle` + tagline footer.
 class ShareableFighterCardWidget extends StatelessWidget {
+  /// Debug/test helper: true when [text] embeds the OFFICIAL check-in QR
+  /// payload pattern. The share card's public QR must never contain it.
+  static bool debugDescriptionContainsOfficialQrPattern(String text) {
+    return text.contains('ARMSPHERE-ATHLETE-QR:');
+  }
+
   final ShareableFighterCardData data;
   final ShareCardVisualStyle style;
   final PublicShareLinkConfig? linkConfig;

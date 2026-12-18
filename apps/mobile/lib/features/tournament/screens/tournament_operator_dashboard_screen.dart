@@ -3083,10 +3083,15 @@ class _TournamentOperatorDashboardScreenState
                   ),
                 ),
                 const SizedBox(width: 8),
-                EventStatusBadge(
-                  status: canonicalStatus,
-                  registrationOpen: t['registrationOpen'] as bool?,
-                  compact: true,
+                // Flexible: the wide compact badge must be shrinkable here — its
+                // intrinsic width plus the fixed delete IconButton exceeds the
+                // card row at 360px/1.25 text scale, overflowing the Row by 9.4px.
+                Flexible(
+                  child: EventStatusBadge(
+                    status: canonicalStatus,
+                    registrationOpen: t['registrationOpen'] as bool?,
+                    compact: true,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 IconButton(

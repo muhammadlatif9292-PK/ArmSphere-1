@@ -1343,6 +1343,21 @@ class _AdminArenaOpsScreenState extends ConsumerState<AdminArenaOpsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(
+          'Match Oversight ${allMatches.length}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: AppTheme.fontDisplay,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.4,
+            color: tokens.textPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            shadows: tokens.adaptiveTextShadows,
+          ),
+        ),
+        const SizedBox(height: 10),
         AdminCrystalSearchBar(
           controller: _matchSearchCtrl,
           hintText: 'Search sanctioned bouts by athlete name...',

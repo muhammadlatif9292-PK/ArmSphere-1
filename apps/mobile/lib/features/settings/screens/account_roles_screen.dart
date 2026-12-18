@@ -129,7 +129,6 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     if (confirm != true) return;
 
     final router = GoRouter.maybeOf(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
 
     setState(() => _isLoading = true);
     try {
@@ -146,15 +145,9 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
           resetAllShellBranchStacks();
           router.go(isTargetReferee ? '/referee/dashboard' : '/home');
         }
-        messenger
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            CrystalSnackBar(
-              duration: const Duration(milliseconds: 2200),
-              content: Text('Switched persona to ${_formatRoleName(targetRole)}'),
-              backgroundColor: tokens.primaryAccent,
-            ),
-          );
+        // No success toast here: the route change itself is the confirmation,
+        // and a docked glass toast would sit over the role list right after
+        // switching (blocks taps near the bottom on small viewports).
       }
     } catch (e) {
       if (mounted) {
@@ -209,9 +202,10 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
           return Material(
             type: MaterialType.transparency,
             child: ListTile(
+              visualDensity: VisualDensity.compact,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppTheme.space16,
-                vertical: AppTheme.space4,
+                vertical: 0,
               ),
               onTap: (isCurrentActive || _isLoading)
                   ? null
@@ -237,6 +231,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                 _roleCardSubtitle(role),
                 style: TextStyle(
                   fontSize: 12,
+                  height: 1.25,
                   color: tokens.textSecondary,
                 ),
               ),
@@ -331,24 +326,36 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               AppTheme.space16,
-              AppTheme.space12,
+              AppTheme.space8,
               AppTheme.space16,
               MainShellScope.dockedScrollBottomPadding(context),
             ),
             children: [
               // Current Active Persona Callout
               ElevatedActionCard(
-                padding: const EdgeInsets.all(AppTheme.space16),
+                padding: const EdgeInsets.all(AppTheme.space12),
                 borderColor: isInAdminMode
                     ? tokens.combatCrimson.withValues(alpha: 0.52)
                     : tokens.primaryAccent.withValues(alpha: 0.45),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      'Switch Active Persona',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                        height: 1.15,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space4),
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(AppTheme.space10),
+                          padding: const EdgeInsets.all(AppTheme.space8),
                           decoration: BoxDecoration(
                             color: Colors.transparent,
                             borderRadius: BorderRadius.circular(10),
@@ -360,7 +367,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                           child: Icon(
                             _roleIcon(activeRole),
                             color: tokens.primaryAccent,
-                            size: 24,
+                            size: 20,
                           ),
                         ),
                         const SizedBox(width: AppTheme.space12),
@@ -373,6 +380,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 10.5,
+                                  height: 1.1,
                                   fontWeight: FontWeight.w800,
                                   color: tokens.primaryAccent,
                                   letterSpacing: 0.8,
@@ -384,6 +392,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 18,
+                                  height: 1.15,
                                   fontWeight: FontWeight.bold,
                                   color: tokens.textPrimary,
                                 ),
@@ -407,51 +416,55 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                         const StatusChip.success(label: 'Active'),
                       ],
                     ),
-                    const SizedBox(height: AppTheme.space10),
+                    const SizedBox(height: AppTheme.space8),
                     Text(
                       _roleCardSubtitle(activeRole),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         color: tokens.textSecondary,
-                        height: 1.35,
+                        height: 1.25,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: AppTheme.space20),
+              const SizedBox(height: AppTheme.space10),
 
               // Section: Verified Roles
               Text(
                 'VERIFIED ROLES (${verifiedRoles.length})',
                 style: TextStyle(
                   fontSize: 11.5,
+                  height: 1.1,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.1,
                   color: tokens.textSecondary,
                 ),
               ),
-              const SizedBox(height: AppTheme.space10),
+              const SizedBox(height: AppTheme.space8),
 
               _buildRoleSelectionCards(verifiedRoles, activeRole, tokens),
 
-              const SizedBox(height: AppTheme.space20),
+              const SizedBox(height: AppTheme.space12),
 
               // Section: Pending Role Applications
               Text(
                 'PENDING APPLICATIONS (${pendingApplications.length})',
                 style: TextStyle(
                   fontSize: 11.5,
+                  height: 1.1,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.1,
                   color: tokens.textSecondary,
                 ),
               ),
-              const SizedBox(height: AppTheme.space10),
+              const SizedBox(height: AppTheme.space8),
 
               if (pendingApplications.isEmpty)
                 ElevatedActionCard(
-                  padding: const EdgeInsets.all(AppTheme.space16),
+                  padding: const EdgeInsets.all(AppTheme.space12),
                   child: Text(
                     'No pending role applications.',
                     style: TextStyle(
@@ -511,7 +524,7 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
                   ),
                 ),
 
-              const SizedBox(height: AppTheme.space24),
+              const SizedBox(height: AppTheme.space16),
 
               // Action: Apply for Role
               CrystalActionButton(
