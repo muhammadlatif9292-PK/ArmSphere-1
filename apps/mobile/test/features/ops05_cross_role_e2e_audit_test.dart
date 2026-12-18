@@ -461,6 +461,7 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
+            key: UniqueKey(),
             overrides: [
               tournamentRepositoryProvider.overrideWithValue(fakeRepo),
               biometricServiceProvider
@@ -593,6 +594,7 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
+            key: UniqueKey(),
             overrides: adminOverrides,
             child: MaterialApp(
               theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
@@ -614,6 +616,7 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
+            key: UniqueKey(),
             overrides: adminOverrides,
             child: MaterialApp(
               theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
@@ -680,6 +683,7 @@ void main() {
 
         await tester.pumpWidget(
           ProviderScope(
+            key: UniqueKey(),
             overrides: [
               hiveStorageProvider.overrideWithValue(hive),
               visualThemeStoreProvider.overrideWithValue(memoryThemeStore),
@@ -789,6 +793,7 @@ void main() {
         // OrganizationDeckScreen renders cleanly at 360x800 + 1.25x scale with zero overflow
         await tester.pumpWidget(
           ProviderScope(
+            key: UniqueKey(),
             overrides: [
               hiveStorageProvider.overrideWithValue(hive),
               organizationRepositoryProvider

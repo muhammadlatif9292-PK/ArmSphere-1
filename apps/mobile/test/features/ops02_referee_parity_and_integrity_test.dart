@@ -193,6 +193,10 @@ void main() {
         ],
         child: MaterialApp.router(
           routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
         ),
       );
     }
@@ -392,6 +396,8 @@ void main() {
         await tester.tap(find.text('Cancel (Keep Score)'));
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Quick Entry'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Quick Entry'));
         await tester.pumpAndSettle();
         expect(find.text('Challenger (Red Corner)'), findsOneWidget);

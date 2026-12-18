@@ -366,7 +366,10 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
-            home: ArmSphereQrScannerScreen<String>(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: ArmSphereQrScannerScreen<String>(
               title: 'Arena Gate QR Scanner',
               subtitle: 'Align the athlete Profile QR inside the frame',
               manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
@@ -391,6 +394,8 @@ void main() {
                 validatedQr = rawQr;
                 return QrScanValidationResult<String>.valid(rawQr);
               },
+                ),
+              ),
             ),
           ),
         );
