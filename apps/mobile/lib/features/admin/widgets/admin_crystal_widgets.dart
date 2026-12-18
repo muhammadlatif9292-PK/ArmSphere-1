@@ -332,18 +332,47 @@ class AdminSegmentedDeck extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      compositeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      item.label,
                       style: TextStyle(
                         fontFamily: AppTheme.fontDisplay,
                         fontSize: 12.0,
                         fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                         color: isSelected ? tokens.textPure : tokens.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                         shadows: tokens.adaptiveTextShadows,
                       ),
                     ),
+                    if (item.count != null) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isSelected
+                                ? tokens.primaryAccent.withValues(alpha: 0.58)
+                                : tokens.cardBorder,
+                            width: 1.0,
+                          ),
+                        ),
+                        child: Text(
+                          '${item.count}',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.0,
+                            fontWeight: FontWeight.w700,
+                            color: isSelected
+                                ? tokens.textPure
+                                : tokens.textSecondary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            shadows: tokens.adaptiveTextShadows,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
         ),

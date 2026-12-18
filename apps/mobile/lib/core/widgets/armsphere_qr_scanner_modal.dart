@@ -137,6 +137,14 @@ class _ArmSphereQrScannerScreenState<T>
   String? _statusError;
   String? _lastRejectedPayload;
   Timer? _rejectCooldownTimer;
+  Timer? _cameraWatchdogTimer;
+
+  /// Bounds every camera probe so a platform channel that never answers
+  /// (widget tests, broken plugin registration) cannot leave the viewport on
+  /// an indefinite `CircularProgressIndicator` that never lets the UI — or
+  /// `pumpAndSettle` — settle.
+  static const Duration _cameraStatusTimeout = Duration(seconds: 4);
+  static const Duration _cameraStartTimeout = Duration(seconds: 6);
 
   @override
   void initState() {
@@ -162,6 +170,7 @@ class _ArmSphereQrScannerScreenState<T>
     _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _rejectCooldownTimer?.cancel();
+    _cameraWatchdogTimer?.cancel();
     _manualController.dispose();
     _athleteSearchController.dispose();
     unawaited(_scannerController.stop().catchError((_) {}));
@@ -191,6 +200,24 @@ class _ArmSphereQrScannerScreenState<T>
     }
   }
 
+  /// Arms a one-shot fallback: if the permission probe still has not resolved
+  /// after `_cameraStatusTimeout + 1s`, drop the viewport to the static
+  /// "camera unavailable" state instead of spinning forever.
+  void _armCameraWatchdog() {
+    _cameraWatchdogTimer?.cancel();
+    _cameraWatchdogTimer = Timer(
+      _cameraStatusTimeout + const Duration(seconds: 1),
+      () {
+        if (!mounted || _isDisposed || _isClosing) return;
+        if (_permissionState == _CameraPermissionState.checking) {
+          setState(() {
+            _permissionState = _CameraPermissionState.unavailable;
+          });
+        }
+      },
+    );
+  }
+
   Future<void> _initCameraAndPermissions() async {
     if (kIsWeb) {
       if (!mounted) return;
@@ -201,8 +228,10 @@ class _ArmSphereQrScannerScreenState<T>
       return;
     }
 
+    _armCameraWatchdog();
     try {
-      PermissionStatus status = await Permission.camera.status;
+      PermissionStatus status = await Permission.camera.status
+          .timeout(_cameraStatusTimeout);
       if (!status.isGranted && !status.isPermanentlyDenied && !status.isRestricted) {
         status = await Permission.camera.request();
       }
@@ -276,9 +305,13 @@ class _ArmSphereQrScannerScreenState<T>
 
   Future<void> _safeStartCamera() async {
     if (_isDisposed || _isClosing) return;
+    _cameraWatchdogTimer?.cancel();
     try {
       if (!_scannerController.value.isRunning) {
-        await _scannerController.start();
+        await _scannerController.start().timeout(_cameraStartTimeout);
+      }
+      if (mounted && !_isDisposed && !_isClosing) {
+        _cameraWatchdogTimer?.cancel();
       }
     } on MissingPluginException {
       if (mounted) {

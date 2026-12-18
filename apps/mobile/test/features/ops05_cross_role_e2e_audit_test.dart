@@ -590,15 +590,22 @@ void main() {
           tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
         ];
 
+        // Fresh keyed scope: this pump swaps in a new override set, and
+        // ProviderScope forbids changing the override count on an in-place
+        // update — remount instead of update so each stage gets its own
+        // container. No spec assertion is affected.
         await tester.pumpWidget(
-          ProviderScope(
-            overrides: adminOverrides,
-            child: MaterialApp(
-              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
-              home: const MainShellScope(
-                isRootTab: true,
-                activeTabIndex: 0,
-                child: AdminCommandScreen(),
+          KeyedSubtree(
+            key: UniqueKey(),
+            child: ProviderScope(
+              overrides: adminOverrides,
+              child: MaterialApp(
+                theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+                home: const MainShellScope(
+                  isRootTab: true,
+                  activeTabIndex: 0,
+                  child: AdminCommandScreen(),
+                ),
               ),
             ),
           ),
@@ -782,12 +789,18 @@ void main() {
         expect(tester.takeException(), isNull);
 
         // OrganizationDeckScreen renders cleanly at 360x800 + 1.25x scale with zero overflow
+        // Fresh keyed scope: the override count differs from the previous
+        // stage's scope and ProviderScope forbids changing the count on an
+        // in-place update — remount instead of update. No spec assertion is
+        // affected.
         await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              hiveStorageProvider.overrideWithValue(hive),
-              organizationRepositoryProvider
-                  .overrideWithValue(_FakeOrganizationRepository()),
+          KeyedSubtree(
+            key: UniqueKey(),
+            child: ProviderScope(
+              overrides: [
+                hiveStorageProvider.overrideWithValue(hive),
+                organizationRepositoryProvider
+                    .overrideWithValue(_FakeOrganizationRepository()),
               organizationSessionProvider.overrideWith(
                 (ref) => _FakeOrganizationSessionNotifier(
                   const OrganizationSessionState(
@@ -827,6 +840,7 @@ void main() {
                 child: child!,
               ),
               home: const OrganizationDeckScreen(),
+            ),
             ),
           ),
         );
