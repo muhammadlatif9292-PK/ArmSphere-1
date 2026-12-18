@@ -1066,10 +1066,31 @@ class _ArmSphereQrScannerScreenState<T>
     );
   }
 
+  /// Centers a static viewport message, and scrolls instead of overflowing
+  /// when the viewfinder is too short to fit it (landscape phones, or the
+  /// manual-entry drawer expanded).
+  Widget _staticViewportMessage(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildViewportContent(bool disableAnimations) {
     if (_permissionState == _CameraPermissionState.checking) {
-      return const Center(
-        child: Column(
+      return _staticViewportMessage(
+        const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(color: AppTheme.goldPrimary),
@@ -1092,12 +1113,10 @@ class _ArmSphereQrScannerScreenState<T>
         _permissionState == _CameraPermissionState.permanentlyDenied) {
       final isPermanent =
           _permissionState == _CameraPermissionState.permanentlyDenied;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+      return _staticViewportMessage(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
               Container(
                 width: 60,
                 height: 60,
@@ -1170,32 +1189,29 @@ class _ArmSphereQrScannerScreenState<T>
                 ),
               ),
             ],
-          ),
         ),
       );
     }
 
     if (_permissionState == _CameraPermissionState.unavailable) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: AppTheme.goldSubtleFill,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppTheme.goldOutline),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 30,
-                ),
+      return _staticViewportMessage(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: AppTheme.goldSubtleFill,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.goldOutline),
               ),
+              child: const Icon(
+                Icons.qr_code_2_rounded,
+                color: AppTheme.goldPrimary,
+                size: 30,
+              ),
+            ),
               const SizedBox(height: 14),
               const Text(
                 'Camera Preview Unavailable',
@@ -1218,7 +1234,6 @@ class _ArmSphereQrScannerScreenState<T>
                 ),
               ),
             ],
-          ),
         ),
       );
     }
