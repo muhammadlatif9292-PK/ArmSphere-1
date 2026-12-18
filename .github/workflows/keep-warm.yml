@@ -1,0 +1,37 @@
+name: Keep API Warm (Free-Tier Anti-Sleep)
+
+on:
+  schedule:
+    # Every 5 minutes from 08:00 to 23:55 Pakistan time (03:00-18:55 UTC).
+    # Keeps the Vercel function and the Neon database awake during the hours
+    # the app is actually used; both are allowed to sleep overnight so the
+    # free-tier quotas (Neon compute hours) are conserved.
+    - cron: '*/5 3-18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armsphere-keep-warm
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping /api/health (wake function + database)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Warm ping via gateway
+        env:
+          API_GATEWAY_URL: ${{ vars.API_GATEWAY_URL || 'https://armsphere-api-gateway.armsphere.workers.dev' }}
+        run: |
+          RESULT=$(curl -s -o /tmp/warm_body.json -w "%{http_code} %{time_total}s" \
+            --max-time 45 \
+            "${API_GATEWAY_URL}/api/health" 2>/dev/null) || RESULT="ping-failed"
+          BODY=$(head -c 200 /tmp/warm_body.json 2>/dev/null || true)
+          echo "keep-warm ping: $RESULT body: $BODY"
+          # Never fail the run: a transient cold-start hiccup should not spam
+          # Actions notifications. The scheduled-jobs workflow reports hard
+          # API failures already.
+          exit 0
