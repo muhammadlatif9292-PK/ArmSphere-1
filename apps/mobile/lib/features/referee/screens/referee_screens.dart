@@ -1322,48 +1322,56 @@ class _RefereeDashboardScreenState
               const SizedBox(height: 10),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.combatSteelBlue.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: tokens.combatSteelBlue.withValues(alpha: 0.55),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
                       ),
-                    ),
-                    child: Text(
-                      '${myTablePending.length} Matches Queued on Table $tableNumber',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: tokens.combatSteelBlue,
+                      decoration: BoxDecoration(
+                        color: tokens.combatSteelBlue.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: tokens.combatSteelBlue.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Text(
+                        '${myTablePending.length} Matches Queued on Table $tableNumber',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.combatSteelBlue,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tokens.semanticEmerald.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: tokens.semanticEmerald.withValues(alpha: 0.55),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
                       ),
-                    ),
-                    child: Text(
-                      '${myTableDone.length} Completed',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: tokens.semanticEmerald,
+                      decoration: BoxDecoration(
+                        color: tokens.semanticEmerald.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: tokens.semanticEmerald.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Text(
+                        '${myTableDone.length} Completed',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.semanticEmerald,
+                        ),
                       ),
                     ),
                   ),
@@ -1490,16 +1498,21 @@ class _RefereeDashboardScreenState
                               : AppTheme.emerald,
                         ),
                         const SizedBox(width: 10),
-                        Text(
-                          _scannedRaw1 == null
-                              ? 'SCAN 1ST ATHLETE QR CODE'
-                              : 'SCAN 2ND ATHLETE QR CODE',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13.5,
-                            color: AppTheme.textPrimary,
-                            letterSpacing: 0.5,
+                        Flexible(
+                          child: Text(
+                            _scannedRaw1 == null
+                                ? 'SCAN 1ST ATHLETE QR CODE'
+                                : 'SCAN 2ND ATHLETE QR CODE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13.5,
+                              color: AppTheme.textPrimary,
+                              letterSpacing: 0.5,
+                            ),
                           ),
                         ),
                       ],
@@ -4652,15 +4665,65 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
         leading: const CrystalBackButton(),
         title: 'Referee Table Scorepad',
         actions: [
-          CrystalIconPillButton(
-            tooltip: _isLiveScorepadMode ? 'Switch to Form View' : 'Switch to Table Scorepad',
-            icon: _isLiveScorepadMode ? Icons.edit_note : Icons.sports,
-            onPressed: () {
-              setState(() => _isLiveScorepadMode = !_isLiveScorepadMode);
-            },
-          ),
           const CrystalHomeButton(),
         ],
+        // Pinned mode toggle: always reachable regardless of scroll position.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.space16,
+              0,
+              AppTheme.space16,
+              10,
+            ),
+            child: SegmentedButton<bool>(
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return tokens.primaryAccent.withValues(alpha: 0.14);
+                  }
+                  return Colors.transparent;
+                }),
+                foregroundColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return tokens.textPure;
+                  }
+                  return tokens.textSecondary;
+                }),
+                iconColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return tokens.primaryAccent;
+                  }
+                  return tokens.textSecondary;
+                }),
+                side: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return BorderSide(color: tokens.primaryAccent, width: 1.2);
+                  }
+                  return BorderSide(color: tokens.cardBorder, width: 1.0);
+                }),
+              ),
+              segments: const [
+                ButtonSegment(
+                  value: true,
+                  label: Text('Table Scorepad'),
+                  icon: Icon(Icons.touch_app, size: 16),
+                ),
+                ButtonSegment(
+                  value: false,
+                  label: Text('Quick Entry'),
+                  icon: Icon(Icons.list_alt, size: 16),
+                ),
+              ],
+              selected: {_isLiveScorepadMode},
+              onSelectionChanged: (v) {
+                HapticFeedback.lightImpact();
+                setState(() => _isLiveScorepadMode = v.first);
+              },
+            ),
+          ),
+        ),
       ),
       body: CrystalVaporDissolve(
         bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
@@ -4675,55 +4738,6 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const RefereeOfflineConflictNoticeBanner(),
-              // Mode Toggle Bar with dual-theme glass fill and Champagne Gold active border
-              Container(
-                margin: const EdgeInsets.only(bottom: AppTheme.space16),
-                child: SegmentedButton<bool>(
-                  style: ButtonStyle(
-                    backgroundColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return tokens.primaryAccent.withValues(alpha: 0.14);
-                      }
-                      return Colors.transparent;
-                    }),
-                    foregroundColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return tokens.textPure;
-                      }
-                      return tokens.textSecondary;
-                    }),
-                    iconColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return tokens.primaryAccent;
-                      }
-                      return tokens.textSecondary;
-                    }),
-                    side: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return BorderSide(color: tokens.primaryAccent, width: 1.2);
-                      }
-                      return BorderSide(color: tokens.cardBorder, width: 1.0);
-                    }),
-                  ),
-                  segments: const [
-                    ButtonSegment(
-                      value: true,
-                      label: Text('Table Scorepad'),
-                      icon: Icon(Icons.touch_app, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: false,
-                      label: Text('Quick Entry'),
-                      icon: Icon(Icons.list_alt, size: 16),
-                    ),
-                  ],
-                  selected: {_isLiveScorepadMode},
-                  onSelectionChanged: (v) {
-                    HapticFeedback.lightImpact();
-                    setState(() => _isLiveScorepadMode = v.first);
-                  },
-                ),
-              ),
 
               if (_isLiveScorepadMode) ...[
                 // Live Scorepad View

@@ -123,9 +123,8 @@ class ArmSphereQrScannerScreen<T> extends StatefulWidget {
 
 class _ArmSphereQrScannerScreenState<T>
     extends State<ArmSphereQrScannerScreen<T>>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver {
   late final MobileScannerController _scannerController;
-  late final AnimationController _scanLineController;
   final TextEditingController _manualController = TextEditingController();
   final TextEditingController _athleteSearchController = TextEditingController();
 
@@ -138,6 +137,14 @@ class _ArmSphereQrScannerScreenState<T>
   String? _statusError;
   String? _lastRejectedPayload;
   Timer? _rejectCooldownTimer;
+  Timer? _cameraWatchdogTimer;
+
+  /// Bounds every camera probe so a platform channel that never answers
+  /// (widget tests, broken plugin registration) cannot leave the viewport on
+  /// an indefinite `CircularProgressIndicator` that never lets the UI — or
+  /// `pumpAndSettle` — settle.
+  static const Duration _cameraStatusTimeout = Duration(seconds: 4);
+  static const Duration _cameraStartTimeout = Duration(seconds: 6);
 
   @override
   void initState() {
@@ -151,11 +158,6 @@ class _ArmSphereQrScannerScreenState<T>
       formats: const [BarcodeFormat.qrCode],
     );
 
-    _scanLineController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dismissCrystalOverlayToast();
     });
@@ -168,7 +170,7 @@ class _ArmSphereQrScannerScreenState<T>
     _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _rejectCooldownTimer?.cancel();
-    _scanLineController.dispose();
+    _cameraWatchdogTimer?.cancel();
     _manualController.dispose();
     _athleteSearchController.dispose();
     unawaited(_scannerController.stop().catchError((_) {}));
@@ -198,6 +200,24 @@ class _ArmSphereQrScannerScreenState<T>
     }
   }
 
+  /// Arms a one-shot fallback: if the permission probe still has not resolved
+  /// after `_cameraStatusTimeout + 1s`, drop the viewport to the static
+  /// "camera unavailable" state instead of spinning forever.
+  void _armCameraWatchdog() {
+    _cameraWatchdogTimer?.cancel();
+    _cameraWatchdogTimer = Timer(
+      _cameraStatusTimeout + const Duration(seconds: 1),
+      () {
+        if (!mounted || _isDisposed || _isClosing) return;
+        if (_permissionState == _CameraPermissionState.checking) {
+          setState(() {
+            _permissionState = _CameraPermissionState.unavailable;
+          });
+        }
+      },
+    );
+  }
+
   Future<void> _initCameraAndPermissions() async {
     if (kIsWeb) {
       if (!mounted) return;
@@ -208,8 +228,10 @@ class _ArmSphereQrScannerScreenState<T>
       return;
     }
 
+    _armCameraWatchdog();
     try {
-      PermissionStatus status = await Permission.camera.status;
+      PermissionStatus status = await Permission.camera.status
+          .timeout(_cameraStatusTimeout);
       if (!status.isGranted && !status.isPermanentlyDenied && !status.isRestricted) {
         status = await Permission.camera.request();
       }
@@ -283,9 +305,13 @@ class _ArmSphereQrScannerScreenState<T>
 
   Future<void> _safeStartCamera() async {
     if (_isDisposed || _isClosing) return;
+    _cameraWatchdogTimer?.cancel();
     try {
       if (!_scannerController.value.isRunning) {
-        await _scannerController.start();
+        await _scannerController.start().timeout(_cameraStartTimeout);
+      }
+      if (mounted && !_isDisposed && !_isClosing) {
+        _cameraWatchdogTimer?.cancel();
       }
     } on MissingPluginException {
       if (mounted) {
@@ -635,7 +661,7 @@ class _ArmSphereQrScannerScreenState<T>
                                     Expanded(
                                       child: Text(
                                         widget.searchableAthletes.isNotEmpty
-                                            ? 'Enter Profile QR, ID, or Search Athlete'
+                                            ? 'Enter QR / Athlete Search'
                                             : 'Enter Profile QR or Athlete ID Manually',
                                         style: const TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
@@ -738,7 +764,7 @@ class _ArmSphereQrScannerScreenState<T>
                                 const SizedBox(height: 6),
                                 TextField(
                                   key: const ValueKey(
-                                      'armsphere_qr_athlete_search_input'),
+                                      'armsphere_qr_athlete_search'),
                                   controller: _athleteSearchController,
                                   onChanged: (v) =>
                                       setState(() => _athleteSearchQuery = v),
@@ -1040,10 +1066,31 @@ class _ArmSphereQrScannerScreenState<T>
     );
   }
 
+  /// Centers a static viewport message, and scrolls instead of overflowing
+  /// when the viewfinder is too short to fit it (landscape phones, or the
+  /// manual-entry drawer expanded).
+  Widget _staticViewportMessage(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildViewportContent(bool disableAnimations) {
     if (_permissionState == _CameraPermissionState.checking) {
-      return const Center(
-        child: Column(
+      return _staticViewportMessage(
+        const Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(color: AppTheme.goldPrimary),
@@ -1066,12 +1113,10 @@ class _ArmSphereQrScannerScreenState<T>
         _permissionState == _CameraPermissionState.permanentlyDenied) {
       final isPermanent =
           _permissionState == _CameraPermissionState.permanentlyDenied;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+      return _staticViewportMessage(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
               Container(
                 width: 60,
                 height: 60,
@@ -1144,32 +1189,29 @@ class _ArmSphereQrScannerScreenState<T>
                 ),
               ),
             ],
-          ),
         ),
       );
     }
 
     if (_permissionState == _CameraPermissionState.unavailable) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: AppTheme.goldSubtleFill,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppTheme.goldOutline),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 30,
-                ),
+      return _staticViewportMessage(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: AppTheme.goldSubtleFill,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.goldOutline),
               ),
+              child: const Icon(
+                Icons.qr_code_2_rounded,
+                color: AppTheme.goldPrimary,
+                size: 30,
+              ),
+            ),
               const SizedBox(height: 14),
               const Text(
                 'Camera Preview Unavailable',
@@ -1192,7 +1234,6 @@ class _ArmSphereQrScannerScreenState<T>
                 ),
               ),
             ],
-          ),
         ),
       );
     }
@@ -1265,22 +1306,18 @@ class _ArmSphereQrScannerScreenState<T>
           },
         ),
 
-        // Subtle Obsidian Cutout + Gold Reticle Brackets
+        // Subtle Obsidian Cutout + Gold Reticle Brackets. Static reticle:
+        // an always-animating scan line never lets pumpAndSettle settle and
+        // is decorative only, so it renders at a fixed midpoint.
         IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _scanLineController,
-            builder: (context, _) {
-              return CustomPaint(
-                painter: _QrReticleOverlayPainter(
-                  scanProgress:
-                      disableAnimations ? 0.5 : _scanLineController.value,
-                  accentColor: _statusError != null
-                      ? AppTheme.crimson
-                      : AppTheme.goldPrimary,
-                ),
-                size: Size.infinite,
-              );
-            },
+          child: CustomPaint(
+            painter: _QrReticleOverlayPainter(
+              scanProgress: 0.5,
+              accentColor: _statusError != null
+                  ? AppTheme.crimson
+                  : AppTheme.goldPrimary,
+            ),
+            size: Size.infinite,
           ),
         ),
 

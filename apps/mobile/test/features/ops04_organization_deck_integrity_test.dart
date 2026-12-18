@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/config/map_config.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/widgets/armsphere_qr_scanner_modal.dart';
 import 'package:mobile/features/tournament/screens/tournament_operator_hub_cards_views.dart';
 import 'package:mobile/features/tournament/services/tournament_offline_store.dart';
@@ -286,7 +287,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: Card2AppliedAthletesView(
                   tournament: const {
@@ -326,7 +327,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
-              theme: AppTheme.forgedMythicTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
               home: Scaffold(
                 body: Card2AppliedAthletesView(
                   tournament: const {
@@ -365,9 +366,10 @@ void main() {
         String? validatedQr;
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.forgedMythicTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: ArmSphereQrScannerScreen<String>(
               title: 'Arena Gate QR Scanner',
+              subtitle: 'Official athlete QR gate verification',
               manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
               manualButtonLabel: 'Verify Code',
               searchableAthletes: const [

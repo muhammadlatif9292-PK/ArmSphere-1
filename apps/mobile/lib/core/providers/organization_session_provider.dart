@@ -9,6 +9,7 @@ import '../storage/secure_storage.dart';
 class OrganizationSessionState {
   final String? orgId;
   final String? orgName;
+  final String? orgSlug;
   final String? province;
   final String? city;
   final String? token;
@@ -19,6 +20,7 @@ class OrganizationSessionState {
   const OrganizationSessionState({
     this.orgId,
     this.orgName,
+    this.orgSlug,
     this.province,
     this.city,
     this.token,
@@ -40,6 +42,7 @@ class OrganizationSessionState {
     return OrganizationSessionState(
       orgId: orgId ?? this.orgId,
       orgName: orgName ?? this.orgName,
+      orgSlug: orgSlug ?? this.orgSlug,
       province: province ?? this.province,
       city: city ?? this.city,
       token: token ?? this.token,
@@ -52,6 +55,7 @@ class OrganizationSessionState {
   Map<String, dynamic> toJson() => {
     'orgId': orgId,
     'orgName': orgName,
+    'orgSlug': orgSlug,
     'province': province,
     'city': city,
     'token': token,
@@ -64,6 +68,7 @@ class OrganizationSessionState {
     return OrganizationSessionState(
       orgId: json['orgId']?.toString(),
       orgName: json['orgName']?.toString(),
+      orgSlug: json['orgSlug']?.toString(),
       province: json['province']?.toString(),
       city: json['city']?.toString(),
       token: json['token']?.toString(),
@@ -124,6 +129,7 @@ class OrganizationSessionNotifier extends StateNotifier<OrganizationSessionState
     state = OrganizationSessionState(
       orgId: (org['id'] ?? organizationId).toString(),
       orgName: (org['name'] ?? 'Organization').toString(),
+      orgSlug: org['slug']?.toString(),
       province: org['province']?.toString(),
       city: org['city']?.toString(),
       token: token,

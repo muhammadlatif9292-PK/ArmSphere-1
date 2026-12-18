@@ -1625,7 +1625,7 @@ class _Card2AppliedAthletesViewState extends State<Card2AppliedAthletesView> {
                                   eventId: rawEventId,
                                 );
                                 if (!context.mounted) return;
-                                ref.invalidate(tournamentsListProvider);
+                                ref.invalidate(tournamentProvider);
                                 ref.invalidate(
                                     eventRegistrationsProvider(rawEventId));
                                 ref.invalidate(

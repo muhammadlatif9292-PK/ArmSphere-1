@@ -165819,6 +165819,33 @@ function buildNormalizedScheduleMilestones(existing, incoming, fallbackDates) {
     ...finalsIso ? { finalsAwardsAt: finalsIso } : {}
   };
 }
+function resolveAllowedGuestsPerAthlete(source) {
+  if (!source || typeof source !== "object") return 2;
+  const step1 = source.step1Config && typeof source.step1Config === "object" ? source.step1Config : void 0;
+  const step1Gate = step1?.spectatorGateConfig && typeof step1.spectatorGateConfig === "object" ? step1.spectatorGateConfig : void 0;
+  const topGate = source.spectatorGateConfig && typeof source.spectatorGateConfig === "object" ? source.spectatorGateConfig : void 0;
+  const candidates = [
+    step1Gate?.allowedGuestsPerAthlete,
+    step1?.maxGuestsPerAthlete,
+    step1?.athleteGuestPassAllowance,
+    topGate?.allowedGuestsPerAthlete,
+    source.maxGuestsPerAthlete,
+    source.athleteGuestPassAllowance,
+    source.guestsPerCompetingAthlete
+  ];
+  for (const c5 of candidates) {
+    if (typeof c5 === "number" && Number.isFinite(c5)) {
+      return Math.max(0, Math.min(3, Math.round(c5)));
+    }
+    if (typeof c5 === "string" && c5.trim() !== "") {
+      const parsed2 = Number(c5.trim());
+      if (Number.isFinite(parsed2)) {
+        return Math.max(0, Math.min(3, Math.round(parsed2)));
+      }
+    }
+  }
+  return 2;
+}
 function buildNormalizedStep1Config(existing, incoming) {
   if (!existing && !incoming) return void 0;
   const incomingStep1 = incoming?.step1Config && typeof incoming.step1Config === "object" ? incoming.step1Config : {};
@@ -165834,6 +165861,12 @@ function buildNormalizedStep1Config(existing, incoming) {
     "entryFeeConfigured",
     "awardsConfig",
     "spectatorGateConfig",
+    "maxGuestsPerAthlete",
+    "athleteGuestPassAllowance",
+    "spectatorEnabled",
+    "spectatorMode",
+    "spectatorTicketPricePkr",
+    "organizationName",
     "scheduleMilestones",
     "tableCount",
     "tableAssignmentMode",
@@ -165852,6 +165885,23 @@ function buildNormalizedStep1Config(existing, incoming) {
         base[k5] = incoming[k5];
       }
     }
+  }
+  const incomingRawGuests = incoming?.spectatorGateConfig?.allowedGuestsPerAthlete ?? incomingStep1?.spectatorGateConfig?.allowedGuestsPerAthlete ?? incoming?.maxGuestsPerAthlete ?? incoming?.athleteGuestPassAllowance ?? incomingStep1?.maxGuestsPerAthlete ?? incomingStep1?.athleteGuestPassAllowance;
+  const existingRawGuests = existing?.spectatorGateConfig?.allowedGuestsPerAthlete ?? existing?.maxGuestsPerAthlete ?? existing?.athleteGuestPassAllowance;
+  const rawGuestCap = incomingRawGuests ?? existingRawGuests;
+  if (rawGuestCap !== void 0 && rawGuestCap !== null && Number.isFinite(Number(rawGuestCap))) {
+    const clampedGuests = Math.max(0, Math.min(3, Math.round(Number(rawGuestCap))));
+    const existingGate = existing?.spectatorGateConfig && typeof existing.spectatorGateConfig === "object" ? existing.spectatorGateConfig : {};
+    const step1Gate = incomingStep1?.spectatorGateConfig && typeof incomingStep1.spectatorGateConfig === "object" ? incomingStep1.spectatorGateConfig : {};
+    const incomingGate = incoming?.spectatorGateConfig && typeof incoming.spectatorGateConfig === "object" ? incoming.spectatorGateConfig : {};
+    base.spectatorGateConfig = {
+      ...existingGate,
+      ...step1Gate,
+      ...incomingGate,
+      allowedGuestsPerAthlete: clampedGuests
+    };
+    base.maxGuestsPerAthlete = clampedGuests;
+    base.athleteGuestPassAllowance = clampedGuests;
   }
   if (Array.isArray(base.tables)) {
     base.tables = base.tables.map((rawTable, idx) => {
@@ -166099,7 +166149,7 @@ var init_tournament = __esm({
           if (enrichedStep1.awardsConfig !== void 0 && event.awardsConfig === void 0) {
             event.awardsConfig = enrichedStep1.awardsConfig;
           }
-          if (enrichedStep1.spectatorGateConfig !== void 0 && event.spectatorGateConfig === void 0) {
+          if (enrichedStep1.spectatorGateConfig !== void 0) {
             event.spectatorGateConfig = enrichedStep1.spectatorGateConfig;
           }
           if (enrichedStep1.tableCount !== void 0 && event.tableCount === void 0) {
@@ -166111,6 +166161,21 @@ var init_tournament = __esm({
           if (Array.isArray(enrichedStep1.tables)) {
             event.tables = enrichedStep1.tables;
           }
+        }
+        const allowedGuests = resolveAllowedGuestsPerAthlete(event);
+        event.maxGuestsPerAthlete = allowedGuests;
+        event.athleteGuestPassAllowance = allowedGuests;
+        event.spectatorGateConfig = {
+          ...event.spectatorGateConfig && typeof event.spectatorGateConfig === "object" ? event.spectatorGateConfig : { spectatorAccessMode: "FREE", spectatorFeePkr: 0 },
+          allowedGuestsPerAthlete: allowedGuests
+        };
+        if (event.step1Config && typeof event.step1Config === "object") {
+          event.step1Config = {
+            ...event.step1Config,
+            spectatorGateConfig: event.spectatorGateConfig,
+            maxGuestsPerAthlete: allowedGuests,
+            athleteGuestPassAllowance: allowedGuests
+          };
         }
         const normalizedMilestones = buildNormalizedScheduleMilestones(
           event.scheduleMilestones && typeof event.scheduleMilestones === "object" ? event.scheduleMilestones : event.step1Config?.scheduleMilestones,
@@ -166326,7 +166391,8 @@ var init_tournament = __esm({
             }
           }
           const hostOrg = event.organizationId ? orgMap.get(event.organizationId) : null;
-          event.organizationName = hostOrg?.name ?? null;
+          const step1OrgName = event.step1Config && typeof event.step1Config.organizationName === "string" ? event.step1Config.organizationName.trim() || null : null;
+          event.organizationName = hostOrg?.name ?? step1OrgName;
           event.organizationSlug = hostOrg?.slug ?? null;
           await this.enrichEventPayload(event, viewerUserId);
         }
@@ -166682,6 +166748,12 @@ var init_tournament = __esm({
           assignedRefereeIds: _assignedRefereeIds,
           assignedReferees: _assignedReferees,
           appliedAthletes: _appliedAthletes,
+          maxGuestsPerAthlete: _maxGuestsPerAthlete,
+          athleteGuestPassAllowance: _athleteGuestPassAllowance,
+          spectatorEnabled: _spectatorEnabled,
+          spectatorMode: _spectatorMode,
+          spectatorTicketPricePkr: _spectatorTicketPricePkr,
+          organizationName: _organizationName,
           ...dbColumns
         } = data;
         const existingStep1 = event.step1Config && typeof event.step1Config === "object" ? event.step1Config : eventStep1ConfigMap.get(id);
@@ -166956,7 +167028,20 @@ var init_tournament = __esm({
               not(eq(eventRegistrations.status, "REJECTED"))
             )
           ).limit(1);
-          const normalizedGuestCount = typeof data.guestCount === "number" && Number.isFinite(data.guestCount) ? Math.max(0, Math.min(2, Math.round(data.guestCount))) : void 0;
+          const allowedGuestsPerAthlete = resolveAllowedGuestsPerAthlete({
+            ...event,
+            step1Config: persistedStep1
+          });
+          let normalizedGuestCount;
+          if (typeof data.guestCount === "number" && Number.isFinite(data.guestCount)) {
+            const roundedGuests = Math.max(0, Math.round(data.guestCount));
+            if (roundedGuests > allowedGuestsPerAthlete) {
+              throw new BadRequestError(
+                allowedGuestsPerAthlete === 0 ? "Accompanied guests are not permitted for this tournament (organizer set allowance to 0)." : `This tournament allows up to ${allowedGuestsPerAthlete} accompanied guest${allowedGuestsPerAthlete === 1 ? "" : "s"} per athlete.`
+              );
+            }
+            normalizedGuestCount = roundedGuests;
+          }
           if (existingReg) {
             if (existingReg.status === "CHECKED_IN" || existingReg.status === "WEIGHED_IN" || existingReg.status === "CANCELLED" || existingReg.status === "WITHDRAWN") {
               throw new ConflictError(
@@ -173576,10 +173661,14 @@ var init_administration = __esm({
         let list2 = profiles.map((profile) => {
           const user = uRecords.find((u) => u.id === profile.userId);
           const verif = verifs.find((v) => v.athleteId === profile.userId);
+          const phoneVerificationStatus = user?.phoneVerificationStatus ?? "UNVERIFIED";
+          const phoneVerified = phoneVerificationStatus === "VERIFIED";
+          const identityVerificationStatus = verif ? verif.status : "UNVERIFIED";
           return {
             id: profile.id,
             userId: profile.userId,
             displayName: profile.displayName,
+            email: user?.email ?? null,
             province: profile.province,
             city: profile.city,
             handedness: profile.handedness,
@@ -173588,14 +173677,18 @@ var init_administration = __esm({
             leftArmElo: profile.leftArmElo,
             rightArmElo: profile.rightArmElo,
             isActive: user ? user.isActive : true,
-            verificationStatus: verif ? verif.status : "UNVERIFIED",
+            phoneVerificationStatus,
+            phoneVerified,
+            identityVerificationStatus,
+            isFullyVerified: phoneVerified && identityVerificationStatus === "VERIFIED",
+            verificationStatus: identityVerificationStatus,
             rejectionReason: verif ? verif.rejectionReason : null
           };
         });
         if (filters.search) {
           const q3 = filters.search.toLowerCase();
           list2 = list2.filter(
-            (item) => item.displayName.toLowerCase().includes(q3) || item.province.toLowerCase().includes(q3) || item.city.toLowerCase().includes(q3)
+            (item) => item.displayName.toLowerCase().includes(q3) || item.email && item.email.toLowerCase().includes(q3) || item.province.toLowerCase().includes(q3) || item.city.toLowerCase().includes(q3)
           );
         }
         if (filters.status) {
@@ -174191,10 +174284,22 @@ var init_administration = __esm({
         const baseQuery = db.select().from(auditEvents);
         const filteredQuery = conditions.length > 0 ? baseQuery.where(and(...conditions)) : baseQuery;
         const orderedQuery = filteredQuery.orderBy(desc(auditEvents.createdAt));
-        if (filters?.limit && filters.limit > 0) {
-          return orderedQuery.limit(filters.limit);
+        const events2 = filters?.limit && filters.limit > 0 ? await orderedQuery.limit(filters.limit) : await orderedQuery;
+        if (events2.length === 0) {
+          return events2;
         }
-        return orderedQuery;
+        const uRecords = await db.select().from(users);
+        const actorLookup = /* @__PURE__ */ new Map();
+        for (const user of uRecords) {
+          const display = user.fullName?.trim() || user.username?.trim() || user.email?.trim() || "";
+          if (display) {
+            actorLookup.set(user.id, display);
+          }
+        }
+        return events2.map((ev) => ({
+          ...ev,
+          actorName: ev.actorId ? actorLookup.get(ev.actorId) ?? null : null
+        }));
       }
       static async verifyImmutableAuditLedger() {
         logger.info("Verifying entire audit trail chain dynamically");
@@ -177237,13 +177342,46 @@ var init_sync = __esm({
               outcome: "UNMATCH_RESOLVED"
             };
           }
-          case "UPDATE_SPECTATOR_GATE_CONFIG": {
+          case "UPDATE_SPECTATOR_GATE_CONFIG":
+          case "UPDATE_SPECTATOR_CONFIG": {
             logger.info({ payload, userId }, "Persisting offline spectator access & guest configuration");
+            const eventId = typeof payload?.eventId === "string" ? payload.eventId.trim() : "";
+            const rawGuests = payload?.allowedGuestsPerAthlete ?? payload?.athleteGuestPassAllowance ?? payload?.maxGuestsPerAthlete;
+            const clampedGuests = rawGuests !== void 0 && rawGuests !== null && Number.isFinite(Number(rawGuests)) ? Math.max(0, Math.min(3, Math.round(Number(rawGuests)))) : void 0;
+            const accessMode = payload?.spectatorAccessMode ?? payload?.spectatorMode;
+            const feePkr = payload?.spectatorFeePkr ?? payload?.spectatorTicketPricePkr;
+            const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+            if (uuidPattern.test(eventId)) {
+              const [ev] = await db.select().from(events).where(eq(events.id, eventId)).limit(1);
+              if (ev) {
+                const existingStep1 = ev.step1Config && typeof ev.step1Config === "object" ? { ...ev.step1Config } : {};
+                const existingGate = existingStep1.spectatorGateConfig && typeof existingStep1.spectatorGateConfig === "object" ? { ...existingStep1.spectatorGateConfig } : {};
+                const nextGate = {
+                  ...existingGate,
+                  ...typeof payload?.spectatorEnabled === "boolean" ? { spectatorEnabled: payload.spectatorEnabled } : {},
+                  ...accessMode ? { spectatorAccessMode: String(accessMode).toUpperCase() } : {},
+                  ...feePkr !== void 0 && feePkr !== null && Number.isFinite(Number(feePkr)) ? { spectatorFeePkr: Math.max(0, Math.round(Number(feePkr))) } : {},
+                  ...clampedGuests !== void 0 ? { allowedGuestsPerAthlete: clampedGuests } : {}
+                };
+                const nextStep1 = {
+                  ...existingStep1,
+                  spectatorGateConfig: nextGate,
+                  ...clampedGuests !== void 0 ? {
+                    maxGuestsPerAthlete: clampedGuests,
+                    athleteGuestPassAllowance: clampedGuests
+                  } : {},
+                  ...typeof payload?.spectatorEnabled === "boolean" ? { spectatorEnabled: payload.spectatorEnabled } : {},
+                  ...accessMode ? { spectatorMode: String(accessMode).toUpperCase() } : {},
+                  ...feePkr !== void 0 && feePkr !== null && Number.isFinite(Number(feePkr)) ? { spectatorTicketPricePkr: Math.max(0, Math.round(Number(feePkr))) } : {}
+                };
+                await db.update(events).set({ step1Config: nextStep1, updatedAt: /* @__PURE__ */ new Date() }).where(eq(events.id, ev.id));
+              }
+            }
             return {
               eventId: payload?.eventId,
-              spectatorAccessMode: payload?.spectatorAccessMode,
-              spectatorFeePkr: payload?.spectatorFeePkr,
-              allowedGuestsPerAthlete: payload?.allowedGuestsPerAthlete,
+              spectatorAccessMode: accessMode,
+              spectatorFeePkr: feePkr,
+              allowedGuestsPerAthlete: clampedGuests,
               outcome: "SPECTATOR_GATE_CONFIG_SAVED"
             };
           }
@@ -219333,7 +219471,12 @@ var createEventSchema = external_exports.object({
   finalsAwardsAt: external_exports.string().optional(),
   idempotencyKey: external_exports.string().optional(),
   latitude: external_exports.number().min(-90).max(90).nullable().optional(),
-  longitude: external_exports.number().min(-180).max(180).nullable().optional()
+  longitude: external_exports.number().min(-180).max(180).nullable().optional(),
+  maxGuestsPerAthlete: external_exports.number().int().min(0).max(3).optional(),
+  athleteGuestPassAllowance: external_exports.number().int().min(0).max(3).optional(),
+  spectatorEnabled: external_exports.boolean().optional(),
+  spectatorMode: external_exports.string().optional(),
+  spectatorTicketPricePkr: external_exports.number().nonnegative().optional()
 });
 var editEventSchema = external_exports.object({
   name: external_exports.string().min(3).optional(),
@@ -219375,7 +219518,12 @@ var editEventSchema = external_exports.object({
   finalsAwardsAt: external_exports.string().optional(),
   idempotencyKey: external_exports.string().optional(),
   latitude: external_exports.number().min(-90).max(90).nullable().optional(),
-  longitude: external_exports.number().min(-180).max(180).nullable().optional()
+  longitude: external_exports.number().min(-180).max(180).nullable().optional(),
+  maxGuestsPerAthlete: external_exports.number().int().min(0).max(3).optional(),
+  athleteGuestPassAllowance: external_exports.number().int().min(0).max(3).optional(),
+  spectatorEnabled: external_exports.boolean().optional(),
+  spectatorMode: external_exports.string().optional(),
+  spectatorTicketPricePkr: external_exports.number().nonnegative().optional()
 });
 var registerAthleteSchema = external_exports.object({
   eventId: uuidString("Event ID must be a valid UUID"),
@@ -219384,7 +219532,7 @@ var registerAthleteSchema = external_exports.object({
   divisionId: external_exports.string().optional(),
   weightClass: external_exports.string().min(2, "Weight class is required"),
   arm: external_exports.enum(["LEFT", "RIGHT", "BOTH"]),
-  guestCount: external_exports.number().int().min(0).max(2).optional(),
+  guestCount: external_exports.number().int().min(0).max(10).optional(),
   notes: external_exports.string().optional(),
   allowUpdate: external_exports.boolean().optional()
 });
@@ -219394,7 +219542,7 @@ var updateMyEventRegistrationSchema = external_exports.object({
   divisionId: external_exports.string().optional(),
   weightClass: external_exports.string().min(2, "Weight class is required"),
   arm: external_exports.enum(["LEFT", "RIGHT", "BOTH"]),
-  guestCount: external_exports.number().int().min(0).max(2).optional(),
+  guestCount: external_exports.number().int().min(0).max(10).optional(),
   notes: external_exports.string().optional()
 });
 var recordWeighInSchema = external_exports.object({
