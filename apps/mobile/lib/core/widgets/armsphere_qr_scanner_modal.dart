@@ -123,9 +123,8 @@ class ArmSphereQrScannerScreen<T> extends StatefulWidget {
 
 class _ArmSphereQrScannerScreenState<T>
     extends State<ArmSphereQrScannerScreen<T>>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver {
   late final MobileScannerController _scannerController;
-  late final AnimationController _scanLineController;
   final TextEditingController _manualController = TextEditingController();
   final TextEditingController _athleteSearchController = TextEditingController();
 
@@ -151,11 +150,6 @@ class _ArmSphereQrScannerScreenState<T>
       formats: const [BarcodeFormat.qrCode],
     );
 
-    _scanLineController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2200),
-    );
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dismissCrystalOverlayToast();
     });
@@ -168,7 +162,6 @@ class _ArmSphereQrScannerScreenState<T>
     _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _rejectCooldownTimer?.cancel();
-    _scanLineController.dispose();
     _manualController.dispose();
     _athleteSearchController.dispose();
     unawaited(_scannerController.stop().catchError((_) {}));
@@ -286,12 +279,6 @@ class _ArmSphereQrScannerScreenState<T>
     try {
       if (!_scannerController.value.isRunning) {
         await _scannerController.start();
-      }
-      // Camera is genuinely streaming: start the decorative scan-line pulse.
-      // Never started when the camera is unavailable (tests / no hardware) so
-      // pumpAndSettle can always settle.
-      if (mounted && !_isDisposed && !_isClosing) {
-        _scanLineController.repeat(reverse: true);
       }
     } on MissingPluginException {
       if (mounted) {
@@ -1271,22 +1258,18 @@ class _ArmSphereQrScannerScreenState<T>
           },
         ),
 
-        // Subtle Obsidian Cutout + Gold Reticle Brackets
+        // Subtle Obsidian Cutout + Gold Reticle Brackets. Static reticle:
+        // an always-animating scan line never lets pumpAndSettle settle and
+        // is decorative only, so it renders at a fixed midpoint.
         IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _scanLineController,
-            builder: (context, _) {
-              return CustomPaint(
-                painter: _QrReticleOverlayPainter(
-                  scanProgress:
-                      disableAnimations ? 0.5 : _scanLineController.value,
-                  accentColor: _statusError != null
-                      ? AppTheme.crimson
-                      : AppTheme.goldPrimary,
-                ),
-                size: Size.infinite,
-              );
-            },
+          child: CustomPaint(
+            painter: _QrReticleOverlayPainter(
+              scanProgress: 0.5,
+              accentColor: _statusError != null
+                  ? AppTheme.crimson
+                  : AppTheme.goldPrimary,
+            ),
+            size: Size.infinite,
           ),
         ),
 

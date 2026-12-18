@@ -129,7 +129,6 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
     if (confirm != true) return;
 
     final router = GoRouter.maybeOf(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
 
     setState(() => _isLoading = true);
     try {
@@ -146,15 +145,9 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
           resetAllShellBranchStacks();
           router.go(isTargetReferee ? '/referee/dashboard' : '/home');
         }
-        messenger
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            CrystalSnackBar(
-              duration: const Duration(milliseconds: 2200),
-              content: Text('Switched persona to ${_formatRoleName(targetRole)}'),
-              backgroundColor: tokens.primaryAccent,
-            ),
-          );
+        // No success toast here: the route change itself is the confirmation,
+        // and a docked glass toast would sit over the role list right after
+        // switching (blocks taps near the bottom on small viewports).
       }
     } catch (e) {
       if (mounted) {
