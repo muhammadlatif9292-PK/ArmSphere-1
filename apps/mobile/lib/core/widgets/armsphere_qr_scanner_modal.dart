@@ -1092,132 +1092,150 @@ class _ArmSphereQrScannerScreenState<T>
         _permissionState == _CameraPermissionState.permanentlyDenied) {
       final isPermanent =
           _permissionState == _CameraPermissionState.permanentlyDenied;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: AppTheme.goldSubtleFill,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppTheme.goldOutline),
-                ),
-                child: const Icon(
-                  Icons.videocam_off_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 28,
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: AppTheme.goldSubtleFill,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.goldOutline),
+                      ),
+                      child: const Icon(
+                        Icons.videocam_off_rounded,
+                        color: AppTheme.goldPrimary,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      isPermanent
+                          ? 'Camera Access Blocked'
+                          : 'Camera Permission Needed',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPure,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isPermanent
+                          ? 'Camera permission was permanently denied. Open App Settings to enable the camera for live QR scanning, or enter the code manually below.'
+                          : 'Allow camera access to scan ArmSphere Profile QR codes instantly.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      onPressed: _requestPermissionAgain,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppTheme.goldActionFill,
+                        foregroundColor: AppTheme.textPure,
+                        side: const BorderSide(
+                          color: AppTheme.goldPrimary,
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: Icon(
+                        isPermanent
+                            ? Icons.settings_rounded
+                            : Icons.camera_alt_rounded,
+                        size: 18,
+                        color: AppTheme.goldPrimary,
+                      ),
+                      label: Text(
+                        isPermanent
+                            ? 'Open App Settings'
+                            : 'Grant Camera Permission',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                isPermanent
-                    ? 'Camera Access Blocked'
-                    : 'Camera Permission Needed',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPure,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                isPermanent
-                    ? 'Camera permission was permanently denied. Open App Settings to enable the camera for live QR scanning, or enter the code manually below.'
-                    : 'Allow camera access to scan ArmSphere Profile QR codes instantly.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppTheme.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
-                onPressed: _requestPermissionAgain,
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: AppTheme.goldActionFill,
-                  foregroundColor: AppTheme.textPure,
-                  side: const BorderSide(
-                    color: AppTheme.goldPrimary,
-                    width: 1.2,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: Icon(
-                  isPermanent ? Icons.settings_rounded : Icons.camera_alt_rounded,
-                  size: 18,
-                  color: AppTheme.goldPrimary,
-                ),
-                label: Text(
-                  isPermanent ? 'Open App Settings' : 'Grant Camera Permission',
-                  style: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );
     }
 
     if (_permissionState == _CameraPermissionState.unavailable) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: AppTheme.goldSubtleFill,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppTheme.goldOutline),
-                ),
-                child: const Icon(
-                  Icons.qr_code_2_rounded,
-                  color: AppTheme.goldPrimary,
-                  size: 30,
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 60,
+                      height: 60,
+                      decoration: BoxDecoration(
+                        color: AppTheme.goldSubtleFill,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: AppTheme.goldOutline),
+                      ),
+                      child: const Icon(
+                        Icons.qr_code_2_rounded,
+                        color: AppTheme.goldPrimary,
+                        size: 30,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Camera Preview Unavailable',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppTheme.textPure,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'No active camera feed was detected on this device. Use manual Profile QR entry below.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text(
-                'Camera Preview Unavailable',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.textPure,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'No active camera feed was detected on this device. Use manual Profile QR entry below.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppTheme.textSecondary,
-                  height: 1.45,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );
