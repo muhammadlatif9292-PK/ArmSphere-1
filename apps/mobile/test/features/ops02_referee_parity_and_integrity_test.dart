@@ -605,13 +605,13 @@ void main() {
 
         expect(find.text('SCAN 1ST ATHLETE QR CODE'), findsOneWidget);
         await tester.tap(find.text('SCAN 1ST ATHLETE QR CODE'));
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         // Pick Ali Raza in Slot 1
         final slot1Chip = find.widgetWithText(ActionChip, 'Ali Raza');
         await tester.ensureVisible(slot1Chip);
         await tester.tap(slot1Chip);
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         // Open Slot 2 scanner
         expect(find.text('SCAN 2ND ATHLETE QR CODE'), findsOneWidget);
