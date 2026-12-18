@@ -607,6 +607,18 @@ void main() {
         await tester.tap(find.text('SCAN 1ST ATHLETE QR CODE'));
         await pumpScannerFrames(tester);
 
+        // The quick-picker chips live inside the manual-entry accordion. If
+        // the camera-permission probe has not resolved under flutter_test the
+        // accordion stays collapsed — expand it before looking for chips.
+        final slot1ManualInput =
+            find.byKey(const ValueKey('armsphere_qr_manual_input'));
+        if (slot1ManualInput.evaluate().isEmpty) {
+          await tester.tap(
+            find.text('Enter Profile QR or Athlete ID Manually'),
+          );
+          await pumpScannerFrames(tester);
+        }
+
         // Pick Ali Raza in Slot 1
         final slot1Chip = find.widgetWithText(ActionChip, 'Ali Raza');
         await tester.ensureVisible(slot1Chip);

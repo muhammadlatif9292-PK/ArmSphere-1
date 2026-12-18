@@ -209,7 +209,11 @@ class _ArmSphereQrScannerScreenState<T>
     }
 
     try {
-      PermissionStatus status = await Permission.camera.status;
+      // Bound the platform permission probe: if the plugin never answers the
+      // user must not be stuck on "Opening Camera..." forever — fall back to
+      // manual entry instead.
+      PermissionStatus status = await Permission.camera.status
+          .timeout(const Duration(seconds: 8));
       if (!status.isGranted && !status.isPermanentlyDenied && !status.isRestricted) {
         status = await Permission.camera.request();
       }
