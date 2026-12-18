@@ -816,7 +816,7 @@ void main() {
               tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
             ],
             child: MaterialApp(
-              theme: AppTheme.classicArenaTheme,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.classicArena),
               builder: (ctx, child) => MediaQuery(
                 data: MediaQuery.of(ctx).copyWith(
                   size: const Size(360, 800),
