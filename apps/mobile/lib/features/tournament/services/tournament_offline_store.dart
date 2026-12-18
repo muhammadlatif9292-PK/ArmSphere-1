@@ -277,6 +277,12 @@ class TournamentOfflineStore {
     if (RegExp(r'^\d+(\.\d+)?$').hasMatch(withoutLeadingDash)) {
       return '${withoutLeadingDash}kg';
     }
+    // Bare numeric with a trailing '+' (e.g. '105+', '105 kg +') is the
+    // open-ended heavyweight class: canonicalize to '105kg+'.
+    final plusMatch = RegExp(r'^(\d+(?:\.\d+)?)\+*$').firstMatch(withoutLeadingDash);
+    if (plusMatch != null) {
+      return '${plusMatch.group(1)}kg+';
+    }
     return withoutLeadingDash;
   }
 
@@ -2502,6 +2508,7 @@ class TournamentOfflineStore {
       'loserName': resolvedLoserName,
       'scoreLine': effectiveScoreLine,
       'freedTable': freedTable,
+      'eloTransferDelta': eloDelta,
       'autoAssignedSummary': autoAssignedSummary,
       'autoAssignedNextMatchup': autoAssignedSummary != null
           ? <String, dynamic>{'summary': autoAssignedSummary}

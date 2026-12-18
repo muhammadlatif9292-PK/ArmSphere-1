@@ -154,7 +154,7 @@ class _ArmSphereQrScannerScreenState<T>
     _scanLineController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dismissCrystalOverlayToast();
@@ -286,6 +286,12 @@ class _ArmSphereQrScannerScreenState<T>
     try {
       if (!_scannerController.value.isRunning) {
         await _scannerController.start();
+      }
+      // Camera is genuinely streaming: start the decorative scan-line pulse.
+      // Never started when the camera is unavailable (tests / no hardware) so
+      // pumpAndSettle can always settle.
+      if (mounted && !_isDisposed && !_isClosing) {
+        _scanLineController.repeat(reverse: true);
       }
     } on MissingPluginException {
       if (mounted) {
@@ -635,7 +641,7 @@ class _ArmSphereQrScannerScreenState<T>
                                     Expanded(
                                       child: Text(
                                         widget.searchableAthletes.isNotEmpty
-                                            ? 'Enter Profile QR, ID, or Search Athlete'
+                                            ? 'Enter QR / Athlete Search'
                                             : 'Enter Profile QR or Athlete ID Manually',
                                         style: const TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
@@ -738,7 +744,7 @@ class _ArmSphereQrScannerScreenState<T>
                                 const SizedBox(height: 6),
                                 TextField(
                                   key: const ValueKey(
-                                      'armsphere_qr_athlete_search_input'),
+                                      'armsphere_qr_athlete_search'),
                                   controller: _athleteSearchController,
                                   onChanged: (v) =>
                                       setState(() => _athleteSearchQuery = v),

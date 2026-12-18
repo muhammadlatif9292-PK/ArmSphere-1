@@ -197,12 +197,18 @@ BoutDossierPresentation resolveBoutDossierPresentation(
   // Strict Pin Dominance guard: require canonical `pinDominanceAvailable == true`
   // AND explicit non-null integer pin counts on both corners. Never infer pins
   // from bout scores such as 3-0 or 2-1.
+  // Canonical pin-scored bouts (scoreUnit == 'Pins') carry their pin counts in
+  // parsedScoreA/B; explicit pinCount* fields still win when present.
+  final bool isCanonicalPinScored = semantics.pinDominanceAvailable &&
+      (semantics.scoreUnit ?? '').trim().toUpperCase() == 'PINS';
   final pinCountA = _parseNonNegativeInt(
     data['pinCountA'] ?? data['pinsA'] ?? data['challengerPins'],
-  );
+  ) ??
+      (isCanonicalPinScored ? semantics.parsedScoreA : null);
   final pinCountB = _parseNonNegativeInt(
     data['pinCountB'] ?? data['pinsB'] ?? data['opponentPins'],
-  );
+  ) ??
+      (isCanonicalPinScored ? semantics.parsedScoreB : null);
   final showPinDominanceModule = semantics.pinDominanceAvailable &&
       !semantics.hasScoreConflict &&
       pinCountA != null &&
