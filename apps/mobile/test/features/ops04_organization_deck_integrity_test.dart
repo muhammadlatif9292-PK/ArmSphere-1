@@ -8,6 +8,15 @@ import 'package:mobile/core/widgets/armsphere_qr_scanner_modal.dart';
 import 'package:mobile/features/tournament/screens/tournament_operator_hub_cards_views.dart';
 import 'package:mobile/features/tournament/services/tournament_offline_store.dart';
 
+/// Bounded frame pump for [ArmSphereQrScannerScreen] widget tests: the
+/// scanner keeps a repeating scan-line animation alive under `flutter_test`,
+/// so `pumpAndSettle` never returns while it is mounted.
+Future<void> pumpScannerFrames(WidgetTester tester, [int frames = 40]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   group('OPS-04 Geolocation Anchor, Mismatch Guard & Weight Normalization', () {
     test('detects city pin mismatch against Lahore default and accepts true Rawalpindi coordinates', () {
@@ -399,7 +408,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         // Camera permission plugins are absent under flutter_test, so the
         // scanner falls back to manual entry (which auto-expands). Only tap
@@ -410,11 +419,11 @@ void main() {
           await tester.tap(
             find.text('Enter Profile QR, ID, or Search Athlete'),
           );
-          await tester.pumpAndSettle();
+          await pumpScannerFrames(tester);
         }
         expect(searchField, findsOneWidget);
         await tester.enterText(searchField, 'Salman');
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         final resultRow =
             find.byKey(const ValueKey('qr_scanner_athlete_user_alpha_77'));
@@ -425,7 +434,7 @@ void main() {
         );
 
         await tester.tap(resultRow);
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         expect(validatedQr, 'ARMSPHERE-ATHLETE-QR:user_alpha_77');
       },

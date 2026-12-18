@@ -101,6 +101,15 @@ class _RecordingTournamentRepository extends Fake implements TournamentRepositor
   }
 }
 
+/// Bounded frame pump for screens hosting [ArmSphereQrScannerScreen]: the
+/// scanner keeps a repeating scan-line animation alive under `flutter_test`,
+/// so `pumpAndSettle` never returns while the modal route is on top.
+Future<void> pumpScannerFrames(WidgetTester tester, [int frames = 40]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
 void main() {
   setUp(() {
     TournamentOfflineStore.resetMemoryForTests();
@@ -607,7 +616,19 @@ void main() {
         // Open Slot 2 scanner
         expect(find.text('SCAN 2ND ATHLETE QR CODE'), findsOneWidget);
         await tester.tap(find.text('SCAN 2ND ATHLETE QR CODE'));
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
+
+        // Camera permission plugins are absent under flutter_test, so expand
+        // the manual-entry accordion if the scanner did not auto-expand it.
+        final manualInput =
+            find.byKey(const ValueKey('armsphere_qr_manual_input'));
+        if (manualInput.evaluate().isEmpty) {
+          await tester.tap(
+            find.text('Enter Profile QR or Athlete ID Manually'),
+          );
+          await pumpScannerFrames(tester);
+        }
+        expect(manualInput, findsOneWidget);
 
         // Slot 1 athlete chip must be disabled & clearly labeled
         final lockedChipFinder =
@@ -619,11 +640,11 @@ void main() {
 
         // Entering Slot 1 QR payload manually in Slot 2 must be rejected
         await tester.enterText(
-          find.byType(TextField),
+          manualInput,
           'ARMSPHERE-ATHLETE-QR:user_1',
         );
         await tester.tap(find.text('Verify Athlete QR'));
-        await tester.pumpAndSettle();
+        await pumpScannerFrames(tester);
 
         expect(
           find.text('Slot 1 athlete cannot be scanned again for Slot 2.'),
