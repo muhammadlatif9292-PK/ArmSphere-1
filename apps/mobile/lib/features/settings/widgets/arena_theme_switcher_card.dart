@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/visual_theme_provider.dart';
+import '../../../core/providers/theme_entitlements_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/forged_surface_card.dart';
@@ -12,12 +13,31 @@ import '../../../core/widgets/forged_surface_card.dart';
 /// `Forged Mythic`) calibrated to fit 360dp viewports and >=1.25x text scales
 /// with zero `RenderFlex` overflow. Switching updates [visualThemeProvider]
 /// instantaneously without disrupting auth, GoRouter state, or Official QR passes.
-class ArenaThemeSwitcherCard extends ConsumerWidget {
+class ArenaThemeSwitcherCard extends ConsumerStatefulWidget {
   const ArenaThemeSwitcherCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final activeTheme = ref.watch(visualThemeProvider);
+  ConsumerState<ArenaThemeSwitcherCard> createState() =>
+      _ArenaThemeSwitcherCardState();
+}
+
+class _ArenaThemeSwitcherCardState
+    extends ConsumerState<ArenaThemeSwitcherCard> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(themeEntitlementsProvider.notifier).revalidateIfNeeded();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeTheme = ref.watch(effectiveVisualThemeProvider);
+    final entitlements = ref.watch(themeEntitlementsProvider);
+    final forgedUnlocked = entitlements.canRenderForgedMythic;
     final tokens = ArmSphereThemeTokens.of(context);
 
     return ForgedSurfaceCard(
@@ -111,7 +131,24 @@ class ArenaThemeSwitcherCard extends ConsumerWidget {
                     previewTokens: ArmSphereThemeTokens.forgedMythic(),
                     isSelected:
                         activeTheme == ArmSphereVisualTheme.forgedMythic,
+                    isLocked: !forgedUnlocked,
+                    badgeLabel: forgedUnlocked ? entitlements.badgeLabel : null,
                     onTap: () {
+                      if (!forgedUnlocked) {
+                        HapticFeedback.lightImpact();
+                        final msg = entitlements.isLoading
+                            ? 'Checking theme access…'
+                            : 'Unlocked for Founder 50 & Launch Wave members.';
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text(msg),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        return;
+                      }
                       HapticFeedback.selectionClick();
                       ref
                           .read(visualThemeProvider.notifier)
@@ -155,6 +192,8 @@ class _ThemeOptionTile extends StatelessWidget {
   final ArmSphereVisualTheme themeOption;
   final ArmSphereThemeTokens previewTokens;
   final bool isSelected;
+  final bool isLocked;
+  final String? badgeLabel;
   final VoidCallback onTap;
 
   const _ThemeOptionTile({
@@ -162,6 +201,8 @@ class _ThemeOptionTile extends StatelessWidget {
     required this.themeOption,
     required this.previewTokens,
     required this.isSelected,
+    this.isLocked = false,
+    this.badgeLabel,
     required this.onTap,
   });
 
@@ -172,11 +213,14 @@ class _ThemeOptionTile extends StatelessWidget {
       context,
       const Duration(milliseconds: 160),
     );
+    final semanticsExtra = isLocked
+        ? ' Locked.'
+        : (badgeLabel != null ? ' $badgeLabel.' : '');
 
     return Semantics(
       button: true,
       selected: isSelected,
-      label: '${themeOption.displayName}. ${themeOption.subtitle}.',
+      label: '${themeOption.displayName}. ${themeOption.subtitle}.$semanticsExtra',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -294,13 +338,22 @@ class _ThemeOptionTile extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Icon(
-                    isSelected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked,
+                    isLocked
+                        ? Icons.lock_outline_rounded
+                        : (isSelected
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked),
+                    key: isLocked
+                        ? ValueKey<String>(
+                            'theme_option_${themeOption.name}_locked',
+                          )
+                        : null,
                     size: 16,
-                    color: isSelected
-                        ? previewTokens.primaryAccent
-                        : activeTokens.textMuted,
+                    color: isLocked
+                        ? activeTokens.textMuted
+                        : (isSelected
+                            ? previewTokens.primaryAccent
+                            : activeTokens.textMuted),
                   ),
                 ],
               ),
@@ -316,6 +369,35 @@ class _ThemeOptionTile extends StatelessWidget {
                   color: activeTokens.textSecondary,
                 ),
               ),
+              if (badgeLabel != null && badgeLabel!.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Container(
+                  key: const ValueKey<String>('theme_entitlement_badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: previewTokens.primaryAccent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: previewTokens.primaryAccent.withValues(alpha: 0.5),
+                      width: 0.8,
+                    ),
+                  ),
+                  child: Text(
+                    badgeLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 9.5,
+                      color: previewTokens.primaryAccentLight,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

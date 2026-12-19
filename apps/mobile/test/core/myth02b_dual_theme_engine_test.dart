@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
 import 'package:mobile/core/providers/visual_theme_provider.dart';
+import 'package:mobile/core/providers/theme_entitlements_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/forged_surface_card.dart';
 import 'package:mobile/core/widgets/mythic_asset_image.dart';
@@ -296,6 +297,16 @@ void main() {
           ProviderScope(
             overrides: [
               visualThemeStoreProvider.overrideWithValue(memoryStore),
+              themeEntitlementsProvider.overrideWith(
+                (ref) => ThemeEntitlementsNotifier.fixed(
+                  ref: ref,
+                  initialState: ThemeEntitlementsState.forTesting(
+                    hasForgedMythic: true,
+                    cohort: 'founder_50',
+                    founderNumber: 1,
+                  ),
+                ),
+              ),
             ],
             child: Consumer(
               builder: (context, ref, _) {
@@ -435,6 +446,16 @@ void main() {
               overrides: [
                 visualThemeStoreProvider.overrideWithValue(
                   MemoryVisualThemeStore(),
+                ),
+                themeEntitlementsProvider.overrideWith(
+                  (ref) => ThemeEntitlementsNotifier.fixed(
+                    ref: ref,
+                    initialState: ThemeEntitlementsState.forTesting(
+                      hasForgedMythic: true,
+                      cohort: 'founder_50',
+                      founderNumber: 7,
+                    ),
+                  ),
                 ),
               ],
               child: MaterialApp(

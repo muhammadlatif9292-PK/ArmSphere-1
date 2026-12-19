@@ -803,6 +803,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final hiveStorage = ref.read(hiveStorageProvider);
         await OfflineQrPassCache.revokeAndClear(hiveStorage);
         await _clearAccountScopedCaches(hiveStorage);
+        if (outgoingUserId != null) {
+          await hiveStorage.evictThemeEntitlements(outgoingUserId);
+        }
       } catch (_) {}
 
       state = AuthState(status: AuthStatus.unauthenticated);
@@ -1032,6 +1035,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         final hiveStorage = ref.read(hiveStorageProvider);
         await OfflineQrPassCache.revokeAndClear(hiveStorage);
         await _clearAccountScopedCaches(hiveStorage);
+        if (outgoingUserId != null) {
+          await hiveStorage.evictThemeEntitlements(outgoingUserId);
+        }
       } catch (_) {}
 
       state = AuthState(status: AuthStatus.unauthenticated);

@@ -60,6 +60,7 @@ class FakeSecureStorage implements SecureStorage {
 
 class FakeHiveStorage implements HiveStorage {
   final Map<String, dynamic> cache = {};
+  final Map<String, dynamic> themeEntitlements = {};
 
   @override
   Future<void> initialize() async {}
@@ -75,6 +76,14 @@ class FakeHiveStorage implements HiveStorage {
   }
   @override
   Future<void> clearAllCaches() async => cache.clear();
+  @override
+  Future<void> cacheThemeEntitlements(String userId, dynamic value) async =>
+      themeEntitlements[userId] = value;
+  @override
+  dynamic getCachedThemeEntitlements(String userId) => themeEntitlements[userId];
+  @override
+  Future<void> evictThemeEntitlements(String userId) async =>
+      themeEntitlements.remove(userId);
   @override
   Future<void> clearQueue() async {}
   @override

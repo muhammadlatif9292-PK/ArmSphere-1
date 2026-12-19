@@ -6,6 +6,7 @@ import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/providers/dependency_providers.dart';
 import 'core/providers/visual_theme_provider.dart';
+import 'core/providers/theme_entitlements_provider.dart';
 import 'core/storage/hive_storage.dart';
 import 'core/notifications/push_notification_manager.dart';
 import 'core/widgets/biometric_lock_gate.dart';
@@ -89,7 +90,7 @@ class _ArmSphereAppState extends ConsumerState<ArmSphereApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
-    final visualTheme = ref.watch(visualThemeProvider);
+    final visualTheme = ref.watch(effectiveVisualThemeProvider);
 
     return MaterialApp.router(
       title: 'ArmSphere Mobile',
