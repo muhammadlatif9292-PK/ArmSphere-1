@@ -6095,7 +6095,7 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                         ),
                         child: Icon(
                           Icons.qr_code_scanner_rounded,
-                          color: tokens.goldPrimary,
+                          color: tokens.primaryAccent,
                           size: 22,
                         ),
                       ),

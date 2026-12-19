@@ -123,6 +123,7 @@ class _FakeRankingsRepository implements RankingsRepository {
   @override
   Future<List<Map<String, dynamic>>> getLeaderboards({
     String arm = 'RIGHT',
+    String rankingScope = 'official',
     String? division,
     String? weightClass,
     String? country,
@@ -482,7 +483,19 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Passport'), findsNothing);
         expect(find.text('QR Pass'), findsOneWidget);
-        expect(find.byIcon(Icons.logout), findsNothing);
+        // Passport hosts an intentional Log Out workspace tile; ensure no stray
+        // logout icon appears outside of it.
+        final logoutIcons = find.byIcon(Icons.logout);
+        expect(logoutIcons, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: logoutIcons,
+            matching: find.byKey(
+              const ValueKey<String>('passport_logout_tile'),
+            ),
+          ),
+          findsOneWidget,
+        );
         expect(find.byType(MythicFighterAvatar), findsOneWidget);
 
         final backdrop = tester.widget<MythicBackdropScaffold>(

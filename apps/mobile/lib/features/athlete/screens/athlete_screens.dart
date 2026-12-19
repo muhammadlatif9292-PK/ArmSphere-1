@@ -28,6 +28,7 @@ import '../../../core/widgets/achievements_section.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/tournament_provider.dart';

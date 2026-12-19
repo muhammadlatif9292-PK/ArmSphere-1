@@ -162,25 +162,24 @@ Future<void> _showClipActionsSheet(
     backgroundColor: Colors.transparent,
     builder: (sheetCtx) {
       final tokens = ArmSphereThemeTokens.of(sheetCtx);
-      return Container(
+      return Material(
         key: ValueKey<String>('community_more_sheet_$postId'),
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          MediaQuery.paddingOf(sheetCtx).bottom + 18,
-        ),
-        decoration: BoxDecoration(
-          color: tokens.modalSurface,
+        color: tokens.modalSurface,
+        shape: RoundedRectangleBorder(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          border: Border(
-            top: BorderSide(
-              color: tokens.primaryAccent.withValues(alpha: 0.4),
-              width: 1.2,
-            ),
+          side: BorderSide(
+            color: tokens.primaryAccent.withValues(alpha: 0.4),
+            width: 1.2,
           ),
         ),
-        child: Column(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            12,
+            16,
+            MediaQuery.paddingOf(sheetCtx).bottom + 18,
+          ),
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -294,6 +293,7 @@ Future<void> _showClipActionsSheet(
               },
             ),
           ],
+          ),
         ),
       );
     },
