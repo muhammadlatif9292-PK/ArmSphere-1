@@ -13,6 +13,7 @@ import 'package:mobile/core/providers/live_matches_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/providers/visual_theme_provider.dart';
+import 'package:mobile/core/providers/theme_entitlements_provider.dart';
 import 'package:mobile/core/routing/app_router.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -796,6 +797,15 @@ void main() {
               overrides: [
                 visualThemeStoreProvider.overrideWithValue(memoryStore),
                 hiveStorageProvider.overrideWithValue(fakeHive),
+                themeEntitlementsProvider.overrideWith(
+                  (ref) => ThemeEntitlementsNotifier.fixed(
+                    ref: ref,
+                    initialState: ThemeEntitlementsState.forTesting(
+                      hasForgedMythic: true,
+                      cohort: 'launch_wave',
+                    ),
+                  ),
+                ),
               ],
               child: Consumer(
                 builder: (context, ref, _) {
