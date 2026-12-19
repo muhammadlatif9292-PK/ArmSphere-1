@@ -1,0 +1,5 @@
+name: "ArmSphere CodeQL Config"
+
+# Exclude generated build artifacts; all source code under apps/api/src and packages/ remains scanned.
+paths-ignore:
+  - "api/index.js"
