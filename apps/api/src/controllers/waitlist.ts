@@ -19,6 +19,18 @@ const JoinWaitlistSchema = z.object({
 
 const ConfirmTokenSchema = z.object({
   token: z.string().trim().min(1, "Verification token is required.").max(128),
+  consentMarketing: z
+    .union([z.boolean(), z.enum(["true", "false", "on", "1", "0"])])
+    .transform((v) => v === true || v === "true" || v === "on" || v === "1")
+    .optional(),
+  publicDisplayOptIn: z
+    .union([z.boolean(), z.enum(["true", "false", "on", "1", "0"])])
+    .transform((v) => v === true || v === "true" || v === "on" || v === "1")
+    .optional(),
+  consentSubmitted: z
+    .union([z.boolean(), z.enum(["true", "false", "1"])])
+    .transform((v) => v === true || v === "true" || v === "1")
+    .optional(),
 });
 
 const ClaimSchema = z.object({
@@ -164,13 +176,22 @@ export class WaitlistController {
         const actionPath = req.baseUrl.startsWith("/api/v1")
           ? "/api/v1/waitlist/verify/confirm"
           : "/waitlist/verify/confirm";
+        const marketingChecked = preview.consentMarketing ? " checked" : "";
+        const publicWallChecked = preview.publicDisplayOptIn ? " checked" : "";
         const html = renderHtmlPage(
           "Confirm Waitlist Email",
           [
             "<h1>Confirm your ArmSphere waitlist spot</h1>",
             "<p>Click the button below to verify your email address and receive your waitlist position. Opening this link alone does not confirm your spot.</p>",
             `<form method="POST" action="${escapeHtml(actionPath)}">`,
-            `<input type="hidden" name="token" value="${escapeHtml(rawToken)}" />`,
+            `<input type="hidden" name="token" value="${escapeHtml(rawToken.toLowerCase())}" />`,
+            "<input type=\"hidden\" name=\"consentSubmitted\" value=\"1\" />",
+            "<label style=\"display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;font-size:13px;color:#cbd5e1;\">",
+            `<input type="checkbox" name="consentMarketing" value="true"${marketingChecked} />`,
+            "<span>Email me launch updates and early-access instructions.</span></label>",
+            "<label style=\"display:flex;gap:8px;align-items:flex-start;margin:0 0 18px;font-size:13px;color:#cbd5e1;\">",
+            `<input type="checkbox" name="publicDisplayOptIn" value="true"${publicWallChecked} />`,
+            "<span>Allow my display name on the opt-in Founder wall if I qualify.</span></label>",
             "<button type=\"submit\">Confirm Email &amp; Reserve Spot</button>",
             "</form>",
           ].join("")
@@ -238,19 +259,38 @@ export class WaitlistController {
           );
       }
 
-      const result = await WaitlistService.confirmVerificationToken(parsed.data.token);
+      const consentChoices = parsed.data.consentSubmitted
+        ? {
+            consentMarketing: Boolean(parsed.data.consentMarketing),
+            publicDisplayOptIn: Boolean(parsed.data.publicDisplayOptIn),
+          }
+        : {
+            ...(parsed.data.consentMarketing !== undefined
+              ? { consentMarketing: parsed.data.consentMarketing }
+              : {}),
+            ...(parsed.data.publicDisplayOptIn !== undefined
+              ? { publicDisplayOptIn: parsed.data.publicDisplayOptIn }
+              : {}),
+          };
+
+      const result = await WaitlistService.confirmVerificationToken(parsed.data.token, consentChoices);
 
       if (wantsJson(req)) {
         return res.status(200).json({ success: true, data: result });
       }
 
+      const windowDays = "launchWindowDays" in result ? result.launchWindowDays : 30;
       const badgeText =
         result.founder && result.founderBadgeLabel
           ? result.founderBadgeLabel
-          : `Launch Wave Eligible · Position #${result.position}`;
+          : result.cohort === "standard"
+            ? `Waitlist Confirmed · Position #${result.position}`
+            : `Launch Wave Eligible · Position #${result.position}`;
       const detailText = result.founder
         ? "Your email is verified. When launch opens, claim your spot with this email address to unlock the permanent Forged Mythic theme and your numbered Founder badge."
-        : "Your email is verified and your waitlist place is saved. Claim your spot within the 30-day Launch Wave window after launch to unlock the permanent Forged Mythic theme.";
+        : result.cohort === "standard"
+          ? "Your email is verified and your waitlist place is recorded. The early-access Launch Wave window has closed, so accounts receive the Classic Arena theme."
+          : `Your email is verified and your waitlist place is saved. Claim your spot within the ${windowDays}-day Launch Wave window after launch to unlock the permanent Forged Mythic theme.`;
 
       return res
         .status(200)

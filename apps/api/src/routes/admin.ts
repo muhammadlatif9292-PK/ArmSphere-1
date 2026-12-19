@@ -3,6 +3,7 @@ import { AdministrationController } from "../controllers/administration.js";
 import { OrganizationController } from "../controllers/organization.js";
 import { WaitlistController } from "../controllers/waitlist.js";
 import { authenticate, requireRole } from "../middlewares/auth.js";
+import { rateLimiter } from "../middlewares/security.js";
 import { UserRole } from "@armsphere/types";
 
 export const adminRouter = Router();
@@ -304,6 +305,7 @@ adminRouter.post(
 // 14. Launch Hub Waitlist & Theme Entitlement Administration
 adminRouter.get(
   "/waitlist/summary",
+  rateLimiter(60 * 1000, 60, "admin:waitlist-summary"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
   WaitlistController.adminGetSummary
@@ -311,6 +313,7 @@ adminRouter.get(
 
 adminRouter.get(
   "/waitlist/entries",
+  rateLimiter(60 * 1000, 60, "admin:waitlist-entries"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
   WaitlistController.adminListEntries
@@ -318,6 +321,7 @@ adminRouter.get(
 
 adminRouter.patch(
   "/waitlist/campaign",
+  rateLimiter(60 * 1000, 20, "admin:waitlist-campaign"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminUpdateCampaign
@@ -325,6 +329,7 @@ adminRouter.patch(
 
 adminRouter.post(
   "/waitlist/entries/:id/resend",
+  rateLimiter(60 * 1000, 20, "admin:waitlist-resend"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminResendVerification
@@ -332,6 +337,7 @@ adminRouter.post(
 
 adminRouter.patch(
   "/waitlist/entries/:id",
+  rateLimiter(60 * 1000, 30, "admin:waitlist-correct"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminCorrectEntry
@@ -339,6 +345,7 @@ adminRouter.patch(
 
 adminRouter.post(
   "/waitlist/entitlements/grant",
+  rateLimiter(60 * 1000, 20, "admin:waitlist-grant"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminGrantThemeEntitlement
@@ -346,6 +353,7 @@ adminRouter.post(
 
 adminRouter.post(
   "/waitlist/entitlements/revoke",
+  rateLimiter(60 * 1000, 20, "admin:waitlist-revoke"),
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminRevokeThemeEntitlement

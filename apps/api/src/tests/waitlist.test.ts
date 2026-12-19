@@ -4,6 +4,7 @@ import request from "supertest";
 import { testDbStore } from "./setup.js";
 import { app } from "../app.js";
 import { EmailDeliveryService } from "../services/emailDelivery.js";
+import { AuthService } from "../services/auth.js";
 import { DEFAULT_LAUNCH_CAMPAIGN_SLUG } from "../services/waitlist.js";
 import { generateAccessToken } from "@armsphere/cryptography";
 import { UserRole } from "@armsphere/types";
@@ -722,6 +723,98 @@ describe("Launch Hub Phase A — Waitlist & Theme Entitlements API", () => {
           reason: "Accidental click safeguard test",
         });
       expect(revokeBlocked.status).toBe(409);
+    });
+
+    it("preserves rejectedReason on display-name edits and respects consent confirmation checkboxes", async () => {
+      await request(app)
+        .post("/waitlist")
+        .send({
+          email: "consentcheck@armsphere.test",
+          displayName: "Initial",
+          consentMarketing: true,
+          publicDisplayOptIn: true,
+        });
+      const token = EmailDeliveryService.getCapturedEmailsForTesting().waitlistVerifications[0].verifyToken;
+
+      const htmlGet = await request(app).get(`/waitlist/verify?token=${token}`).set("Accept", "text/html");
+      expect(htmlGet.status).toBe(200);
+      expect(htmlGet.text).toContain("name=\"consentMarketing\"");
+      expect(htmlGet.text).toContain("name=\"publicDisplayOptIn\"");
+
+      // Email owner unchecks both consents on confirmation POST
+      const htmlPost = await request(app)
+        .post("/waitlist/verify/confirm")
+        .type("form")
+        .set("Accept", "text/html")
+        .send({ token, consentSubmitted: "1" });
+      expect(htmlPost.status).toBe(200);
+      expect(testDbStore.waitlistEntries[0].consentMarketing).toBe(false);
+      expect(testDbStore.waitlistEntries[0].publicDisplayOptIn).toBe(false);
+
+      // Admin rejects, then edits displayName — original rejection reason must be preserved
+      const entryId = testDbStore.waitlistEntries[0].id;
+      await request(app)
+        .patch(`/admin/waitlist/entries/${entryId}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ status: "rejected", reason: "Original spam rejection reason" });
+
+      const editNameRes = await request(app)
+        .patch(`/admin/waitlist/entries/${entryId}`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ displayName: "Updated Name", reason: "Fixing typo in display name" });
+      expect(editNameRes.status).toBe(200);
+      expect(editNameRes.body.data.rejectedReason).toBe("Original spam rejection reason");
+      expect(editNameRes.body.data.displayName).toBe("Updated Name");
+    });
+
+    it("returns standard cohort for post-launch verifications and grants Launch Wave on new registrations in window", async () => {
+      // Day 45 after launch (window closed)
+      testDbStore.launchCampaigns[0].launchAtUtc = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
+      testDbStore.launchCampaigns[0].launchWindowDays = 30;
+      const late = await joinAndVerify("postwindow@armsphere.test");
+      expect(late.confirmRes.body.data.cohort).toBe("standard");
+      expect(late.confirmRes.body.data.founder).toBe(false);
+
+      // Inside 30-day Launch Wave window: new account signup automatically receives launch_wave
+      testDbStore.launchCampaigns[0].launchAtUtc = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+      const newUser = await AuthService.register({
+        email: "directwave@armsphere.test",
+        username: "direct_wave_user",
+        passwordPlain: "StrongPass123!",
+        fullName: "Direct Wave User",
+      });
+      const entRes = await request(app)
+        .get("/me/theme-entitlements")
+        .set(
+          "Authorization",
+          `Bearer ${generateAccessToken(newUser.id, newUser.email, UserRole.ATHLETE, env.JWT_ACCESS_SECRET)}`
+        );
+      expect(entRes.status).toBe(200);
+      expect(entRes.body.data.cohort).toBe("launch_wave");
+      expect(entRes.body.data.hasForgedMythic).toBe(true);
+    });
+
+    it("anonymizes waitlist PII and unlinks claim on account deletion", async () => {
+      await joinAndVerify("founder@armsphere.test");
+      await request(app).post("/waitlist/claim/request").set("Authorization", `Bearer ${athleteToken}`);
+      const claimToken = EmailDeliveryService.getCapturedEmailsForTesting().waitlistClaims[0].claimToken;
+      const claimRes = await request(app)
+        .post("/waitlist/claim")
+        .set("Authorization", `Bearer ${athleteToken}`)
+        .send({ claimToken });
+      expect(claimRes.status).toBe(200);
+
+      await AuthService.deleteAccount(athleteUserId);
+
+      const listRes = await request(app)
+        .get("/admin/waitlist/entries")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(listRes.status).toBe(200);
+      const entry = listRes.body.data.items[0];
+      expect(entry.email).toContain("@deleted.armsphere.invalid");
+      expect(entry.displayName).toBeNull();
+      expect(entry.claimedByUserId).toBeNull();
+      expect(testDbStore.waitlistClaims).toHaveLength(0);
     });
   });
 });

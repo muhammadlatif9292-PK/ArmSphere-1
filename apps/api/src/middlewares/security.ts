@@ -5,13 +5,14 @@ import { logger } from "@armsphere/core";
 // --- 1. Rate Limiting Middleware ---
 const memoryLimiterStore = new Map<string, { count: number; resetTime: number }>();
 
-export function rateLimiter(windowMs: number = 60 * 1000, maxRequests: number = 100) {
+export function rateLimiter(windowMs: number = 60 * 1000, maxRequests: number = 100, scope?: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (process.env.NODE_ENV === "test" || process.env.VITEST === "true") {
       return next();
     }
     const ip = req.ip || req.socket.remoteAddress || "unknown-ip";
-    const key = `ratelimit:${ip}:${req.path}`;
+    const routeKey = scope || `${req.baseUrl || ""}${req.path || ""}`;
+    const key = `ratelimit:${ip}:${routeKey}`;
 
     try {
       const now = Date.now();

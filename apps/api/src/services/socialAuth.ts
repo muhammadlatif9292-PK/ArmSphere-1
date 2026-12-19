@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { BadRequestError, logger } from "@armsphere/core";
 import env from "../config/env.js";
 import { auditLedgerService } from "./auditLedger.js";
+import { WaitlistService } from "./waitlist.js";
 import { safeSecretCompare } from "../middlewares/security.js";
 
 function sha256(content: string): string {
@@ -474,6 +475,8 @@ export class SocialAuthService {
 
         const [newUser] = await db.insert(users).values(insertData).returning();
         user = newUser;
+
+        await WaitlistService.grantLaunchWaveForNewUserIfEligible(user.id);
 
         await auditLedgerService.logEvent({
           actorId: user.id,
