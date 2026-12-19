@@ -4186,7 +4186,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                     _WorkspaceTile(
                       key: const ValueKey<String>('passport_logout_tile'),
                       rowIndex: 6,
-                      icon: Icons.logout_rounded,
+                      icon: Icons.logout,
                       iconColor: AppTheme.error,
                       title: 'Log Out',
                       subtitle: null,
