@@ -876,6 +876,57 @@ class TournamentOfflineStore {
     }
   }
 
+  /// Atomically replaces a temporary local draft/released ID (`draft_*` / `local_evt_*`)
+  /// with its canonical server UUID record across memory and Hive caches so duplicate
+  /// event cards (`REGISTRATION OPEN` + `PUBLISHED`) can never coexist.
+  static Future<void> replaceReleasedTournamentId(
+    HiveStorage? hive, {
+    required String oldId,
+    required Map<String, dynamic> serverTournament,
+  }) async {
+    final cleanOldId = oldId.trim();
+    final serverId = (serverTournament['id'] ?? '').toString().trim();
+    if (serverId.isEmpty) return;
+
+    _ensureCanonicalReleasedTournamentsSeeded(hive);
+    if (cleanOldId.isNotEmpty && cleanOldId != serverId) {
+      _memoryReleasedTournaments.remove(cleanOldId);
+    }
+
+    final normalized = _ensureNormalizedTournament(serverTournament);
+    if (isReleasedTournament(normalized)) {
+      _memoryReleasedTournaments[serverId] = normalized;
+    }
+
+    if (hive != null) {
+      try {
+        if (cleanOldId.isNotEmpty && cleanOldId != serverId) {
+          await hive.evictCache('event_detail_$cleanOldId');
+        }
+        await hive.cacheData(
+          _globalReleasedKey,
+          _memoryReleasedTournaments.values
+              .where((t) =>
+                  !isTournamentDeleted(t['id']?.toString()) &&
+                  isReleasedTournament(t))
+              .toList(),
+        );
+        final cachedTourneys = hive.getCachedData('tournaments_list');
+        if (cachedTourneys is List &&
+            cleanOldId.isNotEmpty &&
+            cleanOldId != serverId) {
+          final updatedList = cachedTourneys.where((e) {
+            if (e is Map) {
+              return e['id']?.toString() != cleanOldId;
+            }
+            return true;
+          }).toList();
+          await hive.cacheData('tournaments_list', updatedList);
+        }
+      } catch (_) {}
+    }
+  }
+
   /// Permanently deletes a tournament from memory, the global released store,
   /// and the operator's local drafts/tournaments cache.
   static Future<void> deleteTournament({
@@ -1134,9 +1185,104 @@ class TournamentOfflineStore {
         hive: hive,
       );
     }
-    return _memoryReleasedTournaments.values
-        .where((t) => !isTournamentDeleted(t['id']?.toString()) && isReleasedTournament(t))
+
+    bool isLocalTempId(String id) =>
+        id.startsWith('draft_') || id.startsWith('local_evt_');
+
+    String eventSignature(Map<String, dynamic> t) {
+      final name = (t['name'] ?? '').toString().trim().toLowerCase();
+      final orgId = (t['organizationId'] ?? t['organizerId'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      final orgName = (t['organizationName'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      final orgKey = orgId.isNotEmpty ? orgId : orgName;
+      return '$orgKey::$name';
+    }
+
+    final realServerRecords = _memoryReleasedTournaments.values
+        .where((t) {
+          final id = (t['id'] ?? '').toString().trim();
+          return id.isNotEmpty &&
+              !isLocalTempId(id) &&
+              !isTournamentDeleted(id) &&
+              isReleasedTournament(t);
+        })
         .toList();
+
+    final shadowedTempIds = <String>{};
+    for (final serverRec in realServerRecords) {
+      final step1 = serverRec['step1Config'];
+      if (step1 is Map) {
+        final clientDraftId = (step1['clientDraftId'] ?? '').toString().trim();
+        if (clientDraftId.isNotEmpty &&
+            isLocalTempId(clientDraftId) &&
+            _memoryReleasedTournaments.containsKey(clientDraftId)) {
+          shadowedTempIds.add(clientDraftId);
+        }
+      }
+      final serverSig = eventSignature(serverRec);
+      final serverName = (serverRec['name'] ?? '').toString().trim().toLowerCase();
+      if (serverName.isNotEmpty) {
+        final serverOrgName = (serverRec['organizationName'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        for (final entry in _memoryReleasedTournaments.entries) {
+          final candidateId = entry.key.trim();
+          if (!isLocalTempId(candidateId)) continue;
+          final candidate = entry.value;
+          final candName =
+              (candidate['name'] ?? '').toString().trim().toLowerCase();
+          if (candName != serverName) continue;
+          final candOrgName = (candidate['organizationName'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase();
+          if (eventSignature(candidate) == serverSig ||
+              (serverOrgName.isNotEmpty &&
+                  candOrgName.isNotEmpty &&
+                  (candOrgName == serverOrgName ||
+                      candOrgName.contains(serverOrgName) ||
+                      serverOrgName.contains(candOrgName))) ||
+              serverOrgName.isEmpty ||
+              candOrgName.isEmpty) {
+            shadowedTempIds.add(candidateId);
+          }
+        }
+      }
+    }
+
+    if (shadowedTempIds.isNotEmpty) {
+      for (final staleId in shadowedTempIds) {
+        _memoryReleasedTournaments.remove(staleId);
+      }
+      if (hive != null) {
+        try {
+          hive.cacheData(
+            _globalReleasedKey,
+            _memoryReleasedTournaments.values
+                .where((t) =>
+                    !isTournamentDeleted(t['id']?.toString()) &&
+                    isReleasedTournament(t))
+                .toList(),
+          );
+        } catch (_) {}
+      }
+    }
+
+    final deduped = <String, Map<String, dynamic>>{};
+    for (final t in _memoryReleasedTournaments.values) {
+      final id = (t['id'] ?? '').toString().trim();
+      if (id.isEmpty || isTournamentDeleted(id) || !isReleasedTournament(t)) {
+        continue;
+      }
+      deduped[id] = t;
+    }
+    return deduped.values.toList();
   }
 
   /// Returns all Released / Scheduled tournaments for a specific Organization.

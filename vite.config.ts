@@ -27,6 +27,12 @@ export default defineConfig({
         ? null
         : {
             ignored: [
+              '**/.aistudio/**',
+              '**/.playwright-cli/**',
+              '**/dist/**',
+              '**/api/**',
+              '**/netlify/**',
+              '**/node_modules/**',
               '**/apps/mobile/**',
               '**/apps/api/**',
               '**/packages/**',

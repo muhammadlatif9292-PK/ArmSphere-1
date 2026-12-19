@@ -17,6 +17,7 @@ import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../match/widgets/peer_match_confirmation_sheet.dart';
 
 /// Semantic tone classification for an Athlete notification strictly derived
 /// from backend category/type enum fields (never body-text heuristics and never
@@ -184,6 +185,32 @@ NotificationSemanticStyle resolveNotificationSemanticStyle(
         icon: Icons.sports_score_rounded,
       );
 
+    // Peer-Confirmed 1v1 Matches (non-HIGH, calm semantic tones)
+    case 'PEER_MATCH_PROPOSAL':
+    case 'PEER_MATCH_COUNTER':
+      return NotificationSemanticStyle(
+        tone: NotificationSemanticTone.slate,
+        color: tokens.combatSteelBlue,
+        label: rawCategory == 'PEER_MATCH_COUNTER'
+            ? 'SCORE UPDATE'
+            : 'PEER MATCH',
+        icon: Icons.sports_kabaddi_rounded,
+      );
+    case 'PEER_MATCH_CONFIRMED':
+      return NotificationSemanticStyle(
+        tone: NotificationSemanticTone.emerald,
+        color: tokens.semanticEmerald,
+        label: 'PEER CONFIRMED',
+        icon: Icons.handshake_outlined,
+      );
+    case 'PEER_MATCH_DECLINED':
+      return NotificationSemanticStyle(
+        tone: NotificationSemanticTone.slate,
+        color: tokens.textSecondary,
+        label: 'PEER DECLINED',
+        icon: Icons.close_rounded,
+      );
+
     // Crimson: dispute, action required, urgent alert
     case 'DISPUTE':
     case 'ACTION_REQUIRED':
@@ -311,6 +338,47 @@ class _NotificationsListScreenState
         category == 'IDENTITY_VERIFICATION' ||
         category == 'PHONE_VERIFICATION') {
       router.push('/verification');
+      return;
+    }
+
+    // Peer-confirmed 1v1 proposal / counter-proposal -> open confirmation sheet
+    final metaTypeUpper =
+        (metadata['type'] ?? '').toString().trim().toUpperCase();
+    final isPeerActionable = category == 'PEER_MATCH_PROPOSAL' ||
+        category == 'PEER_MATCH_COUNTER' ||
+        metaTypeUpper == 'PEER_MATCH_PROPOSAL' ||
+        metaTypeUpper == 'PEER_MATCH_COUNTER';
+    if (isPeerActionable && matchId.isNotEmpty) {
+      try {
+        final matchData = await ref
+            .read(matchRepositoryProvider)
+            .getMatchById(matchId, forceRefresh: true);
+        final statusUpper =
+            (matchData['status'] ?? '').toString().toUpperCase();
+        if (mounted &&
+            (statusUpper == 'PENDING_OPPONENT_CONFIRMATION' ||
+                statusUpper == 'COUNTER_PROPOSED')) {
+          final currentUserId =
+              (authState.userProfile?['userId'] ??
+                      authState.userProfile?['id'] ??
+                      '')
+                  .toString();
+          final awaiting =
+              (matchData['awaitingActionByUserId'] ?? '').toString();
+          if (awaiting.isEmpty || awaiting == currentUserId) {
+            await PeerMatchConfirmationSheet.show(
+              context,
+              matchData: matchData,
+            );
+            return;
+          }
+        }
+      } catch (_) {
+        // Fallback smoothly to Bout Dossier if fetch fails.
+      }
+      if (mounted) {
+        router.push('/matches/$matchId');
+      }
       return;
     }
 

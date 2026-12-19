@@ -380,11 +380,13 @@ class OfflineQrPassCache {
 class OfficialQrPassSheet extends ConsumerStatefulWidget {
   final String? preferredEventId;
   final String? preferredRegistrationId;
+  final VoidCallback? onScanOpponent;
 
   const OfficialQrPassSheet({
     super.key,
     this.preferredEventId,
     this.preferredRegistrationId,
+    this.onScanOpponent,
   });
 
   static Future<void> show({
@@ -392,6 +394,7 @@ class OfficialQrPassSheet extends ConsumerStatefulWidget {
     WidgetRef? ref,
     String? preferredEventId,
     String? preferredRegistrationId,
+    VoidCallback? onScanOpponent,
   }) {
     HapticFeedback.mediumImpact();
     return showModalBottomSheet<void>(
@@ -403,6 +406,7 @@ class OfficialQrPassSheet extends ConsumerStatefulWidget {
       builder: (_) => OfficialQrPassSheet(
         preferredEventId: preferredEventId,
         preferredRegistrationId: preferredRegistrationId,
+        onScanOpponent: onScanOpponent,
       ),
     );
   }
@@ -583,36 +587,20 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
               ),
               const SizedBox(height: 14),
 
-              // Header row: Official Credential title + Offline badge + Close
+              // Header row: Athlete Full Name + Offline badge + Close
               Row(
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'OFFICIAL ATHLETE PASS',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.1,
-                            color: tokens.primaryAccent,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          credential.displayName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: tokens.textPure,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      credential.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: tokens.textPure,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -637,6 +625,28 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                       ),
                     ),
                   ),
+                  if (widget.onScanOpponent != null) ...[
+                    const SizedBox(width: 4),
+                    Semantics(
+                      button: true,
+                      label: 'Scan Opponent QR',
+                      child: IconButton(
+                        key: const ValueKey<String>('qr_pass_scan_opponent_btn'),
+                        tooltip: 'Scan Opponent',
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          final callback = widget.onScanOpponent;
+                          Navigator.of(context).pop();
+                          callback?.call();
+                        },
+                        icon: Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 20,
+                          color: tokens.primaryAccent,
+                        ),
+                      ),
+                    ),
+                  ],
                   IconButton(
                     tooltip: 'Close QR Pass',
                     onPressed: () => Navigator.of(context).pop(),
@@ -684,12 +694,12 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '${badge.label} • Complete Verification →',
+                            'Verify Identity →',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
-                              fontSize: 11.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w800,
                               color: tokens.semanticAmber,
                             ),
@@ -796,124 +806,125 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
               ),
               const SizedBox(height: 14),
 
-              // Active Event / Weigh-In Summary Strip
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: tokens.canvas,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: tokens.cardBorder),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      credential.activeEventName != null
-                          ? Icons.emoji_events_rounded
-                          : Icons.qr_code_scanner_rounded,
-                      size: 18,
-                      color: tokens.primaryAccent,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            credential.activeEventName != null
-                                ? credential.activeEventName!
-                                : 'Permanent Weigh-In & Table ID',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: tokens.textPure,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            credential.activeDivisionLabel != null
-                                ? '${credential.activeDivisionLabel}'
-                                    '${credential.guestCount > 0 ? ' • +${credential.guestCount} Guest${credential.guestCount == 1 ? '' : 's'}' : ''}'
-                                : 'Show at gate, weigh-in & table.',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: tokens.textSecondary,
-                            ),
-                          ),
-                          if (credential.activePaymentStatusLabel != null &&
-                              credential.activePaymentStatusLabel!
-                                  .trim()
-                                  .isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
+              // Compact registered event tag (shown ONLY when athlete has an active registration)
+              if (credential.activeEventName != null &&
+                  credential.activeEventName!.trim().isNotEmpty) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.canvas,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: tokens.cardBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.emoji_events_rounded,
+                        size: 16,
+                        color: tokens.primaryAccent,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              credential.activeEventName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: tokens.textPure,
                               ),
-                              decoration: BoxDecoration(
-                                color: (credential.activePaymentCleared
-                                        ? tokens.semanticEmerald
-                                        : (credential.activePaymentStatusLabel!
-                                                .contains('REJECTED')
-                                            ? tokens.combatCrimson
-                                            : tokens.semanticAmber))
-                                    .withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: (credential.activePaymentCleared
-                                          ? tokens.semanticEmerald
-                                          : (credential
-                                                  .activePaymentStatusLabel!
-                                                  .contains('REJECTED')
-                                              ? tokens.combatCrimson
-                                              : tokens.semanticAmber))
-                                      .withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: Text(
-                                credential.activePaymentStatusLabel!,
+                            ),
+                            if (credential.activeDivisionLabel != null) ...[
+                              const SizedBox(height: 1),
+                              Text(
+                                '${credential.activeDivisionLabel}'
+                                '${credential.guestCount > 0 ? ' • +${credential.guestCount} Guest${credential.guestCount == 1 ? '' : 's'}' : ''}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.5,
-                                  color: credential.activePaymentCleared
+                                  fontSize: 11,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (credential.activePaymentStatusLabel != null &&
+                          credential.activePaymentStatusLabel!
+                              .trim()
+                              .isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (credential.activePaymentCleared
+                                    ? tokens.semanticEmerald
+                                    : (credential.activePaymentStatusLabel!
+                                            .contains('REJECTED')
+                                        ? tokens.combatCrimson
+                                        : tokens.semanticAmber))
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: (credential.activePaymentCleared
                                       ? tokens.semanticEmerald
                                       : (credential.activePaymentStatusLabel!
                                               .contains('REJECTED')
                                           ? tokens.combatCrimson
-                                          : tokens.semanticAmber),
-                                ),
-                              ),
+                                          : tokens.semanticAmber))
+                                  .withValues(alpha: 0.5),
                             ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                          ),
+                          child: Text(
+                            credential.activePaymentStatusLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: credential.activePaymentCleared
+                                  ? tokens.semanticEmerald
+                                  : (credential.activePaymentStatusLabel!
+                                          .contains('REJECTED')
+                                      ? tokens.combatCrimson
+                                      : tokens.semanticAmber),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 10),
+              ],
 
-              // Copy Athlete ID Row
+              // Single Compact Footer Pill: Athlete ID + Copy ID
               InkWell(
+                key: const ValueKey<String>('qr_pass_copy_id_pill'),
                 onTap: () => _copyAthleteId(credential.userId),
                 onLongPress: () => _copyAthleteId(credential.userId),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(999),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 11,
+                    vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: tokens.cardSurface,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: tokens.cardBorder),
                   ),
                   child: Row(
@@ -925,34 +936,41 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          'ID: ${credential.userId}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontMono,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.textPrimary,
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Text(
+                            'ID: ${credential.userId}',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontMono,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textPrimary,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'COPY ID',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: tokens.primaryAccent,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.copy_rounded,
-                        size: 14,
-                        color: tokens.primaryAccent,
+                      const SizedBox(width: 10),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Copy ID',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                              color: tokens.primaryAccent,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 13.5,
+                            color: tokens.primaryAccent,
+                          ),
+                        ],
                       ),
                     ],
                   ),

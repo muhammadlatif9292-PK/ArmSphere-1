@@ -394,8 +394,8 @@ void main() {
 
         await tester.tap(find.text('Quick Entry'));
         await tester.pumpAndSettle();
-        expect(find.text('Challenger (Red Corner)'), findsOneWidget);
-        expect(find.text('Opponent (Blue Corner)'), findsOneWidget);
+        expect(find.text('RED CORNER'), findsOneWidget);
+        expect(find.text('BLUE CORNER'), findsOneWidget);
         expect(find.text('Opponent (White Corner)'), findsNothing);
       },
     );
@@ -486,8 +486,8 @@ void main() {
         expect(find.text('1-3'), findsNothing);
         expect(find.text('0-3'), findsNothing);
 
-        // Select Opponent (Blue Puller) as Winner and '3-1' winner score
-        await tester.tap(find.text('Blue Puller').last);
+        // Select Blue Corner (Blue Puller) as Winner and '3-1' winner score
+        await tester.tap(find.byKey(const ValueKey('quick_entry_winner_blue')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('quick_entry_score_3-1')));
         await tester.pumpAndSettle();

@@ -403,18 +403,21 @@ class MythicSwrKeys {
 
   static const String discoverFeed = 'discover_feed';
 
-  /// Independently caches Right and Left arm leaderboards plus active filters.
+  /// Independently caches Right/Left arm and official/all-scope leaderboards plus active filters.
   static String leaderboard({
     required String arm,
+    String rankingScope = 'official',
     String province = '',
     String weightClass = 'ALL',
     String search = '',
   }) {
     final normArm = arm.trim().toUpperCase() == 'LEFT' ? 'LEFT' : 'RIGHT';
+    final normScope =
+        rankingScope.trim().toLowerCase() == 'all' ? 'all' : 'official';
     final normProv = province.trim().toLowerCase();
     final normWc = weightClass.trim().toUpperCase();
     final normSearch = search.trim().toLowerCase();
-    return 'leaderboard::$normArm::$normProv::$normWc::$normSearch';
+    return 'leaderboard::$normArm::$normScope::$normProv::$normWc::$normSearch';
   }
 
   static const String leaderboardPrefix = 'leaderboard::';

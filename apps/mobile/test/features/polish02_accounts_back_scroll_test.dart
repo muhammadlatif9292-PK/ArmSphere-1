@@ -3,19 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
+import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/storage/device_account_store.dart';
 import 'package:mobile/core/storage/secure_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/official_qr_pass_sheet.dart';
+import 'package:mobile/features/athlete/screens/athlete_screens.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/auth/screens/login_screen.dart';
 import 'package:mobile/features/auth/screens/register_screen.dart';
 import 'package:mobile/features/auth/screens/welcome_screen.dart';
 import 'package:mobile/features/auth/widgets/account_switcher_sheet.dart';
 import 'package:mobile/features/settings/screens/settings_hub_screens.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 /// In-memory [FlutterSecureStorage] fake for isolated unit & widget testing
 /// without platform channels.
@@ -110,6 +115,19 @@ class _FakeAuthNotifier extends StateNotifier<AuthState>
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAthleteProfileNotifier extends AthleteProfileNotifier {
+  final Map<String, dynamic> _profile;
+  _FakeAthleteProfileNotifier(this._profile);
+
+  @override
+  Future<Map<String, dynamic>> build() async => _profile;
+}
+
+class _FakeMyTeamsNotifier extends MyTeamsNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => const [];
 }
 
 /// Collects every visible (non-offstage) [Text] datum on the current surface —
@@ -287,26 +305,33 @@ void main() {
     );
 
     testWidgets(
-      'SettingsHubScreen Log Out requires confirmation (Cancel preserves session) and Switch Account opens switcher sheet',
+      'Passport (AthleteProfileScreen) Log Out requires confirmation (Cancel preserves session), Switch Account opens switcher sheet, and SettingsHubScreen omits both',
       (tester) async {
         final backing = _InMemoryFlutterSecureStorage();
         final secureStorage = SecureStorage(storage: backing);
         final store = DeviceAccountStore(secureStorage);
+        const profile = <String, dynamic>{
+          'id': 'user_a',
+          'displayName': 'Hamza Khan',
+          'email': 'hamza@armsphere.pk',
+          'role': 'ATHLETE',
+        };
         await store.saveAccountSession(
-          profile: {
-            'id': 'user_a',
-            'displayName': 'Hamza Khan',
-            'email': 'hamza@armsphere.pk',
-            'role': 'ATHLETE',
-          },
+          profile: profile,
           accessToken: 'tok_a',
           refreshToken: 'ref_a',
         );
 
         late _FakeAuthNotifier fakeAuth;
         final router = GoRouter(
-          initialLocation: '/settings',
+          initialLocation: '/passport',
           routes: [
+            GoRoute(
+              path: '/passport',
+              builder: (_, __) => const MainShellScope(
+                child: AthleteProfileScreen(),
+              ),
+            ),
             GoRoute(
               path: '/settings',
               builder: (_, __) => const SettingsHubScreen(),
@@ -326,15 +351,18 @@ void main() {
           ProviderScope(
             overrides: [
               secureStorageProvider.overrideWithValue(secureStorage),
+              athleteProfileProvider.overrideWith(
+                () => _FakeAthleteProfileNotifier(profile),
+              ),
+              verificationStatusProvider.overrideWith(
+                (ref) async => VerificationStatusSummary.unverified(),
+              ),
+              myTeamsProvider.overrideWith(_FakeMyTeamsNotifier.new),
               authProvider.overrideWith((ref) {
                 fakeAuth = _FakeAuthNotifier(
                   AuthState(
                     status: AuthStatus.authenticated,
-                    userProfile: const {
-                      'id': 'user_a',
-                      'displayName': 'Hamza Khan',
-                      'email': 'hamza@armsphere.pk',
-                    },
+                    userProfile: profile,
                     activeRole: 'ATHLETE',
                   ),
                 );
@@ -349,16 +377,18 @@ void main() {
         );
         await _boundedSettle(tester);
 
-        // Scroll down to Account Actions section.
+        // Scroll down to Account & Federation Workspaces bottom actions.
         await tester.scrollUntilVisible(
-          find.text('Log Out'),
-          240,
+          find.byKey(const ValueKey<String>('passport_logout_tile')),
+          280,
           scrollable: find.byType(Scrollable).first,
         );
         await _boundedSettle(tester);
 
         // Tap Switch Account -> opens AccountSwitcherSheet (does NOT log out).
-        await tester.tap(find.text('Switch Account'));
+        await tester.tap(
+          find.byKey(const ValueKey<String>('passport_switch_account_tile')),
+        );
         await _boundedSettle(tester);
         expect(find.byType(AccountSwitcherSheet), findsOneWidget);
         expect(fakeAuth.logoutCalls, 0);
@@ -369,7 +399,9 @@ void main() {
         await _boundedSettle(tester);
 
         // Tap Log Out -> shows confirmation dialog.
-        await tester.tap(find.text('Log Out'));
+        await tester.tap(
+          find.byKey(const ValueKey<String>('passport_logout_tile')),
+        );
         await _boundedSettle(tester);
         expect(find.text('Log Out of ArmSphere?'), findsOneWidget);
         expect(fakeAuth.logoutCalls, 0);
@@ -381,8 +413,24 @@ void main() {
         await _boundedSettle(tester);
         expect(fakeAuth.logoutCalls, 0);
 
-        // Tap Log Out -> confirm -> calls logout() and routes to /welcome.
-        await tester.tap(find.text('Log Out'));
+        // Verify SettingsHubScreen omits duplicate Switch Account / Log Out.
+        router.go('/settings');
+        await _boundedSettle(tester);
+        expect(find.text('Switch Account'), findsNothing);
+        expect(find.text('Log Out'), findsNothing);
+
+        // Return to Passport and confirm Log Out -> calls logout() and routes to /welcome.
+        router.go('/passport');
+        await _boundedSettle(tester);
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey<String>('passport_logout_tile')),
+          280,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await _boundedSettle(tester);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('passport_logout_tile')),
+        );
         await _boundedSettle(tester);
         await tester.tap(
           find.byKey(const ValueKey<String>('logout_dialog_confirm_btn')),

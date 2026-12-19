@@ -147,6 +147,66 @@ class ArmSphereFormatters {
     return text;
   }
 
+  /// Known official federation/league abbreviations for crisp compact labels
+  /// (e.g., Event Detail `Sanctioning` card avoiding `PAKISTAN ARMWRE...`).
+  static const Map<String, String> _knownFederationAbbreviations = {
+    'pakistan armwrestling league': 'PAL',
+    'pakistan armwrestling federation': 'PAF',
+    'world armwrestling federation': 'WAF',
+    'asian armwrestling federation': 'AAF',
+    'east vs west': 'EvW',
+    'king of the table': 'KOTT',
+    'armsphere verified': 'ASV',
+  };
+
+  /// Returns a crisp federation short code (explicit field if present,
+  /// canonical known abbreviation such as `PAL`, or uppercase initials fallback).
+  static String formatOrganizationAbbreviation(
+    String? rawName, {
+    String? explicitAbbreviation,
+    String fallback = 'ORG',
+  }) {
+    final explicit = (explicitAbbreviation ?? '').trim();
+    if (explicit.isNotEmpty && explicit.length <= 8) {
+      return explicit.toUpperCase();
+    }
+
+    final normalized = formatOrganizationName(rawName, fallback: '').trim();
+    if (normalized.isEmpty) return fallback;
+
+    final lookupKey = normalized
+        .toLowerCase()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final mapped = _knownFederationAbbreviations[lookupKey];
+    if (mapped != null) return mapped;
+
+    // Preserve short standalone acronyms cleanly (e.g. "PAL", "PAF", "WAF").
+    if (normalized.length <= 6 && !normalized.contains(' ')) {
+      return normalized.toUpperCase();
+    }
+
+    const stopWords = {'of', 'the', 'and', 'for', 'in', 'at', 'by', '&', '-'};
+    final parts = normalized
+        .split(RegExp(r'[\s/\-]+'))
+        .map((p) => p.replaceAll(RegExp(r'[^A-Za-z0-9]'), ''))
+        .where((p) => p.isNotEmpty && !stopWords.contains(p.toLowerCase()))
+        .toList();
+
+    if (parts.isEmpty) {
+      return normalized
+          .substring(0, normalized.length >= 3 ? 3 : normalized.length)
+          .toUpperCase();
+    }
+    if (parts.length == 1) {
+      final word = parts.first.toUpperCase();
+      return word.length <= 6 ? word : word.substring(0, 4);
+    }
+
+    final initials = parts.map((w) => w[0].toUpperCase()).join();
+    return initials.length <= 6 ? initials : initials.substring(0, 6);
+  }
+
   /// Formats arm preference / division labels cleanly (`BOTH ARM` -> `Both Arms`).
   static String formatArmLabel(String? raw, {bool uppercase = false}) {
     final cleaned = (raw ?? '').trim().toUpperCase().replaceAll('_', ' ');

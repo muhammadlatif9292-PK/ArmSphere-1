@@ -7,6 +7,25 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
   bool _disposed = false;
   bool _builtViaSwr = false;
 
+  List<Map<String, dynamic>> _dedupeEventsById(List<Map<String, dynamic>> items) {
+    final byId = <String, Map<String, dynamic>>{};
+    final untagged = <Map<String, dynamic>>[];
+    for (final item in items) {
+      final id = (item['id'] ?? '').toString().trim();
+      if (id.isEmpty) {
+        untagged.add(item);
+        continue;
+      }
+      final existing = byId[id];
+      if (existing == null) {
+        byId[id] = item;
+      } else {
+        byId[id] = <String, dynamic>{...existing, ...item};
+      }
+    }
+    return <Map<String, dynamic>>[...byId.values, ...untagged];
+  }
+
   @override
   Future<List<Map<String, dynamic>>> build() async {
     _disposed = false;
@@ -21,16 +40,18 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
     final store = ref.read(mythicSwrStoreProvider);
     final cached = store.readRaw(scope, MythicSwrKeys.competitionsList);
     if (cached != null && cached.payload is List) {
-      final decoded = (cached.payload as List)
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      final decoded = _dedupeEventsById(
+        (cached.payload as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList(),
+      );
       Future<void>.microtask(() => _revalidateInBackground(scope));
       return decoded;
     }
 
     final repo = ref.watch(tournamentRepositoryProvider);
-    final fresh = await repo.getTournaments();
+    final fresh = _dedupeEventsById(await repo.getTournaments());
     await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
     return fresh;
   }
@@ -42,7 +63,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
         .copyWith(isRefreshing: true, clearError: true);
     try {
       final repo = ref.read(tournamentRepositoryProvider);
-      final fresh = await repo.getTournaments();
+      final fresh = _dedupeEventsById(await repo.getTournaments());
       if (_disposed) return;
       final store = ref.read(mythicSwrStoreProvider);
       await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
@@ -73,7 +94,7 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       state = const AsyncLoading();
       try {
         final repo = ref.read(tournamentRepositoryProvider);
-        final fresh = await repo.getTournaments();
+        final fresh = _dedupeEventsById(await repo.getTournaments());
         if (_disposed) return;
         final store = ref.read(mythicSwrStoreProvider);
         await store.writeRaw(scope, MythicSwrKeys.competitionsList, fresh);
@@ -218,8 +239,9 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
 
     var created = await repo.createEvent(data: enrichedData);
     final eventId = created['id']?.toString() ?? '';
+    final createdStatus = (created['status'] ?? '').toString().trim().toUpperCase();
     if (eventId.isNotEmpty) {
-      if (publishImmediately) {
+      if (publishImmediately && createdStatus == 'DRAFT') {
         try {
           created = await repo.publishEvent(eventId: eventId);
         } catch (_) {}

@@ -202,10 +202,12 @@ class MythicBackdropScaffold extends StatelessWidget {
           MediaQuery.paddingOf(context).top + appBar!.preferredSize.height;
       content = Padding(
         padding: EdgeInsets.only(top: topInset),
-        child: MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: content,
+        child: ClipRect(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: content,
+          ),
         ),
       );
       if (safeAreaBottom) {
@@ -460,18 +462,24 @@ class MythicAppBar extends StatelessWidget implements PreferredSizeWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: const [0.0, 0.72, 1.0],
-            colors: [
-              tokens.scrimBase.withValues(alpha: isLight ? 0.94 : 0.80),
-              tokens.scrimBase.withValues(alpha: isLight ? 0.72 : 0.44),
-              tokens.scrimBase.withValues(alpha: 0.0),
-            ],
+            stops: const [0.0, 0.65, 1.0],
+            colors: showBottomBorder
+                ? [
+                    tokens.appBarSurface.withValues(alpha: isLight ? 0.98 : 0.96),
+                    tokens.appBarSurface.withValues(alpha: isLight ? 0.95 : 0.92),
+                    tokens.appBarSurface.withValues(alpha: isLight ? 0.90 : 0.86),
+                  ]
+                : [
+                    tokens.scrimBase.withValues(alpha: isLight ? 0.94 : 0.80),
+                    tokens.scrimBase.withValues(alpha: isLight ? 0.72 : 0.44),
+                    tokens.scrimBase.withValues(alpha: 0.0),
+                  ],
           ),
           border: showBottomBorder
               ? Border(
                   bottom: BorderSide(
                     color: tokens.cardBorder
-                        .withValues(alpha: isLight ? 0.75 : 0.40),
+                        .withValues(alpha: isLight ? 0.80 : 0.55),
                     width: 0.75,
                   ),
                 )

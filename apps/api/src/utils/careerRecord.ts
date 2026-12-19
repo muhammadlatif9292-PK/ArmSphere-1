@@ -32,6 +32,8 @@ export function normalizeArm(arm?: string | null): "LEFT" | "RIGHT" {
 
 function isOfficialNonSuperseded(row: any): boolean {
   if (!row) return false;
+  const tier = String(row.verificationTier ?? "").trim().toUpperCase();
+  if (tier === "PEER_UNVERIFIED") return false;
   const status = String(row.status ?? "").trim().toUpperCase();
   if (!OFFICIAL_RECORD_STATUSES.has(status)) return false;
   if (row.supersededByMatchId) return false;

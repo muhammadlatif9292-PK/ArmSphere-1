@@ -255,6 +255,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
     BuildContext context,
     ArmSphereThemeTokens tokens, {
     required String arm,
+    required String rankingScope,
     required String province,
     required String selectedWeightClass,
   }) {
@@ -316,6 +317,50 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                     fontSize: 12,
                   ),
                 ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTheme.space8),
+        Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SegmentedButton<String>(
+                  key: const ValueKey('rankings_scope_segmented'),
+                  segments: const [
+                    ButtonSegment(
+                      value: 'official',
+                      label: Text('Official Verified'),
+                    ),
+                    ButtonSegment(
+                      value: 'all',
+                      label: Text('All (Incl. Casual)'),
+                    ),
+                  ],
+                  selected: {rankingScope == 'all' ? 'all' : 'official'},
+                  onSelectionChanged: (selection) {
+                    HapticFeedback.lightImpact();
+                    ref.read(rankingsScopeProvider.notifier).state =
+                        selection.first;
+                  },
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    backgroundColor: tokens.cardSurface.withValues(alpha: 0.72),
+                    selectedBackgroundColor:
+                        tokens.combatSteelBlue.withValues(alpha: 0.20),
+                    selectedForegroundColor: tokens.textPure,
+                    foregroundColor: tokens.textSecondary,
+                    side: BorderSide(color: tokens.cardBorder),
+                    textStyle: const TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11.5,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -618,6 +663,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
     final rankingsAsync = ref.watch(rankingsProvider);
     final leaderboardSwrMeta = ref.watch(leaderboardSwrMetaProvider);
     final arm = ref.watch(rankingsArmProvider);
+    final rankingScope = ref.watch(rankingsScopeProvider);
     final province = ref.watch(rankingsProvinceProvider);
     final selectedWeightClass = ref.watch(rankingsWeightClassProvider);
     final myProfileId =
@@ -778,7 +824,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                   MythicSwrStatusBanner(
                     meta: leaderboardSwrMeta,
                     refreshingLabel:
-                        'Refreshing ${arm == 'LEFT' ? 'Left Arm' : 'Right Arm'} rankings…',
+                        'Refreshing ${rankingScope == 'all' ? 'Overall' : 'Official'} ${arm == 'LEFT' ? 'Left Arm' : 'Right Arm'} rankings…',
                     errorLabel: 'Showing cached rankings · Refresh failed',
                     onRetry: () =>
                         ref.read(rankingsProvider.notifier).refresh(),
@@ -898,11 +944,12 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                     const SizedBox(height: AppTheme.space14),
                   ],
 
-                  // Search Bar, Arm Toggle, Weight-Class & Province Filters
+                  // Search Bar, Arm Toggle, Scope Toggle, Weight-Class & Province Filters
                   _buildSearchAndFiltersBar(
                     context,
                     tokens,
                     arm: arm,
+                    rankingScope: rankingScope,
                     province: province,
                     selectedWeightClass: selectedWeightClass,
                   ),

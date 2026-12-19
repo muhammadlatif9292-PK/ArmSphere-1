@@ -11,11 +11,16 @@ import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/notifications/push_notification_manager.dart';
 import 'package:mobile/core/api/differential_sync.dart';
 import 'package:mobile/core/api/offline_sync.dart';
+import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
+import 'package:mobile/core/providers/social_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
+import 'package:mobile/core/widgets/main_shell_screen.dart';
+import 'package:mobile/features/athlete/screens/athlete_screens.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
-import 'package:mobile/features/settings/screens/settings_hub_screens.dart';
+import 'package:mobile/features/verification/models/verification_models.dart';
+import 'package:mobile/features/verification/providers/verification_provider.dart';
 
 class MockAuthRepository extends Mock implements AuthRepository {}
 class MockPushNotificationManager extends Mock implements PushNotificationManager {}
@@ -104,6 +109,19 @@ class ControlledLogoutNotifier extends StateNotifier<AuthState> implements AuthN
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAthleteProfileNotifier extends AthleteProfileNotifier {
+  final Map<String, dynamic> _profile;
+  _FakeAthleteProfileNotifier(this._profile);
+
+  @override
+  Future<Map<String, dynamic>> build() async => _profile;
+}
+
+class _FakeMyTeamsNotifier extends MyTeamsNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => const [];
 }
 
 void main() {
@@ -255,12 +273,19 @@ void main() {
       final controlledNotifier = ControlledLogoutNotifier(logoutCompleter: completer);
       final navigatedRoutes = <String>[];
 
+      const profile = <String, dynamic>{
+        'id': 'user_1',
+        'displayName': 'Athlete One',
+        'role': 'ATHLETE',
+      };
       final testRouter = GoRouter(
-        initialLocation: '/settings',
+        initialLocation: '/passport',
         routes: [
           GoRoute(
-            path: '/settings',
-            builder: (context, state) => const SettingsHubScreen(),
+            path: '/passport',
+            builder: (context, state) => const MainShellScope(
+              child: AthleteProfileScreen(),
+            ),
           ),
           GoRoute(
             path: '/login',
@@ -283,6 +308,13 @@ void main() {
         ProviderScope(
           overrides: [
             authProvider.overrideWith((ref) => controlledNotifier),
+            athleteProfileProvider.overrideWith(
+              () => _FakeAthleteProfileNotifier(profile),
+            ),
+            verificationStatusProvider.overrideWith(
+              (ref) async => VerificationStatusSummary.unverified(),
+            ),
+            myTeamsProvider.overrideWith(_FakeMyTeamsNotifier.new),
             biometricCapabilityProvider
                 .overrideWith((ref) async => BiometricCapability.unsupported),
             biometricEnabledProvider
@@ -296,8 +328,15 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Find the Log Out text
-      final logoutFinder = find.text('Log Out');
+      // Scroll to the relocated Log Out tile on Passport
+      final logoutFinder =
+          find.byKey(const ValueKey<String>('passport_logout_tile'));
+      await tester.scrollUntilVisible(
+        logoutFinder,
+        280,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(logoutFinder, findsOneWidget);
 
       // Tap Log Out -> confirmation dialog appears; logout() NOT called yet.

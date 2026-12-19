@@ -13,6 +13,15 @@ matchRouter.post(
   MatchController.submitMatch
 );
 matchRouter.get("/recent", authenticate, MatchController.getRecentMatches);
+
+// Independent 1v1 peer-confirmed matches (athletes allowed; never alters Official Verified ELO)
+matchRouter.get("/peer/eligibility", authenticate, MatchController.checkPeerEligibility);
+matchRouter.get("/peer/pending", authenticate, MatchController.getPendingPeerMatches);
+matchRouter.post("/peer", authenticate, MatchController.proposePeerMatch);
+matchRouter.post("/peer/:id/confirm", authenticate, MatchController.confirmPeerMatch);
+matchRouter.post("/peer/:id/counter", authenticate, MatchController.counterPeerMatch);
+matchRouter.post("/peer/:id/decline", authenticate, MatchController.declinePeerMatch);
+
 matchRouter.get("/:id", authenticate, MatchController.getMatch);
 
 // Verification and rating calculation

@@ -269,7 +269,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.text('OFFICIAL ATHLETE PASS'), findsOneWidget);
+        expect(find.text('OFFICIAL ATHLETE PASS'), findsNothing);
         expect(find.byType(ArmSphereQrMatrixView), findsOneWidget);
         expect(
           find.byKey(const ValueKey<String>('qr_foil_frame_static')),
@@ -279,7 +279,7 @@ void main() {
           find.byKey(const ValueKey<String>('qr_pass_verification_banner')),
           findsOneWidget,
         );
-        expect(find.textContaining('Complete Verification'), findsOneWidget);
+        expect(find.text('Verify Identity →'), findsOneWidget);
 
         // Now verify Tier-2 Sanctioned athlete hides the prompt banner and uses animated frame when animations enabled
         // Fully unmount the previous ProviderScope so the sanctioned overrides start a fresh container.
@@ -780,7 +780,8 @@ void main() {
           find.byKey(const ValueKey('settings_athlete_identity_qr_card')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('OFFICIAL ATHLETE PASS'), findsOneWidget);
+        expect(find.text('OFFICIAL ATHLETE PASS'), findsNothing);
+        expect(find.byKey(const ValueKey<String>('qr_pass_copy_id_pill')), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

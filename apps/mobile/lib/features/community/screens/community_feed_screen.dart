@@ -139,6 +139,167 @@ Future<void> _showSendClipToAthleteChatSheet(
   );
 }
 
+/// Opens a clean opaque themed action sheet for standard community feed cards
+/// containing Theater, Message Athlete, and Share Clip actions.
+Future<void> _showClipActionsSheet(
+  BuildContext context,
+  WidgetRef ref, {
+  required String postId,
+  required String athleteName,
+  required String category,
+  required String caption,
+  required String rawUrl,
+  required String embedUrl,
+  required String platform,
+  required bool isPortrait,
+  required ValueNotifier<String?> activeVideoPostId,
+}) async {
+  HapticFeedback.selectionClick();
+  await showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    barrierColor: AppTheme.overlayG6Barrier,
+    backgroundColor: Colors.transparent,
+    builder: (sheetCtx) {
+      final tokens = ArmSphereThemeTokens.of(sheetCtx);
+      return Container(
+        key: ValueKey<String>('community_more_sheet_$postId'),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          12,
+          16,
+          MediaQuery.paddingOf(sheetCtx).bottom + 18,
+        ),
+        decoration: BoxDecoration(
+          color: tokens.modalSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(
+            top: BorderSide(
+              color: tokens.primaryAccent.withValues(alpha: 0.4),
+              width: 1.2,
+            ),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: tokens.textMuted.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            ListTile(
+              key: ValueKey<String>('community_action_theater_$postId'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              leading: Icon(
+                Icons.stay_current_portrait_rounded,
+                color: tokens.primaryAccent,
+              ),
+              title: Text(
+                'Watch in Portrait Theater',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPure,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                if (activeVideoPostId.value == postId) {
+                  activeVideoPostId.value = null;
+                }
+                VideoPlayerModal.show(
+                  context,
+                  embedUrl: embedUrl,
+                  rawUrl: rawUrl,
+                  platform: platform,
+                  caption: caption,
+                  isPortrait: isPortrait,
+                );
+              },
+            ),
+            Divider(height: 1, color: tokens.cardBorder),
+            ListTile(
+              key: ValueKey<String>('community_action_message_$postId'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              leading: Icon(
+                Icons.send_rounded,
+                color: tokens.textPrimary,
+              ),
+              title: Text(
+                'Message Athlete',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPure,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _showSendClipToAthleteChatSheet(
+                  context,
+                  ref,
+                  athleteName: athleteName,
+                  category: category,
+                  caption: caption,
+                  rawUrl: rawUrl,
+                  embedUrl: embedUrl,
+                  isPortrait: isPortrait,
+                );
+              },
+            ),
+            Divider(height: 1, color: tokens.cardBorder),
+            ListTile(
+              key: ValueKey<String>('community_action_share_$postId'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              leading: Icon(
+                Icons.share_rounded,
+                color: tokens.textPrimary,
+              ),
+              title: Text(
+                'Share Clip',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPure,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetCtx).pop();
+                _shareClipDirect(
+                  context,
+                  athleteName: athleteName,
+                  category: category,
+                  caption: caption,
+                  rawUrl: rawUrl,
+                  embedUrl: embedUrl,
+                  isPortrait: isPortrait,
+                );
+              },
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class _SendClipToChatSheet extends ConsumerStatefulWidget {
   final String shareText;
   final String clipTitle;
@@ -1123,6 +1284,35 @@ class _TacticalFeedCard extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 2),
+                  IconButton(
+                    key: ValueKey<String>('community_more_btn_$postId'),
+                    tooltip: 'More actions',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      size: 20,
+                      color: tokens.textSecondary,
+                    ),
+                    onPressed: () => _showClipActionsSheet(
+                      context,
+                      ref,
+                      postId: postId,
+                      athleteName: athleteName,
+                      category: category,
+                      caption: caption,
+                      rawUrl: rawUrl,
+                      embedUrl: embedUrl,
+                      platform: platform,
+                      isPortrait: isPortraitClip,
+                      activeVideoPostId: activeVideoPostId,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1158,164 +1348,7 @@ class _TacticalFeedCard extends ConsumerWidget {
               ),
             ),
 
-            const SizedBox(height: 10),
-
-            // Single Clean Footer: Theater Action + Direct Share + Send to Athlete Chat
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
-              child: Row(
-                children: [
-                  InkWell(
-                    key: ValueKey<String>('community_theater_btn_$postId'),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      if (activeVideoPostId.value == postId) {
-                        activeVideoPostId.value = null;
-                      }
-                      VideoPlayerModal.show(
-                        context,
-                        embedUrl: embedUrl,
-                        rawUrl: rawUrl,
-                        platform: platform,
-                        caption: caption,
-                        isPortrait: isPortraitClip,
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.canvas.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: tokens.cardBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isPortraitClip
-                                ? Icons.stay_current_portrait_rounded
-                                : Icons.theaters_rounded,
-                            size: 14,
-                            color: tokens.textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'THEATER',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.textSecondary,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    key: ValueKey<String>('community_send_chat_btn_$postId'),
-                    onTap: () => _showSendClipToAthleteChatSheet(
-                      context,
-                      ref,
-                      athleteName: athleteName,
-                      category: category,
-                      caption: caption,
-                      rawUrl: rawUrl,
-                      embedUrl: embedUrl,
-                      isPortrait: isPortraitClip,
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.canvas.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: tokens.cardBorder),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.send_rounded,
-                            size: 13,
-                            color: tokens.textSecondary,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'CHAT',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.textSecondary,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    key: ValueKey<String>('community_share_btn_$postId'),
-                    onTap: () => _shareClipDirect(
-                      context,
-                      athleteName: athleteName,
-                      category: category,
-                      caption: caption,
-                      rawUrl: rawUrl,
-                      embedUrl: embedUrl,
-                      isPortrait: isPortraitClip,
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 6.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.primaryAccent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: tokens.primaryAccent.withValues(alpha: 0.5),
-                          width: 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.share_rounded,
-                            size: 14,
-                            color: tokens.primaryAccent,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            'SHARE',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: tokens.primaryAccent,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 12),
           ],
         ),
       ),

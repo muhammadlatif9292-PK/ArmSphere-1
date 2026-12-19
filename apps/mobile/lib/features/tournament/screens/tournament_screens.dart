@@ -978,16 +978,30 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       userProfile: auth.userProfile,
       event: event,
     );
+    final rawOrgMap =
+        event['organization'] is Map ? event['organization'] as Map : null;
     final rawOrgName = (event['organizationName'] ??
-            (event['organization'] is Map
-                ? (event['organization'] as Map)['name']
-                : null) ??
+            rawOrgMap?['name'] ??
             '')
         .toString()
         .trim();
-    final sanctioningOrgLabel = rawOrgName.isNotEmpty
-        ? ArmSphereFormatters.formatOrganizationName(rawOrgName)
-        : 'ArmSphere Verified';
+    final rawOrgAbbr = (event['organizationAbbreviation'] ??
+            event['organizationShortCode'] ??
+            rawOrgMap?['abbreviation'] ??
+            rawOrgMap?['shortCode'] ??
+            rawOrgMap?['acronym'] ??
+            rawOrgMap?['code'] ??
+            '')
+        .toString()
+        .trim();
+    final sanctioningOrgLabel =
+        (rawOrgName.isNotEmpty || rawOrgAbbr.isNotEmpty)
+            ? ArmSphereFormatters.formatOrganizationAbbreviation(
+                rawOrgName,
+                explicitAbbreviation: rawOrgAbbr,
+                fallback: 'Verified',
+              )
+            : 'Verified';
     final location = ArmSphereFormatters.formatCleanAddress([
       event['venueName']?.toString(),
       event['city']?.toString(),
@@ -1019,7 +1033,6 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             surfaceTintColor: Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0,
-            forceMaterialTransparency: true,
             leading: const CrystalBackButton(fallbackRoute: '/tournaments'),
             actions: [
               IconButton(
@@ -1052,9 +1065,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                     ((expandedTotalHeight - currentHeight) / delta)
                         .clamp(0.0, 1.0);
                 final heroOpacity =
-                    (1.0 - (collapseProgress * 1.25)).clamp(0.0, 1.0);
+                    (1.0 - (collapseProgress * 1.45)).clamp(0.0, 1.0);
                 final barOpacity =
-                    ((collapseProgress - 0.55) / 0.45).clamp(0.0, 1.0);
+                    ((collapseProgress - 0.35) / 0.35).clamp(0.0, 1.0);
                 final rawTitle = event['name']?.toString().trim() ?? '';
                 final eventTitle = rawTitle.isNotEmpty
                     ? rawTitle
@@ -1232,7 +1245,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: tokens.appBarSurface
-                                  .withValues(alpha: 0.96 * barOpacity),
+                                  .withValues(alpha: barOpacity),
                               border: Border(
                                 bottom: BorderSide(
                                   color: tokens.cardBorder

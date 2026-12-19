@@ -658,11 +658,41 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final deltaA = presentation.eloDeltaA;
     final deltaB = presentation.eloDeltaB;
 
+    final verificationTier =
+        (data['verificationTier'] ?? '').toString().trim().toUpperCase();
+    final isPeer = data['isPeerUnverified'] == true ||
+        verificationTier == 'PEER_UNVERIFIED' ||
+        status == 'CONFIRMED_PEER' ||
+        status == 'PENDING_OPPONENT_CONFIRMATION' ||
+        status == 'COUNTER_PROPOSED';
+
     final Color statusColor;
     final String statusLabel;
     if (presentation.isArchived) {
       statusColor = tokens.textMuted;
       statusLabel = 'ARCHIVED • RECORD';
+    } else if (isPeer) {
+      switch (status) {
+        case 'CONFIRMED_PEER':
+          statusColor = tokens.combatSteelBlue;
+          statusLabel = 'PEER • CONFIRMED';
+          break;
+        case 'COUNTER_PROPOSED':
+          statusColor = tokens.semanticAmber;
+          statusLabel = 'PEER • COUNTERED';
+          break;
+        case 'CANCELLED_OR_DECLINED':
+          statusColor = tokens.textMuted;
+          statusLabel = 'PEER • DECLINED';
+          break;
+        case 'EXPIRED':
+          statusColor = tokens.textMuted;
+          statusLabel = 'PEER • EXPIRED';
+          break;
+        default:
+          statusColor = tokens.semanticAmber;
+          statusLabel = 'PEER • PENDING';
+      }
     } else {
       switch (status) {
         case 'VERIFIED':
@@ -704,9 +734,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
         color: tokens.cardSurface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: presentation.canHighlightWinner
-              ? tokens.primaryAccent.withValues(alpha: 0.36)
-              : tokens.cardBorder,
+          color: isPeer
+              ? tokens.combatSteelBlue.withValues(alpha: 0.45)
+              : (presentation.canHighlightWinner
+                  ? tokens.primaryAccent.withValues(alpha: 0.36)
+                  : tokens.cardBorder),
           width: 1.2,
         ),
         boxShadow: [
@@ -807,6 +839,46 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
               ),
             ],
           ),
+          if (isPeer) ...[
+            const SizedBox(height: 12),
+            Container(
+              key: const ValueKey('bout_peer_banner'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              decoration: BoxDecoration(
+                color: tokens.combatSteelBlue.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: tokens.combatSteelBlue.withValues(alpha: 0.38),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.handshake_outlined,
+                    size: 14,
+                    color: tokens.combatSteelBlue,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Peer-Confirmed • No Referee • Overall ELO Only',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
 
           // Red Corner vs Scoreboard vs Blue Corner
@@ -1779,10 +1851,18 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     final athleteBId =
         (data['athleteBId'] ?? data['opponentId'] ?? '').toString();
     final status = (data['status'] ?? 'VERIFIED').toString().toUpperCase();
+    final isPeer = data['isPeerUnverified'] == true ||
+        data['verificationTier']?.toString().toUpperCase() ==
+            'PEER_UNVERIFIED' ||
+        status == 'CONFIRMED_PEER' ||
+        status == 'PENDING_OPPONENT_CONFIRMATION' ||
+        status == 'COUNTER_PROPOSED';
     final isPending = status == 'PENDING_VERIFICATION';
-    final canDispute = status == 'VERIFIED' || status == 'PENDING_VERIFICATION';
-    final canShareOfficialResult =
-        resultCardData != null && resultCardData.canShareVerifiedResult;
+    final canDispute = !isPeer &&
+        (status == 'VERIFIED' || status == 'PENDING_VERIFICATION');
+    final canShareOfficialResult = !isPeer &&
+        resultCardData != null &&
+        resultCardData.canShareVerifiedResult;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

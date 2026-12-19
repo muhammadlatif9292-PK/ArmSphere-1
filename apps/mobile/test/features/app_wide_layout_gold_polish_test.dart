@@ -306,9 +306,10 @@ void main() {
         find.byKey(const ValueKey<String>('qr_pass_verification_banner')),
         findsOneWidget,
       );
-      expect(find.textContaining('Complete Verification →'), findsOneWidget);
-      expect(find.text('Show at gate, weigh-in & table.'), findsOneWidget);
-      expect(find.textContaining('Show at venue weigh-in'), findsNothing);
+      expect(find.text('Verify Identity →'), findsOneWidget);
+      expect(find.text('Show at gate, weigh-in & table.'), findsNothing);
+      expect(find.text('Permanent Weigh-In & Table ID'), findsNothing);
+      expect(find.text('Copy ID'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

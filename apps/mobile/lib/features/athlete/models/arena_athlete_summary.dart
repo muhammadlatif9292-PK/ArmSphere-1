@@ -26,6 +26,8 @@ class ArenaAthleteSummary {
 
   final int? rightArmElo;
   final int? leftArmElo;
+  final int? overallRightArmElo;
+  final int? overallLeftArmElo;
   final int? eloDelta;
 
   final String? weightKgLabel;
@@ -54,6 +56,8 @@ class ArenaAthleteSummary {
     required this.winRateLabel,
     required this.rightArmElo,
     required this.leftArmElo,
+    this.overallRightArmElo,
+    this.overallLeftArmElo,
     required this.eloDelta,
     required this.weightKgLabel,
     required this.divisionLabel,
@@ -65,8 +69,12 @@ class ArenaAthleteSummary {
     required this.isTeamCaptain,
   });
 
-  /// Active arm rating for the selected arm toggle.
+  /// Active arm rating for the selected arm toggle (Official Verified ELO).
   int? activeArmElo(bool isRightArm) => isRightArm ? rightArmElo : leftArmElo;
+
+  /// Active arm overall rating including peer-confirmed casual matches.
+  int? activeOverallArmElo(bool isRightArm) =>
+      isRightArm ? overallRightArmElo : overallLeftArmElo;
 
   /// Opposite arm rating shown as secondary comparison line.
   int? otherArmElo(bool isRightArm) => isRightArm ? leftArmElo : rightArmElo;
@@ -278,6 +286,8 @@ ArenaAthleteSummary resolveArenaAthleteSummary({
       specificRight ?? (specificLeft == null ? genericElo : null);
   final int? leftArmElo =
       specificLeft ?? (specificRight == null ? genericElo : null);
+  final int? overallRightArmElo = _parseNullableInt(p['overallRightArmElo']);
+  final int? overallLeftArmElo = _parseNullableInt(p['overallLeftArmElo']);
   final int? eloDelta = _parseNullableInt(p['eloDelta']);
 
   // Weight & Division
@@ -362,6 +372,8 @@ ArenaAthleteSummary resolveArenaAthleteSummary({
     winRateLabel: winRateLabel,
     rightArmElo: rightArmElo,
     leftArmElo: leftArmElo,
+    overallRightArmElo: overallRightArmElo,
+    overallLeftArmElo: overallLeftArmElo,
     eloDelta: eloDelta,
     weightKgLabel: weightKgLabel,
     divisionLabel: divisionLabel,

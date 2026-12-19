@@ -661,7 +661,9 @@ export class AdministrationService {
 
     const [challenger] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.id, matchRecord.challengerId));
     const [opponent] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.id, matchRecord.opponentId));
-    const [referee] = await db.select().from(users).where(eq(users.id, matchRecord.refereeId));
+    const [referee] = matchRecord.refereeId
+      ? await db.select().from(users).where(eq(users.id, matchRecord.refereeId))
+      : [undefined];
 
     // For PROVINCIAL_DIRECTOR, check if they have jurisdiction over the match
     if (reviewer.role === UserRole.PROVINCIAL_DIRECTOR) {

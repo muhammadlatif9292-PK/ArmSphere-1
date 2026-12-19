@@ -88,10 +88,10 @@ export interface CreateMatchInput {
 
 const INACTIVE_MATCH_STATUSES = new Set(["OVERRIDDEN", "VOID", "VOIDED"]);
 const OVERRIDE_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 hours
-const OPPONENT_COOLDOWN_MS = 144 * 60 * 60 * 1000; // 6 days (144 hours)
-const PACING_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
-const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
-const ATHLETE_DAILY_STANDALONE_CAP = 3;
+export const OPPONENT_COOLDOWN_MS = 144 * 60 * 60 * 1000; // 6 days (144 hours)
+export const PACING_COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
+export const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const ATHLETE_DAILY_STANDALONE_CAP = 3;
 const REFEREE_DAILY_STANDALONE_CAP = 10;
 
 function isActiveMatchStatus(status?: string | null): boolean {
@@ -357,8 +357,13 @@ export class MatchService {
     }
 
     // 9. Context-Aware Integrity, Duplicate Lock, 48h Window & Cooldown Enforcement
+    // Peer-unverified casual matches never interfere with Official Sanctioned cooldowns or records.
     const allMatches = await db.select().from(matches);
-    const activeMatches = allMatches.filter((m: any) => isActiveMatchStatus(m.status));
+    const activeMatches = allMatches.filter(
+      (m: any) =>
+        isActiveMatchStatus(m.status) &&
+        String(m.verificationTier || "OFFICIAL_SANCTIONED").toUpperCase() !== "PEER_UNVERIFIED"
+    );
     const nowMs = Date.now();
     const armLabel = armUpper === "LEFT" ? "Left Arm" : "Right Arm";
     const otherArmLabel = armUpper === "LEFT" ? "Right Arm" : "Left Arm";
@@ -708,23 +713,36 @@ export class MatchService {
         const newRatingC = Math.max(1000, ratingC + deltaC);
         const newRatingO = Math.max(1000, ratingO + deltaO);
 
+        const effOverallC =
+          typeof (armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo) === "number" &&
+          !((armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo) === 1000 && ratingC !== 1000)
+            ? (armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo)
+            : ratingC;
+        const effOverallO =
+          typeof (armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo) === "number" &&
+          !((armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo) === 1000 && ratingO !== 1000)
+            ? (armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo)
+            : ratingO;
+        const newOverallC = Math.max(1000, effOverallC + deltaC);
+        const newOverallO = Math.max(1000, effOverallO + deltaO);
+
         if (armUpper === "LEFT") {
           await tx
             .update(athleteProfiles)
-            .set({ leftArmElo: newRatingC, updatedAt: now })
+            .set({ leftArmElo: newRatingC, overallLeftArmElo: newOverallC, updatedAt: now })
             .where(eq(athleteProfiles.id, input.challengerId));
           await tx
             .update(athleteProfiles)
-            .set({ leftArmElo: newRatingO, updatedAt: now })
+            .set({ leftArmElo: newRatingO, overallLeftArmElo: newOverallO, updatedAt: now })
             .where(eq(athleteProfiles.id, input.opponentId));
         } else {
           await tx
             .update(athleteProfiles)
-            .set({ rightArmElo: newRatingC, updatedAt: now })
+            .set({ rightArmElo: newRatingC, overallRightArmElo: newOverallC, updatedAt: now })
             .where(eq(athleteProfiles.id, input.challengerId));
           await tx
             .update(athleteProfiles)
-            .set({ rightArmElo: newRatingO, updatedAt: now })
+            .set({ rightArmElo: newRatingO, overallRightArmElo: newOverallO, updatedAt: now })
             .where(eq(athleteProfiles.id, input.opponentId));
         }
 
@@ -1127,24 +1145,35 @@ export class MatchService {
       const newRatingC = Math.max(1000, ratingC + deltaC);
       const newRatingO = Math.max(1000, ratingO + deltaO);
 
-      // 6. Update both athletes' ELO on the matching arm
+      // 6. Update both athletes' Official & Overall ELO on the matching arm
+      const netDeltaC = newRatingC - currentChallengerElo;
+      const netDeltaO = newRatingO - currentOpponentElo;
+      const rawOvC =
+        armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo;
+      const rawOvO =
+        armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo;
+      const curOvC = typeof rawOvC === "number" && !(rawOvC === 1000 && currentChallengerElo !== 1000) ? rawOvC : currentChallengerElo;
+      const curOvO = typeof rawOvO === "number" && !(rawOvO === 1000 && currentOpponentElo !== 1000) ? rawOvO : currentOpponentElo;
+      const nextOvC = Math.max(1000, curOvC + netDeltaC);
+      const nextOvO = Math.max(1000, curOvO + netDeltaO);
+
       if (armUpper === "LEFT") {
         await tx
           .update(athleteProfiles)
-          .set({ leftArmElo: newRatingC, updatedAt: now })
+          .set({ leftArmElo: newRatingC, overallLeftArmElo: nextOvC, updatedAt: now })
           .where(eq(athleteProfiles.id, input.challengerId));
         await tx
           .update(athleteProfiles)
-          .set({ leftArmElo: newRatingO, updatedAt: now })
+          .set({ leftArmElo: newRatingO, overallLeftArmElo: nextOvO, updatedAt: now })
           .where(eq(athleteProfiles.id, input.opponentId));
       } else {
         await tx
           .update(athleteProfiles)
-          .set({ rightArmElo: newRatingC, updatedAt: now })
+          .set({ rightArmElo: newRatingC, overallRightArmElo: nextOvC, updatedAt: now })
           .where(eq(athleteProfiles.id, input.challengerId));
         await tx
           .update(athleteProfiles)
-          .set({ rightArmElo: newRatingO, updatedAt: now })
+          .set({ rightArmElo: newRatingO, overallRightArmElo: nextOvO, updatedAt: now })
           .where(eq(athleteProfiles.id, input.opponentId));
       }
 
@@ -1888,6 +1917,19 @@ export class MatchService {
         weightClass,
         division: weightClass,
         matchContext: r.matchContext ?? (event ? "TOURNAMENT" : "STANDALONE"),
+        verificationTier: r.verificationTier ?? "OFFICIAL_SANCTIONED",
+        isPeerUnverified:
+          String(r.verificationTier ?? "OFFICIAL_SANCTIONED").toUpperCase() ===
+          "PEER_UNVERIFIED",
+        initiatedByUserId: r.initiatedByUserId ?? null,
+        awaitingActionByUserId: r.awaitingActionByUserId ?? null,
+        lastProposalByUserId: r.lastProposalByUserId ?? null,
+        lastProposalNote: r.lastProposalNote ?? null,
+        formatRounds: r.formatRounds ?? null,
+        counterRound: r.counterRound ?? 0,
+        maxCounterRounds: 3,
+        expiresAt: r.expiresAt ?? null,
+        peerConfirmedAt: r.peerConfirmedAt ?? null,
         tournamentId: r.tournamentId ?? event?.id ?? null,
         divisionKey: r.divisionKey ?? bracket?.division ?? null,
         roundNumber: r.roundNumber ?? matchedTournamentBout?.round ?? null,
@@ -2047,6 +2089,9 @@ export class MatchService {
           );
         }
 
+        if (String(match.verificationTier || "OFFICIAL_SANCTIONED").toUpperCase() === "PEER_UNVERIFIED") {
+          throw new BadRequestError("Peer-confirmed unrefereed matches cannot be promoted to Official Verified ELO.");
+        }
         if (match.status === "VERIFIED") {
           throw new ConflictError("Match has already been verified.");
         }
@@ -2180,12 +2225,20 @@ export class MatchService {
           updatedMatch = snapshotUpdatedMatch;
         }
 
-        // 5. Update athletes
+        // 5. Update athletes (Official sanctioned matches advance BOTH Official and Overall ELO)
+        const rawOvC = arm === "LEFT" ? challenger.overallLeftArmElo : challenger.overallRightArmElo;
+        const rawOvO = arm === "LEFT" ? opponent.overallLeftArmElo : opponent.overallRightArmElo;
+        const curOvC = typeof rawOvC === "number" && !(rawOvC === 1000 && ratingC !== 1000) ? rawOvC : ratingC;
+        const curOvO = typeof rawOvO === "number" && !(rawOvO === 1000 && ratingO !== 1000) ? rawOvO : ratingO;
+        const newOverallC = Math.max(1000, curOvC + deltaC);
+        const newOverallO = Math.max(1000, curOvO + deltaO);
+
         if (arm === "LEFT") {
           await tx
             .update(athleteProfiles)
             .set({
               leftArmElo: newRatingC,
+              overallLeftArmElo: newOverallC,
               updatedAt: now,
             })
             .where(eq(athleteProfiles.id, match.challengerId));
@@ -2194,6 +2247,7 @@ export class MatchService {
             .update(athleteProfiles)
             .set({
               leftArmElo: newRatingO,
+              overallLeftArmElo: newOverallO,
               updatedAt: now,
             })
             .where(eq(athleteProfiles.id, match.opponentId));
@@ -2202,6 +2256,7 @@ export class MatchService {
             .update(athleteProfiles)
             .set({
               rightArmElo: newRatingC,
+              overallRightArmElo: newOverallC,
               updatedAt: now,
             })
             .where(eq(athleteProfiles.id, match.challengerId));
@@ -2210,6 +2265,7 @@ export class MatchService {
             .update(athleteProfiles)
             .set({
               rightArmElo: newRatingO,
+              overallRightArmElo: newOverallO,
               updatedAt: now,
             })
             .where(eq(athleteProfiles.id, match.opponentId));
@@ -2678,6 +2734,15 @@ export class MatchService {
         winnerId: matches.winnerId,
         scoreLine: matches.scoreLine,
         status: matches.status,
+        verificationTier: matches.verificationTier,
+        initiatedByUserId: matches.initiatedByUserId,
+        awaitingActionByUserId: matches.awaitingActionByUserId,
+        lastProposalByUserId: matches.lastProposalByUserId,
+        lastProposalNote: matches.lastProposalNote,
+        formatRounds: matches.formatRounds,
+        counterRound: matches.counterRound,
+        expiresAt: matches.expiresAt,
+        peerConfirmedAt: matches.peerConfirmedAt,
         evidenceUrl: matches.evidenceUrl,
         province: matches.province,
         matchContext: matches.matchContext,
@@ -2704,7 +2769,7 @@ export class MatchService {
       .from(matches)
       .leftJoin(challenger, eq(matches.challengerId, challenger.id))
       .leftJoin(opponent, eq(matches.opponentId, opponent.id))
-      .where(eq(matches.status, "VERIFIED"))
+      .where(inArray(matches.status, ["VERIFIED", "CONFIRMED_PEER"]))
       .orderBy(desc(matches.verifiedAt))
       .limit(limit)
       .offset(offset);
@@ -2812,6 +2877,15 @@ export class MatchService {
         winnerId: matches.winnerId,
         scoreLine: matches.scoreLine,
         status: matches.status,
+        verificationTier: matches.verificationTier,
+        initiatedByUserId: matches.initiatedByUserId,
+        awaitingActionByUserId: matches.awaitingActionByUserId,
+        lastProposalByUserId: matches.lastProposalByUserId,
+        lastProposalNote: matches.lastProposalNote,
+        formatRounds: matches.formatRounds,
+        counterRound: matches.counterRound,
+        expiresAt: matches.expiresAt,
+        peerConfirmedAt: matches.peerConfirmedAt,
         evidenceUrl: matches.evidenceUrl,
         province: matches.province,
         matchContext: matches.matchContext,
@@ -2840,7 +2914,7 @@ export class MatchService {
       .leftJoin(opponent, eq(matches.opponentId, opponent.id))
       .where(
         and(
-          eq(matches.status, "VERIFIED"),
+          inArray(matches.status, ["VERIFIED", "CONFIRMED_PEER"]),
           or(
             eq(matches.challengerId, targetProfileId),
             eq(matches.opponentId, targetProfileId)

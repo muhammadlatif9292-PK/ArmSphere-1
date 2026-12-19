@@ -759,11 +759,15 @@ class CrystalVaporDissolve extends StatelessWidget {
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (Rect bounds) {
-          return const LinearGradient(
+          final double h = bounds.height;
+          final double topStop = h > 0 ? (2.0 / h).clamp(0.0, 0.008) : 0.0;
+          final double bottomStop =
+              h > 0 ? (1.0 - (4.0 / h)).clamp(0.985, 1.0) : 1.0;
+          return LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            stops: <double>[0.0, 0.012, 0.986, 1.0],
-            colors: <Color>[
+            stops: <double>[0.0, topStop, bottomStop, 1.0],
+            colors: const <Color>[
               Color(0x00FFFFFF),
               Color(0xFFFFFFFF),
               Color(0xFFFFFFFF),

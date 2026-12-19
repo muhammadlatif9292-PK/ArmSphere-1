@@ -11,6 +11,7 @@
 
 export type LeaderboardArm = "LEFT" | "RIGHT";
 export type LeaderboardDivisionFilter = "ALL" | "JUNIOR" | "SENIOR" | "FEMALE";
+export type LeaderboardRankingScope = "official" | "all";
 export type DerivedDivision = "JUNIOR" | "SENIOR" | "FEMALE";
 
 const PAKISTAN_PROVINCES = new Set([
@@ -243,6 +244,8 @@ export function filterAndPaginateLeaderboard<
     displayName: string;
     leftArmElo: number;
     rightArmElo: number;
+    overallLeftArmElo?: number | null;
+    overallRightArmElo?: number | null;
     clubId?: string | null;
     province?: string | null;
     country?: string | null;
@@ -259,6 +262,7 @@ export function filterAndPaginateLeaderboard<
   records: T[],
   options: {
     arm: LeaderboardArm;
+    rankingScope?: LeaderboardRankingScope;
     division?: LeaderboardDivisionFilter;
     weightClass?: string;
     country?: string;
@@ -272,6 +276,8 @@ export function filterAndPaginateLeaderboard<
 ): LeaderboardPaginationResult<
   T & {
     eloRating: number;
+    officialEloRating: number;
+    overallEloRating: number;
     resolvedCountry: string;
     resolvedDivision: DerivedDivision;
     resolvedWeightClass: string;
@@ -279,6 +285,7 @@ export function filterAndPaginateLeaderboard<
 > {
   const {
     arm,
+    rankingScope = "official",
     division,
     weightClass,
     country,
@@ -334,10 +341,20 @@ export function filterAndPaginateLeaderboard<
       return true;
     })
     .map((rec) => {
-      const eloRating = arm === "LEFT" ? rec.leftArmElo : rec.rightArmElo;
+      const officialEloRating = arm === "LEFT" ? rec.leftArmElo : rec.rightArmElo;
+      const rawOverall = arm === "LEFT" ? rec.overallLeftArmElo : rec.overallRightArmElo;
+      const overallEloRating =
+        typeof rawOverall === "number" &&
+        Number.isFinite(rawOverall) &&
+        !(rawOverall === 1000 && officialEloRating !== 1000)
+          ? rawOverall
+          : officialEloRating;
+      const eloRating = rankingScope === "all" ? overallEloRating : officialEloRating;
       return {
         ...rec,
         eloRating,
+        officialEloRating,
+        overallEloRating,
         resolvedCountry: resolveAthleteCountry(rec),
         resolvedDivision: deriveAthleteDivision(rec, now),
         resolvedWeightClass: resolveAthleteWeightClass(rec, wcFilterActive ? weightClass : undefined),

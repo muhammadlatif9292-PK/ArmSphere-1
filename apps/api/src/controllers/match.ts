@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { MatchService, CreateMatchInput, MatchIntegrityError } from "../services/match.js";
+import { PeerMatchService } from "../services/peerMatch.js";
 import { z } from "zod";
 import { uuidString } from '../utils/validators.js';
 import { BadRequestError, ForbiddenError } from "@armsphere/core";
@@ -40,6 +41,33 @@ const getRecentMatchesQuerySchema = z.object({
 });
 
 const matchIdParamSchema = uuidString("Invalid match ID");
+
+const peerEligibilityQuerySchema = z.object({
+  opponentId: z.string().min(1, "Opponent ID or QR code is required"),
+  arm: z.enum(["LEFT", "RIGHT", "left", "right"]).default("RIGHT"),
+});
+
+const proposePeerMatchSchema = z.object({
+  opponentId: z.string().min(1, "Opponent ID or QR code is required"),
+  arm: z.enum(["LEFT", "RIGHT", "left", "right"]),
+  winnerId: z.string().min(1).optional(),
+  winnerSide: z.enum(["CHALLENGER", "OPPONENT", "ME", "YOU", "RED", "BLUE", "challenger", "opponent"]).optional(),
+  scoreLine: z.string().min(3, "Score line must be at least 3 characters"),
+  scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
+  formatRounds: z.number().int().min(1).max(99).nullable().optional(),
+  note: z.string().max(300).nullable().optional(),
+  idempotencyKey: z.string().min(1).max(200).nullable().optional(),
+});
+
+const counterPeerMatchSchema = z.object({
+  arm: z.enum(["LEFT", "RIGHT", "left", "right"]).optional(),
+  winnerId: z.string().min(1).optional(),
+  winnerSide: z.enum(["CHALLENGER", "OPPONENT", "RED", "BLUE", "challenger", "opponent"]).optional(),
+  scoreLine: z.string().min(3, "Score line must be at least 3 characters"),
+  scorePerspective: z.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
+  formatRounds: z.number().int().min(1).max(99).nullable().optional(),
+  note: z.string().max(300).nullable().optional(),
+});
 
 export class MatchController {
   /**
@@ -165,6 +193,113 @@ export class MatchController {
         success: true,
         data: matchesList,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Check peer-match cooldown/cap eligibility for a pair + arm before submission.
+   */
+  static async checkPeerEligibility(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = peerEligibilityQuerySchema.parse(req.query);
+      const result = await PeerMatchService.checkEligibility({
+        actorUserId: req.user!.id,
+        opponentIdentifier: validated.opponentId,
+        arm: validated.arm,
+      });
+      res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * List pending / counter-proposed peer matches for the current athlete.
+   */
+  static async getPendingPeerMatches(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = await PeerMatchService.listPendingForUser(req.user!.id);
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Propose an independent 1v1 peer-confirmed match (ZERO ELO change until confirmed).
+   */
+  static async proposePeerMatch(req: Request, res: Response, next: NextFunction) {
+    try {
+      const validated = proposePeerMatchSchema.parse(req.body);
+      const idempotencyKey =
+        (req.headers["x-idempotency-key"] as string | undefined) ||
+        validated.idempotencyKey ||
+        null;
+      const result = await PeerMatchService.proposePeerMatch(req.user!.id, {
+        ...validated,
+        idempotencyKey,
+      });
+      res.status(201).json({ success: true, data: result });
+    } catch (error: any) {
+      if (error instanceof MatchIntegrityError || error?.name === "MatchIntegrityError") {
+        const statusCode = error.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          status: statusCode,
+          detail: error.payload?.message || error.message,
+          ...error.payload,
+        });
+      }
+      next(error);
+    }
+  }
+
+  /**
+   * Confirm a pending peer match (updates Overall ELO only; Official ELO untouched).
+   */
+  static async confirmPeerMatch(req: Request, res: Response, next: NextFunction) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const result = await PeerMatchService.confirmPeerMatch(matchId, req.user!.id);
+      res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      if (error instanceof MatchIntegrityError || error?.name === "MatchIntegrityError") {
+        const statusCode = error.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          status: statusCode,
+          detail: error.payload?.message || error.message,
+          ...error.payload,
+        });
+      }
+      next(error);
+    }
+  }
+
+  /**
+   * Counter-propose a corrected score/winner/arm on a pending peer match (capped at 3 rounds).
+   */
+  static async counterPeerMatch(req: Request, res: Response, next: NextFunction) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const validated = counterPeerMatchSchema.parse(req.body);
+      const result = await PeerMatchService.counterPeerMatch(matchId, req.user!.id, validated);
+      res.status(200).json({ success: true, data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * Decline or cancel a pending peer match proposal (zero ELO change).
+   */
+  static async declinePeerMatch(req: Request, res: Response, next: NextFunction) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const result = await PeerMatchService.declinePeerMatch(matchId, req.user!.id);
+      res.status(200).json({ success: true, data: result });
     } catch (error) {
       next(error);
     }

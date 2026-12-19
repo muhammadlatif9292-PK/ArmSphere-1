@@ -426,7 +426,7 @@ function checkMatch(item: any, expr: any): boolean {
   }
   if (expr.operator === "lt") {
     const f = expr.field;
-    let itemVal = f === "leftArmElo" || f === "left_arm_elo" ? item.leftArmElo : f === "rightArmElo" || f === "right_arm_elo" ? item.rightArmElo : getFieldVal(item, f);
+    let itemVal = f === "leftArmElo" || f === "left_arm_elo" ? item.leftArmElo : f === "rightArmElo" || f === "right_arm_elo" ? item.rightArmElo : f === "overallLeftArmElo" || f === "overall_left_arm_elo" ? (item.overallLeftArmElo ?? item.leftArmElo) : f === "overallRightArmElo" || f === "overall_right_arm_elo" ? (item.overallRightArmElo ?? item.rightArmElo) : getFieldVal(item, f);
     if ((f === "endsAt" || f === "ends_at") && (itemVal === undefined || itemVal === null)) {
       itemVal = item.expiresAt || item.expires_at || item.endsAt || item.ends_at;
     }
@@ -442,7 +442,7 @@ function checkMatch(item: any, expr: any): boolean {
   }
   if (expr.operator === "gte") {
     const f = expr.field;
-    const itemVal = f === "createdAt" || f === "created_at" ? new Date(item.createdAt || item.created_at) : (f === "leftArmElo" || f === "left_arm_elo" ? item.leftArmElo : f === "rightArmElo" || f === "right_arm_elo" ? item.rightArmElo : getFieldVal(item, f));
+    const itemVal = f === "createdAt" || f === "created_at" ? new Date(item.createdAt || item.created_at) : (f === "leftArmElo" || f === "left_arm_elo" ? item.leftArmElo : f === "rightArmElo" || f === "right_arm_elo" ? item.rightArmElo : f === "overallLeftArmElo" || f === "overall_left_arm_elo" ? (item.overallLeftArmElo ?? item.leftArmElo) : f === "overallRightArmElo" || f === "overall_right_arm_elo" ? (item.overallRightArmElo ?? item.rightArmElo) : getFieldVal(item, f));
     const compareVal = typeof expr.value === "string" || expr.value instanceof Date ? new Date(expr.value) : expr.value;
     return itemVal >= compareVal;
   }
@@ -707,6 +707,8 @@ const mockDrizzle = {
             weight: athlete ? (athlete.weight ?? null) : null,
             leftArmElo: athlete ? (athlete.leftArmElo ?? null) : null,
             rightArmElo: athlete ? (athlete.rightArmElo ?? null) : null,
+            overallLeftArmElo: athlete ? (athlete.overallLeftArmElo ?? athlete.leftArmElo ?? null) : null,
+            overallRightArmElo: athlete ? (athlete.overallRightArmElo ?? athlete.rightArmElo ?? null) : null,
             isDeleted: athlete ? Boolean(athlete.isDeleted) : false,
           };
         });

@@ -290,7 +290,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         children: [
           // Fixed Unified Top Search & Notification Bell Bar
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
             child: _buildTopSearchAndActionBar(context, tokens),
           ),
           // Scrollable Discover Hub Body clipped cleanly above floating dock
@@ -315,9 +315,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       onRetry: _handleRefresh,
                     ),
                   ),
-                  // Compact Scope / Category Filter Row
+                  // Compact Scope / Category Filter Row (~14dp breathing room below search bar)
                   SliverToBoxAdapter(
-                    child: _buildFilterChips(context, tokens),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _buildFilterChips(context, tokens),
+                    ),
                   ),
                   // Type-Aware Server Filter Row (Region / Weight / Verified)
                   if (_selectedCategory.supportsRegion ||
@@ -2596,7 +2599,40 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          const StatusChip.success(label: 'FINAL'),
+                          if (match['isPeerUnverified'] == true ||
+                              match['verificationTier']
+                                      ?.toString()
+                                      .toUpperCase() ==
+                                  'PEER_UNVERIFIED' ||
+                              match['status']?.toString().toUpperCase() ==
+                                  'CONFIRMED_PEER')
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: tokens.combatSteelBlue
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: tokens.combatSteelBlue
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Text(
+                                'PEER',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            )
+                          else
+                            const StatusChip.success(label: 'FINAL'),
                         ],
                       ),
                       const SizedBox(height: 6),

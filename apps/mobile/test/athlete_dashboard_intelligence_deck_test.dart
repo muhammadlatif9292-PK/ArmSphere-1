@@ -634,36 +634,26 @@ void main() {
 
   group('Right-column badge and full-width ribbon alignment', () {
     testWidgets(
-        'VERIFIED and ARMSPHERE ATHLETE badges sit inside the right 55% dossier zone leaving left 45% subject stage unobstructed',
+        'QR-only hero button sits cleanly in the top-right corner leaving left 45% subject stage unobstructed',
         (tester) async {
       await _pumpDashboard(tester, width: 412);
 
       final heroCardRect = tester.getRect(
         find.byKey(const ValueKey('profile.athlete.dashboard_hero')),
       );
-      final verifiedFinder = find.text('VERIFIED');
-      final paffFinder = find.text('ARMSPHERE ATHLETE');
+      expect(find.text('VERIFIED'), findsNothing);
+      expect(find.text('ARMSPHERE ATHLETE'), findsNothing);
 
-      final wrapFinder =
-          find.ancestor(of: paffFinder, matching: find.byType(Wrap)).first;
-      final wrapRect = tester.getRect(wrapFinder);
-      final verifiedBadgeRect = tester.getRect(find
-          .ancestor(of: verifiedFinder, matching: find.byType(Container))
-          .first);
-      final paffBadgeRect = tester.getRect(find
-          .ancestor(of: paffFinder, matching: find.byType(Container))
-          .first);
+      final qrFinder = find.byKey(const ValueKey('arena_hero_qr_button'));
+      expect(qrFinder, findsOneWidget);
+      final qrRect = tester.getRect(qrFinder);
 
-      // Both badges sit strictly on the right 55% dossier column (leaving left 45% silhouette unobstructed)
+      // QR button sits strictly in the right top corner leaving the left silhouette clear
       expect(
-        verifiedBadgeRect.left,
+        qrRect.left,
         greaterThanOrEqualTo(heroCardRect.left + heroCardRect.width * 0.42),
       );
-      expect(
-        paffBadgeRect.left,
-        greaterThanOrEqualTo(heroCardRect.left + heroCardRect.width * 0.42),
-      );
-      expect(verifiedBadgeRect.left - wrapRect.left, lessThan(5.0));
+      expect(qrRect.top, lessThanOrEqualTo(heroCardRect.top + 32.0));
 
       expect(tester.takeException(), isNull);
       await _disposeDashboard(tester);
@@ -981,29 +971,16 @@ void main() {
     });
 
     testWidgets(
-        'Badges use BeveledRectangleBorder shape decoration while preserving Container ancestry',
+        'Hero card renders sleek QR-only BoxDecoration pill with zero legacy credential badges',
         (tester) async {
       await _pumpDashboard(tester, width: 412);
 
-      final verifiedFinder = find.text('VERIFIED');
-      final paffFinder = find.text('ARMSPHERE ATHLETE');
-
-      final verifiedContainer = tester.widget<Container>(
-        find
-            .ancestor(of: verifiedFinder, matching: find.byType(Container))
-            .first,
+      expect(find.text('VERIFIED'), findsNothing);
+      expect(find.text('ARMSPHERE ATHLETE'), findsNothing);
+      final qrContainer = tester.widget<Container>(
+        find.byKey(const ValueKey('arena_hero_qr_button')),
       );
-      final paffContainer = tester.widget<Container>(
-        find.ancestor(of: paffFinder, matching: find.byType(Container)).first,
-      );
-
-      expect(verifiedContainer.decoration, isA<ShapeDecoration>());
-      final verifiedDec = verifiedContainer.decoration as ShapeDecoration;
-      expect(verifiedDec.shape, isA<BeveledRectangleBorder>());
-
-      expect(paffContainer.decoration, isA<ShapeDecoration>());
-      final paffDec = paffContainer.decoration as ShapeDecoration;
-      expect(paffDec.shape, isA<BeveledRectangleBorder>());
+      expect(qrContainer.decoration, isA<BoxDecoration>());
 
       expect(tester.takeException(), isNull);
       await _disposeDashboard(tester);

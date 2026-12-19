@@ -225,6 +225,7 @@ class TournamentOperatorDashboardScreen extends ConsumerStatefulWidget {
 class _TournamentOperatorDashboardScreenState
     extends ConsumerState<TournamentOperatorDashboardScreen> {
   _OperatorSubView _internalActiveView = _OperatorSubView.mainList;
+  final Set<String> _releasingEventIds = <String>{};
   _OperatorSubView get _activeView => _internalActiveView;
   set _activeView(_OperatorSubView view) {
     if (_internalActiveView == view) return;
@@ -374,8 +375,8 @@ class _TournamentOperatorDashboardScreenState
               '')
           .toString(),
       'venue': '',
-      'city': (orgSession.city ?? profile['city'] ?? 'Lahore').toString(),
-      'province': (orgSession.province ?? profile['province'] ?? 'Punjab').toString(),
+      'city': '',
+      'province': '',
       'registrationStart': scheduleMilestones['registrationOpensAt'],
       'registrationEnd': scheduleMilestones['registrationClosesAt'],
       'startDate': scheduleMilestones['competitionStartAt'],
@@ -383,9 +384,9 @@ class _TournamentOperatorDashboardScreenState
       'scheduleMilestones': scheduleMilestones,
       'capacity': 64,
       'weightCategories': <Map<String, dynamic>>[
-        {'id': 'wc-70', 'label': '70 kg', 'enabled': true, 'arm': 'BOTH'},
-        {'id': 'wc-80', 'label': '80 kg', 'enabled': true, 'arm': 'BOTH'},
-        {'id': 'wc-90', 'label': '90 kg', 'enabled': true, 'arm': 'RIGHT'},
+        {'id': 'wc-70', 'label': '70 KG', 'enabled': true, 'arm': 'BOTH'},
+        {'id': 'wc-80', 'label': '80 KG', 'enabled': true, 'arm': 'BOTH'},
+        {'id': 'wc-90', 'label': '90 KG', 'enabled': true, 'arm': 'RIGHT'},
         {'id': 'wc-open', 'label': 'Open', 'enabled': true, 'arm': 'RIGHT'},
       ],
       'formatCategory': initialFormatCategory, // 'SUPERFIGHTS' | 'ELIMINATION'
@@ -484,9 +485,9 @@ class _TournamentOperatorDashboardScreenState
             .map((e) => Map<String, dynamic>.from(e))
             .toList()
         : <Map<String, dynamic>>[
-            {'id': 'wc-70', 'label': '70 kg', 'enabled': true, 'arm': 'BOTH'},
-            {'id': 'wc-80', 'label': '80 kg', 'enabled': true, 'arm': 'BOTH'},
-            {'id': 'wc-90', 'label': '90 kg', 'enabled': true, 'arm': 'RIGHT'},
+            {'id': 'wc-70', 'label': '70 KG', 'enabled': true, 'arm': 'BOTH'},
+            {'id': 'wc-80', 'label': '80 KG', 'enabled': true, 'arm': 'BOTH'},
+            {'id': 'wc-90', 'label': '90 KG', 'enabled': true, 'arm': 'RIGHT'},
             {'id': 'wc-open', 'label': 'Open', 'enabled': true, 'arm': 'RIGHT'},
           ];
 
@@ -665,9 +666,9 @@ class _TournamentOperatorDashboardScreenState
           ? merged['organizationName'].toString()
           : (activeOrgName ??
               (isReleased ? 'Sanctioned Federation Promotion' : '')),
-      'venue': (merged['venue'] ?? merged['city'] ?? '').toString(),
-      'city': (merged['city'] ?? 'Lahore').toString(),
-      'province': (merged['province'] ?? 'Punjab').toString(),
+      'venue': (merged['venue'] ?? '').toString(),
+      'city': (merged['city'] ?? '').toString(),
+      'province': (merged['province'] ?? '').toString(),
       'registrationStart': normalizedMilestones['registrationOpensAt'],
       'registrationEnd': normalizedMilestones['registrationClosesAt'],
       'startDate': (merged['startDate']?.toString().trim().isNotEmpty == true)
@@ -795,16 +796,20 @@ class _TournamentOperatorDashboardScreenState
     // 1. Basic Info
     final name = (record['name'] ?? '').toString().trim();
     final org = (record['organizationName'] ?? '').toString().trim();
+    final province = (record['province'] ?? '').toString().trim();
+    final city = (record['city'] ?? '').toString().trim();
     final venue = (record['venue'] ?? '').toString().trim();
     final startDate = (record['startDate'] ?? '').toString().trim();
     final maxAthletes = (record['capacity'] as num?)?.toInt() ?? 0;
     final basicValid = name.length >= 3 &&
         org.length >= 2 &&
+        province.length >= 2 &&
+        city.length >= 2 &&
         venue.length >= 2 &&
         startDate.isNotEmpty &&
         maxAthletes >= 2;
     if (!basicValid) {
-      missing.add('Basic Info (Event Name, Schedule, Organization, Venue, Max Athletes)');
+      missing.add('Basic Info (Event Name, Schedule, Organization, Province, City, Venue, Max Athletes)');
       missingShort.add('Event Info');
     }
 
@@ -972,6 +977,7 @@ class _TournamentOperatorDashboardScreenState
     String operatorId, {
     String? customBanner,
     bool skipDefaultQueue = false,
+    bool skipGlobalStoreUpsert = false,
   }) async {
     final map = _loadOperatorLocalMap(operatorId);
     final int tableCount = ((updated['tableCount'] as num?)?.toInt() ?? 1).clamp(1, 12);
@@ -1086,7 +1092,7 @@ class _TournamentOperatorDashboardScreenState
     await _persistOperatorLocalMap(operatorId);
     try {
       final hive = ref.read(hiveStorageProvider);
-      if (recordToSave['isReleased'] == true) {
+      if (recordToSave['isReleased'] == true && !skipGlobalStoreUpsert) {
         await TournamentOfflineStore.upsertReleasedTournament(hive, recordToSave);
       }
       if (!skipDefaultQueue) {
@@ -1183,6 +1189,11 @@ class _TournamentOperatorDashboardScreenState
     Map<String, dynamic> record,
     String operatorId,
   ) async {
+    final sourceEventId = (record['id'] ?? '').toString().trim();
+    if (sourceEventId.isNotEmpty && _releasingEventIds.contains(sourceEventId)) {
+      return;
+    }
+
     final validation = _validateCard1(record);
     if (validation['isComplete'] != true) {
       final firstMissing = ((validation['missing'] as List?)?.firstOrNull ??
@@ -1198,245 +1209,274 @@ class _TournamentOperatorDashboardScreenState
       return;
     }
 
-    HapticFeedback.heavyImpact();
-    final wasAlreadyReleased = record['isReleased'] == true;
-    final now = DateTime.now();
-    final existingApplied = (record['appliedAthletes'] is List)
-        ? (record['appliedAthletes'] as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList()
-        : <Map<String, dynamic>>[];
-
-    final releasedRecord = <String, dynamic>{
-      ...record,
-      'appliedAthletes': existingApplied,
-      'isReleased': true,
-      'status': wasAlreadyReleased
-          ? ((record['status']?.toString().toUpperCase() == 'DRAFT')
-              ? 'REGISTRATION_OPEN'
-              : (record['status'] ?? 'REGISTRATION_OPEN'))
-          : 'REGISTRATION_OPEN',
-      'releasedAt': record['releasedAt'] ?? now.toIso8601String(),
-      'syncState': 'SYNCED',
-      'updatedAt': now.toIso8601String(),
-    };
-
-    await _autoSaveTournamentRecord(
-      releasedRecord,
-      operatorId,
-      customBanner: wasAlreadyReleased
-          ? 'Permitted Edits Saved & Synced • Released Tournament Updated!'
-          : 'Released & Scheduled • Stages 02, 03 & 04 Unlocked!',
-      skipDefaultQueue: true,
-    );
-
-    final eventId = releasedRecord['id'].toString();
-    try {
-      final hive = ref.read(hiveStorageProvider);
-      final actionType =
-          wasAlreadyReleased ? 'UPDATE_RELEASED_TOURNAMENT' : 'RELEASE_TOURNAMENT';
-      await hive.enqueueAction(
-        actionType: actionType,
-        endpoint: '/sync/queue',
-        payload: {
-          'eventId': eventId,
-          'organizerId': operatorId,
-          'name': releasedRecord['name'],
-          'organizationName': releasedRecord['organizationName'],
-          'venue': releasedRecord['venue'],
-          'city': releasedRecord['city'],
-          'province': releasedRecord['province'],
-          'capacity': releasedRecord['capacity'] ?? 64,
-          'entryFeePkr': releasedRecord['entryFeePkr'] ?? 0,
-          'status': releasedRecord['status'],
-          'releasedAt': now.toUtc().toIso8601String(),
-        },
-        method: 'POST',
-        idempotencyKey: 'idem_${actionType.toLowerCase()}_$eventId',
-      );
-      ref.read(offlineSyncManagerProvider).syncQueue();
-    } catch (_) {}
-
-    if (mounted) {
-      setState(() {
-        _activeView = _OperatorSubView.tournamentHub;
-      });
+    if (sourceEventId.isNotEmpty) {
+      _releasingEventIds.add(sourceEventId);
     }
 
-    // Queue/execute server sync in the background without ever blocking UI
     try {
-      final feePkr = (releasedRecord['entryFeePkr'] as num?)?.toInt() ?? 0;
-      final savedLocalRecord =
-          _loadOperatorLocalMap(operatorId)[eventId] ?? releasedRecord;
-      final fallbackStart =
-          DateTime.tryParse(savedLocalRecord['startDate']?.toString() ?? '') ??
-              now.add(const Duration(days: 14));
-      final normalizedMs =
-          _normalizeScheduleMilestones(savedLocalRecord, fallbackStart);
-      final startDt =
-          DateTime.tryParse(normalizedMs['competitionStartAt']?.toString() ?? '') ??
-              fallbackStart;
-      final endDt =
-          DateTime.tryParse(normalizedMs['finalsAwardsAt']?.toString() ?? '') ??
-              startDt.add(const Duration(hours: 8));
-      final regStart =
-          DateTime.tryParse(normalizedMs['registrationOpensAt']?.toString() ?? '') ??
-              now.subtract(const Duration(minutes: 5));
-      final regEnd =
-          DateTime.tryParse(normalizedMs['registrationClosesAt']?.toString() ?? '') ??
-              startDt.subtract(const Duration(hours: 2));
+      HapticFeedback.heavyImpact();
+      final wasAlreadyReleased = record['isReleased'] == true;
+      final isLocalDraftId = sourceEventId.startsWith('draft_') ||
+          sourceEventId.startsWith('local_evt_');
+      final now = DateTime.now();
+      final existingApplied = (record['appliedAthletes'] is List)
+          ? (record['appliedAthletes'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
 
-      final savedTables = savedLocalRecord['tables'] ?? releasedRecord['tables'];
-      final savedRefIds =
-          savedLocalRecord['assignedRefereeIds'] ?? releasedRecord['assignedRefereeIds'];
-      final savedRefObjs =
-          savedLocalRecord['assignedReferees'] ?? releasedRecord['assignedReferees'];
-      final orgSession = ref.read(organizationSessionProvider);
-      final resolvedOrgId =
-          (savedLocalRecord['organizationId'] ?? _effectiveOrgId(orgSession) ?? '')
-              .toString()
-              .trim();
-
-      final step1Payload = <String, dynamic>{
-        ...savedLocalRecord,
-        'scheduleMilestones': normalizedMs,
+      final releasedRecord = <String, dynamic>{
+        ...record,
+        'appliedAthletes': existingApplied,
+        'isReleased': true,
+        'status': wasAlreadyReleased
+            ? ((record['status']?.toString().toUpperCase() == 'DRAFT')
+                ? 'REGISTRATION_OPEN'
+                : (record['status'] ?? 'REGISTRATION_OPEN'))
+            : 'REGISTRATION_OPEN',
+        'releasedAt': record['releasedAt'] ?? now.toIso8601String(),
+        'syncState': 'SYNCED',
+        'updatedAt': now.toIso8601String(),
       };
 
-      if (wasAlreadyReleased) {
-        await ref.read(tournamentProvider.notifier).patchEvent(
-              eventId: eventId,
-              data: {
-                'name': savedLocalRecord['name'],
-                if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
-                'province': savedLocalRecord['province'] ?? 'Punjab',
-                'city': savedLocalRecord['city'] ?? 'Lahore',
-                'venue': savedLocalRecord['venue'],
-                if (savedLocalRecord['latitude'] is num)
-                  'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
-                if (savedLocalRecord['longitude'] is num)
-                  'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
-                'capacity': savedLocalRecord['capacity'] ?? 64,
-                'registrationFeeCents': feePkr * 100,
-                'registrationStart': regStart.toUtc().toIso8601String(),
-                'registrationEnd': regEnd.toUtc().toIso8601String(),
-                'startDate': startDt.toUtc().toIso8601String(),
-                'endDate': endDt.toUtc().toIso8601String(),
-                'scheduleMilestones': normalizedMs,
-                'weightCategories': savedLocalRecord['weightCategories'],
-                'formatCategory': savedLocalRecord['formatCategory'],
-                'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
-                'tableCount': savedLocalRecord['tableCount'] ?? 1,
-                'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
-                'tables': savedTables,
-                if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
-                if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
-                'entryFeePkr': feePkr,
-                'awardsConfig': savedLocalRecord['awardsConfig'],
-                'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
-                'step1Config': step1Payload,
-              },
-            );
-      } else {
-        final created = await ref.read(tournamentProvider.notifier).createEvent(
-              data: {
-                'name': savedLocalRecord['name'],
-                if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
-                'organizationName': savedLocalRecord['organizationName'],
-                'organizerId': operatorId,
-                'province': savedLocalRecord['province'] ?? 'Punjab',
-                'city': savedLocalRecord['city'] ?? 'Lahore',
-                'venue': savedLocalRecord['venue'],
-                if (savedLocalRecord['latitude'] is num)
-                  'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
-                if (savedLocalRecord['longitude'] is num)
-                  'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
-                'capacity': savedLocalRecord['capacity'] ?? 64,
-                'registrationFeeCents': feePkr * 100,
-                'registrationStart': regStart.toUtc().toIso8601String(),
-                'registrationEnd': regEnd.toUtc().toIso8601String(),
-                'startDate': startDt.toUtc().toIso8601String(),
-                'endDate': endDt.toUtc().toIso8601String(),
-                'scheduleMilestones': normalizedMs,
-                'status': 'REGISTRATION_OPEN',
-                'weightCategories': savedLocalRecord['weightCategories'],
-                'formatCategory': savedLocalRecord['formatCategory'],
-                'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
-                'tableCount': savedLocalRecord['tableCount'] ?? 1,
-                'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
-                'tables': savedTables,
-                if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
-                if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
-                'entryFeePkr': feePkr,
-                'awardsConfig': savedLocalRecord['awardsConfig'],
-                'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
-                'step1Config': step1Payload,
-              },
-              publishImmediately: true,
-            );
-        final serverId = created['id']?.toString().trim() ?? '';
-        if (serverId.isNotEmpty) {
-          final mergedWithServer = <String, dynamic>{
-            ...savedLocalRecord,
-            ...created,
-            'id': serverId,
-            'scheduleMilestones': created['scheduleMilestones'] is Map
-                ? created['scheduleMilestones']
-                : normalizedMs,
-            'tables': _tablesHaveReferees(created['tables'])
-                ? created['tables']
-                : savedTables,
-            if (savedRefIds != null)
-              'assignedRefereeIds': (created['assignedRefereeIds'] is List &&
-                      (created['assignedRefereeIds'] as List).isNotEmpty)
-                  ? created['assignedRefereeIds']
-                  : savedRefIds,
-            if (savedRefObjs != null)
-              'assignedReferees': (created['assignedReferees'] is List &&
-                      (created['assignedReferees'] as List).isNotEmpty)
-                  ? created['assignedReferees']
-                  : savedRefObjs,
-            'weightCategories': savedLocalRecord['weightCategories'],
-            'step1Config': <String, dynamic>{
-              ...step1Payload,
+      // When releasing a brand-new local draft_* ID, defer global store upsert
+      // until either the server returns its canonical UUID (replaced atomically)
+      // or the offline catch persists the temporary local entry.
+      await _autoSaveTournamentRecord(
+        releasedRecord,
+        operatorId,
+        customBanner: wasAlreadyReleased
+            ? 'Permitted Edits Saved & Synced • Released Tournament Updated!'
+            : 'Released & Scheduled • Stages 02, 03 & 04 Unlocked!',
+        skipDefaultQueue: true,
+        skipGlobalStoreUpsert: !wasAlreadyReleased && isLocalDraftId,
+      );
+
+      final eventId = releasedRecord['id'].toString();
+      try {
+        final hive = ref.read(hiveStorageProvider);
+        final actionType =
+            wasAlreadyReleased ? 'UPDATE_RELEASED_TOURNAMENT' : 'RELEASE_TOURNAMENT';
+        await hive.enqueueAction(
+          actionType: actionType,
+          endpoint: '/sync/queue',
+          payload: {
+            'eventId': eventId,
+            'organizerId': operatorId,
+            'name': releasedRecord['name'],
+            'organizationName': releasedRecord['organizationName'],
+            'venue': releasedRecord['venue'],
+            'city': releasedRecord['city'],
+            'province': releasedRecord['province'],
+            'capacity': releasedRecord['capacity'] ?? 64,
+            'entryFeePkr': releasedRecord['entryFeePkr'] ?? 0,
+            'status': releasedRecord['status'],
+            'releasedAt': now.toUtc().toIso8601String(),
+          },
+          method: 'POST',
+          idempotencyKey: 'idem_${actionType.toLowerCase()}_$eventId',
+        );
+        ref.read(offlineSyncManagerProvider).syncQueue();
+      } catch (_) {}
+
+      if (mounted) {
+        setState(() {
+          _activeView = _OperatorSubView.tournamentHub;
+        });
+      }
+
+      // Queue/execute server sync in the background without ever blocking UI
+      try {
+        final feePkr = (releasedRecord['entryFeePkr'] as num?)?.toInt() ?? 0;
+        final savedLocalRecord =
+            _loadOperatorLocalMap(operatorId)[eventId] ?? releasedRecord;
+        final fallbackStart =
+            DateTime.tryParse(savedLocalRecord['startDate']?.toString() ?? '') ??
+                now.add(const Duration(days: 14));
+        final normalizedMs =
+            _normalizeScheduleMilestones(savedLocalRecord, fallbackStart);
+        final startDt =
+            DateTime.tryParse(normalizedMs['competitionStartAt']?.toString() ?? '') ??
+                fallbackStart;
+        final endDt =
+            DateTime.tryParse(normalizedMs['finalsAwardsAt']?.toString() ?? '') ??
+                startDt.add(const Duration(hours: 8));
+        final regStart =
+            DateTime.tryParse(normalizedMs['registrationOpensAt']?.toString() ?? '') ??
+                now.subtract(const Duration(minutes: 5));
+        final regEnd =
+            DateTime.tryParse(normalizedMs['registrationClosesAt']?.toString() ?? '') ??
+                startDt.subtract(const Duration(hours: 2));
+
+        final savedTables = savedLocalRecord['tables'] ?? releasedRecord['tables'];
+        final savedRefIds =
+            savedLocalRecord['assignedRefereeIds'] ?? releasedRecord['assignedRefereeIds'];
+        final savedRefObjs =
+            savedLocalRecord['assignedReferees'] ?? releasedRecord['assignedReferees'];
+        final orgSession = ref.read(organizationSessionProvider);
+        final resolvedOrgId =
+            (savedLocalRecord['organizationId'] ?? _effectiveOrgId(orgSession) ?? '')
+                .toString()
+                .trim();
+
+        final step1Payload = <String, dynamic>{
+          ...savedLocalRecord,
+          'clientDraftId': eventId,
+          'idempotencyKey': 'release_$eventId',
+          'scheduleMilestones': normalizedMs,
+        };
+
+        if (wasAlreadyReleased) {
+          await ref.read(tournamentProvider.notifier).patchEvent(
+                eventId: eventId,
+                data: {
+                  'name': savedLocalRecord['name'],
+                  if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
+                  'province': savedLocalRecord['province'],
+                  'city': savedLocalRecord['city'],
+                  'venue': savedLocalRecord['venue'],
+                  if (savedLocalRecord['latitude'] is num)
+                    'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
+                  if (savedLocalRecord['longitude'] is num)
+                    'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
+                  'capacity': savedLocalRecord['capacity'] ?? 64,
+                  'registrationFeeCents': feePkr * 100,
+                  'registrationStart': regStart.toUtc().toIso8601String(),
+                  'registrationEnd': regEnd.toUtc().toIso8601String(),
+                  'startDate': startDt.toUtc().toIso8601String(),
+                  'endDate': endDt.toUtc().toIso8601String(),
+                  'scheduleMilestones': normalizedMs,
+                  'weightCategories': savedLocalRecord['weightCategories'],
+                  'formatCategory': savedLocalRecord['formatCategory'],
+                  'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
+                  'tableCount': savedLocalRecord['tableCount'] ?? 1,
+                  'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
+                  'tables': savedTables,
+                  if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
+                  if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
+                  'entryFeePkr': feePkr,
+                  'awardsConfig': savedLocalRecord['awardsConfig'],
+                  'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
+                  'step1Config': step1Payload,
+                },
+              );
+        } else {
+          final created = await ref.read(tournamentProvider.notifier).createEvent(
+                data: {
+                  'name': savedLocalRecord['name'],
+                  if (resolvedOrgId.isNotEmpty) 'organizationId': resolvedOrgId,
+                  'organizationName': savedLocalRecord['organizationName'],
+                  'organizerId': operatorId,
+                  'idempotencyKey': 'release_$eventId',
+                  'province': savedLocalRecord['province'],
+                  'city': savedLocalRecord['city'],
+                  'venue': savedLocalRecord['venue'],
+                  if (savedLocalRecord['latitude'] is num)
+                    'latitude': (savedLocalRecord['latitude'] as num).toDouble(),
+                  if (savedLocalRecord['longitude'] is num)
+                    'longitude': (savedLocalRecord['longitude'] as num).toDouble(),
+                  'capacity': savedLocalRecord['capacity'] ?? 64,
+                  'registrationFeeCents': feePkr * 100,
+                  'registrationStart': regStart.toUtc().toIso8601String(),
+                  'registrationEnd': regEnd.toUtc().toIso8601String(),
+                  'startDate': startDt.toUtc().toIso8601String(),
+                  'endDate': endDt.toUtc().toIso8601String(),
+                  'scheduleMilestones': normalizedMs,
+                  'status': 'REGISTRATION_OPEN',
+                  'weightCategories': savedLocalRecord['weightCategories'],
+                  'formatCategory': savedLocalRecord['formatCategory'],
+                  'eliminationSubFormat': savedLocalRecord['eliminationSubFormat'],
+                  'tableCount': savedLocalRecord['tableCount'] ?? 1,
+                  'tableAssignmentMode': savedLocalRecord['tableAssignmentMode'],
+                  'tables': savedTables,
+                  if (savedRefIds != null) 'assignedRefereeIds': savedRefIds,
+                  if (savedRefObjs != null) 'assignedReferees': savedRefObjs,
+                  'entryFeePkr': feePkr,
+                  'awardsConfig': savedLocalRecord['awardsConfig'],
+                  'spectatorGateConfig': savedLocalRecord['spectatorGateConfig'],
+                  'step1Config': step1Payload,
+                },
+                publishImmediately: true,
+              );
+          final serverId = created['id']?.toString().trim() ?? '';
+          if (serverId.isNotEmpty) {
+            final mergedWithServer = <String, dynamic>{
+              ...savedLocalRecord,
+              ...created,
               'id': serverId,
-            },
-          };
-          final localMap = _loadOperatorLocalMap(operatorId);
-          if (eventId != serverId) {
-            localMap.remove(eventId);
-          }
-          localMap[serverId] = mergedWithServer;
-          await _persistOperatorLocalMap(operatorId);
-          final hive = ref.read(hiveStorageProvider);
-          await TournamentOfflineStore.upsertReleasedTournament(
-            hive,
-            mergedWithServer,
-          );
-          if (mounted && _selectedTournamentId == eventId) {
-            setState(() {
-              _selectedTournamentId = serverId;
-            });
+              'scheduleMilestones': created['scheduleMilestones'] is Map
+                  ? created['scheduleMilestones']
+                  : normalizedMs,
+              'tables': _tablesHaveReferees(created['tables'])
+                  ? created['tables']
+                  : savedTables,
+              if (savedRefIds != null)
+                'assignedRefereeIds': (created['assignedRefereeIds'] is List &&
+                        (created['assignedRefereeIds'] as List).isNotEmpty)
+                    ? created['assignedRefereeIds']
+                    : savedRefIds,
+              if (savedRefObjs != null)
+                'assignedReferees': (created['assignedReferees'] is List &&
+                        (created['assignedReferees'] as List).isNotEmpty)
+                    ? created['assignedReferees']
+                    : savedRefObjs,
+              'weightCategories': savedLocalRecord['weightCategories'],
+              'step1Config': <String, dynamic>{
+                ...step1Payload,
+                'id': serverId,
+              },
+            };
+            final localMap = _loadOperatorLocalMap(operatorId);
+            if (eventId != serverId) {
+              localMap.remove(eventId);
+            }
+            localMap[serverId] = mergedWithServer;
+            await _persistOperatorLocalMap(operatorId);
+            final hive = ref.read(hiveStorageProvider);
+            await TournamentOfflineStore.replaceReleasedTournamentId(
+              hive,
+              oldId: eventId,
+              serverTournament: mergedWithServer,
+            );
+            if (mounted && _selectedTournamentId == eventId) {
+              setState(() {
+                _selectedTournamentId = serverId;
+              });
+            }
           }
         }
+      } catch (_) {
+        // Offline fallback: persist released record locally so operator retains visibility
+        if (!wasAlreadyReleased && isLocalDraftId) {
+          try {
+            final hive = ref.read(hiveStorageProvider);
+            await TournamentOfflineStore.upsertReleasedTournament(
+              hive,
+              releasedRecord,
+            );
+          } catch (_) {}
+        }
       }
-    } catch (_) {
-      // Offline outbox already queued or saved locally — never show a blocking error
-    }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        CrystalSnackBar(
-          duration: const Duration(milliseconds: 1800),
-          content: Text(
-            wasAlreadyReleased
-                ? 'Tournament updates saved & synced.'
-                : 'Tournament released & live!',
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            duration: const Duration(milliseconds: 1800),
+            content: Text(
+              wasAlreadyReleased
+                  ? 'Tournament updates saved & synced.'
+                  : 'Tournament released & live!',
+            ),
+            type: CrystalToastType.success,
+            behavior: SnackBarBehavior.floating,
           ),
-          type: CrystalToastType.success,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+        );
+      }
+    } finally {
+      if (sourceEventId.isNotEmpty) {
+        _releasingEventIds.remove(sourceEventId);
+      }
     }
   }
 
@@ -1873,13 +1913,52 @@ class _TournamentOperatorDashboardScreenState
       }
     }
 
+    final shadowedLocalIds = <String>{};
+    final realServerRecords = combinedById.values
+        .where((s) {
+          final id = (s['id'] ?? '').toString().trim();
+          return id.isNotEmpty &&
+              !id.startsWith('draft_') &&
+              !id.startsWith('local_evt_');
+        })
+        .toList();
+
     for (final entry in localMap.entries) {
       if (TournamentOfflineStore.isTournamentDeleted(entry.key)) continue;
+      final isTempLocal = entry.key.startsWith('draft_') ||
+          entry.key.startsWith('local_evt_');
       var norm = _normalizeTournamentRecord(entry.value, operatorId);
       final id = norm['id']?.toString() ?? entry.key;
       if (TournamentOfflineStore.isTournamentDeleted(id)) continue;
       final status = (norm['status'] ?? '').toString().toUpperCase();
       if (status == 'CANCELLED' || status == 'DELETED') continue;
+
+      if (isTempLocal) {
+        final localName = (norm['name'] ?? '').toString().trim().toLowerCase();
+        final localOrg = (norm['organizationId'] ?? norm['organizationName'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+        final shadowedByServer = realServerRecords.any((srv) {
+          final step1 = srv['step1Config'];
+          if (step1 is Map &&
+              (step1['clientDraftId'] ?? '').toString().trim() == entry.key) {
+            return true;
+          }
+          if (localName.isEmpty) return false;
+          final srvName = (srv['name'] ?? '').toString().trim().toLowerCase();
+          if (srvName != localName) return false;
+          final srvOrg = (srv['organizationId'] ?? srv['organizationName'] ?? '')
+              .toString()
+              .trim()
+              .toLowerCase();
+          return localOrg.isEmpty || srvOrg.isEmpty || localOrg == srvOrg;
+        });
+        if (shadowedByServer) {
+          shadowedLocalIds.add(entry.key);
+          continue;
+        }
+      }
 
       final serverVersion = combinedById[entry.key];
       if (serverVersion != null) {
@@ -1932,6 +2011,12 @@ class _TournamentOperatorDashboardScreenState
         }
       }
       combinedById[entry.key] = norm;
+    }
+
+    if (shadowedLocalIds.isNotEmpty) {
+      for (final staleId in shadowedLocalIds) {
+        localMap.remove(staleId);
+      }
     }
 
     return combinedById.values
@@ -2196,7 +2281,7 @@ class _TournamentOperatorDashboardScreenState
       fallback: 'Tournament Operator',
     );
     final isTournamentHub = _activeView == _OperatorSubView.tournamentHub;
-    final subtitle = isTournamentHub ? 'TOURNAMENT HUB' : 'ARENA OPERATIONS';
+    final subtitle = 'ARENA OPERATIONS';
     final tournamentTitle = (currentTournament?['name'] ?? '').toString().trim();
     final headerTitle = (isTournamentHub && tournamentTitle.isNotEmpty)
         ? tournamentTitle
@@ -2207,53 +2292,65 @@ class _TournamentOperatorDashboardScreenState
           ? _buildSingleBackNavButton(context)
           : CrystalBackButton.maybeForInnerScreen(context),
       title: HoldToInspectText(
-        title: subtitle,
-        fullText: '$subtitle\n$headerTitle',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: tokens.primaryAccent,
-                  ),
+        title: isTournamentHub ? headerTitle : subtitle,
+        fullText: isTournamentHub ? headerTitle : '$subtitle\n$headerTitle',
+        child: isTournamentHub
+            ? Text(
+                headerTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  color: tokens.textPrimary,
                 ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    subtitle,
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tokens.primaryAccent,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10,
+                            letterSpacing: 0.9,
+                            fontWeight: FontWeight.w800,
+                            color: tokens.primaryAccent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    headerTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10,
-                      letterSpacing: 0.9,
-                      fontWeight: FontWeight.w800,
-                      color: tokens.primaryAccent,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w900,
+                      color: tokens.textPrimary,
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 1),
-            Text(
-              headerTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: 16.5,
-                fontWeight: FontWeight.w900,
-                color: tokens.textPrimary,
+                ],
               ),
-            ),
-          ],
-        ),
       ),
       actions: [
         CrystalIconPillButton(
@@ -2284,7 +2381,6 @@ class _TournamentOperatorDashboardScreenState
   ) async {
     HapticFeedback.mediumImpact();
     final nameController = TextEditingController();
-    String selectedFormatOption = 'DOUBLE_ELIMINATION';
     String? nameError;
 
     final result = await showDialog<Map<String, String>>(
@@ -2327,7 +2423,7 @@ class _TournamentOperatorDashboardScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Enter a tournament name to initialize Stage 01 setup. No blank draft is saved until you confirm.',
+                      'Enter a tournament name to start Stage 01 setup.',
                       style: TextStyle(
                         fontSize: 12.5,
                         color: dTokens.textSecondary,
@@ -2348,39 +2444,6 @@ class _TournamentOperatorDashboardScreenState
                       onChanged: (_) {
                         if (nameError != null) {
                           setDialogState(() => nameError = null);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: selectedFormatOption,
-                      dropdownColor: dTokens.modalSurface,
-                      iconEnabledColor: dTokens.primaryAccent,
-                      style: TextStyle(color: dTokens.textPure),
-                      decoration: InputDecoration(
-                        labelText: 'Format (Optional)',
-                        prefixIcon: Icon(
-                          Icons.account_tree_outlined,
-                          color: dTokens.primaryAccent,
-                        ),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'DOUBLE_ELIMINATION',
-                          child: Text('Double Elimination'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'SINGLE_ELIMINATION',
-                          child: Text('Single Elimination'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'SUPERFIGHTS',
-                          child: Text('Superfights Card'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setDialogState(() => selectedFormatOption = val);
                         }
                       },
                     ),
@@ -2414,7 +2477,6 @@ class _TournamentOperatorDashboardScreenState
                     }
                     Navigator.of(dialogContext).pop({
                       'name': entered,
-                      'format': selectedFormatOption,
                     });
                   },
                   child: const Text('Create Draft'),
@@ -2430,15 +2492,12 @@ class _TournamentOperatorDashboardScreenState
     if (result == null || !mounted) return;
 
     final chosenName = result['name'] ?? '';
-    final chosenFormat = result['format'] ?? 'DOUBLE_ELIMINATION';
-    final bool isSuperfights = chosenFormat == 'SUPERFIGHTS';
-
     final draft = _createFreshDraft(
       operatorId,
       profile,
       initialName: chosenName,
-      initialFormatCategory: isSuperfights ? 'SUPERFIGHTS' : 'ELIMINATION',
-      initialEliminationSubFormat: isSuperfights ? '' : chosenFormat,
+      initialFormatCategory: '',
+      initialEliminationSubFormat: '',
     );
     await _autoSaveTournamentRecord(
       draft,
@@ -3014,12 +3073,13 @@ class _TournamentOperatorDashboardScreenState
     final appliedCount = (t['appliedAthletes'] is List)
         ? (t['appliedAthletes'] as List).length
         : 0;
-    final cityText = (t['city']?.toString().trim().isNotEmpty == true)
-        ? t['city'].toString()
-        : 'Lahore';
-    final provinceText = (t['province']?.toString().trim().isNotEmpty == true)
-        ? t['province'].toString()
-        : 'Punjab';
+    final cityText = (t['city'] ?? '').toString().trim();
+    final provinceText = (t['province'] ?? '').toString().trim();
+    final locationSummary = [cityText, provinceText]
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+    final locationLabel =
+        locationSummary.isNotEmpty ? locationSummary : 'Venue & City Pending';
     final dateText = _formatDateReadable(t['startDate']).split(' • ').first;
 
     final Color accentColor = isCompleted
@@ -3047,7 +3107,7 @@ class _TournamentOperatorDashboardScreenState
     return HoldToInspectText(
       title: displayName,
       fullText:
-          '$displayName\nStatus: $badgeLabel\nLocation: $cityText, $provinceText\nDate: $dateText\nAthletes: $appliedCount\nProgress: $stagesText',
+          '$displayName\nStatus: $badgeLabel\nLocation: $locationLabel\nDate: $dateText\nAthletes: $appliedCount\nProgress: $stagesText',
       child: ElevatedActionCard(
         padding: const EdgeInsets.all(AppTheme.space16),
         borderColor: isCompleted
@@ -3117,7 +3177,7 @@ class _TournamentOperatorDashboardScreenState
               children: [
                 _buildTelemetryMiniPill(
                   icon: Icons.location_on_outlined,
-                  label: '$cityText, $provinceText',
+                  label: locationLabel,
                   color: tokens.textSecondary,
                 ),
                 _buildTelemetryMiniPill(
@@ -3216,12 +3276,13 @@ class _TournamentOperatorDashboardScreenState
     final displayName = (tournament['name']?.toString().trim().isNotEmpty == true)
         ? tournament['name'].toString()
         : 'Untitled Tournament Draft';
-    final venueName = (tournament['venue']?.toString().trim().isNotEmpty == true)
-        ? tournament['venue'].toString()
-        : 'Arena Venue';
-    final cityName = (tournament['city']?.toString().trim().isNotEmpty == true)
-        ? tournament['city'].toString()
-        : 'Lahore';
+    final venueName = (tournament['venue'] ?? '').toString().trim();
+    final cityName = (tournament['city'] ?? '').toString().trim();
+    final venueCitySummary = [venueName, cityName]
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+    final venueCityLabel =
+        venueCitySummary.isNotEmpty ? venueCitySummary : 'Venue & City Pending';
     final dateShort = _formatDateReadable(tournament['startDate']);
 
     final appliedAthletes = (tournament['appliedAthletes'] is List)
@@ -3287,7 +3348,7 @@ class _TournamentOperatorDashboardScreenState
         // Compact Tournament Summary Header Card
         HoldToInspectText(
           title: displayName,
-          fullText: '$displayName\nVenue: $venueName, $cityName\nSchedule: $dateShort',
+          fullText: '$displayName\nVenue: $venueCityLabel\nSchedule: $dateShort',
           child: ElevatedActionCard(
             padding: const EdgeInsets.all(AppTheme.space16),
             borderColor: isReleased
@@ -3331,7 +3392,7 @@ class _TournamentOperatorDashboardScreenState
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        '$venueName, $cityName',
+                        venueCityLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -3373,7 +3434,7 @@ class _TournamentOperatorDashboardScreenState
                     key: const ValueKey('hub_release_schedule_button'),
                     label: isCard1Complete
                         ? 'Release Tournament'
-                        : '$doneCount/$totalCount Steps Ready • Add ${((validation['missingShort'] as List?)?.firstOrNull ?? 'Details')}',
+                        : '$doneCount/$totalCount Ready • Missing Info',
                     icon: isCard1Complete
                         ? Icons.rocket_launch_rounded
                         : Icons.lock_clock_outlined,
@@ -3865,107 +3926,39 @@ class _ForgedGoldCrystalButton extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Stack(
-                children: [
-                  // 2px L-shaped corner brackets
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    child: _buildCornerBracket(
-                      isTop: true,
-                      isLeft: true,
-                      color: tokens.primaryAccent,
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: _buildCornerBracket(
-                      isTop: true,
-                      isLeft: false,
-                      color: tokens.primaryAccent,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 4,
-                    left: 4,
-                    child: _buildCornerBracket(
-                      isTop: false,
-                      isLeft: true,
-                      color: tokens.primaryAccent,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 4,
-                    right: 4,
-                    child: _buildCornerBracket(
-                      isTop: false,
-                      isLeft: false,
-                      color: tokens.primaryAccent,
-                    ),
-                  ),
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icon,
-                            size: 20,
-                            color: tokens.primaryAccent,
-                          ),
-                          const SizedBox(width: 9),
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.7,
-                                color: tokens.textPure,
-                              ),
-                            ),
-                          ),
-                        ],
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 20,
+                        color: tokens.primaryAccent,
                       ),
-                    ),
+                      const SizedBox(width: 9),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.7,
+                            color: tokens.textPure,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCornerBracket({
-    required bool isTop,
-    required bool isLeft,
-    required Color color,
-  }) {
-    return Container(
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(
-        border: Border(
-          top: isTop
-              ? BorderSide(color: color, width: 2.0)
-              : BorderSide.none,
-          bottom: !isTop
-              ? BorderSide(color: color, width: 2.0)
-              : BorderSide.none,
-          left: isLeft
-              ? BorderSide(color: color, width: 2.0)
-              : BorderSide.none,
-          right: !isLeft
-              ? BorderSide(color: color, width: 2.0)
-              : BorderSide.none,
         ),
       ),
     );
@@ -4035,7 +4028,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
       text: (widget.tournament['venue'] ?? '').toString(),
     );
     _cityCtrl = TextEditingController(
-      text: (widget.tournament['city'] ?? 'Lahore').toString(),
+      text: (widget.tournament['city'] ?? '').toString(),
     );
     _maxAthletesCtrl = TextEditingController(
       text: ((widget.tournament['capacity'] as num?)?.toInt() ?? 64).toString(),
@@ -4621,7 +4614,15 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                               initialValue:
                                   _kPakistanProvinces.contains(t['province'])
                                       ? t['province'].toString()
-                                      : _kPakistanProvinces.first,
+                                      : null,
+                              hint: Text(
+                                'Select Province',
+                                style: TextStyle(
+                                  color: tokens.textMuted,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
                               style: TextStyle(
                                 fontFamily: AppTheme.fontBody,
                                 fontSize: 14.5,
@@ -4713,8 +4714,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                                 fontSize: 14.5,
                                 color: tokens.textPrimary,
                               ),
-                              decoration:
-                                  const InputDecoration(labelText: 'City *'),
+                              decoration: const InputDecoration(
+                                labelText: 'City *',
+                                hintText: 'Enter City',
+                              ),
                               onChanged: (val) => _emitPatch({'city': val}),
                             ),
                           ),
@@ -4732,7 +4735,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                         ),
                         decoration: const InputDecoration(
                           labelText: 'Venue Location *',
-                          hintText: 'e.g. Nishtar Park Sports Complex Arena',
+                          hintText: 'Enter Venue',
                           prefixIcon:
                               Icon(Icons.location_on_outlined, size: 18),
                         ),
@@ -5612,7 +5615,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                     ? 'Save & Update Tournament'
                     : (isComplete
                         ? 'Release Tournament'
-                        : '${v['doneCount']}/${v['totalCount']} Steps Ready • Add ${((v['missingShort'] as List?)?.firstOrNull ?? 'Details')}'),
+                        : '${v['doneCount']}/${v['totalCount']} Ready • Missing Info'),
                 icon: isReleased
                     ? Icons.verified_rounded
                     : (isComplete
@@ -5846,7 +5849,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
           // 2. Registration Closes
           buildDateTimeRow(
             icon: Icons.event_busy_rounded,
-            accent: tokens.combatSteelBlue,
+            accent: tokens.primaryAccent,
             title: 'Registration Closes',
             subtitle: 'Final online registration & weight lock',
             value: regCloses,
@@ -5990,7 +5993,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       icon: Icon(
                         Icons.schedule_rounded,
                         size: 13,
-                        color: tokens.combatSteelBlue,
+                        color: tokens.primaryAccent,
                       ),
                       label: Text(
                         'Start ${_formatCompact12Hour(weighInStartTod)}',
@@ -6026,7 +6029,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                       icon: Icon(
                         Icons.schedule_rounded,
                         size: 13,
-                        color: tokens.combatSteelBlue,
+                        color: tokens.primaryAccent,
                       ),
                       label: Text(
                         'End ${_formatCompact12Hour(weighInEndTod)}',
@@ -6048,7 +6051,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
           // 4. Competition Start
           buildDateTimeRow(
             icon: Icons.sports_mma_rounded,
-            accent: tokens.combatSteelBlue,
+            accent: tokens.textSecondary,
             title: 'Competition Start',
             subtitle: 'Main bracket pull rounds across tables',
             value: compStart,

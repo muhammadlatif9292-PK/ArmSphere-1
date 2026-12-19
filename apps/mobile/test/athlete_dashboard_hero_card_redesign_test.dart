@@ -176,10 +176,11 @@ void main() {
         );
         expect(heroImgFinder, findsOneWidget);
 
-        // Verify hierarchy: Name, Credentials, Club/Country, Prominent ELO callout, 4-stat ribbon
+        // Verify hierarchy: Name, QR-only top-right button, Club/Country, Prominent ELO callout, 4-stat ribbon
         expect(find.text('Levan Saginashvili'), findsOneWidget);
-        expect(find.text('VERIFIED'), findsOneWidget);
-        expect(find.text('ARMSPHERE ATHLETE'), findsOneWidget);
+        expect(find.text('VERIFIED'), findsNothing);
+        expect(find.text('ARMSPHERE ATHLETE'), findsNothing);
+        expect(find.byKey(const ValueKey('arena_hero_qr_button')), findsOneWidget);
         expect(find.text('GEO'), findsOneWidget);
         expect(find.textContaining('Titan Pullers Tbilisi'), findsOneWidget);
         expect(find.text('R-ARM RATING'), findsOneWidget);

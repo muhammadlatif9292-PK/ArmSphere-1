@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/widgets/account_switcher_sheet.dart';
 import '../../../core/config/map_config.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
@@ -39,7 +40,11 @@ import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
+import '../../../core/storage/hive_storage.dart';
+import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
+import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/hold_and_slide_qr_button.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
@@ -53,6 +58,7 @@ import '../../verification/widgets/verification_status_widgets.dart';
 import '../../sharing/models/share_card_models.dart';
 import '../../sharing/widgets/share_card_preview_sheet.dart';
 import '../../sharing/widgets/shareable_fighter_card_widget.dart';
+import '../../match/screens/peer_match_composer_screen.dart';
 
 const Map<int, String> _months = {
   1: 'Jan',
@@ -115,6 +121,73 @@ class _AthleteDashboardScreenState
     HapticFeedback.selectionClick();
     setState(() => _isRightArm = rightArm);
     ref.read(rankingsArmProvider.notifier).state = rightArm ? 'RIGHT' : 'LEFT';
+  }
+
+  String _extractQrUserId(String raw) {
+    final clean = raw.trim();
+    const prefix = 'ARMSPHERE-ATHLETE-QR:';
+    if (clean.toUpperCase().startsWith(prefix)) {
+      return clean.substring(prefix.length).trim();
+    }
+    return clean;
+  }
+
+  Future<void> _openScanMatchScanner(BuildContext context) async {
+    final authUser = ref.read(authProvider).userProfile;
+    final userNode =
+        authUser?['user'] is Map ? authUser!['user'] as Map : authUser;
+    final ownIds = <String>{
+      if (userNode?['id'] != null) userNode!['id'].toString().trim().toLowerCase(),
+      if (authUser?['id'] != null) authUser!['id'].toString().trim().toLowerCase(),
+      if (userNode?['athleteProfileId'] != null)
+        userNode!['athleteProfileId'].toString().trim().toLowerCase(),
+      if (authUser?['athleteProfileId'] != null)
+        authUser!['athleteProfileId'].toString().trim().toLowerCase(),
+    }..removeWhere((e) => e.isEmpty);
+
+    final scannedId = await showArmSphereQrScanner<String>(
+      context: context,
+      title: 'Scan Match QR',
+      subtitle: "Align your opponent's permanent Profile QR to start a 1v1 match",
+      manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
+      manualButtonLabel: 'Verify Opponent',
+      onValidate: (raw) async {
+        final extracted = _extractQrUserId(raw);
+        if (extracted.isEmpty) {
+          return const QrScanValidationResult<String>.invalid(
+            'Enter or scan a valid ArmSphere athlete QR code.',
+          );
+        }
+        if (ownIds.contains(extracted.toLowerCase())) {
+          return const QrScanValidationResult<String>.invalid(
+            'You cannot scan your own QR code for a 1v1 match.',
+          );
+        }
+        return QrScanValidationResult<String>.valid(extracted);
+      },
+    );
+
+    if (scannedId == null || scannedId.isEmpty || !mounted) return;
+
+    Map<String, dynamic>? opponent;
+    try {
+      final profile =
+          await ref.read(athleteRepositoryProvider).getProfile(scannedId);
+      if (profile.isNotEmpty) {
+        opponent = profile;
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    final targetProfileId = (opponent?['id'] ?? scannedId).toString();
+    await Navigator.of(this.context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PeerMatchComposerScreen(
+          opponentId: targetProfileId,
+          opponentInitialData: opponent,
+        ),
+      ),
+    );
   }
 
   @override
@@ -363,7 +436,18 @@ class _AthleteDashboardScreenState
                                         onQrTap: () => OfficialQrPassSheet.show(
                                           context: context,
                                           ref: ref,
+                                          onScanOpponent: () =>
+                                              _openScanMatchScanner(context),
                                         ),
+                                        onScanMatchTap: () =>
+                                            _openScanMatchScanner(context),
+                                        qrHintHiveStorage: () {
+                                          try {
+                                            return ref.read(hiveStorageProvider);
+                                          } catch (_) {
+                                            return null;
+                                          }
+                                        }(),
                                       ),
                                       const SizedBox(height: AppTheme.space16),
 
@@ -536,7 +620,6 @@ class _AthleteDashboardScreenState
                                                   ),
                                               ],
                                             ),
-                                            const SizedBox(height: 20),
                                           ],
                                         ),
                                     ],
@@ -844,6 +927,8 @@ class _AthleteDashboardScreenState
     VoidCallback? onVerificationTap,
     VoidCallback? onTeamTap,
     VoidCallback? onQrTap,
+    VoidCallback? onScanMatchTap,
+    HiveStorage? qrHintHiveStorage,
   }) {
     final tokens = ArmSphereThemeTokens.of(context);
     final bool isPodium = summary.isPodium;
@@ -1151,156 +1236,13 @@ class _AthleteDashboardScreenState
                         (textScale > 1.25 ? 0.34 : 0.42))
                     .clamp(92.0, 200.0);
 
-                final credentialBadgesRow = Wrap(
-                  alignment: WrapAlignment.start,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    // Truthful hero verification badge: the dashboard hero
-                    // reflects the backend athlete profile's own isVerified
-                    // flag; unverified athletes still get the shared honest
-                    // badge with the verification CTA.
-                    if (profileMap != null && profileMap['isVerified'] == true)
-                      Semantics(
-                        label: 'Verified athlete',
-                        child: Container(
-                          key: const ValueKey(
-                              'arena_hero_verification_badge'),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: ShapeDecoration(
-                            color: tokens.emerald.withValues(alpha: 0.10),
-                            shape: BeveledRectangleBorder(
-                              side: BorderSide(
-                                color: tokens.emerald.withValues(alpha: 0.55),
-                                width: 1.0,
-                              ),
-                              borderRadius: BorderRadius.circular(4.0),
-                            ),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.verified_rounded,
-                                    size: 11, color: tokens.emerald),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'VERIFIED',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.7,
-                                    color: tokens.emerald,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    else
-                      AthleteVerificationBadge.fromStatus(
-                        key: const ValueKey('arena_hero_verification_badge'),
-                        status: verificationStatus,
-                        profileMap: profileMap,
-                        isSelf: true,
-                        compact: true,
-                        onTap: onVerificationTap,
-                      ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: ShapeDecoration(
-                        color: tokens.canvas.withValues(alpha: 0.45),
-                        shape: BeveledRectangleBorder(
-                          side: BorderSide(
-                            color: tokens.primaryAccent.withValues(alpha: 0.52),
-                            width: 1.0,
-                          ),
-                          borderRadius: BorderRadius.circular(4.0),
-                        ),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.workspace_premium_rounded,
-                                size: 12, color: tokens.primaryAccent),
-                            const SizedBox(width: 4),
-                            Text(
-                              'ARMSPHERE ATHLETE',
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                                color: tokens.primaryAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (onQrTap != null)
-                      Semantics(
-                        button: true,
-                        label: 'Open Official QR Pass',
-                        child: GestureDetector(
-                          onTap: onQrTap,
-                          child: Container(
-                            key: const ValueKey('arena_hero_qr_button'),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  tokens.primaryAccent.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: tokens.primaryAccent
-                                    .withValues(alpha: 0.68),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.qr_code_2_rounded,
-                                  size: 13,
-                                  color: tokens.primaryAccentLight,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'QR',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 0.6,
-                                    color: tokens.primaryAccentLight,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-
                 final dossierColumn = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // 0. Credential Badges Row
-                    credentialBadgesRow,
-                    const SizedBox(height: 8),
+                    // Reserve top-right clearance so athlete name never collides with QR button
+                    if (onQrTap != null && !isCompactStacked)
+                      const SizedBox(height: 24),
 
                     // 1. Static Full Athlete Name (Zero Marquee)
                     StaticSafeNameText(
@@ -1425,6 +1367,7 @@ class _AthleteDashboardScreenState
                     _buildHeroEloCallout(
                       context: context,
                       currentElo: currentElo,
+                      overallElo: summary.activeOverallArmElo(isRightArm),
                       eloDelta: summary.eloDelta,
                       recordLabel: summary.recordLabel,
                       isRightArm: isRightArm,
@@ -1534,6 +1477,17 @@ class _AthleteDashboardScreenState
               },
             ),
           ),
+          // Keyboard-style hold-and-slide dual QR button anchored in the top-right corner
+          if (onQrTap != null)
+            Positioned(
+              top: 12,
+              right: 12,
+              child: HoldAndSlideQrButton(
+                onMyQr: onQrTap,
+                onScanMatch: onScanMatchTap ?? onQrTap,
+                hiveStorage: qrHintHiveStorage,
+              ),
+            ),
         ],
       ),
     );
@@ -1545,6 +1499,7 @@ class _AthleteDashboardScreenState
   Widget _buildHeroEloCallout({
     required BuildContext context,
     required int? currentElo,
+    int? overallElo,
     required int? eloDelta,
     required String? recordLabel,
     required bool isRightArm,
@@ -1636,6 +1591,26 @@ class _AthleteDashboardScreenState
                             ),
                           ),
                         ),
+                        if (overallElo != null &&
+                            currentElo != null &&
+                            overallElo != currentElo) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            'Overall: $overallElo',
+                            key: ValueKey<String>(
+                              'hero_overall_elo_${isRightArm ? 'R' : 'L'}',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.0,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -2852,6 +2827,11 @@ class _AthleteDashboardScreenState
         ? 'Win'
         : (isLoss ? 'Loss' : (isPendingOrActive ? 'Upcoming bout' : 'Bout'));
 
+    final isPeer = match['isPeerUnverified'] == true ||
+        match['verificationTier']?.toString().toUpperCase() ==
+            'PEER_UNVERIFIED' ||
+        status == 'CONFIRMED_PEER';
+
     void onOpenBoutDossier() {
       if (matchId == null || matchId.isEmpty) return;
       HapticFeedback.selectionClick();
@@ -2863,11 +2843,15 @@ class _AthleteDashboardScreenState
       symbol: symbol,
       accentColor: accentColor,
       title: 'vs $opponent',
-      subtitle: subtitle,
+      subtitle: isPeer
+          ? (subtitle.isNotEmpty ? 'Peer • $subtitle' : 'Peer-Confirmed')
+          : subtitle,
+      isPeer: isPeer,
       tag: tag,
       isTagPositive: (eloDelta ?? 0) >= 0,
       onTap: matchId != null && matchId.isNotEmpty ? onOpenBoutDossier : null,
       semanticsLabel: [
+        if (isPeer) 'Peer-confirmed',
         '$outcome versus $opponent',
         if (tag != null) tag,
         if (subtitle.isNotEmpty) subtitle,
@@ -2881,6 +2865,7 @@ class _AthleteDashboardScreenState
     Color? accentColor,
     required String title,
     required String subtitle,
+    bool isPeer = false,
     String? tag,
     bool isTagPositive = true,
     VoidCallback? onTap,
@@ -2935,15 +2920,47 @@ class _AthleteDashboardScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                StaticSafeNameText(
-                  title,
-                  maxLines: 2,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: tokens.textPrimary,
-                  ),
+                Row(
+                  children: [
+                    Flexible(
+                      child: StaticSafeNameText(
+                        title,
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (isPeer) ...[
+                      const SizedBox(width: 5),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.combatSteelBlue.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: tokens.combatSteelBlue.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Text(
+                          'PEER',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 8,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 if (subtitle.isNotEmpty) ...[
                   const SizedBox(height: 1),
@@ -3846,67 +3863,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-            const SizedBox(height: 12),
-            // Official Weigh-In QR Pass Hero Strip (accessible offline in 1 tap)
-            ElevatedActionCard(
-              key: const ValueKey('passport_official_qr_pass_strip'),
-              borderColor: tokens.primaryAccent.withValues(alpha: 0.55),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: tokens.primaryAccent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: tokens.primaryAccent.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.qr_code_2_rounded,
-                      color: tokens.primaryAccent,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Official Weigh-In Pass',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                            color: tokens.textPure,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Tap to present offline QR at venue gate & table',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: tokens.primaryAccent,
-                    size: 20,
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(height: 14),
             if (!isOfficial) ...[
               const AthletePassportVerificationCard(),
@@ -4208,6 +4164,34 @@ class AthleteProfileScreen extends ConsumerWidget {
                         context.push('/championship/titles');
                       },
                     ),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
+                    _WorkspaceTile(
+                      key: const ValueKey<String>('passport_switch_account_tile'),
+                      rowIndex: 5,
+                      icon: Icons.switch_account_outlined,
+                      iconColor: tokens.textSecondary,
+                      title: 'Switch Account',
+                      subtitle: null,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        AccountSwitcherSheet.show(
+                          context,
+                          ref,
+                          isFromSettings: false,
+                        );
+                      },
+                    ),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
+                    _WorkspaceTile(
+                      key: const ValueKey<String>('passport_logout_tile'),
+                      rowIndex: 6,
+                      icon: Icons.logout,
+                      iconColor: AppTheme.error,
+                      title: 'Log Out',
+                      subtitle: null,
+                      isDestructive: true,
+                      onTap: () => _confirmAndLogout(context, ref),
+                    ),
                   ],
                 ),
               ),
@@ -4218,6 +4202,80 @@ class AthleteProfileScreen extends ConsumerWidget {
             ),
           ),
     );
+  }
+
+  Future<void> _confirmAndLogout(BuildContext context, WidgetRef ref) async {
+    HapticFeedback.selectionClick();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogTokens = ArmSphereThemeTokens.of(dialogContext);
+        return AlertDialog(
+          key: const ValueKey<String>('logout_confirmation_dialog'),
+          backgroundColor: dialogTokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: dialogTokens.cardBorder),
+          ),
+          title: Text(
+            'Log Out of ArmSphere?',
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontWeight: FontWeight.w800,
+              fontSize: 17,
+              color: dialogTokens.textPure,
+            ),
+          ),
+          content: Text(
+            'You can sign back in anytime from your saved accounts on this device.',
+            style: TextStyle(
+              fontFamily: AppTheme.fontBody,
+              fontSize: 13.5,
+              height: 1.45,
+              color: dialogTokens.textSecondary,
+            ),
+          ),
+          actions: [
+            TextButton(
+              key: const ValueKey<String>('logout_dialog_cancel_btn'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(
+                  color: dialogTokens.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            FilledButton(
+              key: const ValueKey<String>('logout_dialog_confirm_btn'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFC81E1E),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text(
+                'Log Out',
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true || !context.mounted) return;
+    HapticFeedback.mediumImpact();
+    await ref.read(authProvider.notifier).logout();
+    if (context.mounted) {
+      context.go('/welcome');
+    }
   }
 
   Widget _buildRadarPrivacyBadge(
@@ -6462,6 +6520,7 @@ class _WorkspaceTile extends StatelessWidget {
   final bool isDestructive;
 
   const _WorkspaceTile({
+    super.key,
     this.rowIndex = 0,
     required this.icon,
     required this.iconColor,

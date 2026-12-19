@@ -436,6 +436,8 @@ function buildNormalizedStep1Config(
     "assignedReferees",
     "appliedAthletes",
     "isReleased",
+    "idempotencyKey",
+    "clientDraftId",
   ];
   if (incoming) {
     for (const k of topKeys) {
@@ -1115,7 +1117,13 @@ export class TournamentService {
       }
     }
 
+    const seenEventIds = new Set<string>();
+    const dedupedEventsList: typeof eventsList = [];
     for (const event of eventsList) {
+      if (event?.id) {
+        if (seenEventIds.has(event.id)) continue;
+        seenEventIds.add(event.id);
+      }
       if (event.paymentQrImageUrl && !event.paymentQrImageUrl.startsWith("http")) {
         try {
           event.paymentQrImageUrl = await StorageService.generatePresignedDownloadUrl(
@@ -1134,8 +1142,9 @@ export class TournamentService {
       (event as any).organizationName = hostOrg?.name ?? step1OrgName;
       (event as any).organizationSlug = hostOrg?.slug ?? null;
       await this.enrichEventPayload(event, viewerUserId);
+      dedupedEventsList.push(event);
     }
-    return eventsList;
+    return dedupedEventsList;
   }
 
   static async getEvent(id: string, viewerUserId?: string) {
@@ -1387,6 +1396,132 @@ export class TournamentService {
         ? "PKR_MANUAL"
         : "STRIPE");
 
+    const incomingIdempotencyKey =
+      (typeof data.idempotencyKey === "string" ? data.idempotencyKey.trim() : "") ||
+      (typeof data.step1Config?.idempotencyKey === "string"
+        ? data.step1Config.idempotencyKey.trim()
+        : "");
+    const incomingClientDraftId =
+      typeof data.step1Config?.clientDraftId === "string"
+        ? data.step1Config.clientDraftId.trim()
+        : "";
+    const normalizedName = data.name.trim().toLowerCase();
+    const normalizedCity = data.city.trim().toLowerCase();
+    const normalizedVenue = data.venue.trim().toLowerCase();
+    const startMs = data.startDate.getTime();
+
+    // Idempotency & Duplicate-Row Guard: return/update the single existing event
+    // instead of inserting a duplicate row on double-taps, retries, or offline replay.
+    const existingCandidates = await db
+      .select()
+      .from(events)
+      .where(
+        and(
+          not(eq(events.status, "CANCELLED")),
+          finalOrganizationId
+            ? eq(events.organizationId, finalOrganizationId)
+            : finalOrganizerId
+              ? eq(events.organizerId, finalOrganizerId)
+              : eq(events.name, data.name)
+        )
+      );
+
+    const existingMatch = existingCandidates.find((cand) => {
+      const candStep1 =
+        (cand as any).step1Config && typeof (cand as any).step1Config === "object"
+          ? ((cand as any).step1Config as Record<string, any>)
+          : eventStep1ConfigMap.get(cand.id) ?? {};
+      const candIdemKey =
+        typeof candStep1.idempotencyKey === "string"
+          ? candStep1.idempotencyKey.trim()
+          : "";
+      const candClientDraftId =
+        typeof candStep1.clientDraftId === "string"
+          ? candStep1.clientDraftId.trim()
+          : "";
+      if (incomingIdempotencyKey && candIdemKey === incomingIdempotencyKey) {
+        return true;
+      }
+      if (incomingClientDraftId && candClientDraftId === incomingClientDraftId) {
+        return true;
+      }
+      const sameOwner = finalOrganizationId
+        ? cand.organizationId === finalOrganizationId
+        : finalOrganizerId
+          ? cand.organizerId === finalOrganizerId
+          : false;
+      if (!sameOwner) return false;
+      const candName = (cand.name ?? "").trim().toLowerCase();
+      const candCity = (cand.city ?? "").trim().toLowerCase();
+      const candVenue = (cand.venue ?? "").trim().toLowerCase();
+      const candStartMs = cand.startDate ? new Date(cand.startDate).getTime() : NaN;
+      return (
+        candName === normalizedName &&
+        candCity === normalizedCity &&
+        candVenue === normalizedVenue &&
+        Math.abs(candStartMs - startMs) <= 1000
+      );
+    });
+
+    if (existingMatch) {
+      logger.info(
+        { existingId: existingMatch.id, name: data.name, incomingIdempotencyKey, incomingClientDraftId },
+        "Deduplicated tournament createEvent request — updating existing event row"
+      );
+      const updatedStep1: Record<string, any> = {
+        ...(mergedStep1 ?? {}),
+        ...(incomingIdempotencyKey ? { idempotencyKey: incomingIdempotencyKey } : {}),
+        ...(incomingClientDraftId ? { clientDraftId: incomingClientDraftId } : {}),
+      };
+      const [updatedEvent] = await db
+        .update(events)
+        .set({
+          name: data.name,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          registrationStart: data.registrationStart,
+          registrationEnd: data.registrationEnd,
+          province: data.province,
+          city: data.city,
+          venue: data.venue,
+          capacity: data.capacity,
+          registrationFeeCents: resolvedFeeCents,
+          entryFeePkr: resolvedEntryFeePkr,
+          status:
+            existingMatch.status === "DRAFT" && data.status
+              ? data.status
+              : existingMatch.status,
+          paymentMethod: resolvedPaymentMethod,
+          pkrPaymentConfig: (data as any).pkrPaymentConfig ?? (existingMatch as any).pkrPaymentConfig ?? null,
+          paymentQrImageUrl: data.paymentQrImageUrl ?? existingMatch.paymentQrImageUrl ?? null,
+          step1Config: Object.keys(updatedStep1).length > 0 ? updatedStep1 : (existingMatch as any).step1Config ?? null,
+          scheduleMilestones: normalizedMilestones ?? (existingMatch as any).scheduleMilestones ?? null,
+          latitude: data.latitude ?? existingMatch.latitude ?? null,
+          longitude: data.longitude ?? existingMatch.longitude ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(events.id, existingMatch.id))
+        .returning();
+
+      const resolvedEvent = updatedEvent ?? existingMatch;
+      if (Object.keys(updatedStep1).length > 0 && resolvedEvent?.id) {
+        eventStep1ConfigMap.set(resolvedEvent.id, updatedStep1);
+      }
+      if (resolvedEvent?.id) {
+        await this.enrichEventPayload(resolvedEvent, actorId);
+      }
+      return resolvedEvent;
+    }
+
+    const enrichedStep1WithKeys: Record<string, any> | null =
+      mergedStep1 || incomingIdempotencyKey || incomingClientDraftId
+        ? {
+            ...(mergedStep1 ?? {}),
+            ...(incomingIdempotencyKey ? { idempotencyKey: incomingIdempotencyKey } : {}),
+            ...(incomingClientDraftId ? { clientDraftId: incomingClientDraftId } : {}),
+          }
+        : null;
+
     const [newEvent] = await db
       .insert(events)
       .values({
@@ -1407,15 +1542,15 @@ export class TournamentService {
         paymentMethod: resolvedPaymentMethod,
         pkrPaymentConfig: (data as any).pkrPaymentConfig ?? null,
         paymentQrImageUrl: data.paymentQrImageUrl || null,
-        step1Config: mergedStep1 ?? null,
+        step1Config: enrichedStep1WithKeys,
         scheduleMilestones: normalizedMilestones ?? null,
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
       })
       .returning();
 
-    if (mergedStep1 && newEvent?.id) {
-      eventStep1ConfigMap.set(newEvent.id, mergedStep1);
+    if (enrichedStep1WithKeys && newEvent?.id) {
+      eventStep1ConfigMap.set(newEvent.id, enrichedStep1WithKeys);
     }
     if (newEvent?.id) {
       await this.enrichEventPayload(newEvent, actorId);

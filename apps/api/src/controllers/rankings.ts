@@ -6,6 +6,10 @@ import { BadRequestError } from "@armsphere/core";
 
 const leaderboardQuerySchema = z.object({
   arm: z.enum(["LEFT", "RIGHT"]).default("RIGHT"),
+  rankingScope: z.preprocess(
+    (val) => (typeof val === "string" ? val.trim().toLowerCase() : val),
+    z.enum(["official", "all"]).default("official")
+  ),
   division: z.enum(["ALL", "JUNIOR", "SENIOR", "FEMALE"]).optional(),
   weightClass: z.string().optional(),
   country: z.string().optional(),

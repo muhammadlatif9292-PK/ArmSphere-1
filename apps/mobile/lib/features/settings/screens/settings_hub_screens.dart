@@ -13,7 +13,6 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../auth/widgets/account_switcher_sheet.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../../core/widgets/profile_qr_matrix_view.dart';
 import '../widgets/arena_theme_switcher_card.dart';
@@ -313,38 +312,6 @@ class SettingsHubScreen extends ConsumerWidget {
                             titleColor: AppTheme.error,
                             onTap: () => context.push('/settings/deletion'),
                           ),
-                          const Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: Color(0x22FFFFFF),
-                          ),
-                          _SettingsTile(
-                            rowIndex: 11,
-                            icon: Icons.switch_account_outlined,
-                            iconColor: AppTheme.textSecondary,
-                            title: 'Switch Account',
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              AccountSwitcherSheet.show(
-                                context,
-                                ref,
-                                isFromSettings: true,
-                              );
-                            },
-                          ),
-                          const Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: Color(0x22FFFFFF),
-                          ),
-                          _SettingsTile(
-                            rowIndex: 12,
-                            icon: Icons.logout,
-                            iconColor: AppTheme.error,
-                            title: 'Log Out',
-                            titleColor: AppTheme.error,
-                            onTap: () => _confirmAndLogout(context, ref),
-                          ),
                         ],
                       ),
                     ),
@@ -354,80 +321,6 @@ class SettingsHubScreen extends ConsumerWidget {
               ),
             ),
         );
-  }
-
-  Future<void> _confirmAndLogout(BuildContext context, WidgetRef ref) async {
-    HapticFeedback.selectionClick();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        final dialogTokens = ArmSphereThemeTokens.of(dialogContext);
-        return AlertDialog(
-          key: const ValueKey<String>('logout_confirmation_dialog'),
-          backgroundColor: dialogTokens.modalSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: dialogTokens.cardBorder),
-          ),
-          title: Text(
-            'Log Out of ArmSphere?',
-            style: TextStyle(
-              fontFamily: AppTheme.fontDisplay,
-              fontWeight: FontWeight.w800,
-              fontSize: 17,
-              color: dialogTokens.textPure,
-            ),
-          ),
-          content: Text(
-            'You can sign back in anytime from your saved accounts on this device.',
-            style: TextStyle(
-              fontFamily: AppTheme.fontBody,
-              fontSize: 13.5,
-              height: 1.45,
-              color: dialogTokens.textSecondary,
-            ),
-          ),
-          actions: [
-            TextButton(
-              key: const ValueKey<String>('logout_dialog_cancel_btn'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(
-                'Cancel',
-                style: TextStyle(
-                  color: dialogTokens.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            FilledButton(
-              key: const ValueKey<String>('logout_dialog_confirm_btn'),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFC81E1E),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text(
-                'Log Out',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !context.mounted) return;
-    HapticFeedback.mediumImpact();
-    await ref.read(authProvider.notifier).logout();
-    if (context.mounted) {
-      context.go('/welcome');
-    }
   }
 
   void _showSupportModal(BuildContext context) {

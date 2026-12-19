@@ -1035,14 +1035,34 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                           Text(
                                             [
                                               ArmSphereFormatters.formatArmLabel(armLabel, uppercase: true),
-                                              'VERIFIED BOUT',
+                                              (m['isPeerUnverified'] == true ||
+                                                      m['verificationTier']
+                                                              ?.toString()
+                                                              .toUpperCase() ==
+                                                          'PEER_UNVERIFIED' ||
+                                                      m['status']
+                                                              ?.toString()
+                                                              .toUpperCase() ==
+                                                          'CONFIRMED_PEER')
+                                                  ? 'PEER-CONFIRMED'
+                                                  : 'VERIFIED BOUT',
                                               if (eloDeltaLabel != null) eloDeltaLabel,
                                             ].join(' • '),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontFamily: AppTheme.fontDisplay,
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w700,
-                                              color: AppTheme.goldPrimary,
+                                              color: (m['isPeerUnverified'] == true ||
+                                                      m['verificationTier']
+                                                              ?.toString()
+                                                              .toUpperCase() ==
+                                                          'PEER_UNVERIFIED' ||
+                                                      m['status']
+                                                              ?.toString()
+                                                              .toUpperCase() ==
+                                                          'CONFIRMED_PEER')
+                                                  ? ArmSphereThemeTokens.of(context).combatSteelBlue
+                                                  : AppTheme.goldPrimary,
                                               letterSpacing: 0.5,
                                             ),
                                           ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show FontFeature;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -34,14 +35,6 @@ import '../../../features/auth/providers/auth_provider.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../widgets/live_scorepad_controller.dart';
 import '../../../core/widgets/crystal_toast.dart';
-
-const List<String> _kWinnerPerspectiveScoreOptions = [
-  '3-0',
-  '3-1',
-  '3-2',
-  '2-0',
-  '2-1',
-];
 
 class RefereeMatchConflictResolution {
   final String submissionMode; // 'OVERRIDE' | 'NEXT_ROUND' | 'CANCEL'
@@ -4133,6 +4126,9 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   Map<String, dynamic>? _opponent;
   String _arm = 'RIGHT';
   String _winnerSide = 'challenger';
+  String _quickFormat = 'BO5';
+  int _customWinnerPins = 3;
+  int _customLoserPins = 0;
   String _winnerPerspectiveScore = '3-0';
   String _quickResultMethod = 'SCORE_LINE';
   String _score = '3-0';
@@ -4141,6 +4137,83 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   bool _isLiveScorepadMode = true;
 
   int get _targetWins => _formatRounds >= 99 ? 999 : (_formatRounds ~/ 2) + 1;
+
+  List<String> _quickScoreOptionsForFormat(String format) {
+    switch (format) {
+      case 'BO1':
+        return const ['1-0'];
+      case 'BO3':
+        return const ['2-0', '2-1'];
+      case 'BO5':
+        return const ['3-0', '3-1', '3-2'];
+      case 'BO7':
+        return const ['4-0', '4-1', '4-2', '4-3'];
+      case 'CUSTOM':
+      default:
+        return const [];
+    }
+  }
+
+  void _selectQuickFormat(String format) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _quickFormat = format;
+      _quickResultMethod = 'SCORE_LINE';
+      switch (format) {
+        case 'BO1':
+          _formatRounds = 1;
+          _winnerPerspectiveScore = '1-0';
+          break;
+        case 'BO3':
+          _formatRounds = 3;
+          _winnerPerspectiveScore = '2-0';
+          break;
+        case 'BO5':
+          _formatRounds = 5;
+          _winnerPerspectiveScore = '3-0';
+          break;
+        case 'BO7':
+          _formatRounds = 7;
+          _winnerPerspectiveScore = '4-0';
+          break;
+        case 'CUSTOM':
+          _formatRounds = 99;
+          if (_customWinnerPins <= _customLoserPins) {
+            _customWinnerPins = _customLoserPins + 1;
+          }
+          _winnerPerspectiveScore = '$_customWinnerPins-$_customLoserPins';
+          break;
+      }
+      _score = _canonicalQuickScoreLine;
+    });
+  }
+
+  void _adjustCustomWinnerPins(int delta) {
+    final minWinner = _customLoserPins + 1;
+    final next = (_customWinnerPins + delta).clamp(minWinner, 25);
+    if (next == _customWinnerPins) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _quickResultMethod = 'SCORE_LINE';
+      _customWinnerPins = next;
+      _winnerPerspectiveScore = '$_customWinnerPins-$_customLoserPins';
+      _score = _canonicalQuickScoreLine;
+    });
+  }
+
+  void _adjustCustomLoserPins(int delta) {
+    final maxLoser = _customWinnerPins - 1;
+    if (maxLoser < 0) return;
+    final next = (_customLoserPins + delta).clamp(0, maxLoser);
+    if (next == _customLoserPins) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _quickResultMethod = 'SCORE_LINE';
+      _customLoserPins = next;
+      _winnerPerspectiveScore = '$_customWinnerPins-$_customLoserPins';
+      _score = _canonicalQuickScoreLine;
+    });
+  }
 
   bool get _isTournamentMatchContext =>
       widget.match != null &&
@@ -4243,6 +4316,7 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => _AthleteSearchSheet(
         excludeId: (forChallenger ? _opponent : _challenger)?['id']?.toString(),
+        cornerLabel: forChallenger ? 'Red Corner' : 'Blue Corner',
       ),
     );
     if (selected == null) return;
@@ -4727,19 +4801,18 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
       ),
       body: CrystalVaporDissolve(
         bottomMargin: MediaQuery.paddingOf(context).bottom + 8.0,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppTheme.space16,
-            10,
-            AppTheme.space16,
-            MediaQuery.paddingOf(context).bottom + 36,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const RefereeOfflineConflictNoticeBanner(),
-
-              if (_isLiveScorepadMode) ...[
+        child: _isLiveScorepadMode
+            ? SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  AppTheme.space16,
+                  10,
+                  AppTheme.space16,
+                  MediaQuery.paddingOf(context).bottom + 36,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const RefereeOfflineConflictNoticeBanner(),
                 // Live Scorepad View
                 if (_challenger == null || _opponent == null)
                   ElevatedActionCard(
@@ -4916,247 +4989,738 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
                     onMatchFinished: _handleLiveMatchFinished,
                   ),
                 ],
-              ] else ...[
-                // Standard Manual Result Form (Quick Entry with Winner-Score Parity Lock)
-                ElevatedActionCard(
-                  watermark: ForgedWatermarkType.refereeStrap,
-                  slashVariant: const CrystalSlashVariant.crossedCard(
-                    watermark: ForgedWatermarkType.refereeStrap,
-                  ),
-                  padding: const EdgeInsets.all(AppTheme.space20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _athleteTile(label: 'Challenger (Red Corner)', athlete: _challenger, onTap: () => _pickAthlete(true)),
-                      const SizedBox(height: AppTheme.space12),
-                      _athleteTile(label: 'Opponent (Blue Corner)', athlete: _opponent, onTap: () => _pickAthlete(false)),
-                      const SizedBox(height: AppTheme.space20),
-                      _buildArmSegmentedToggle(tokens),
-                      const SizedBox(height: AppTheme.space16),
-                      Text(
-                        'WINNER',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: tokens.textSecondary,
-                        ),
+                  ],
+                ),
+              )
+            : _buildZeroScrollQuickEntry(tokens),
+      ),
+    );
+  }
+
+  Widget _buildZeroScrollQuickEntry(ArmSphereThemeTokens tokens) {
+    final bottomPad = MediaQuery.paddingOf(context).bottom + 14.0;
+    final scoreOptions = _quickScoreOptionsForFormat(_quickFormat);
+    const formats = <(String, String)>[
+      ('BO1', 'BO1'),
+      ('BO3', 'BO3'),
+      ('BO5', 'BO5'),
+      ('BO7', 'BO7'),
+      ('CUSTOM', 'Custom'),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          key: const ValueKey('quick_entry_scroll'),
+          physics: const ClampingScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppTheme.space14,
+            8,
+            AppTheme.space14,
+            bottomPad,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 8 - bottomPad)
+                  .clamp(0.0, double.infinity),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const RefereeOfflineConflictNoticeBanner(),
+                    ElevatedActionCard(
+                      watermark: ForgedWatermarkType.refereeStrap,
+                      slashVariant: const CrystalSlashVariant.crossedCard(
+                        watermark: ForgedWatermarkType.refereeStrap,
                       ),
-                      const SizedBox(height: 8),
-                      SegmentedButton<String>(
-                        style: ButtonStyle(
-                          backgroundColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return tokens.primaryAccent.withValues(alpha: 0.14);
-                            }
-                            return Colors.transparent;
-                          }),
-                          foregroundColor: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return tokens.textPure;
-                            }
-                            return tokens.textSecondary;
-                          }),
-                          side: WidgetStateProperty.resolveWith((states) {
-                            if (states.contains(WidgetState.selected)) {
-                              return BorderSide(color: tokens.primaryAccent, width: 1.2);
-                            }
-                            return BorderSide(color: tokens.cardBorder, width: 1.0);
-                          }),
-                        ),
-                        segments: [
-                          ButtonSegment(
-                            value: 'challenger',
-                            label: Text(
-                              _challenger?['displayName']?.toString() ?? 'Challenger wins',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          ButtonSegment(
-                            value: 'opponent',
-                            label: Text(
-                              _opponent?['displayName']?.toString() ?? 'Opponent wins',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                        selected: {_winnerSide},
-                        onSelectionChanged: (v) {
-                          HapticFeedback.lightImpact();
-                          setState(() {
-                            _winnerSide = v.first;
-                            _score = _canonicalQuickScoreLine;
-                          });
-                        },
-                      ),
-                      const SizedBox(height: AppTheme.space16),
-                      Text(
-                        'WINNER SCORE & OUTCOME',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          for (final s in _kWinnerPerspectiveScoreOptions)
-                            ChoiceChip(
-                              key: ValueKey('quick_entry_score_$s'),
-                              label: Text(
-                                s,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                  color: _quickResultMethod == 'SCORE_LINE' &&
-                                          _winnerPerspectiveScore == s
-                                      ? tokens.primaryAccent
-                                      : tokens.textSecondary,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
+                          // 1. Side-by-side 2-column Corner Competitor Cards
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _quickCornerCard(
+                                  key: const ValueKey('quick_entry_red_corner_card'),
+                                  tokens: tokens,
+                                  cornerTitle: 'RED CORNER',
+                                  accentColor: tokens.combatCrimson,
+                                  athlete: _challenger,
+                                  fallbackLabel: 'Tap / Scan',
+                                  isWinner: _winnerSide == 'challenger',
+                                  onTap: () => _pickAthlete(true),
                                 ),
                               ),
-                              selected: _quickResultMethod == 'SCORE_LINE' &&
-                                  _winnerPerspectiveScore == s,
-                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
-                              backgroundColor: Colors.transparent,
-                              side: BorderSide(
-                                color: _quickResultMethod == 'SCORE_LINE' &&
-                                        _winnerPerspectiveScore == s
-                                    ? tokens.primaryAccent
-                                    : tokens.cardBorder,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _quickCornerCard(
+                                  key: const ValueKey('quick_entry_blue_corner_card'),
+                                  tokens: tokens,
+                                  cornerTitle: 'BLUE CORNER',
+                                  accentColor: tokens.combatSteelBlue,
+                                  athlete: _opponent,
+                                  fallbackLabel: 'Tap / Scan',
+                                  isWinner: _winnerSide == 'opponent',
+                                  onTap: () => _pickAthlete(false),
+                                ),
                               ),
-                              onSelected: (_) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _quickResultMethod = 'SCORE_LINE';
-                                  _winnerPerspectiveScore = s;
-                                  _score = _canonicalQuickScoreLine;
-                                });
-                              },
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 2. Compact Arm Toggle
+                          SizedBox(
+                            height: 38,
+                            child: _buildArmSegmentedToggle(tokens),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 3. Single-row Format Selector: BO1 | BO3 | BO5 | BO7 | Custom
+                          Text(
+                            'MATCH FORMAT',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: tokens.textSecondary,
                             ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              for (int i = 0; i < formats.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 5),
+                                Expanded(
+                                  child: _quickFormatPill(
+                                    key: ValueKey('quick_entry_format_${formats[i].$1}'),
+                                    tokens: tokens,
+                                    label: formats[i].$2,
+                                    isSelected: _quickFormat == formats[i].$1,
+                                    onTap: () => _selectQuickFormat(formats[i].$1),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 4. Clean non-truncating Red Wins | Blue Wins toggle
+                          Text(
+                            'WINNER',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          SizedBox(
+                            height: 38,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _quickWinnerSegment(
+                                    key: const ValueKey('quick_entry_winner_red'),
+                                    tokens: tokens,
+                                    label: 'Red Wins',
+                                    accentColor: tokens.combatCrimson,
+                                    isSelected: _winnerSide == 'challenger',
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      setState(() {
+                                        _winnerSide = 'challenger';
+                                        _score = _canonicalQuickScoreLine;
+                                      });
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _quickWinnerSegment(
+                                    key: const ValueKey('quick_entry_winner_blue'),
+                                    tokens: tokens,
+                                    label: 'Blue Wins',
+                                    accentColor: tokens.combatSteelBlue,
+                                    isSelected: _winnerSide == 'opponent',
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      setState(() {
+                                        _winnerSide = 'opponent';
+                                        _score = _canonicalQuickScoreLine;
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 5. Dynamic Perspective-Locked Score Selector / Custom Steppers
+                          Text(
+                            _quickFormat == 'CUSTOM'
+                                ? 'CUSTOM PIN SCORE'
+                                : 'WINNING SCORE',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          if (_quickFormat == 'CUSTOM')
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _quickPinStepper(
+                                    tokens: tokens,
+                                    label: 'Winner Pins',
+                                    value: _customWinnerPins,
+                                    valueKey: const ValueKey('quick_entry_custom_winner_val'),
+                                    decKey: const ValueKey('quick_entry_custom_winner_dec'),
+                                    incKey: const ValueKey('quick_entry_custom_winner_inc'),
+                                    canDecrement: _customWinnerPins > _customLoserPins + 1,
+                                    canIncrement: _customWinnerPins < 25,
+                                    accentColor: tokens.primaryAccent,
+                                    onDecrement: () => _adjustCustomWinnerPins(-1),
+                                    onIncrement: () => _adjustCustomWinnerPins(1),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _quickPinStepper(
+                                    tokens: tokens,
+                                    label: 'Loser Pins',
+                                    value: _customLoserPins,
+                                    valueKey: const ValueKey('quick_entry_custom_loser_val'),
+                                    decKey: const ValueKey('quick_entry_custom_loser_dec'),
+                                    incKey: const ValueKey('quick_entry_custom_loser_inc'),
+                                    canDecrement: _customLoserPins > 0,
+                                    canIncrement: _customLoserPins < _customWinnerPins - 1,
+                                    accentColor: tokens.textSecondary,
+                                    onDecrement: () => _adjustCustomLoserPins(-1),
+                                    onIncrement: () => _adjustCustomLoserPins(1),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            Row(
+                              children: [
+                                for (int i = 0; i < scoreOptions.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: 6),
+                                  Expanded(
+                                    child: _quickScorePill(
+                                      key: ValueKey('quick_entry_score_${scoreOptions[i]}'),
+                                      tokens: tokens,
+                                      label: scoreOptions[i],
+                                      isSelected: _quickResultMethod == 'SCORE_LINE' &&
+                                          _winnerPerspectiveScore == scoreOptions[i],
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          _quickResultMethod = 'SCORE_LINE';
+                                          _winnerPerspectiveScore = scoreOptions[i];
+                                          _score = _canonicalQuickScoreLine;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+
                           if (_isTournamentMatchContext) ...[
-                            ChoiceChip(
-                              key: const ValueKey('quick_entry_forfeit_injury'),
-                              label: Text(
-                                'Forfeit / Injury',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11.5,
-                                  color: _quickResultMethod == 'FORFEIT_INJURY'
-                                      ? tokens.primaryAccent
-                                      : tokens.textSecondary,
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _quickScorePill(
+                                    key: const ValueKey('quick_entry_forfeit_injury'),
+                                    tokens: tokens,
+                                    label: 'Forfeit / Injury',
+                                    fontSize: 11,
+                                    isSelected: _quickResultMethod == 'FORFEIT_INJURY',
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() {
+                                        _quickResultMethod = 'FORFEIT_INJURY';
+                                        _score = _canonicalQuickScoreLine;
+                                      });
+                                    },
+                                  ),
                                 ),
-                              ),
-                              selected: _quickResultMethod == 'FORFEIT_INJURY',
-                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
-                              backgroundColor: Colors.transparent,
-                              side: BorderSide(
-                                color: _quickResultMethod == 'FORFEIT_INJURY'
-                                    ? tokens.primaryAccent
-                                    : tokens.cardBorder,
-                              ),
-                              onSelected: (_) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _quickResultMethod = 'FORFEIT_INJURY';
-                                  _score = _canonicalQuickScoreLine;
-                                });
-                              },
-                            ),
-                            ChoiceChip(
-                              key: const ValueKey('quick_entry_walkover'),
-                              label: Text(
-                                'Walkover',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 11.5,
-                                  color: _quickResultMethod == 'WALKOVER'
-                                      ? tokens.primaryAccent
-                                      : tokens.textSecondary,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: _quickScorePill(
+                                    key: const ValueKey('quick_entry_walkover'),
+                                    tokens: tokens,
+                                    label: 'Walkover',
+                                    fontSize: 11,
+                                    isSelected: _quickResultMethod == 'WALKOVER',
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      setState(() {
+                                        _quickResultMethod = 'WALKOVER';
+                                        _score = _canonicalQuickScoreLine;
+                                      });
+                                    },
+                                  ),
                                 ),
-                              ),
-                              selected: _quickResultMethod == 'WALKOVER',
-                              selectedColor: tokens.primaryAccent.withValues(alpha: 0.16),
-                              backgroundColor: Colors.transparent,
-                              side: BorderSide(
-                                color: _quickResultMethod == 'WALKOVER'
-                                    ? tokens.primaryAccent
-                                    : tokens.cardBorder,
-                              ),
-                              onSelected: (_) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _quickResultMethod = 'WALKOVER';
-                                  _score = _canonicalQuickScoreLine;
-                                });
-                              },
+                              ],
                             ),
                           ],
+
+                          const SizedBox(height: 10),
+
+                          // 6. Crisp single-line Canonical Red–Blue preview bar
+                          Container(
+                            key: const ValueKey('quick_entry_canonical_preview'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.recessedSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.primaryAccent.withValues(alpha: 0.38),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.verified_outlined,
+                                  size: 14,
+                                  color: tokens.primaryAccent,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _quickResultMethod == 'SCORE_LINE'
+                                        ? 'Corner Score (Red–Blue)'
+                                        : 'Result Method',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _canonicalQuickScoreLine,
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14.5,
+                                    color: tokens.primaryAccentLight,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: AppTheme.space12),
-                      Container(
-                        key: const ValueKey('quick_entry_canonical_preview'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.recessedSurface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: tokens.primaryAccent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                _quickResultMethod == 'SCORE_LINE'
-                                    ? 'Canonical Corner Score (Red–Blue)'
-                                    : 'Recorded Result Method',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: tokens.textSecondary,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _canonicalQuickScoreLine,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                                color: tokens.primaryAccent,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppTheme.space24),
-                      ElevatedButton(
-                        onPressed: _isLoading ? null : _confirmAndSubmitQuickEntry,
-                        child: _isLoading
-                            ? const CircularProgressIndicator()
-                            : const Text('Submit Official Result'),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: SizedBox(
+                    height: 48,
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      key: const ValueKey('quick_entry_submit_btn'),
+                      onPressed: _isLoading ? null : _confirmAndSubmitQuickEntry,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2.2),
+                            )
+                          : const Text('Submit Official Result'),
+                    ),
                   ),
                 ),
               ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _quickCornerCard({
+    required Key key,
+    required ArmSphereThemeTokens tokens,
+    required String cornerTitle,
+    required Color accentColor,
+    required Map<String, dynamic>? athlete,
+    required String fallbackLabel,
+    required bool isWinner,
+    required VoidCallback onTap,
+  }) {
+    final rawName = athlete?['displayName']?.toString().trim() ?? '';
+    final hasAthlete = rawName.isNotEmpty;
+    final initial = hasAthlete ? rawName[0].toUpperCase() : '+';
+
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: isWinner
+                ? accentColor.withValues(alpha: 0.14)
+                : tokens.recessedSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isWinner
+                  ? accentColor
+                  : accentColor.withValues(alpha: 0.40),
+              width: isWinner ? 1.4 : 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: accentColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      cornerTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.55,
+                        color: accentColor,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.qr_code_scanner_rounded,
+                    size: 13,
+                    color: tokens.textMuted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  MythicFighterAvatar(
+                    imageUrl: athlete?['avatarUrl']?.toString(),
+                    initial: initial,
+                    size: 28,
+                    borderColor: accentColor,
+                    borderWidth: 1.1,
+                    useDefaultSilhouetteWhenEmpty: hasAthlete,
+                    excludeFromSemantics: true,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      hasAthlete ? rawName : fallbackLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12.5,
+                        fontWeight: hasAthlete ? FontWeight.w800 : FontWeight.w600,
+                        color: hasAthlete ? tokens.textPure : tokens.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickFormatPill({
+    required Key key,
+    required ArmSphereThemeTokens tokens,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          height: 34,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? tokens.primaryAccent.withValues(alpha: 0.18)
+                : tokens.recessedSurface,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(
+              color: isSelected ? tokens.primaryAccent : tokens.cardBorder,
+              width: isSelected ? 1.3 : 0.9,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: isSelected
+                    ? tokens.primaryAccentLight
+                    : tokens.textSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickWinnerSegment({
+    required Key key,
+    required ArmSphereThemeTokens tokens,
+    required String label,
+    required Color accentColor,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected
+                ? accentColor.withValues(alpha: 0.18)
+                : tokens.recessedSurface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? accentColor : tokens.cardBorder,
+              width: isSelected ? 1.35 : 0.95,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isSelected) ...[
+                Icon(Icons.check_rounded, size: 15, color: accentColor),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: isSelected ? tokens.textPure : tokens.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickScorePill({
+    required Key key,
+    required ArmSphereThemeTokens tokens,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+    double fontSize = 12.5,
+  }) {
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          height: 38,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? tokens.primaryAccent.withValues(alpha: 0.18)
+                : tokens.recessedSurface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected ? tokens.primaryAccent : tokens.cardBorder,
+              width: isSelected ? 1.3 : 0.9,
+            ),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w900,
+                color: isSelected
+                    ? tokens.primaryAccentLight
+                    : tokens.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _quickPinStepper({
+    required ArmSphereThemeTokens tokens,
+    required String label,
+    required int value,
+    required Key valueKey,
+    required Key decKey,
+    required Key incKey,
+    required bool canDecrement,
+    required bool canIncrement,
+    required Color accentColor,
+    required VoidCallback onDecrement,
+    required VoidCallback onIncrement,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: tokens.recessedSurface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: tokens.cardBorder),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: AppTheme.fontDisplay,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+              color: accentColor,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _stepperMiniButton(
+                key: decKey,
+                tokens: tokens,
+                icon: Icons.remove_rounded,
+                enabled: canDecrement,
+                onTap: onDecrement,
+              ),
+              Text(
+                '$value',
+                key: valueKey,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: tokens.textPure,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              _stepperMiniButton(
+                key: incKey,
+                tokens: tokens,
+                icon: Icons.add_rounded,
+                enabled: canIncrement,
+                onTap: onIncrement,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepperMiniButton({
+    required Key key,
+    required ArmSphereThemeTokens tokens,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      key: key,
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: enabled
+                ? tokens.cardSurface
+                : tokens.cardSurface.withValues(alpha: 0.4),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: enabled
+                  ? tokens.primaryAccent.withValues(alpha: 0.55)
+                  : tokens.cardBorder.withValues(alpha: 0.45),
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: enabled ? tokens.primaryAccentLight : tokens.textMuted,
           ),
         ),
       ),
@@ -5189,11 +5753,17 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   }
 }
 
-/// Bottom-sheet athlete picker backed by the real search endpoint.
+/// Bottom-sheet athlete picker backed by roster preload, debounced search, and live QR scanning.
 class _AthleteSearchSheet extends ConsumerStatefulWidget {
   final String? excludeId;
+  final String cornerLabel;
+  final List<Map<String, dynamic>> eventAthletes;
 
-  const _AthleteSearchSheet({this.excludeId});
+  const _AthleteSearchSheet({
+    this.excludeId,
+    this.cornerLabel = 'Selected Corner',
+    this.eventAthletes = const [],
+  });
 
   @override
   ConsumerState<_AthleteSearchSheet> createState() => _AthleteSearchSheetState();
@@ -5201,30 +5771,267 @@ class _AthleteSearchSheet extends ConsumerStatefulWidget {
 
 class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
   final _searchController = TextEditingController();
+  Timer? _debounceTimer;
+  List<Map<String, dynamic>> _baseRoster = [];
   List<Map<String, dynamic>> _results = [];
   bool _isLoading = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _baseRoster = _dedupeAthletes(widget.eventAthletes);
+    _results = _filterLocal('');
+    unawaited(_preloadRoster());
+  }
+
+  @override
   void dispose() {
+    _debounceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _search() async {
-    final query = _searchController.text.trim();
-    if (query.isEmpty) return;
+  String _athletePrimaryId(Map<String, dynamic> item) =>
+      (item['userId'] ?? item['athleteId'] ?? item['id'] ?? '').toString().trim();
+
+  bool _isExcludedAthlete(Map<String, dynamic> item, {String? candidateUserId}) {
+    final exclude = widget.excludeId?.trim() ?? '';
+    if (exclude.isEmpty) return false;
+    final ids = <String>{
+      if (item['id'] != null) item['id'].toString().trim(),
+      if (item['userId'] != null) item['userId'].toString().trim(),
+      if (item['athleteId'] != null) item['athleteId'].toString().trim(),
+      if (candidateUserId != null && candidateUserId.trim().isNotEmpty)
+        candidateUserId.trim(),
+    };
+    return ids.contains(exclude);
+  }
+
+  List<Map<String, dynamic>> _dedupeAthletes(List<Map<String, dynamic>> items) {
+    final byId = <String, Map<String, dynamic>>{};
+    for (final item in items) {
+      final key = _athletePrimaryId(item);
+      if (key.isEmpty) continue;
+      byId.putIfAbsent(key, () => item);
+    }
+    return byId.values.toList();
+  }
+
+  List<Map<String, dynamic>> _filterLocal(String rawQuery) {
+    final q = rawQuery.trim().toLowerCase();
+    return _baseRoster.where((item) {
+      if (_isExcludedAthlete(item)) return false;
+      if (q.isEmpty) return true;
+      final name = (item['displayName'] ?? item['fullName'] ?? item['name'] ?? '')
+          .toString()
+          .toLowerCase();
+      final club = (item['clubName'] ?? item['club'] ?? '').toString().toLowerCase();
+      final city = (item['city'] ?? item['province'] ?? '').toString().toLowerCase();
+      final weight = (item['weightClass'] ?? '').toString().toLowerCase();
+      final handle = (item['username'] ?? item['email'] ?? '').toString().toLowerCase();
+      return name.contains(q) ||
+          club.contains(q) ||
+          city.contains(q) ||
+          weight.contains(q) ||
+          handle.contains(q);
+    }).toList();
+  }
+
+  Future<void> _preloadRoster() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = _baseRoster.isEmpty;
+        _error = null;
+      });
+    }
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      final list = await repo.searchAthletes('');
+      if (!mounted) return;
+      _baseRoster = _dedupeAthletes(<Map<String, dynamic>>[
+        ...widget.eventAthletes,
+        ...list,
+      ]);
+      final currentQuery = _searchController.text.trim();
+      setState(() {
+        _results = _filterLocal(currentQuery);
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _results = _filterLocal(_searchController.text);
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _onQueryChanged(String value) {
+    _debounceTimer?.cancel();
+    final trimmed = value.trim();
+    // Immediately filter preloaded roster from 1+ chars so typing "h" responds instantaneously.
     setState(() {
-      _isLoading = true;
       _error = null;
+      _results = _filterLocal(trimmed);
+    });
+    if (trimmed.isEmpty) {
+      return;
+    }
+    _debounceTimer = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) {
+        unawaited(_search(trimmed));
+      }
+    });
+  }
+
+  Future<void> _search([String? explicitQuery]) async {
+    final query = (explicitQuery ?? _searchController.text).trim();
+    if (query.isEmpty) {
+      setState(() {
+        _error = null;
+        _results = _filterLocal('');
+      });
+      return;
+    }
+    final localMatches = _filterLocal(query);
+    setState(() {
+      _isLoading = localMatches.isEmpty;
+      _error = null;
+      _results = localMatches;
     });
     try {
       final list = await ref.read(athleteRepositoryProvider).searchAthletes(query);
-      setState(() => _results = list);
+      if (!mounted) return;
+      if (_searchController.text.trim() != query) return;
+      if (list.isNotEmpty) {
+        _baseRoster = _dedupeAthletes(<Map<String, dynamic>>[
+          ..._baseRoster,
+          ...list,
+        ]);
+      }
+      final mergedServer = list.where((item) => !_isExcludedAthlete(item)).toList();
+      final combined = _dedupeAthletes(<Map<String, dynamic>>[
+        ...mergedServer,
+        ..._filterLocal(query),
+      ]);
+      setState(() {
+        _results = combined;
+        _error = null;
+      });
     } catch (e) {
-      setState(() => _error = 'Search failed: $e');
+      if (!mounted) return;
+      if (localMatches.isEmpty) {
+        setState(() => _error = 'Search failed: $e');
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _extractUserIdFromQr(String raw) {
+    final clean = raw.trim();
+    const prefix = 'ARMSPHERE-ATHLETE-QR:';
+    if (clean.toUpperCase().startsWith(prefix)) {
+      return clean.substring(prefix.length).trim();
+    }
+    return clean;
+  }
+
+  Future<Map<String, dynamic>?> _resolveAthleteFromQr(String rawQr) async {
+    final extractedId = _extractUserIdFromQr(rawQr);
+    if (extractedId.isEmpty) return null;
+    final lowerTarget = extractedId.toLowerCase();
+
+    for (final candidate in _baseRoster) {
+      final ids = <String>{
+        if (candidate['id'] != null) candidate['id'].toString().trim().toLowerCase(),
+        if (candidate['userId'] != null)
+          candidate['userId'].toString().trim().toLowerCase(),
+        if (candidate['athleteId'] != null)
+          candidate['athleteId'].toString().trim().toLowerCase(),
+      };
+      if (ids.contains(lowerTarget)) {
+        return candidate;
+      }
+    }
+
+    try {
+      final repo = ref.read(athleteRepositoryProvider);
+      try {
+        final profile = await repo.getProfile(extractedId);
+        if (profile.isNotEmpty) {
+          return profile;
+        }
+      } catch (_) {}
+      final matches = await repo.searchAthletes(extractedId);
+      for (final candidate in matches) {
+        final ids = <String>{
+          if (candidate['id'] != null)
+            candidate['id'].toString().trim().toLowerCase(),
+          if (candidate['userId'] != null)
+            candidate['userId'].toString().trim().toLowerCase(),
+          if (candidate['athleteId'] != null)
+            candidate['athleteId'].toString().trim().toLowerCase(),
+        };
+        if (ids.contains(lowerTarget)) {
+          return candidate;
+        }
+      }
+      if (matches.length == 1) {
+        return matches.first;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _openQrScanner() async {
+    HapticFeedback.lightImpact();
+    CrystalModalSheet.unfocusActiveInput(context);
+    final scannedAthlete = await showArmSphereQrScanner<Map<String, dynamic>>(
+      context: context,
+      title: 'Scan ${widget.cornerLabel} QR',
+      subtitle: "Align the athlete's permanent Profile QR to fill ${widget.cornerLabel}",
+      manualHint: 'ARMSPHERE-ATHLETE-QR:... or User ID',
+      manualButtonLabel: 'Assign Athlete',
+      searchableAthletes: _baseRoster,
+      onValidate: (raw) async {
+        final clean = raw.trim();
+        if (clean.isEmpty) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'Scan or enter a valid Athlete Profile QR code.',
+          );
+        }
+        final extractedId = _extractUserIdFromQr(clean);
+        if (extractedId.isEmpty) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'Invalid ArmSphere athlete QR payload.',
+          );
+        }
+        if (widget.excludeId != null &&
+            widget.excludeId!.trim().isNotEmpty &&
+            widget.excludeId!.trim().toLowerCase() == extractedId.toLowerCase()) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'This athlete is already assigned to the opposite corner.',
+          );
+        }
+        final resolved = await _resolveAthleteFromQr(clean);
+        if (resolved == null) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'No matching ArmSphere athlete found for that QR pass.',
+          );
+        }
+        if (_isExcludedAthlete(resolved, candidateUserId: extractedId)) {
+          return const QrScanValidationResult<Map<String, dynamic>>.invalid(
+            'This athlete is already assigned to the opposite corner.',
+          );
+        }
+        return QrScanValidationResult<Map<String, dynamic>>.valid(resolved);
+      },
+    );
+    if (scannedAthlete != null && mounted) {
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).pop(scannedAthlete);
     }
   }
 
@@ -5233,33 +6040,69 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
     final tokens = ArmSphereThemeTokens.of(context);
     return CrystalModalSheet(
       title: 'SELECT TABLE COMPETITOR',
-      subtitle: 'Search Federation Athletes by Name',
+      subtitle: 'Assign ${widget.cornerLabel} • Search or Scan Athlete QR',
       headerIcon: Icons.person_search_rounded,
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.55,
         child: Column(
           children: [
-            TextField(
-              controller: _searchController,
-              autofocus: true,
-              onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(context),
-              decoration: CrystalModalSheet.inputDecoration(
-                labelText: 'Search athletes by name',
-                prefixIcon: Icons.search_rounded,
-                tokens: tokens,
-              ).copyWith(
-                suffixIcon: IconButton(
-                  icon: Icon(Icons.arrow_forward_rounded, color: tokens.primaryAccent),
-                  onPressed: () {
-                    CrystalModalSheet.unfocusActiveInput(context);
-                    _search();
-                  },
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    onTapOutside: (_) => CrystalModalSheet.unfocusActiveInput(context),
+                    onChanged: _onQueryChanged,
+                    decoration: CrystalModalSheet.inputDecoration(
+                      labelText: 'Search athletes by name',
+                      prefixIcon: Icons.search_rounded,
+                      tokens: tokens,
+                    ).copyWith(
+                      suffixIcon: IconButton(
+                        icon: Icon(Icons.arrow_forward_rounded, color: tokens.primaryAccent),
+                        onPressed: () {
+                          CrystalModalSheet.unfocusActiveInput(context);
+                          _search();
+                        },
+                      ),
+                    ),
+                    onSubmitted: (_) {
+                      CrystalModalSheet.unfocusActiveInput(context);
+                      _search();
+                    },
+                  ),
                 ),
-              ),
-              onSubmitted: (_) {
-                CrystalModalSheet.unfocusActiveInput(context);
-                _search();
-              },
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Scan Athlete QR Code',
+                  child: Material(
+                    color: tokens.primaryAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      key: const ValueKey('scorepad_competitor_qr_scan_btn'),
+                      onTap: _openQrScanner,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: tokens.primaryAccent.withValues(alpha: 0.65),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.qr_code_scanner_rounded,
+                          color: tokens.goldPrimary,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             if (_error != null)
@@ -5270,12 +6113,14 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : (_results.isEmpty && _searchController.text.trim().isNotEmpty && _error == null)
+                  : (_results.isEmpty && _error == null)
                       ? Center(
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Text(
-                              'No athletes matched your search. Try a different name or spelling.',
+                              _searchController.text.trim().isNotEmpty
+                                  ? 'No athletes matched your search. Try a different name or scan their QR.'
+                                  : 'No athletes loaded yet. Type a name or scan an Athlete QR.',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: tokens.textSecondary, fontSize: 13),
                             ),
@@ -5287,8 +6132,7 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                           separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space8),
                           itemBuilder: (context, index) {
                           final item = _results[index];
-                          final id = item['id']?.toString();
-                          if (widget.excludeId != null && widget.excludeId == id) return const SizedBox.shrink();
+                          if (_isExcludedAthlete(item)) return const SizedBox.shrink();
                           return RepaintBoundary(
                             child: ElevatedActionCard(
                               slashVariant: CrystalSlashVariant.sequentialRow(index),

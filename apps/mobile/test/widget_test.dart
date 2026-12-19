@@ -374,16 +374,17 @@ void main() {
         expect(find.text('View and manage your athlete profile'), findsNothing);
         expect(find.text('Account Roles'), findsOneWidget);
 
-        // Scroll to bottom of SettingsHubScreen and verify Delete Account & Log Out are visible
+        // Scroll to bottom of SettingsHubScreen and verify Delete Account stays in Settings while Log Out & Switch Account live on Passport
         await tester.scrollUntilVisible(
-          find.text('Log Out'),
+          find.text('Delete Account'),
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
 
         expect(find.text('Delete Account'), findsOneWidget);
-        expect(find.text('Log Out'), findsOneWidget);
+        expect(find.text('Log Out'), findsNothing);
+        expect(find.text('Switch Account'), findsNothing);
 
         final scaffoldBottom = tester.getBottomRight(find.byType(Scaffold)).dy;
         final listViewFinder = find.byType(ListView);

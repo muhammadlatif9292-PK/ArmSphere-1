@@ -869,6 +869,164 @@ class MatchRepository extends BaseRepository {
     );
   }
 
+  Future<Map<String, dynamic>> getPeerEligibility({
+    required String opponentId,
+    String arm = 'RIGHT',
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.get(
+      '/matches/peer/eligibility',
+      queryParameters: {
+        'opponentId': opponentId,
+        'arm': arm.toUpperCase(),
+      },
+      cancelToken: cancelToken,
+    );
+    final data = response.data;
+    return Map<String, dynamic>.from(
+      data is Map && data['data'] is Map
+          ? data['data'] as Map
+          : (data is Map ? data : <String, dynamic>{}),
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getPendingPeerMatches({
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.get(
+      '/matches/peer/pending',
+      cancelToken: cancelToken,
+    );
+    final data = response.data;
+    final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+    if (payload is List) {
+      return payload
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return <Map<String, dynamic>>[];
+  }
+
+  Future<void> _evictPeerCaches({String? matchId}) async {
+    if (matchId != null && matchId.isNotEmpty) {
+      await hiveStorage.evictCache('match_detail_$matchId');
+    }
+    await hiveStorage.evictCache('athlete_profile_self');
+    await hiveStorage.evictCache('notifications_list');
+    await hiveStorage.evictByPrefix('recent_matches_');
+    await hiveStorage.evictByPrefix('match_history_');
+    await hiveStorage.evictByPrefix('athlete_profile_');
+    await hiveStorage.evictByPrefix('leaderboards_');
+  }
+
+  Future<Map<String, dynamic>> proposePeerMatch({
+    required String opponentId,
+    required String arm,
+    required String scoreLine,
+    String? winnerId,
+    String? winnerSide,
+    String scorePerspective = 'CORNER_ORDERED',
+    int? formatRounds,
+    String? note,
+    String? idempotencyKey,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.post(
+      '/matches/peer',
+      data: {
+        'opponentId': opponentId,
+        'arm': arm.toUpperCase(),
+        'scoreLine': scoreLine,
+        'scorePerspective': scorePerspective,
+        if (winnerId != null && winnerId.isNotEmpty) 'winnerId': winnerId,
+        if (winnerSide != null && winnerSide.isNotEmpty) 'winnerSide': winnerSide,
+        if (formatRounds != null) 'formatRounds': formatRounds,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        if (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+          'idempotencyKey': idempotencyKey.trim(),
+      },
+      options: idempotencyKey != null && idempotencyKey.trim().isNotEmpty
+          ? Options(headers: {'X-Idempotency-Key': idempotencyKey.trim()})
+          : null,
+      cancelToken: cancelToken,
+    );
+    await _evictPeerCaches();
+    final data = response.data;
+    return Map<String, dynamic>.from(
+      data is Map && data['data'] is Map
+          ? data['data'] as Map
+          : (data is Map ? data : <String, dynamic>{}),
+    );
+  }
+
+  Future<Map<String, dynamic>> confirmPeerMatch(
+    String matchId, {
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.post(
+      '/matches/peer/$matchId/confirm',
+      cancelToken: cancelToken,
+    );
+    await _evictPeerCaches(matchId: matchId);
+    final data = response.data;
+    return Map<String, dynamic>.from(
+      data is Map && data['data'] is Map
+          ? data['data'] as Map
+          : (data is Map ? data : <String, dynamic>{}),
+    );
+  }
+
+  Future<Map<String, dynamic>> counterPeerMatch(
+    String matchId, {
+    required String scoreLine,
+    String? arm,
+    String? winnerId,
+    String? winnerSide,
+    String scorePerspective = 'CORNER_ORDERED',
+    int? formatRounds,
+    String? note,
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.post(
+      '/matches/peer/$matchId/counter',
+      data: {
+        'scoreLine': scoreLine,
+        'scorePerspective': scorePerspective,
+        if (arm != null && arm.isNotEmpty) 'arm': arm.toUpperCase(),
+        if (winnerId != null && winnerId.isNotEmpty) 'winnerId': winnerId,
+        if (winnerSide != null && winnerSide.isNotEmpty) 'winnerSide': winnerSide,
+        if (formatRounds != null) 'formatRounds': formatRounds,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+      cancelToken: cancelToken,
+    );
+    await _evictPeerCaches(matchId: matchId);
+    final data = response.data;
+    return Map<String, dynamic>.from(
+      data is Map && data['data'] is Map
+          ? data['data'] as Map
+          : (data is Map ? data : <String, dynamic>{}),
+    );
+  }
+
+  Future<Map<String, dynamic>> declinePeerMatch(
+    String matchId, {
+    CancelToken? cancelToken,
+  }) async {
+    final response = await dioClient.dio.post(
+      '/matches/peer/$matchId/decline',
+      cancelToken: cancelToken,
+    );
+    await _evictPeerCaches(matchId: matchId);
+    final data = response.data;
+    return Map<String, dynamic>.from(
+      data is Map && data['data'] is Map
+          ? data['data'] as Map
+          : (data is Map ? data : <String, dynamic>{}),
+    );
+  }
+
   Future<Map<String, dynamic>> disputeMatch(
     String matchId,
     String reason, {
@@ -2509,6 +2667,7 @@ class RankingsRepository extends BaseRepository {
 
   Future<List<Map<String, dynamic>>> getLeaderboards({
     String arm = 'RIGHT',
+    String rankingScope = 'official',
     String? division,
     String? weightClass,
     String? country,
@@ -2518,6 +2677,8 @@ class RankingsRepository extends BaseRepository {
     int limit = 50,
     CancelToken? cancelToken,
   }) async {
+    final normalizedScope =
+        rankingScope.trim().toLowerCase() == 'all' ? 'all' : 'official';
     final normalizedWc =
         (weightClass != null && weightClass.trim().isNotEmpty && weightClass.trim().toUpperCase() != 'ALL')
             ? weightClass.trim()
@@ -2528,12 +2689,13 @@ class RankingsRepository extends BaseRepository {
             : null;
     return executeRequest(
       cacheKey:
-          'leaderboards_v4_${arm}_${normalizedDivision ?? 'all'}_${normalizedWc ?? 'all'}_${country ?? 'all'}_${province ?? 'all'}_${search ?? ''}_${cursor ?? ''}_$limit',
+          'leaderboards_v5_${arm}_${normalizedScope}_${normalizedDivision ?? 'all'}_${normalizedWc ?? 'all'}_${country ?? 'all'}_${province ?? 'all'}_${search ?? ''}_${cursor ?? ''}_$limit',
       cancelToken: cancelToken,
       request: (token) => dioClient.dio.get(
         '/rankings/leaderboard',
         queryParameters: {
           'arm': arm,
+          'rankingScope': normalizedScope,
           'limit': limit,
           if (normalizedDivision != null) 'division': normalizedDivision,
           if (normalizedWc != null) 'weightClass': normalizedWc,

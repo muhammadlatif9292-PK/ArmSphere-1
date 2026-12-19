@@ -855,12 +855,14 @@ void main() {
             findsOneWidget,
           );
 
-          // Dead-end SHARE COMBAT DISPATCH sheet is gone; Send to Chat opens real threads.
-          // With the tall surface the send-chat button is fully on screen and
-          // hit-testable without any list scrolling.
+          // Dead-end SHARE COMBAT DISPATCH sheet is gone; top-right ⋮ menu opens Message Athlete real threads.
           await tester.pumpAndSettle();
           await tester.tap(
-            find.byKey(const ValueKey<String>('community_send_chat_btn_clip_1')),
+            find.byKey(const ValueKey<String>('community_more_btn_clip_1')),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey<String>('community_action_message_clip_1')),
           );
           await tester.pumpAndSettle();
           expect(find.text('SHARE COMBAT DISPATCH'), findsNothing);
