@@ -5,13 +5,14 @@ import { logger } from "@armsphere/core";
 // --- 1. Rate Limiting Middleware ---
 const memoryLimiterStore = new Map<string, { count: number; resetTime: number }>();
 
-export function rateLimiter(windowMs: number = 60 * 1000, maxRequests: number = 100) {
+export function rateLimiter(windowMs: number = 60 * 1000, maxRequests: number = 100, scope?: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (process.env.NODE_ENV === "test" || process.env.VITEST === "true") {
       return next();
     }
     const ip = req.ip || req.socket.remoteAddress || "unknown-ip";
-    const key = `ratelimit:${ip}:${req.path}`;
+    const routeKey = scope || `${req.baseUrl || ""}${req.path || ""}`;
+    const key = `ratelimit:${ip}:${routeKey}`;
 
     try {
       const now = Date.now();
@@ -122,7 +123,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // which validates an HMAC-signed OAuth state token instead of browser CSRF cookies).
   const normalizedPath = (req.baseUrl ? req.baseUrl + req.path : req.path).replace(/^\/api\/v1/, "");
   const credentialEndpoint =
-    /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?)$/;
+    /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?|waitlist(\/verify\/confirm)?)$/;
   if (credentialEndpoint.test(normalizedPath) || credentialEndpoint.test(req.path.replace(/^\/api\/v1/, ""))) {
     return next();
   }

@@ -12,6 +12,7 @@ import { MFAService } from "./mfa.js";
 import { SessionSecurityService } from "./sessionSecurity.js";
 import { auditLedgerService } from "./auditLedger.js";
 import { EmailDeliveryService } from "./emailDelivery.js";
+import { WaitlistService } from "./waitlist.js";
 import { UserRoleService } from "./userRole.js";
 import {
   formatMaskedCnicFromLast4,
@@ -235,6 +236,9 @@ export class AuthService {
       ipAddress: context?.ipAddress,
       userAgent: context?.userAgent,
     });
+
+    // Grant permanent Launch Wave theme entitlement if server-side signup falls inside the window.
+    await WaitlistService.grantLaunchWaveForNewUserIfEligible(newUser.id);
 
     const { passwordHash, ...userResponse } = newUser;
     return userResponse;
@@ -715,6 +719,7 @@ export class AuthService {
     }
 
     const now = new Date();
+    const originalEmail = user.email;
     const suffix = userId.replace(/-/g, "").slice(0, 12);
 
     // Anonymize identity while preserving referential integrity (unique columns).
@@ -760,6 +765,9 @@ export class AuthService {
           eq(userSessions.isRevoked, false)
         )
       );
+
+    // Anonymize any linked waitlist PII and revoke active theme entitlements.
+    await WaitlistService.anonymizeDeletedUser(userId, originalEmail);
 
     await db.insert(auditLogs).values({
       userId,
