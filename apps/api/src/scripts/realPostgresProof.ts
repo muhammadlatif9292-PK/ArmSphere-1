@@ -1,13 +1,14 @@
 import request from "supertest";
 import { app } from "../app.js";
 import { db, pool } from "../config/db.js";
-import { users, athleteProfiles, athleteVerifications, events, communityPosts, refereeCertifications, notifications, teams, teamMembers, matches, eloLedger, brackets, tournamentMatches, disputes, eventRegistrations, matchTables, auditEvents, sparringInvites, supportTickets, supportTicketMessages, userRoleGrants, conversations, conversationParticipants, messages } from "@armsphere/db-schema";
+import { users, athleteProfiles, athleteVerifications, events, communityPosts, refereeCertifications, notifications, teams, teamMembers, matches, eloLedger, brackets, tournamentMatches, disputes, eventRegistrations, matchTables, auditEvents, sparringInvites, supportTickets, supportTicketMessages, userRoleGrants, conversations, conversationParticipants, messages, launchCampaigns, waitlistEntries, waitlistPositions, waitlistClaims, themeEntitlements } from "@armsphere/db-schema";
 import { eq, inArray, and } from "drizzle-orm";
 import { generateAccessToken } from "@armsphere/cryptography";
 import { UserRole } from "@armsphere/types";
 import crypto from "crypto";
 import { assertIsolatedStagingDatabase } from "../config/databaseGuard.js";
 import { RefereeCertificationService } from "../services/refereeCertification.js";
+import { EmailDeliveryService } from "../services/emailDelivery.js";
 import { rootDbError } from '../utils/dbErrors.js';
 
 async function main() {
@@ -1373,8 +1374,127 @@ async function main() {
     await pool.query(`DELETE FROM championship_titles WHERE id = $1`, [titleIdP35]).catch(() => {});
     console.log("     ✓ PROVED: Championship title creation, assignment, challenge guards (400/409/403), champion acceptance (200), title transfer defense (200), and single-open-reign lineage invariant in real PostgreSQL");
 
+    // PROBE 36: Launch Hub Phase A — Concurrent Waitlist Verification, Cap Boundary, Email-Scanner Safeguard & Claim Constraints
+    console.log("\n  -> PROBE 36: Launch Hub waitlist concurrent serialization, founder cap boundary & unique constraints in real PostgreSQL");
+    const [origCampaign] = await db.select().from(launchCampaigns).where(eq(launchCampaigns.slug, "launch-hub")).limit(1);
+    if (!origCampaign) {
+      throw new Error("PROBE 36 FAILED: Default launch-hub campaign row missing after migration 0038");
+    }
+    const p36EntryIds: string[] = [];
+    const p36Tag = Date.now();
+    try {
+      EmailDeliveryService.enableTestCapture();
+      await db
+        .update(launchCampaigns)
+        .set({ enabled: true, founderCap: 3, launchAtUtc: null, nextPosition: 1, updatedAt: new Date() })
+        .where(eq(launchCampaigns.id, origCampaign.id));
+
+      const p36Emails = Array.from({ length: 5 }, (_, i) => `waitlist_p36_${p36Tag}_${i}@armsphere.test`);
+      for (const email of p36Emails) {
+        const joinRes = await request(app).post("/waitlist").send({ email, consentMarketing: true });
+        if (joinRes.status !== 202) {
+          throw new Error(`PROBE 36 FAILED: POST /waitlist returned ${joinRes.status}`);
+        }
+      }
+      const verifyEmails = EmailDeliveryService.getCapturedEmailsForTesting().waitlistVerifications;
+      if (verifyEmails.length !== 5) {
+        throw new Error(`PROBE 36 FAILED: Expected 5 captured verification emails, got ${verifyEmails.length}`);
+      }
+      const seededRows = await db
+        .select({ id: waitlistEntries.id })
+        .from(waitlistEntries)
+        .where(inArray(waitlistEntries.email, p36Emails));
+      p36EntryIds.push(...seededRows.map((r) => r.id));
+
+      // Email-scanner GET must NOT consume token
+      const scanGet = await request(app).get(`/waitlist/verify?token=${verifyEmails[0].verifyToken}`).set("Accept", "text/html");
+      if (scanGet.status !== 200 || !scanGet.text.includes("POST")) {
+        throw new Error(`PROBE 36 FAILED: GET /waitlist/verify did not return confirmation form (status ${scanGet.status})`);
+      }
+      const [stillPending] = await db
+        .select({ status: waitlistEntries.status })
+        .from(waitlistEntries)
+        .where(eq(waitlistEntries.email, verifyEmails[0].to))
+        .limit(1);
+      if (stillPending?.status !== "pending_verification") {
+        throw new Error("PROBE 36 FAILED: Email-scanner GET mutated waitlist entry status");
+      }
+
+      // Concurrent verification race across 5 entries with founderCap = 3
+      const confirmResponses = await Promise.all(
+        verifyEmails.map((m) =>
+          request(app)
+            .post("/waitlist/verify/confirm")
+            .set("Accept", "application/json")
+            .send({ token: m.verifyToken })
+        )
+      );
+      if (confirmResponses.some((r) => r.status !== 200)) {
+        throw new Error(`PROBE 36 FAILED: One or more concurrent verifications failed: ${confirmResponses.map((r) => r.status).join(",")}`);
+      }
+      const positions = confirmResponses.map((r) => r.body.data.position).sort((a: number, b: number) => a - b);
+      const founderNums = confirmResponses
+        .filter((r) => r.body.data.founder)
+        .map((r) => r.body.data.founderNumber)
+        .sort((a: number, b: number) => a - b);
+      if (
+        positions.join(",") !== "1,2,3,4,5" ||
+        founderNums.join(",") !== "1,2,3"
+      ) {
+        throw new Error(`PROBE 36 FAILED: Unexpected concurrent positions=${positions.join(",")} founderNums=${founderNums.join(",")}`);
+      }
+
+      // Duplicate theme_entitlements (user_id, theme_id) must fail with 23505
+      const p36EntId = crypto.randomUUID();
+      await db.insert(themeEntitlements).values({
+        id: p36EntId,
+        userId: uidAthlete1,
+        themeId: "forged_mythic",
+        source: "admin_grant",
+        reason: "PROBE 36 unique constraint test",
+      });
+      let entUniqueViolated = false;
+      try {
+        await db.insert(themeEntitlements).values({
+          id: crypto.randomUUID(),
+          userId: uidAthlete1,
+          themeId: "forged_mythic",
+          source: "admin_grant",
+          reason: "PROBE 36 duplicate",
+        });
+      } catch (dbErr: any) {
+        if (rootDbError(dbErr).code === "23505") {
+          entUniqueViolated = true;
+        }
+      }
+      if (!entUniqueViolated) {
+        throw new Error("PROBE 36 FAILED: Expected 23505 on duplicate theme_entitlements(user_id, theme_id)");
+      }
+      console.log("     ✓ PROVED: Real PostgreSQL FOR UPDATE serialized 5 concurrent waitlist verifications (positions 1..5, founders 1..3), GET left token unconsumed, and 23505 enforced on theme_entitlements");
+    } finally {
+      EmailDeliveryService.disableTestCapture();
+      await db.delete(themeEntitlements).where(eq(themeEntitlements.userId, uidAthlete1)).catch(() => {});
+      await db.delete(waitlistClaims).where(eq(waitlistClaims.userId, uidAthlete1)).catch(() => {});
+      if (p36EntryIds.length > 0) {
+        await db.delete(waitlistPositions).where(inArray(waitlistPositions.entryId, p36EntryIds)).catch(() => {});
+        await db.delete(waitlistEntries).where(inArray(waitlistEntries.id, p36EntryIds)).catch(() => {});
+      }
+      await db
+        .update(launchCampaigns)
+        .set({
+          enabled: origCampaign.enabled,
+          founderCap: origCampaign.founderCap,
+          launchAtUtc: origCampaign.launchAtUtc,
+          launchWindowDays: origCampaign.launchWindowDays,
+          nextPosition: origCampaign.nextPosition,
+          updatedAt: new Date(),
+        })
+        .where(eq(launchCampaigns.id, origCampaign.id))
+        .catch(() => {});
+    }
+
     console.log("\n================================================================================");
-    console.log("   ALL 35 REAL POSTGRESQL RUNTIME PROBES PASSED WITH 100% SUCCESS!");
+    console.log("   ALL 36 REAL POSTGRESQL RUNTIME PROBES PASSED WITH 100% SUCCESS!");
     console.log("================================================================================");
   } finally {
     // Clean up seeded fixtures

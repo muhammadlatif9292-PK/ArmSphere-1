@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { AdministrationController } from "../controllers/administration.js";
 import { OrganizationController } from "../controllers/organization.js";
+import { WaitlistController } from "../controllers/waitlist.js";
 import { authenticate, requireRole } from "../middlewares/auth.js";
 import { UserRole } from "@armsphere/types";
 
@@ -298,6 +299,56 @@ adminRouter.post(
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
   OrganizationController.adminRotateCode
+);
+
+// 14. Launch Hub Waitlist & Theme Entitlement Administration
+adminRouter.get(
+  "/waitlist/summary",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  WaitlistController.adminGetSummary
+);
+
+adminRouter.get(
+  "/waitlist/entries",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  WaitlistController.adminListEntries
+);
+
+adminRouter.patch(
+  "/waitlist/campaign",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminUpdateCampaign
+);
+
+adminRouter.post(
+  "/waitlist/entries/:id/resend",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminResendVerification
+);
+
+adminRouter.patch(
+  "/waitlist/entries/:id",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminCorrectEntry
+);
+
+adminRouter.post(
+  "/waitlist/entitlements/grant",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminGrantThemeEntitlement
+);
+
+adminRouter.post(
+  "/waitlist/entitlements/revoke",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminRevokeThemeEntitlement
 );
 
 export default adminRouter;

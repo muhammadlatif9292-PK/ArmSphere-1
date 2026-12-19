@@ -1273,3 +1273,97 @@ export const teamChallengeBouts = pgTable("team_challenge_bouts", {
   };
 });
 
+// --- Launch Hub: Waitlist & Cosmetic Theme Entitlements ---
+
+export const launchCampaigns = pgTable("launch_campaigns", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 64 }).notNull().unique(),
+  launchAtUtc: timestamp("launch_at_utc", { withTimezone: true }),
+  founderCap: integer("founder_cap").notNull().default(50),
+  launchWindowDays: integer("launch_window_days").notNull().default(30),
+  enabled: boolean("enabled").notNull().default(false),
+  nextPosition: integer("next_position").notNull().default(1),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const waitlistEntries = pgTable("waitlist_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  campaignId: uuid("campaign_id").references(() => launchCampaigns.id).notNull(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  displayName: varchar("display_name", { length: 120 }),
+  roleInterest: varchar("role_interest", { length: 50 }),
+  status: varchar("status", { length: 32 }).notNull().default("pending_verification"),
+  verificationTokenHash: varchar("verification_token_hash", { length: 64 }),
+  verificationSentAt: timestamp("verification_sent_at"),
+  verificationExpiresAt: timestamp("verification_expires_at"),
+  verifiedAt: timestamp("verified_at"),
+  claimTokenHash: varchar("claim_token_hash", { length: 64 }),
+  claimTokenSentAt: timestamp("claim_token_sent_at"),
+  claimTokenExpiresAt: timestamp("claim_token_expires_at"),
+  consentMarketing: boolean("consent_marketing").notNull().default(false),
+  publicDisplayOptIn: boolean("public_display_opt_in").notNull().default(false),
+  rejectedReason: text("rejected_reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  campaignIdx: index("idx_waitlist_entries_campaign_id").on(table.campaignId),
+  statusIdx: index("idx_waitlist_entries_status").on(table.status),
+  createdAtIdx: index("idx_waitlist_entries_created_at").on(table.createdAt),
+  verificationTokenHashIdx: uniqueIndex("idx_waitlist_entries_verification_token_hash")
+    .on(table.verificationTokenHash)
+    .where(sql`${table.verificationTokenHash} IS NOT NULL`),
+  claimTokenHashIdx: uniqueIndex("idx_waitlist_entries_claim_token_hash")
+    .on(table.claimTokenHash)
+    .where(sql`${table.claimTokenHash} IS NOT NULL`),
+}));
+
+export const waitlistPositions = pgTable("waitlist_positions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").references(() => waitlistEntries.id, { onDelete: "cascade" }).notNull().unique(),
+  campaignId: uuid("campaign_id").references(() => launchCampaigns.id).notNull(),
+  position: integer("position").notNull(),
+  founder: boolean("founder").notNull().default(false),
+  founderNumber: integer("founder_number"),
+  assignedAt: timestamp("assigned_at").notNull().defaultNow(),
+}, (table) => ({
+  campaignPositionUniqueIdx: uniqueIndex("idx_waitlist_positions_campaign_position").on(table.campaignId, table.position),
+  campaignFounderNumberUniqueIdx: uniqueIndex("idx_waitlist_positions_campaign_founder_number")
+    .on(table.campaignId, table.founderNumber)
+    .where(sql`${table.founderNumber} IS NOT NULL`),
+  founderIdx: index("idx_waitlist_positions_founder").on(table.founder),
+}));
+
+export const waitlistClaims = pgTable("waitlist_claims", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entryId: uuid("entry_id").references(() => waitlistEntries.id, { onDelete: "cascade" }).notNull().unique(),
+  userId: uuid("user_id").references(() => users.id).notNull().unique(),
+  claimTokenHash: varchar("claim_token_hash", { length: 64 }),
+  claimedAt: timestamp("claimed_at").notNull().defaultNow(),
+}, (table) => ({
+  claimTokenHashUniqueIdx: uniqueIndex("idx_waitlist_claims_claim_token_hash")
+    .on(table.claimTokenHash)
+    .where(sql`${table.claimTokenHash} IS NOT NULL`),
+}));
+
+export const themeEntitlements = pgTable("theme_entitlements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id).notNull(),
+  themeId: varchar("theme_id", { length: 50 }).notNull(),
+  source: varchar("source", { length: 32 }).notNull(),
+  founderNumber: integer("founder_number"),
+  waitlistEntryId: uuid("waitlist_entry_id").references(() => waitlistEntries.id, { onDelete: "set null" }),
+  grantedByUserId: uuid("granted_by_user_id").references(() => users.id),
+  reason: text("reason"),
+  revokedAt: timestamp("revoked_at"),
+  grantedAt: timestamp("granted_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userThemeUniqueIdx: uniqueIndex("idx_theme_entitlements_user_theme").on(table.userId, table.themeId),
+  founderNumberUniqueIdx: uniqueIndex("idx_theme_entitlements_founder_number")
+    .on(table.founderNumber)
+    .where(sql`${table.founderNumber} IS NOT NULL`),
+  sourceIdx: index("idx_theme_entitlements_source").on(table.source),
+}));
+
+

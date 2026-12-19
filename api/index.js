@@ -18248,8 +18248,8 @@ var require_escape_html = __commonJS({
   "node_modules/escape-html/index.js"(exports, module) {
     "use strict";
     var matchHtmlRegExp = /["'&<>]/;
-    module.exports = escapeHtml2;
-    function escapeHtml2(string4) {
+    module.exports = escapeHtml3;
+    function escapeHtml3(string4) {
       var str = "" + string4;
       var match = matchHtmlRegExp.exec(str);
       if (!match) {
@@ -18380,7 +18380,7 @@ var require_finalhandler = __commonJS({
     "use strict";
     var debug = require_src2()("finalhandler");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var onFinished = require_on_finished();
     var parseUrl2 = require_parseurl();
     var statuses = require_statuses();
@@ -18392,7 +18392,7 @@ var require_finalhandler = __commonJS({
     };
     var isFinished = onFinished.isFinished;
     function createHtmlDocument(message) {
-      var body = escapeHtml2(message).replace(NEWLINE_REGEXP, "<br>").replace(DOUBLE_SPACE_REGEXP, " &nbsp;");
+      var body = escapeHtml3(message).replace(NEWLINE_REGEXP, "<br>").replace(DOUBLE_SPACE_REGEXP, " &nbsp;");
       return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Error</title>\n</head>\n<body>\n<pre>' + body + "</pre>\n</body>\n</html>\n";
     }
     module.exports = finalhandler;
@@ -20519,14 +20519,14 @@ var require_etag = __commonJS({
   "node_modules/etag/index.js"(exports, module) {
     "use strict";
     module.exports = etag;
-    var crypto19 = __require("crypto");
+    var crypto20 = __require("crypto");
     var Stats = __require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash2 = crypto19.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash2 = crypto20.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash2 + '"';
     }
@@ -20896,7 +20896,7 @@ var require_send = __commonJS({
     var deprecate = require_depd()("send");
     var destroy = require_destroy();
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
     var fs3 = __require("fs");
@@ -20996,7 +20996,7 @@ var require_send = __commonJS({
       }
       var res = this.res;
       var msg = statuses.message[status] || String(status);
-      var doc = createHtmlDocument("Error", escapeHtml2(msg));
+      var doc = createHtmlDocument("Error", escapeHtml3(msg));
       clearHeaders(res);
       if (err && err.headers) {
         setHeaders(res, err.headers);
@@ -21096,7 +21096,7 @@ var require_send = __commonJS({
         return;
       }
       var loc = encodeUrl(collapseLeadingSlashes(this.path + "/"));
-      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
       res.statusCode = 301;
       res.setHeader("Content-Type", "text/html; charset=UTF-8");
       res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -22419,7 +22419,7 @@ var require_application = __commonJS({
   "node_modules/express/lib/application.js"(exports, module) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router30 = require_router();
+    var Router31 = require_router();
     var methods = require_methods();
     var middleware = require_init();
     var query = require_query();
@@ -22484,7 +22484,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router30({
+        this._router = new Router31({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -23435,11 +23435,11 @@ var require_request = __commonJS({
 // node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "node_modules/cookie-signature/index.js"(exports) {
-    var crypto19 = __require("crypto");
+    var crypto20 = __require("crypto");
     exports.sign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto19.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto20.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports.unsign = function(val, secret) {
       if ("string" !== typeof val) throw new TypeError("Signed cookie string must be provided.");
@@ -23448,7 +23448,7 @@ var require_cookie_signature = __commonJS({
       return sha1(mac3) == sha1(val) ? str : false;
     };
     function sha1(str) {
-      return crypto19.createHash("sha1").update(str).digest("hex");
+      return crypto20.createHash("sha1").update(str).digest("hex");
     }
   }
 });
@@ -23701,7 +23701,7 @@ var require_response = __commonJS({
     var createError = require_http_errors();
     var deprecate = require_depd()("express");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var http3 = __require("http");
     var isAbsolute = require_utils2().isAbsolute;
     var onFinished = require_on_finished();
@@ -24107,7 +24107,7 @@ var require_response = __commonJS({
           body = statuses.message[status] + ". Redirecting to " + address;
         },
         html: function() {
-          var u = escapeHtml2(address);
+          var u = escapeHtml3(address);
           body = "<p>" + statuses.message[status] + ". Redirecting to " + u + "</p>";
         },
         default: function() {
@@ -24239,7 +24239,7 @@ var require_serve_static = __commonJS({
   "node_modules/serve-static/index.js"(exports, module) {
     "use strict";
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var parseUrl2 = require_parseurl();
     var resolve = __require("path").resolve;
     var send = require_send();
@@ -24326,7 +24326,7 @@ var require_serve_static = __commonJS({
         originalUrl.path = null;
         originalUrl.pathname = collapseLeadingSlashes(originalUrl.pathname + "/");
         var loc = encodeUrl(url2.format(originalUrl));
-        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
         res.statusCode = 301;
         res.setHeader("Content-Type", "text/html; charset=UTF-8");
         res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -24348,7 +24348,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router30 = require_router();
+    var Router31 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -24371,7 +24371,7 @@ var require_express = __commonJS({
     exports.request = req;
     exports.response = res;
     exports.Route = Route;
-    exports.Router = Router30;
+    exports.Router = Router31;
     exports.json = bodyParser.json;
     exports.query = require_query();
     exports.raw = bodyParser.raw;
@@ -49464,14 +49464,14 @@ var require_buffer_equal_constant_time = __commonJS({
 var require_jwa = __commonJS({
   "node_modules/jwa/index.js"(exports, module) {
     var Buffer2 = require_safe_buffer().Buffer;
-    var crypto19 = __require("crypto");
+    var crypto20 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
     var util = __require("util");
     var MSG_INVALID_ALGORITHM = '"%s" is not a valid algorithm.\n  Supported algorithms are:\n  "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512" and "none".';
     var MSG_INVALID_SECRET = "secret must be a string or buffer";
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
-    var supportsKeyObjects = typeof crypto19.createPublicKey === "function";
+    var supportsKeyObjects = typeof crypto20.createPublicKey === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -49561,17 +49561,17 @@ var require_jwa = __commonJS({
       return function sign4(thing, secret) {
         checkIsSecretKey(secret);
         thing = normalizeInput(thing);
-        var hmac = crypto19.createHmac("sha" + bits, secret);
+        var hmac = crypto20.createHmac("sha" + bits, secret);
         var sig = (hmac.update(thing), hmac.digest("base64"));
         return fromBase642(sig);
       };
     }
     var bufferEqual;
-    var timingSafeEqual2 = "timingSafeEqual" in crypto19 ? function timingSafeEqual3(a5, b5) {
+    var timingSafeEqual2 = "timingSafeEqual" in crypto20 ? function timingSafeEqual3(a5, b5) {
       if (a5.byteLength !== b5.byteLength) {
         return false;
       }
-      return crypto19.timingSafeEqual(a5, b5);
+      return crypto20.timingSafeEqual(a5, b5);
     } : function timingSafeEqual3(a5, b5) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
@@ -49588,7 +49588,7 @@ var require_jwa = __commonJS({
       return function sign4(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto19.createSign("RSA-SHA" + bits);
+        var signer = crypto20.createSign("RSA-SHA" + bits);
         var sig = (signer.update(thing), signer.sign(privateKey, "base64"));
         return fromBase642(sig);
       };
@@ -49598,7 +49598,7 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase643(signature);
-        var verifier = crypto19.createVerify("RSA-SHA" + bits);
+        var verifier = crypto20.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify(publicKey, signature, "base64");
       };
@@ -49607,11 +49607,11 @@ var require_jwa = __commonJS({
       return function sign4(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto19.createSign("RSA-SHA" + bits);
+        var signer = crypto20.createSign("RSA-SHA" + bits);
         var sig = (signer.update(thing), signer.sign({
           key: privateKey,
-          padding: crypto19.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto19.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto20.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto20.constants.RSA_PSS_SALTLEN_DIGEST
         }, "base64"));
         return fromBase642(sig);
       };
@@ -49621,12 +49621,12 @@ var require_jwa = __commonJS({
         checkIsPublicKey(publicKey);
         thing = normalizeInput(thing);
         signature = toBase643(signature);
-        var verifier = crypto19.createVerify("RSA-SHA" + bits);
+        var verifier = crypto20.createVerify("RSA-SHA" + bits);
         verifier.update(thing);
         return verifier.verify({
           key: publicKey,
-          padding: crypto19.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto19.constants.RSA_PSS_SALTLEN_DIGEST
+          padding: crypto20.constants.RSA_PKCS1_PSS_PADDING,
+          saltLength: crypto20.constants.RSA_PSS_SALTLEN_DIGEST
         }, signature, "base64");
       };
     }
@@ -50032,6 +50032,33 @@ var require_constants = __commonJS({
     9007199254740991;
     var MAX_SAFE_COMPONENT_LENGTH = 16;
     var MAX_SAFE_BUILD_LENGTH = MAX_LENGTH - 6;
+    var WHITESPACE_CHARACTERS = [
+      "	",
+      "\n",
+      "\v",
+      "\f",
+      "\r",
+      " ",
+      "\xA0",
+      "\u1680",
+      "\u2000",
+      "\u2001",
+      "\u2002",
+      "\u2003",
+      "\u2004",
+      "\u2005",
+      "\u2006",
+      "\u2007",
+      "\u2008",
+      "\u2009",
+      "\u200A",
+      "\u2028",
+      "\u2029",
+      "\u202F",
+      "\u205F",
+      "\u3000",
+      "\uFEFF"
+    ];
     var RELEASE_TYPES = [
       "major",
       "premajor",
@@ -50046,6 +50073,7 @@ var require_constants = __commonJS({
       MAX_SAFE_COMPONENT_LENGTH,
       MAX_SAFE_BUILD_LENGTH,
       MAX_SAFE_INTEGER,
+      WHITESPACE_CHARACTERS,
       RELEASE_TYPES,
       SEMVER_SPEC_VERSION,
       FLAG_INCLUDE_PRERELEASE: 1,
@@ -50946,6 +50974,197 @@ var require_lrucache = __commonJS({
   }
 });
 
+// node_modules/jsonwebtoken/node_modules/semver/internal/trim-comparator-whitespace.js
+var require_trim_comparator_whitespace = __commonJS({
+  "node_modules/jsonwebtoken/node_modules/semver/internal/trim-comparator-whitespace.js"(exports, module) {
+    "use strict";
+    var {
+      MAX_LENGTH,
+      MAX_SAFE_BUILD_LENGTH,
+      WHITESPACE_CHARACTERS
+    } = require_constants();
+    var whitespace = new Uint8Array(65536);
+    for (const char3 of WHITESPACE_CHARACTERS) {
+      whitespace[char3.charCodeAt(0)] = 1;
+    }
+    var isWhitespace = (char3) => char3 !== void 0 && whitespace[char3.charCodeAt(0)] === 1;
+    var isVersionPrefix = (char3) => char3 === "v" || char3 === "=" || isWhitespace(char3);
+    var isDigit = (char3) => char3 !== void 0 && char3 >= "0" && char3 <= "9";
+    var isLetter = (char3) => char3 !== void 0 && (char3 >= "a" && char3 <= "z" || char3 >= "A" && char3 <= "Z");
+    var isIdentifierCharacter = (char3) => isDigit(char3) || isLetter(char3) || char3 === "-";
+    var isVersionStart = (char3) => isDigit(char3) || char3 === "x" || char3 === "X" || char3 === "*";
+    var findDigitsEndIndex = (range2, start, limit, digitRuns) => {
+      if (!isDigit(range2[start])) {
+        return start;
+      }
+      if (start >= digitRuns.start && start < digitRuns.end) {
+        return Math.min(start + limit, digitRuns.end);
+      }
+      if (start >= digitRuns.previousStart && start < digitRuns.previousEnd) {
+        return Math.min(start + limit, digitRuns.previousEnd);
+      }
+      let end = start + 1;
+      while (isDigit(range2[end])) {
+        end++;
+      }
+      digitRuns.previousStart = digitRuns.start;
+      digitRuns.previousEnd = digitRuns.end;
+      digitRuns.start = start;
+      digitRuns.end = end;
+      return Math.min(start + limit, end);
+    };
+    var findVersionNumberEndIndex = (range2, start, loose, digitRuns) => {
+      if (!loose && range2[start] === "0") {
+        return start + 1;
+      }
+      return findDigitsEndIndex(range2, start, loose ? MAX_LENGTH : MAX_LENGTH + 1, digitRuns);
+    };
+    var findPrereleaseIdentifierEndIndex = (range2, start, loose, digitRuns) => {
+      const digitsEnd = findDigitsEndIndex(range2, start, MAX_LENGTH, digitRuns);
+      if (isLetter(range2[digitsEnd]) || range2[digitsEnd] === "-") {
+        let end = digitsEnd + 1;
+        const limit = end + MAX_SAFE_BUILD_LENGTH;
+        while (end < limit && isIdentifierCharacter(range2[end])) {
+          end++;
+        }
+        return end;
+      }
+      return findVersionNumberEndIndex(range2, start, loose, digitRuns);
+    };
+    var findPrereleaseEndIndex = (range2, start, loose, digitRuns) => {
+      const hyphen = range2[start] === "-";
+      if (!loose && !hyphen) {
+        return start;
+      }
+      const identifierStart = start + (hyphen ? 1 : 0);
+      let end = findPrereleaseIdentifierEndIndex(range2, identifierStart, loose, digitRuns);
+      if (end === identifierStart) {
+        if (!loose || !hyphen) {
+          return start;
+        }
+        end = findPrereleaseIdentifierEndIndex(range2, start, loose, digitRuns);
+      }
+      while (range2[end] === ".") {
+        const next = findPrereleaseIdentifierEndIndex(range2, end + 1, loose, digitRuns);
+        if (next === end + 1) {
+          break;
+        }
+        end = next;
+      }
+      return end;
+    };
+    var findBuildIdentifierEndIndex = (range2, start) => {
+      let end = start;
+      while (end - start < MAX_SAFE_BUILD_LENGTH && isIdentifierCharacter(range2[end])) {
+        end++;
+      }
+      return end;
+    };
+    var findBuildEndIndex = (range2, start) => {
+      if (range2[start] !== "+") {
+        return start;
+      }
+      let end = findBuildIdentifierEndIndex(range2, start + 1);
+      if (end === start + 1) {
+        return start;
+      }
+      while (range2[end] === ".") {
+        const next = findBuildIdentifierEndIndex(range2, end + 1);
+        if (next === end + 1) {
+          break;
+        }
+        end = next;
+      }
+      return end;
+    };
+    var findLooseFullVersionEndIndex = (range2, start, digitRuns) => {
+      let end = start;
+      for (let component = 0; component < 3; component++) {
+        const next = findVersionNumberEndIndex(range2, end, true, digitRuns);
+        if (next === end) {
+          return start;
+        }
+        end = next;
+        if (component < 2) {
+          if (range2[end] !== ".") {
+            return start;
+          }
+          end++;
+        }
+      }
+      const prereleaseEnd = findPrereleaseEndIndex(range2, end, true, digitRuns);
+      return findBuildEndIndex(range2, prereleaseEnd);
+    };
+    var findPartialVersionComponentEndIndex = (range2, start, digitRuns) => {
+      if (isDigit(range2[start])) {
+        return findVersionNumberEndIndex(range2, start, false, digitRuns);
+      }
+      return isVersionStart(range2[start]) ? start + 1 : start;
+    };
+    var findPartialVersionEndIndex = (range2, start, digitRuns) => {
+      let end = findPartialVersionComponentEndIndex(range2, start, digitRuns);
+      for (let component = 0; component < 2; component++) {
+        if (range2[end] !== ".") {
+          return end;
+        }
+        const next = findPartialVersionComponentEndIndex(range2, end + 1, digitRuns);
+        if (next === end + 1) {
+          return end;
+        }
+        end = next;
+      }
+      const prereleaseEnd = findPrereleaseEndIndex(range2, end, false, digitRuns);
+      return findBuildEndIndex(range2, prereleaseEnd);
+    };
+    var findVersionEndIndex = (range2, start, digitRuns) => {
+      const fullVersionEnd = findLooseFullVersionEndIndex(range2, start, digitRuns);
+      return fullVersionEnd !== start ? fullVersionEnd : findPartialVersionEndIndex(range2, start, digitRuns);
+    };
+    var findRemovableWhitespaceIndex = (range2, matchStart) => {
+      let position = matchStart;
+      if (isWhitespace(range2[position])) {
+        position++;
+      }
+      if (range2[position] === "<" || range2[position] === ">") {
+        position++;
+      }
+      if (range2[position] === "=") {
+        position++;
+      }
+      return isWhitespace(range2[position]) ? position : -1;
+    };
+    var trimComparatorWhitespace = (range2) => {
+      let result = "";
+      let copyFrom = 0;
+      let cursor = 0;
+      const digitRuns = { start: -1, end: -1, previousStart: -1, previousEnd: -1 };
+      while (cursor < range2.length) {
+        const matchStart = cursor;
+        if (range2[cursor] === "<" || range2[cursor] === ">") {
+          cursor++;
+        } else if (!isVersionPrefix(range2[cursor]) && !isVersionStart(range2[cursor])) {
+          cursor++;
+          continue;
+        }
+        while (cursor < range2.length && isVersionPrefix(range2[cursor])) {
+          cursor++;
+        }
+        if (!isVersionStart(range2[cursor])) {
+          continue;
+        }
+        const whitespacePosition = findRemovableWhitespaceIndex(range2, matchStart);
+        if (whitespacePosition !== -1) {
+          result += range2.slice(copyFrom, whitespacePosition);
+          copyFrom = whitespacePosition + 1;
+        }
+        cursor = findVersionEndIndex(range2, cursor, digitRuns);
+      }
+      return result + range2.slice(copyFrom);
+    };
+    module.exports = trimComparatorWhitespace;
+  }
+});
+
 // node_modules/jsonwebtoken/node_modules/semver/classes/range.js
 var require_range2 = __commonJS({
   "node_modules/jsonwebtoken/node_modules/semver/classes/range.js"(exports, module) {
@@ -51027,7 +51246,7 @@ var require_range2 = __commonJS({
         const hr = loose ? re[t.HYPHENRANGELOOSE] : re[t.HYPHENRANGE];
         range2 = range2.replace(hr, hyphenReplace(this.options.includePrerelease));
         debug("hyphen replace", range2);
-        range2 = range2.replace(re[t.COMPARATORTRIM], comparatorTrimReplace);
+        range2 = trimComparatorWhitespace(range2);
         debug("comparator trim", range2);
         range2 = range2.replace(re[t.TILDETRIM], tildeTrimReplace);
         debug("tilde trim", range2);
@@ -51097,11 +51316,11 @@ var require_range2 = __commonJS({
     var Comparator = require_comparator();
     var debug = require_debug5();
     var SemVer = require_semver();
+    var trimComparatorWhitespace = require_trim_comparator_whitespace();
     var {
       safeRe: re,
       src,
       t,
-      comparatorTrimReplace,
       tildeTrimReplace,
       caretTrimReplace
     } = require_re();
@@ -54142,7 +54361,7 @@ var require_utils4 = __commonJS({
       postgresMd5PasswordHash,
       randomBytes: randomBytes2,
       deriveKey,
-      sha256: sha2563,
+      sha256: sha2564,
       hashByName,
       hmacSha256,
       md5
@@ -54167,7 +54386,7 @@ var require_utils4 = __commonJS({
       const outer = await md5(Buffer.concat([Buffer.from(inner), salt]));
       return "md5" + outer;
     }
-    async function sha2563(text3) {
+    async function sha2564(text3) {
       return await subtleCrypto.digest("SHA-256", text3);
     }
     async function hashByName(hashName, text3) {
@@ -54302,7 +54521,7 @@ var require_cert_signatures = __commonJS({
 var require_sasl = __commonJS({
   "node_modules/pg/lib/crypto/sasl.js"(exports, module) {
     "use strict";
-    var crypto19 = require_utils4();
+    var crypto20 = require_utils4();
     var { signatureAlgorithmHashFromCertificate } = require_cert_signatures();
     function saslprep(password) {
       const nonAsciiSpace = /[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]/g;
@@ -54320,7 +54539,7 @@ var require_sasl = __commonJS({
       if (mechanism === "SCRAM-SHA-256-PLUS" && typeof stream.getPeerCertificate !== "function") {
         throw new Error("SASL: Mechanism SCRAM-SHA-256-PLUS requires a certificate");
       }
-      const clientNonce = crypto19.randomBytes(18).toString("base64");
+      const clientNonce = crypto20.randomBytes(18).toString("base64");
       const gs2Header = mechanism === "SCRAM-SHA-256-PLUS" ? "p=tls-server-end-point" : stream ? "y" : "n";
       return {
         mechanism,
@@ -54362,20 +54581,20 @@ var require_sasl = __commonJS({
         const peerCert = stream.getPeerCertificate().raw;
         let hashName = signatureAlgorithmHashFromCertificate(peerCert);
         if (hashName === "MD5" || hashName === "SHA-1") hashName = "SHA-256";
-        const certHash = await crypto19.hashByName(hashName, peerCert);
+        const certHash = await crypto20.hashByName(hashName, peerCert);
         const bindingData = Buffer.concat([Buffer.from("p=tls-server-end-point,,"), Buffer.from(certHash)]);
         channelBinding = bindingData.toString("base64");
       }
       const clientFinalMessageWithoutProof = "c=" + channelBinding + ",r=" + sv.nonce;
       const authMessage = clientFirstMessageBare + "," + serverFirstMessage + "," + clientFinalMessageWithoutProof;
       const saltBytes = Buffer.from(sv.salt, "base64");
-      const saltedPassword = await crypto19.deriveKey(saslprep(password), saltBytes, sv.iteration);
-      const clientKey = await crypto19.hmacSha256(saltedPassword, "Client Key");
-      const storedKey = await crypto19.sha256(clientKey);
-      const clientSignature = await crypto19.hmacSha256(storedKey, authMessage);
+      const saltedPassword = await crypto20.deriveKey(saslprep(password), saltBytes, sv.iteration);
+      const clientKey = await crypto20.hmacSha256(saltedPassword, "Client Key");
+      const storedKey = await crypto20.sha256(clientKey);
+      const clientSignature = await crypto20.hmacSha256(storedKey, authMessage);
       const clientProof = xorBuffers(Buffer.from(clientKey), Buffer.from(clientSignature)).toString("base64");
-      const serverKey = await crypto19.hmacSha256(saltedPassword, "Server Key");
-      const serverSignatureBytes = await crypto19.hmacSha256(serverKey, authMessage);
+      const serverKey = await crypto20.hmacSha256(saltedPassword, "Server Key");
+      const serverSignatureBytes = await crypto20.hmacSha256(serverKey, authMessage);
       session.message = "SASLResponse";
       session.serverSignature = Buffer.from(serverSignatureBytes).toString("base64");
       session.response = clientFinalMessageWithoutProof + ",p=" + clientProof;
@@ -56614,7 +56833,7 @@ var require_client = __commonJS({
     var Query2 = require_query2();
     var defaults2 = require_defaults();
     var Connection2 = require_connection();
-    var crypto19 = require_utils4();
+    var crypto20 = require_utils4();
     var activeQueryDeprecationNotice = nodeUtils.deprecate(
       () => {
       },
@@ -56869,7 +57088,7 @@ var require_client = __commonJS({
       _handleAuthMD5Password(msg) {
         this._getPassword(async () => {
           try {
-            const hashedPassword = await crypto19.postgresMd5PasswordHash(this.user, this.password, msg.salt);
+            const hashedPassword = await crypto20.postgresMd5PasswordHash(this.user, this.password, msg.salt);
             this.connection.password(hashedPassword);
           } catch (e5) {
             this.emit("error", e5);
@@ -70738,6 +70957,7 @@ __export(dist_exports, {
   follows: () => follows,
   informalEventParticipants: () => informalEventParticipants,
   informalEvents: () => informalEvents,
+  launchCampaigns: () => launchCampaigns,
   manualPaymentSubmissions: () => manualPaymentSubmissions,
   matchTables: () => matchTables,
   matches: () => matches,
@@ -70768,6 +70988,7 @@ __export(dist_exports, {
   teamChallenges: () => teamChallenges,
   teamMembers: () => teamMembers,
   teams: () => teams,
+  themeEntitlements: () => themeEntitlements,
   ticketTypes: () => ticketTypes,
   tickets: () => tickets,
   tournamentMatches: () => tournamentMatches,
@@ -70779,9 +71000,12 @@ __export(dist_exports, {
   userRoleGrants: () => userRoleGrants,
   userSessions: () => userSessions,
   users: () => users,
-  venuePartners: () => venuePartners
+  venuePartners: () => venuePartners,
+  waitlistClaims: () => waitlistClaims,
+  waitlistEntries: () => waitlistEntries,
+  waitlistPositions: () => waitlistPositions
 });
-var users, phoneOtpChallenges, userDeviceBindings, userSessions, auditLogs, athleteProfiles, athleteClubs, athleteVerifications, athleteDocuments, athleteBiometrics, athleteBiometricHistory, athleteMeasurements, athleteSocialLinks, athleteProfileHistory, authTokens, auditEvents, venuePartners, rankingSnapshots, payments, manualPaymentSubmissions, eventRegistrations, processedStripeEvents, ticketTypes, tickets, organizations, events, announcements, matches, disputes, disputeEvidence, disputeComments, sanctions, blockedUsers, eloLedger, brackets, bracketSeeds, matchTables, tournamentMatches, tournamentTableQueue, officialWeighins, pendingActions, syncTombstones, scheduledJobs, informalEvents, informalEventParticipants, userDevices, userDeviceTokens, notifications, refereeCertifications, officialCertificates, talentNominations, teamMembers, teams, communityPosts, postComments, postLikes, championshipTitles, beltLineage, championshipChallenges, prestigeMetrics, conversations, conversationParticipants, messages, userCommunicationPreferences, follows, userRoleGrants, roleApplications, supportTickets, supportTicketMessages, sparringInvites, radarBeacons, teamChallenges, teamChallengeBouts;
+var users, phoneOtpChallenges, userDeviceBindings, userSessions, auditLogs, athleteProfiles, athleteClubs, athleteVerifications, athleteDocuments, athleteBiometrics, athleteBiometricHistory, athleteMeasurements, athleteSocialLinks, athleteProfileHistory, authTokens, auditEvents, venuePartners, rankingSnapshots, payments, manualPaymentSubmissions, eventRegistrations, processedStripeEvents, ticketTypes, tickets, organizations, events, announcements, matches, disputes, disputeEvidence, disputeComments, sanctions, blockedUsers, eloLedger, brackets, bracketSeeds, matchTables, tournamentMatches, tournamentTableQueue, officialWeighins, pendingActions, syncTombstones, scheduledJobs, informalEvents, informalEventParticipants, userDevices, userDeviceTokens, notifications, refereeCertifications, officialCertificates, talentNominations, teamMembers, teams, communityPosts, postComments, postLikes, championshipTitles, beltLineage, championshipChallenges, prestigeMetrics, conversations, conversationParticipants, messages, userCommunicationPreferences, follows, userRoleGrants, roleApplications, supportTickets, supportTicketMessages, sparringInvites, radarBeacons, teamChallenges, teamChallengeBouts, launchCampaigns, waitlistEntries, waitlistPositions, waitlistClaims, themeEntitlements;
 var init_dist2 = __esm({
   "packages/db-schema/dist/index.js"() {
     "use strict";
@@ -70900,6 +71124,8 @@ var init_dist2 = __esm({
       profilePhoto: text2("profile_photo"),
       leftArmElo: integer3("left_arm_elo").notNull().default(1e3),
       rightArmElo: integer3("right_arm_elo").notNull().default(1e3),
+      overallLeftArmElo: integer3("overall_left_arm_elo").notNull().default(1e3),
+      overallRightArmElo: integer3("overall_right_arm_elo").notNull().default(1e3),
       leftArmConfidence: real2("left_arm_confidence").notNull().default(1),
       rightArmConfidence: real2("right_arm_confidence").notNull().default(1),
       profileVisibility: varchar2("profile_visibility", { length: 20 }).notNull().default("PUBLIC"),
@@ -70919,6 +71145,8 @@ var init_dist2 = __esm({
       weightClassIdx: index("idx_athlete_profiles_weight_class").on(table.weightClass),
       rightEloIdx: index("idx_athlete_profiles_right_elo").on(table.rightArmElo),
       leftEloIdx: index("idx_athlete_profiles_left_elo").on(table.leftArmElo),
+      overallRightEloIdx: index("idx_athlete_profiles_overall_right_elo").on(table.overallRightArmElo),
+      overallLeftEloIdx: index("idx_athlete_profiles_overall_left_elo").on(table.overallLeftArmElo),
       searchableDeletedIdx: index("idx_athlete_profiles_searchable_deleted").on(table.isSearchable, table.isDeleted),
       profileQrCodeIdx: index("idx_athlete_profiles_profile_qr_code").on(table.profileQrCode)
     }));
@@ -71278,10 +71506,19 @@ var init_dist2 = __esm({
       challengerId: uuid5("challenger_id").references(() => athleteProfiles.id).notNull(),
       opponentId: uuid5("opponent_id").references(() => athleteProfiles.id).notNull(),
       arm: varchar2("arm", { length: 5 }).notNull(),
-      refereeId: uuid5("referee_id").references(() => users.id).notNull(),
+      refereeId: uuid5("referee_id").references(() => users.id),
       winnerId: uuid5("winner_id").references(() => athleteProfiles.id).notNull(),
       scoreLine: varchar2("score_line", { length: 10 }).notNull(),
       status: varchar2("status", { length: 50 }).notNull().default("DRAFT"),
+      verificationTier: varchar2("verification_tier", { length: 32 }).notNull().default("OFFICIAL_SANCTIONED"),
+      initiatedByUserId: uuid5("initiated_by_user_id").references(() => users.id),
+      awaitingActionByUserId: uuid5("awaiting_action_by_user_id").references(() => users.id),
+      lastProposalByUserId: uuid5("last_proposal_by_user_id").references(() => users.id),
+      lastProposalNote: text2("last_proposal_note"),
+      formatRounds: integer3("format_rounds"),
+      counterRound: integer3("counter_round").notNull().default(0),
+      expiresAt: timestamp2("expires_at"),
+      peerConfirmedAt: timestamp2("peer_confirmed_at"),
       evidenceUrl: varchar2("evidence_url", { length: 1024 }),
       idempotencyKey: varchar2("idempotency_key", { length: 255 }).unique(),
       province: varchar2("province", { length: 100 }),
@@ -71313,6 +71550,8 @@ var init_dist2 = __esm({
         opponentIdIdx: index("idx_matches_opponent_id").on(table.opponentId),
         refereeIdIdx: index("idx_matches_referee_id").on(table.refereeId),
         statusIdx: index("idx_matches_status").on(table.status),
+        verificationTierIdx: index("idx_matches_verification_tier").on(table.verificationTier),
+        awaitingActionIdx: index("idx_matches_awaiting_action_by_user_id").on(table.awaitingActionByUserId),
         createdAtIdx: index("idx_matches_created_at").on(table.createdAt),
         pairFingerprintIdx: index("idx_matches_pair_fingerprint_created_at").on(table.pairFingerprint, table.createdAt),
         matchContextIdx: index("idx_matches_match_context").on(table.matchContext),
@@ -71959,6 +72198,82 @@ var init_dist2 = __esm({
         challengeBoutOrderIdx: index("idx_team_challenge_bouts_challenge").on(table.challengeId, table.boutOrder)
       };
     });
+    launchCampaigns = pgTable2("launch_campaigns", {
+      id: uuid5("id").primaryKey().defaultRandom(),
+      slug: varchar2("slug", { length: 64 }).notNull().unique(),
+      launchAtUtc: timestamp2("launch_at_utc", { withTimezone: true }),
+      founderCap: integer3("founder_cap").notNull().default(50),
+      launchWindowDays: integer3("launch_window_days").notNull().default(30),
+      enabled: boolean5("enabled").notNull().default(false),
+      nextPosition: integer3("next_position").notNull().default(1),
+      createdAt: timestamp2("created_at").notNull().defaultNow(),
+      updatedAt: timestamp2("updated_at").notNull().defaultNow()
+    });
+    waitlistEntries = pgTable2("waitlist_entries", {
+      id: uuid5("id").primaryKey().defaultRandom(),
+      campaignId: uuid5("campaign_id").references(() => launchCampaigns.id).notNull(),
+      email: varchar2("email", { length: 320 }).notNull().unique(),
+      displayName: varchar2("display_name", { length: 120 }),
+      roleInterest: varchar2("role_interest", { length: 50 }),
+      status: varchar2("status", { length: 32 }).notNull().default("pending_verification"),
+      verificationTokenHash: varchar2("verification_token_hash", { length: 64 }),
+      verificationSentAt: timestamp2("verification_sent_at"),
+      verificationExpiresAt: timestamp2("verification_expires_at"),
+      verifiedAt: timestamp2("verified_at"),
+      claimTokenHash: varchar2("claim_token_hash", { length: 64 }),
+      claimTokenSentAt: timestamp2("claim_token_sent_at"),
+      claimTokenExpiresAt: timestamp2("claim_token_expires_at"),
+      consentMarketing: boolean5("consent_marketing").notNull().default(false),
+      publicDisplayOptIn: boolean5("public_display_opt_in").notNull().default(false),
+      rejectedReason: text2("rejected_reason"),
+      createdAt: timestamp2("created_at").notNull().defaultNow(),
+      updatedAt: timestamp2("updated_at").notNull().defaultNow()
+    }, (table) => ({
+      campaignIdx: index("idx_waitlist_entries_campaign_id").on(table.campaignId),
+      statusIdx: index("idx_waitlist_entries_status").on(table.status),
+      createdAtIdx: index("idx_waitlist_entries_created_at").on(table.createdAt),
+      verificationTokenHashIdx: uniqueIndex("idx_waitlist_entries_verification_token_hash").on(table.verificationTokenHash).where(sql2`${table.verificationTokenHash} IS NOT NULL`),
+      claimTokenHashIdx: uniqueIndex("idx_waitlist_entries_claim_token_hash").on(table.claimTokenHash).where(sql2`${table.claimTokenHash} IS NOT NULL`)
+    }));
+    waitlistPositions = pgTable2("waitlist_positions", {
+      id: uuid5("id").primaryKey().defaultRandom(),
+      entryId: uuid5("entry_id").references(() => waitlistEntries.id, { onDelete: "cascade" }).notNull().unique(),
+      campaignId: uuid5("campaign_id").references(() => launchCampaigns.id).notNull(),
+      position: integer3("position").notNull(),
+      founder: boolean5("founder").notNull().default(false),
+      founderNumber: integer3("founder_number"),
+      assignedAt: timestamp2("assigned_at").notNull().defaultNow()
+    }, (table) => ({
+      campaignPositionUniqueIdx: uniqueIndex("idx_waitlist_positions_campaign_position").on(table.campaignId, table.position),
+      campaignFounderNumberUniqueIdx: uniqueIndex("idx_waitlist_positions_campaign_founder_number").on(table.campaignId, table.founderNumber).where(sql2`${table.founderNumber} IS NOT NULL`),
+      founderIdx: index("idx_waitlist_positions_founder").on(table.founder)
+    }));
+    waitlistClaims = pgTable2("waitlist_claims", {
+      id: uuid5("id").primaryKey().defaultRandom(),
+      entryId: uuid5("entry_id").references(() => waitlistEntries.id, { onDelete: "cascade" }).notNull().unique(),
+      userId: uuid5("user_id").references(() => users.id).notNull().unique(),
+      claimTokenHash: varchar2("claim_token_hash", { length: 64 }),
+      claimedAt: timestamp2("claimed_at").notNull().defaultNow()
+    }, (table) => ({
+      claimTokenHashUniqueIdx: uniqueIndex("idx_waitlist_claims_claim_token_hash").on(table.claimTokenHash).where(sql2`${table.claimTokenHash} IS NOT NULL`)
+    }));
+    themeEntitlements = pgTable2("theme_entitlements", {
+      id: uuid5("id").primaryKey().defaultRandom(),
+      userId: uuid5("user_id").references(() => users.id).notNull(),
+      themeId: varchar2("theme_id", { length: 50 }).notNull(),
+      source: varchar2("source", { length: 32 }).notNull(),
+      founderNumber: integer3("founder_number"),
+      waitlistEntryId: uuid5("waitlist_entry_id").references(() => waitlistEntries.id, { onDelete: "set null" }),
+      grantedByUserId: uuid5("granted_by_user_id").references(() => users.id),
+      reason: text2("reason"),
+      revokedAt: timestamp2("revoked_at"),
+      grantedAt: timestamp2("granted_at").notNull().defaultNow(),
+      updatedAt: timestamp2("updated_at").notNull().defaultNow()
+    }, (table) => ({
+      userThemeUniqueIdx: uniqueIndex("idx_theme_entitlements_user_theme").on(table.userId, table.themeId),
+      founderNumberUniqueIdx: uniqueIndex("idx_theme_entitlements_founder_number").on(table.founderNumber).where(sql2`${table.founderNumber} IS NOT NULL`),
+      sourceIdx: index("idx_theme_entitlements_source").on(table.source)
+    }));
   }
 });
 
@@ -71968,7 +72283,7 @@ var require_main = __commonJS({
     var fs3 = __require("fs");
     var path3 = __require("path");
     var os2 = __require("os");
-    var crypto19 = __require("crypto");
+    var crypto20 = __require("crypto");
     var TIPS = [
       "\u25C8 encrypted .env [www.dotenvx.com]",
       "\u25C8 secrets for agents [www.dotenvx.com]",
@@ -72212,7 +72527,7 @@ var require_main = __commonJS({
       const authTag = ciphertext.subarray(-16);
       ciphertext = ciphertext.subarray(12, -16);
       try {
-        const aesgcm = crypto19.createDecipheriv("aes-256-gcm", key, nonce);
+        const aesgcm = crypto20.createDecipheriv("aes-256-gcm", key, nonce);
         aesgcm.setAuthTag(authTag);
         return `${aesgcm.update(ciphertext)}${aesgcm.final()}`;
       } catch (error63) {
@@ -72844,7 +73159,7 @@ var require_speakeasy = __commonJS({
   "node_modules/speakeasy/index.js"(exports) {
     "use strict";
     var base32 = require_base322();
-    var crypto19 = __require("crypto");
+    var crypto20 = __require("crypto");
     var url2 = __require("url");
     var util = __require("util");
     exports.digest = function digest4(options) {
@@ -72866,7 +73181,7 @@ var require_speakeasy = __commonJS({
         buf[7 - i5] = tmp & 255;
         tmp = tmp >> 8;
       }
-      var hmac = crypto19.createHmac(algorithm, secret);
+      var hmac = crypto20.createHmac(algorithm, secret);
       hmac.update(buf);
       return hmac.digest();
     };
@@ -72970,7 +73285,7 @@ var require_speakeasy = __commonJS({
       return exports.generateSecret(options);
     }, "Speakeasy - Deprecation Notice - `generate_key()` is depreciated, please use `generateSecret()` instead.");
     exports.generateSecretASCII = function generateSecretASCII(length, symbols) {
-      var bytes = crypto19.randomBytes(length || 32);
+      var bytes = crypto20.randomBytes(length || 32);
       var set2 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXTZabcdefghiklmnopqrstuvwxyz";
       if (symbols) {
         set2 += "!@#$%^&*()<>?/[]{},.:;";
@@ -86270,9 +86585,9 @@ var init_Sha256WebCrypto = __esm({
           const hash2 = await subtle.digest("SHA-256", data);
           return new Uint8Array(hash2);
         }
-        const sha2563 = new Sha256Js(this.secret);
-        sha2563.update(data);
-        return sha2563.digest();
+        const sha2564 = new Sha256Js(this.secret);
+        sha2564.update(data);
+        return sha2564.digest();
       }
       reset() {
         this.pending = [];
@@ -95326,9 +95641,9 @@ var require_dist_cjs2 = __commonJS({
       sha256;
       uriEscapePath;
       applyChecksum;
-      constructor({ applyChecksum, credentials, region, service, sha256: sha2563, uriEscapePath = true }) {
+      constructor({ applyChecksum, credentials, region, service, sha256: sha2564, uriEscapePath = true }) {
         this.service = service;
-        this.sha256 = sha2563;
+        this.sha256 = sha2564;
         this.uriEscapePath = uriEscapePath;
         this.applyChecksum = typeof applyChecksum === "boolean" ? applyChecksum : true;
         this.regionProvider = normalizeProvider3(region);
@@ -95502,13 +95817,13 @@ ${toHex2(hashedRequest)}`;
     };
     var SignatureV42 = class extends SignatureV4Base {
       headerFormatter = new HeaderFormatter();
-      constructor({ applyChecksum, credentials, region, service, sha256: sha2563, uriEscapePath = true }) {
+      constructor({ applyChecksum, credentials, region, service, sha256: sha2564, uriEscapePath = true }) {
         super({
           applyChecksum,
           credentials,
           region,
           service,
-          sha256: sha2563,
+          sha256: sha2564,
           uriEscapePath
         });
       }
@@ -98696,7 +99011,7 @@ var init_resolveAwsSdkSigV4Config = __esm({
         configurable: true
       });
       config2.credentials = inputCredentials;
-      const { signingEscapePath = true, systemClockOffset = config2.systemClockOffset || 0, sha256: sha2563 } = config2;
+      const { signingEscapePath = true, systemClockOffset = config2.systemClockOffset || 0, sha256: sha2564 } = config2;
       let signer;
       if (config2.signer) {
         signer = normalizeProvider2(config2.signer);
@@ -98716,7 +99031,7 @@ var init_resolveAwsSdkSigV4Config = __esm({
             credentials: config2.credentials,
             region: config2.signingRegion,
             service: config2.signingName,
-            sha256: sha2563,
+            sha256: sha2564,
             uriEscapePath: signingEscapePath
           };
           const SignerCtor = config2.signerConstructor || import_signature_v4.SignatureV4;
@@ -98739,7 +99054,7 @@ var init_resolveAwsSdkSigV4Config = __esm({
             credentials: config2.credentials,
             region: config2.signingRegion,
             service: config2.signingName,
-            sha256: sha2563,
+            sha256: sha2564,
             uriEscapePath: signingEscapePath
           };
           const SignerCtor = config2.signerConstructor || import_signature_v4.SignatureV4;
@@ -116424,7 +116739,7 @@ var require_dist_cjs18 = __commonJS({
     var SIGNATURE_QUERY_PARAM = "X-Amz-Signature";
     var ALGORITHM_IDENTIFIER = "AWS4-HMAC-SHA256";
     var createPresignedPost2 = async (client, { Bucket, Key, Conditions = [], Fields: Fields2 = {}, Expires = 3600 }) => {
-      const { systemClockOffset, base64Encoder, utf8Decoder, sha256: sha2563 } = client.config;
+      const { systemClockOffset, base64Encoder, utf8Decoder, sha256: sha2564 } = client.config;
       const now = new Date(Date.now() + systemClockOffset);
       const signingDate = iso8601(now).replace(/[\-:]/g, "");
       const shortDate = signingDate.slice(0, 8);
@@ -116459,8 +116774,8 @@ var require_dist_cjs18 = __commonJS({
         expiration: iso8601(expiration),
         conditions
       })));
-      const signingKey = await getSigningKey(sha2563, clientCredentials, shortDate, clientRegion, "s3");
-      const signature = await hmac(sha2563, signingKey, encodedPolicy);
+      const signingKey = await getSigningKey(sha2564, clientCredentials, shortDate, clientRegion, "s3");
+      const signature = await hmac(sha2564, signingKey, encodedPolicy);
       const endpoint = toEndpointV13(await getEndpointFromInstructions2({ Bucket, Key }, PutObjectCommand3, {
         ...client.config
       }, {
@@ -127113,36 +127428,36 @@ var require_pbkdf2 = __commonJS({
     require_md();
     require_util();
     var pkcs5 = forge.pkcs5 = forge.pkcs5 || {};
-    var crypto19;
+    var crypto20;
     if (forge.util.isNodejs && !forge.options.usePureJavaScript) {
-      crypto19 = __require("crypto");
+      crypto20 = __require("crypto");
     }
     module.exports = forge.pbkdf2 = pkcs5.pbkdf2 = function(p3, s2, c5, dkLen, md, callback) {
       if (typeof md === "function") {
         callback = md;
         md = null;
       }
-      if (forge.util.isNodejs && !forge.options.usePureJavaScript && crypto19.pbkdf2 && (md === null || typeof md !== "object") && (crypto19.pbkdf2Sync.length > 4 || (!md || md === "sha1"))) {
+      if (forge.util.isNodejs && !forge.options.usePureJavaScript && crypto20.pbkdf2 && (md === null || typeof md !== "object") && (crypto20.pbkdf2Sync.length > 4 || (!md || md === "sha1"))) {
         if (typeof md !== "string") {
           md = "sha1";
         }
         p3 = Buffer.from(p3, "binary");
         s2 = Buffer.from(s2, "binary");
         if (!callback) {
-          if (crypto19.pbkdf2Sync.length === 4) {
-            return crypto19.pbkdf2Sync(p3, s2, c5, dkLen).toString("binary");
+          if (crypto20.pbkdf2Sync.length === 4) {
+            return crypto20.pbkdf2Sync(p3, s2, c5, dkLen).toString("binary");
           }
-          return crypto19.pbkdf2Sync(p3, s2, c5, dkLen, md).toString("binary");
+          return crypto20.pbkdf2Sync(p3, s2, c5, dkLen, md).toString("binary");
         }
-        if (crypto19.pbkdf2Sync.length === 4) {
-          return crypto19.pbkdf2(p3, s2, c5, dkLen, function(err2, key) {
+        if (crypto20.pbkdf2Sync.length === 4) {
+          return crypto20.pbkdf2(p3, s2, c5, dkLen, function(err2, key) {
             if (err2) {
               return callback(err2);
             }
             callback(null, key.toString("binary"));
           });
         }
-        return crypto19.pbkdf2(p3, s2, c5, dkLen, md, function(err2, key) {
+        return crypto20.pbkdf2(p3, s2, c5, dkLen, md, function(err2, key) {
           if (err2) {
             return callback(err2);
           }
@@ -127226,9 +127541,9 @@ var require_sha256 = __commonJS({
     var forge = require_forge();
     require_md();
     require_util();
-    var sha2563 = module.exports = forge.sha256 = forge.sha256 || {};
-    forge.md.sha256 = forge.md.algorithms.sha256 = sha2563;
-    sha2563.create = function() {
+    var sha2564 = module.exports = forge.sha256 = forge.sha256 || {};
+    forge.md.sha256 = forge.md.algorithms.sha256 = sha2564;
+    sha2564.create = function() {
       if (!_initialized) {
         _init();
       }
@@ -145603,6 +145918,7 @@ function parseLeaderboardCursor(cursor) {
 function filterAndPaginateLeaderboard(records, options) {
   const {
     arm,
+    rankingScope = "official",
     division,
     weightClass,
     country,
@@ -145643,10 +145959,15 @@ function filterAndPaginateLeaderboard(records, options) {
     }
     return true;
   }).map((rec) => {
-    const eloRating = arm === "LEFT" ? rec.leftArmElo : rec.rightArmElo;
+    const officialEloRating = arm === "LEFT" ? rec.leftArmElo : rec.rightArmElo;
+    const rawOverall = arm === "LEFT" ? rec.overallLeftArmElo : rec.overallRightArmElo;
+    const overallEloRating = typeof rawOverall === "number" && Number.isFinite(rawOverall) && !(rawOverall === 1e3 && officialEloRating !== 1e3) ? rawOverall : officialEloRating;
+    const eloRating = rankingScope === "all" ? overallEloRating : officialEloRating;
     return {
       ...rec,
       eloRating,
+      officialEloRating,
+      overallEloRating,
       resolvedCountry: resolveAthleteCountry(rec),
       resolvedDivision: deriveAthleteDivision(rec, now),
       resolvedWeightClass: resolveAthleteWeightClass(rec, wcFilterActive ? weightClass : void 0)
@@ -145765,6 +146086,7 @@ var init_rankings = __esm({
       static async getLeaderboard(filter) {
         const {
           arm,
+          rankingScope: rawScope = "official",
           division,
           weightClass,
           country,
@@ -145774,19 +146096,20 @@ var init_rankings = __esm({
           limit = 20,
           cursor
         } = filter;
+        const rankingScope = String(rawScope).toLowerCase() === "all" ? "all" : "official";
         const normalizedDivision = division ? division.toUpperCase() : void 0;
         const parsedCursor = cursor ? parseLeaderboardCursor(cursor) : null;
         if (cursor && !parsedCursor) {
           throw new BadRequestError("Invalid pagination cursor format. Expected '<elo>_<athleteId>'.");
         }
-        const cacheKey = `leaderboard:${arm}:${normalizedDivision || "ALL"}:${weightClass || "ALL"}:${country || "ALL"}:${province || "ALL"}:${clubId || "ALL"}:${search || "ALL"}:${limit}:${cursor || "NONE"}`;
+        const cacheKey = `leaderboard:${rankingScope}:${arm}:${normalizedDivision || "ALL"}:${weightClass || "ALL"}:${country || "ALL"}:${province || "ALL"}:${clubId || "ALL"}:${search || "ALL"}:${limit}:${cursor || "NONE"}`;
         const cached2 = leaderboardCache.get(cacheKey);
         if (cached2 && Date.now() < cached2.expiresAt) {
           logger.debug({ cacheKey }, "Leaderboard cache hit");
           return JSON.parse(cached2.value);
         }
         const conditions = [];
-        const eloField = arm === "LEFT" ? athleteProfiles.leftArmElo : athleteProfiles.rightArmElo;
+        const eloField = rankingScope === "all" ? arm === "LEFT" ? athleteProfiles.overallLeftArmElo : athleteProfiles.overallRightArmElo : arm === "LEFT" ? athleteProfiles.leftArmElo : athleteProfiles.rightArmElo;
         conditions.push(eq(athleteProfiles.isDeleted, false));
         if (province) {
           conditions.push(eq(athleteProfiles.province, province));
@@ -145802,6 +146125,8 @@ var init_rankings = __esm({
           displayName: athleteProfiles.displayName,
           leftArmElo: athleteProfiles.leftArmElo,
           rightArmElo: athleteProfiles.rightArmElo,
+          overallLeftArmElo: athleteProfiles.overallLeftArmElo,
+          overallRightArmElo: athleteProfiles.overallRightArmElo,
           clubId: athleteProfiles.clubId,
           province: athleteProfiles.province,
           weightClass: athleteProfiles.weightClass,
@@ -145814,6 +146139,7 @@ var init_rankings = __esm({
         }).from(athleteProfiles).where(and(...conditions)).orderBy(desc(eloField), asc(athleteProfiles.id));
         const paginated = filterAndPaginateLeaderboard(records, {
           arm,
+          rankingScope,
           division: normalizedDivision,
           weightClass,
           country,
@@ -145828,8 +146154,13 @@ var init_rankings = __esm({
           athleteId: rec.id,
           displayName: rec.displayName,
           eloRating: rec.eloRating,
+          officialEloRating: rec.officialEloRating,
+          overallEloRating: rec.overallEloRating,
           leftArmElo: rec.leftArmElo,
           rightArmElo: rec.rightArmElo,
+          overallLeftArmElo: typeof rec.overallLeftArmElo === "number" && !(rec.overallLeftArmElo === 1e3 && rec.leftArmElo !== 1e3) ? rec.overallLeftArmElo : rec.leftArmElo,
+          overallRightArmElo: typeof rec.overallRightArmElo === "number" && !(rec.overallRightArmElo === 1e3 && rec.rightArmElo !== 1e3) ? rec.overallRightArmElo : rec.rightArmElo,
+          rankingScope,
           ...rec.profilePhoto ? { profilePhoto: rec.profilePhoto, avatarUrl: rec.profilePhoto } : {},
           ...typeof rec.weight === "number" ? { weight: rec.weight } : {},
           clubId: rec.clubId ?? null,
@@ -145839,6 +146170,7 @@ var init_rankings = __esm({
           weightClass: rec.resolvedWeightClass
         }));
         const result = {
+          rankingScope,
           items,
           nextCursor: paginated.nextCursor,
           totalCount: paginated.totalCount
@@ -165874,7 +166206,9 @@ function buildNormalizedStep1Config(existing, incoming) {
     "assignedRefereeIds",
     "assignedReferees",
     "appliedAthletes",
-    "isReleased"
+    "isReleased",
+    "idempotencyKey",
+    "clientDraftId"
   ];
   if (incoming) {
     for (const k5 of topKeys) {
@@ -166379,7 +166713,13 @@ var init_tournament = __esm({
             orgMap.set(o3.id, { name: o3.name, slug: o3.slug });
           }
         }
+        const seenEventIds = /* @__PURE__ */ new Set();
+        const dedupedEventsList = [];
         for (const event of eventsList) {
+          if (event?.id) {
+            if (seenEventIds.has(event.id)) continue;
+            seenEventIds.add(event.id);
+          }
           if (event.paymentQrImageUrl && !event.paymentQrImageUrl.startsWith("http")) {
             try {
               event.paymentQrImageUrl = await StorageService.generatePresignedDownloadUrl(
@@ -166395,8 +166735,9 @@ var init_tournament = __esm({
           event.organizationName = hostOrg?.name ?? step1OrgName;
           event.organizationSlug = hostOrg?.slug ?? null;
           await this.enrichEventPayload(event, viewerUserId);
+          dedupedEventsList.push(event);
         }
-        return eventsList;
+        return dedupedEventsList;
       }
       static async getEvent(id, viewerUserId) {
         logger.info({ id }, "Getting tournament event by ID");
@@ -166567,6 +166908,82 @@ var init_tournament = __esm({
         const resolvedEntryFeePkr = typeof data.entryFeePkr === "number" && Number.isFinite(data.entryFeePkr) ? Math.max(0, Math.round(data.entryFeePkr)) : null;
         const resolvedFeeCents = data.registrationFeeCents !== void 0 ? data.registrationFeeCents : resolvedEntryFeePkr !== null ? resolvedEntryFeePkr * 100 : null;
         const resolvedPaymentMethod = data.paymentMethod || (data.pkrPaymentConfig || resolvedEntryFeePkr !== null && resolvedEntryFeePkr > 0 ? "PKR_MANUAL" : "STRIPE");
+        const incomingIdempotencyKey = (typeof data.idempotencyKey === "string" ? data.idempotencyKey.trim() : "") || (typeof data.step1Config?.idempotencyKey === "string" ? data.step1Config.idempotencyKey.trim() : "");
+        const incomingClientDraftId = typeof data.step1Config?.clientDraftId === "string" ? data.step1Config.clientDraftId.trim() : "";
+        const normalizedName = data.name.trim().toLowerCase();
+        const normalizedCity = data.city.trim().toLowerCase();
+        const normalizedVenue = data.venue.trim().toLowerCase();
+        const startMs = data.startDate.getTime();
+        const existingCandidates = await db.select().from(events).where(
+          and(
+            not(eq(events.status, "CANCELLED")),
+            finalOrganizationId ? eq(events.organizationId, finalOrganizationId) : finalOrganizerId ? eq(events.organizerId, finalOrganizerId) : eq(events.name, data.name)
+          )
+        );
+        const existingMatch = existingCandidates.find((cand) => {
+          const candStep1 = cand.step1Config && typeof cand.step1Config === "object" ? cand.step1Config : eventStep1ConfigMap.get(cand.id) ?? {};
+          const candIdemKey = typeof candStep1.idempotencyKey === "string" ? candStep1.idempotencyKey.trim() : "";
+          const candClientDraftId = typeof candStep1.clientDraftId === "string" ? candStep1.clientDraftId.trim() : "";
+          if (incomingIdempotencyKey && candIdemKey === incomingIdempotencyKey) {
+            return true;
+          }
+          if (incomingClientDraftId && candClientDraftId === incomingClientDraftId) {
+            return true;
+          }
+          const sameOwner = finalOrganizationId ? cand.organizationId === finalOrganizationId : finalOrganizerId ? cand.organizerId === finalOrganizerId : false;
+          if (!sameOwner) return false;
+          const candName = (cand.name ?? "").trim().toLowerCase();
+          const candCity = (cand.city ?? "").trim().toLowerCase();
+          const candVenue = (cand.venue ?? "").trim().toLowerCase();
+          const candStartMs = cand.startDate ? new Date(cand.startDate).getTime() : NaN;
+          return candName === normalizedName && candCity === normalizedCity && candVenue === normalizedVenue && Math.abs(candStartMs - startMs) <= 1e3;
+        });
+        if (existingMatch) {
+          logger.info(
+            { existingId: existingMatch.id, name: data.name, incomingIdempotencyKey, incomingClientDraftId },
+            "Deduplicated tournament createEvent request \u2014 updating existing event row"
+          );
+          const updatedStep1 = {
+            ...mergedStep1 ?? {},
+            ...incomingIdempotencyKey ? { idempotencyKey: incomingIdempotencyKey } : {},
+            ...incomingClientDraftId ? { clientDraftId: incomingClientDraftId } : {}
+          };
+          const [updatedEvent] = await db.update(events).set({
+            name: data.name,
+            startDate: data.startDate,
+            endDate: data.endDate,
+            registrationStart: data.registrationStart,
+            registrationEnd: data.registrationEnd,
+            province: data.province,
+            city: data.city,
+            venue: data.venue,
+            capacity: data.capacity,
+            registrationFeeCents: resolvedFeeCents,
+            entryFeePkr: resolvedEntryFeePkr,
+            status: existingMatch.status === "DRAFT" && data.status ? data.status : existingMatch.status,
+            paymentMethod: resolvedPaymentMethod,
+            pkrPaymentConfig: data.pkrPaymentConfig ?? existingMatch.pkrPaymentConfig ?? null,
+            paymentQrImageUrl: data.paymentQrImageUrl ?? existingMatch.paymentQrImageUrl ?? null,
+            step1Config: Object.keys(updatedStep1).length > 0 ? updatedStep1 : existingMatch.step1Config ?? null,
+            scheduleMilestones: normalizedMilestones ?? existingMatch.scheduleMilestones ?? null,
+            latitude: data.latitude ?? existingMatch.latitude ?? null,
+            longitude: data.longitude ?? existingMatch.longitude ?? null,
+            updatedAt: /* @__PURE__ */ new Date()
+          }).where(eq(events.id, existingMatch.id)).returning();
+          const resolvedEvent = updatedEvent ?? existingMatch;
+          if (Object.keys(updatedStep1).length > 0 && resolvedEvent?.id) {
+            eventStep1ConfigMap.set(resolvedEvent.id, updatedStep1);
+          }
+          if (resolvedEvent?.id) {
+            await this.enrichEventPayload(resolvedEvent, actorId);
+          }
+          return resolvedEvent;
+        }
+        const enrichedStep1WithKeys = mergedStep1 || incomingIdempotencyKey || incomingClientDraftId ? {
+          ...mergedStep1 ?? {},
+          ...incomingIdempotencyKey ? { idempotencyKey: incomingIdempotencyKey } : {},
+          ...incomingClientDraftId ? { clientDraftId: incomingClientDraftId } : {}
+        } : null;
         const [newEvent] = await db.insert(events).values({
           name: data.name,
           startDate: data.startDate,
@@ -166585,13 +167002,13 @@ var init_tournament = __esm({
           paymentMethod: resolvedPaymentMethod,
           pkrPaymentConfig: data.pkrPaymentConfig ?? null,
           paymentQrImageUrl: data.paymentQrImageUrl || null,
-          step1Config: mergedStep1 ?? null,
+          step1Config: enrichedStep1WithKeys,
           scheduleMilestones: normalizedMilestones ?? null,
           latitude: data.latitude ?? null,
           longitude: data.longitude ?? null
         }).returning();
-        if (mergedStep1 && newEvent?.id) {
-          eventStep1ConfigMap.set(newEvent.id, mergedStep1);
+        if (enrichedStep1WithKeys && newEvent?.id) {
+          eventStep1ConfigMap.set(newEvent.id, enrichedStep1WithKeys);
         }
         if (newEvent?.id) {
           await this.enrichEventPayload(newEvent, actorId);
@@ -171804,7 +172221,9 @@ var init_match = __esm({
           });
         }
         const allMatches = await db.select().from(matches);
-        const activeMatches = allMatches.filter((m3) => isActiveMatchStatus(m3.status));
+        const activeMatches = allMatches.filter(
+          (m3) => isActiveMatchStatus(m3.status) && String(m3.verificationTier || "OFFICIAL_SANCTIONED").toUpperCase() !== "PEER_UNVERIFIED"
+        );
         const nowMs = Date.now();
         const armLabel = armUpper === "LEFT" ? "Left Arm" : "Right Arm";
         const otherArmLabel = armUpper === "LEFT" ? "Right Arm" : "Left Arm";
@@ -172043,12 +172462,16 @@ var init_match = __esm({
             const deltaO = Math.round(kO * (actualO - expectedO));
             const newRatingC = Math.max(1e3, ratingC + deltaC);
             const newRatingO = Math.max(1e3, ratingO + deltaO);
+            const effOverallC = typeof (armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo) === "number" && !((armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo) === 1e3 && ratingC !== 1e3) ? armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo : ratingC;
+            const effOverallO = typeof (armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo) === "number" && !((armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo) === 1e3 && ratingO !== 1e3) ? armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo : ratingO;
+            const newOverallC = Math.max(1e3, effOverallC + deltaC);
+            const newOverallO = Math.max(1e3, effOverallO + deltaO);
             if (armUpper === "LEFT") {
-              await tx.update(athleteProfiles).set({ leftArmElo: newRatingC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
-              await tx.update(athleteProfiles).set({ leftArmElo: newRatingO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
+              await tx.update(athleteProfiles).set({ leftArmElo: newRatingC, overallLeftArmElo: newOverallC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
+              await tx.update(athleteProfiles).set({ leftArmElo: newRatingO, overallLeftArmElo: newOverallO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
             } else {
-              await tx.update(athleteProfiles).set({ rightArmElo: newRatingC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
-              await tx.update(athleteProfiles).set({ rightArmElo: newRatingO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
+              await tx.update(athleteProfiles).set({ rightArmElo: newRatingC, overallRightArmElo: newOverallC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
+              await tx.update(athleteProfiles).set({ rightArmElo: newRatingO, overallRightArmElo: newOverallO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
             }
             const [verifiedMatch] = await tx.insert(matches).values({
               challengerId: input2.challengerId,
@@ -172315,12 +172738,20 @@ var init_match = __esm({
           const deltaO = Math.round(kO * (actualO - expectedO));
           const newRatingC = Math.max(1e3, ratingC + deltaC);
           const newRatingO = Math.max(1e3, ratingO + deltaO);
+          const netDeltaC = newRatingC - currentChallengerElo;
+          const netDeltaO = newRatingO - currentOpponentElo;
+          const rawOvC = armUpper === "LEFT" ? lockedChallenger.overallLeftArmElo : lockedChallenger.overallRightArmElo;
+          const rawOvO = armUpper === "LEFT" ? lockedOpponent.overallLeftArmElo : lockedOpponent.overallRightArmElo;
+          const curOvC = typeof rawOvC === "number" && !(rawOvC === 1e3 && currentChallengerElo !== 1e3) ? rawOvC : currentChallengerElo;
+          const curOvO = typeof rawOvO === "number" && !(rawOvO === 1e3 && currentOpponentElo !== 1e3) ? rawOvO : currentOpponentElo;
+          const nextOvC = Math.max(1e3, curOvC + netDeltaC);
+          const nextOvO = Math.max(1e3, curOvO + netDeltaO);
           if (armUpper === "LEFT") {
-            await tx.update(athleteProfiles).set({ leftArmElo: newRatingC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
-            await tx.update(athleteProfiles).set({ leftArmElo: newRatingO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
+            await tx.update(athleteProfiles).set({ leftArmElo: newRatingC, overallLeftArmElo: nextOvC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
+            await tx.update(athleteProfiles).set({ leftArmElo: newRatingO, overallLeftArmElo: nextOvO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
           } else {
-            await tx.update(athleteProfiles).set({ rightArmElo: newRatingC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
-            await tx.update(athleteProfiles).set({ rightArmElo: newRatingO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
+            await tx.update(athleteProfiles).set({ rightArmElo: newRatingC, overallRightArmElo: nextOvC, updatedAt: now }).where(eq(athleteProfiles.id, input2.challengerId));
+            await tx.update(athleteProfiles).set({ rightArmElo: newRatingO, overallRightArmElo: nextOvO, updatedAt: now }).where(eq(athleteProfiles.id, input2.opponentId));
           }
           const effectiveContext = targetMatch.matchContext || matchContext || "STANDALONE";
           const effectiveTournamentId = input2.tournamentId ?? targetMatch.tournamentId ?? null;
@@ -172804,6 +173235,17 @@ var init_match = __esm({
             weightClass,
             division: weightClass,
             matchContext: r5.matchContext ?? (event ? "TOURNAMENT" : "STANDALONE"),
+            verificationTier: r5.verificationTier ?? "OFFICIAL_SANCTIONED",
+            isPeerUnverified: String(r5.verificationTier ?? "OFFICIAL_SANCTIONED").toUpperCase() === "PEER_UNVERIFIED",
+            initiatedByUserId: r5.initiatedByUserId ?? null,
+            awaitingActionByUserId: r5.awaitingActionByUserId ?? null,
+            lastProposalByUserId: r5.lastProposalByUserId ?? null,
+            lastProposalNote: r5.lastProposalNote ?? null,
+            formatRounds: r5.formatRounds ?? null,
+            counterRound: r5.counterRound ?? 0,
+            maxCounterRounds: 3,
+            expiresAt: r5.expiresAt ?? null,
+            peerConfirmedAt: r5.peerConfirmedAt ?? null,
             tournamentId: r5.tournamentId ?? event?.id ?? null,
             divisionKey: r5.divisionKey ?? bracket?.division ?? null,
             roundNumber: r5.roundNumber ?? matchedTournamentBout?.round ?? null,
@@ -172916,6 +173358,9 @@ var init_match = __esm({
                 "Only the referee assigned to this match may verify it. Directors or system administrators may override."
               );
             }
+            if (String(match.verificationTier || "OFFICIAL_SANCTIONED").toUpperCase() === "PEER_UNVERIFIED") {
+              throw new BadRequestError("Peer-confirmed unrefereed matches cannot be promoted to Official Verified ELO.");
+            }
             if (match.status === "VERIFIED") {
               throw new ConflictError("Match has already been verified.");
             }
@@ -173002,22 +173447,32 @@ var init_match = __esm({
             if (snapshotUpdatedMatch) {
               updatedMatch = snapshotUpdatedMatch;
             }
+            const rawOvC = arm === "LEFT" ? challenger.overallLeftArmElo : challenger.overallRightArmElo;
+            const rawOvO = arm === "LEFT" ? opponent.overallLeftArmElo : opponent.overallRightArmElo;
+            const curOvC = typeof rawOvC === "number" && !(rawOvC === 1e3 && ratingC !== 1e3) ? rawOvC : ratingC;
+            const curOvO = typeof rawOvO === "number" && !(rawOvO === 1e3 && ratingO !== 1e3) ? rawOvO : ratingO;
+            const newOverallC = Math.max(1e3, curOvC + deltaC);
+            const newOverallO = Math.max(1e3, curOvO + deltaO);
             if (arm === "LEFT") {
               await tx.update(athleteProfiles).set({
                 leftArmElo: newRatingC,
+                overallLeftArmElo: newOverallC,
                 updatedAt: now
               }).where(eq(athleteProfiles.id, match.challengerId));
               await tx.update(athleteProfiles).set({
                 leftArmElo: newRatingO,
+                overallLeftArmElo: newOverallO,
                 updatedAt: now
               }).where(eq(athleteProfiles.id, match.opponentId));
             } else {
               await tx.update(athleteProfiles).set({
                 rightArmElo: newRatingC,
+                overallRightArmElo: newOverallC,
                 updatedAt: now
               }).where(eq(athleteProfiles.id, match.challengerId));
               await tx.update(athleteProfiles).set({
                 rightArmElo: newRatingO,
+                overallRightArmElo: newOverallO,
                 updatedAt: now
               }).where(eq(athleteProfiles.id, match.opponentId));
             }
@@ -173345,6 +173800,15 @@ var init_match = __esm({
           winnerId: matches.winnerId,
           scoreLine: matches.scoreLine,
           status: matches.status,
+          verificationTier: matches.verificationTier,
+          initiatedByUserId: matches.initiatedByUserId,
+          awaitingActionByUserId: matches.awaitingActionByUserId,
+          lastProposalByUserId: matches.lastProposalByUserId,
+          lastProposalNote: matches.lastProposalNote,
+          formatRounds: matches.formatRounds,
+          counterRound: matches.counterRound,
+          expiresAt: matches.expiresAt,
+          peerConfirmedAt: matches.peerConfirmedAt,
           evidenceUrl: matches.evidenceUrl,
           province: matches.province,
           matchContext: matches.matchContext,
@@ -173367,7 +173831,7 @@ var init_match = __esm({
           overriddenByUserId: matches.overriddenByUserId,
           createdAt: matches.createdAt,
           verifiedAt: matches.verifiedAt
-        }).from(matches).leftJoin(challenger, eq(matches.challengerId, challenger.id)).leftJoin(opponent, eq(matches.opponentId, opponent.id)).where(eq(matches.status, "VERIFIED")).orderBy(desc(matches.verifiedAt)).limit(limit).offset(offset);
+        }).from(matches).leftJoin(challenger, eq(matches.challengerId, challenger.id)).leftJoin(opponent, eq(matches.opponentId, opponent.id)).where(inArray(matches.status, ["VERIFIED", "CONFIRMED_PEER"])).orderBy(desc(matches.verifiedAt)).limit(limit).offset(offset);
         const combinedRows = [...rows];
         if (combinedRows.length < limit) {
           try {
@@ -173442,6 +173906,15 @@ var init_match = __esm({
           winnerId: matches.winnerId,
           scoreLine: matches.scoreLine,
           status: matches.status,
+          verificationTier: matches.verificationTier,
+          initiatedByUserId: matches.initiatedByUserId,
+          awaitingActionByUserId: matches.awaitingActionByUserId,
+          lastProposalByUserId: matches.lastProposalByUserId,
+          lastProposalNote: matches.lastProposalNote,
+          formatRounds: matches.formatRounds,
+          counterRound: matches.counterRound,
+          expiresAt: matches.expiresAt,
+          peerConfirmedAt: matches.peerConfirmedAt,
           evidenceUrl: matches.evidenceUrl,
           province: matches.province,
           matchContext: matches.matchContext,
@@ -173466,7 +173939,7 @@ var init_match = __esm({
           verifiedAt: matches.verifiedAt
         }).from(matches).leftJoin(challenger, eq(matches.challengerId, challenger.id)).leftJoin(opponent, eq(matches.opponentId, opponent.id)).where(
           and(
-            eq(matches.status, "VERIFIED"),
+            inArray(matches.status, ["VERIFIED", "CONFIRMED_PEER"]),
             or(
               eq(matches.challengerId, targetProfileId),
               eq(matches.opponentId, targetProfileId)
@@ -174017,7 +174490,7 @@ var init_administration = __esm({
         }
         const [challenger] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.id, matchRecord.challengerId));
         const [opponent] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.id, matchRecord.opponentId));
-        const [referee] = await db.select().from(users).where(eq(users.id, matchRecord.refereeId));
+        const [referee] = matchRecord.refereeId ? await db.select().from(users).where(eq(users.id, matchRecord.refereeId)) : [void 0];
         if (reviewer.role === UserRole.PROVINCIAL_DIRECTOR) {
           if (challenger?.province !== reviewer.regionalCoverage || opponent?.province !== reviewer.regionalCoverage) {
             throw new ForbiddenError(
@@ -175740,6 +176213,8 @@ function normalizeArm(arm) {
 }
 function isOfficialNonSuperseded(row) {
   if (!row) return false;
+  const tier = String(row.verificationTier ?? "").trim().toUpperCase();
+  if (tier === "PEER_UNVERIFIED") return false;
   const status = String(row.status ?? "").trim().toUpperCase();
   if (!OFFICIAL_RECORD_STATUSES.has(status)) return false;
   if (row.supersededByMatchId) return false;
@@ -177586,7 +178061,7 @@ var require_absolute_path = __commonJS({
 var require_swagger_ui_express = __commonJS({
   "node_modules/swagger-ui-express/index.js"(exports, module) {
     "use strict";
-    var express2 = require_express2();
+    var express3 = require_express2();
     var getAbsoluteSwaggerFsPath = require_absolute_path();
     var favIconHtml = '<link rel="icon" type="image/png" href="./favicon-32x32.png" sizes="32x32" /><link rel="icon" type="image/png" href="./favicon-16x16.png" sizes="16x16" />';
     var swaggerInit = "";
@@ -177837,7 +178312,7 @@ window.onload = function() {
     var swaggerAssetMiddleware = (options) => {
       var opts = options || {};
       opts.index = false;
-      return express2.static(getAbsoluteSwaggerFsPath(), opts);
+      return express3.static(getAbsoluteSwaggerFsPath(), opts);
     };
     var serveFiles = function(swaggerDoc, opts) {
       opts = opts || {};
@@ -212298,7 +212773,7 @@ var require_swagger_jsdoc = __commonJS({
 });
 
 // apps/api/src/app.ts
-var import_express30 = __toESM(require_express2(), 1);
+var import_express31 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 init_dist();
 import path2 from "path";
@@ -212385,7 +212860,7 @@ function csrfProtection(req, res, next) {
     return next();
   }
   const normalizedPath = (req.baseUrl ? req.baseUrl + req.path : req.path).replace(/^\/api\/v1/, "");
-  const credentialEndpoint = /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?)$/;
+  const credentialEndpoint = /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?|waitlist(\/verify\/confirm)?)$/;
   if (credentialEndpoint.test(normalizedPath) || credentialEndpoint.test(req.path.replace(/^\/api\/v1/, ""))) {
     return next();
   }
@@ -213011,13 +213486,37 @@ var EmailDeliveryService = class {
    * credential flows without a real mailbox. Never used in production paths.
    */
   static enableTestCapture() {
-    this.testCapture = { passwordResets: [], emailVerifications: [] };
+    this.testCapture = {
+      passwordResets: [],
+      emailVerifications: [],
+      waitlistVerifications: [],
+      waitlistClaims: []
+    };
   }
   static getCapturedEmailsForTesting() {
-    return this.testCapture ?? { passwordResets: [], emailVerifications: [] };
+    return this.testCapture ?? {
+      passwordResets: [],
+      emailVerifications: [],
+      waitlistVerifications: [],
+      waitlistClaims: []
+    };
   }
   static disableTestCapture() {
     this.testCapture = null;
+  }
+  /**
+   * Returns true when a real transactional email provider key is present.
+   * Safe for status/readiness display; never exposes key contents.
+   */
+  static hasLiveProviderConfigured() {
+    return Boolean(env_default.RESEND_API_KEY?.trim() || env_default.SENDGRID_API_KEY?.trim());
+  }
+  /**
+   * Returns true when outbound email dispatch can proceed (live provider key,
+   * active test-capture hook, or non-production fallback mode).
+   */
+  static isConfigured() {
+    return this.testCapture !== null || this.hasLiveProviderConfigured() || env_default.NODE_ENV !== "production";
   }
   static async dispatchViaProvider(message, metadata) {
     const resendKey = env_default.RESEND_API_KEY?.trim();
@@ -213169,6 +213668,89 @@ var EmailDeliveryService = class {
         ].join("")
       },
       { kind: "email_verification", to: payload.to, expiresAt: payload.expiresAt }
+    );
+  }
+  static async sendWaitlistVerificationEmail(payload) {
+    if (this.testCapture) {
+      this.testCapture.waitlistVerifications.push(payload);
+      logger.info(
+        { to: payload.to, expiresAt: payload.expiresAt, mode: "test_capture" },
+        "Waitlist verification email captured for testing"
+      );
+      return;
+    }
+    const baseUrl = resolveBaseUrl();
+    const verifyLink = `${baseUrl}/waitlist/verify?token=${encodeURIComponent(payload.verifyToken)}`;
+    const expiryIso = payload.expiresAt.toISOString();
+    const greeting = payload.displayName?.trim() ? `Hi ${payload.displayName.trim()},` : "Hi,";
+    await this.dispatchViaProvider(
+      {
+        to: payload.to,
+        subject: "Confirm your ArmSphere waitlist spot",
+        text: [
+          greeting,
+          "",
+          "Thanks for joining the ArmSphere early-access waitlist.",
+          "Open the link below and click the confirmation button to verify your email and receive your waitlist position:",
+          "",
+          verifyLink,
+          "",
+          `This link expires at ${expiryIso}.`,
+          "If you did not request to join the ArmSphere waitlist, you can ignore this email."
+        ].join("\n"),
+        html: [
+          '<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;">',
+          "<h2>Confirm your ArmSphere waitlist spot</h2>",
+          `<p>${escapeHtml(greeting)}</p>`,
+          "<p>Thanks for joining the ArmSphere early-access waitlist. Open the link below and click the confirmation button to verify your email and reserve your spot.</p>",
+          `<p><a href="${escapeHtml(verifyLink)}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;">Continue to Confirmation</a></p>`,
+          `<p style="color:#6b7280;font-size:12px;">This link expires at ${escapeHtml(expiryIso)}. Opening the link alone will not consume it\u2014you will confirm on the page.</p>`,
+          "</div>"
+        ].join("")
+      },
+      { kind: "waitlist_verification", to: payload.to, expiresAt: payload.expiresAt }
+    );
+  }
+  static async sendWaitlistClaimEmail(payload) {
+    if (this.testCapture) {
+      this.testCapture.waitlistClaims.push(payload);
+      logger.info(
+        { to: payload.to, expiresAt: payload.expiresAt, mode: "test_capture" },
+        "Waitlist claim email captured for testing"
+      );
+      return;
+    }
+    const baseUrl = resolveBaseUrl();
+    const claimLink = `${baseUrl}/claim?token=${encodeURIComponent(payload.claimToken)}`;
+    const expiryIso = payload.expiresAt.toISOString();
+    const cohortLine = payload.founder && payload.founderNumber !== null ? `Founder #${String(payload.founderNumber).padStart(3, "0")}` : `Launch Wave eligible (position #${payload.position})`;
+    await this.dispatchViaProvider(
+      {
+        to: payload.to,
+        subject: "Claim your ArmSphere early-access reward",
+        text: [
+          `Your verified waitlist status: ${cohortLine}.`,
+          "",
+          "Sign in to your ArmSphere account with this email address and use the link or one-time claim code below:",
+          "",
+          `Claim link: ${claimLink}`,
+          `Claim code: ${payload.claimToken}`,
+          `Expires at: ${expiryIso}`,
+          "",
+          "If you did not request this claim email, you can ignore it."
+        ].join("\n"),
+        html: [
+          '<div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:24px;">',
+          "<h2>Claim your ArmSphere early-access reward</h2>",
+          `<p>Your verified waitlist status: <strong>${escapeHtml(cohortLine)}</strong>.</p>`,
+          "<p>Sign in to ArmSphere with this email address and use the link or one-time claim code below to link your spot.</p>",
+          `<p><a href="${escapeHtml(claimLink)}" style="display:inline-block;padding:12px 20px;background:#111827;color:#ffffff;text-decoration:none;border-radius:6px;">Claim Reward</a></p>`,
+          `<p>One-time claim code: <code>${escapeHtml(payload.claimToken)}</code></p>`,
+          `<p style="color:#6b7280;font-size:12px;">This code expires at ${escapeHtml(expiryIso)}. Do not share it.</p>`,
+          "</div>"
+        ].join("")
+      },
+      { kind: "waitlist_claim", to: payload.to, expiresAt: payload.expiresAt }
     );
   }
 };
@@ -218305,6 +218887,786 @@ var import_express6 = __toESM(require_express2(), 1);
 
 // apps/api/src/controllers/match.ts
 init_match();
+
+// apps/api/src/services/peerMatch.ts
+init_drizzle_orm();
+init_db3();
+init_dist2();
+init_dist();
+init_match();
+init_rankings();
+init_matchResultSemantics();
+var PEER_VERIFICATION_TIER = "PEER_UNVERIFIED";
+var PEER_MAX_COUNTER_ROUNDS = 3;
+var PEER_PROPOSAL_TTL_MS = 72 * 60 * 60 * 1e3;
+var PENDING_PEER_STATUSES = /* @__PURE__ */ new Set([
+  "PENDING_OPPONENT_CONFIRMATION",
+  "COUNTER_PROPOSED"
+]);
+function extractQrIdentifier(raw) {
+  const trimmed = String(raw || "").trim();
+  const prefix = "ARMSPHERE-ATHLETE-QR:";
+  if (trimmed.toUpperCase().startsWith(prefix)) {
+    return trimmed.slice(prefix.length).trim();
+  }
+  return trimmed;
+}
+function getEffectiveOverallElo(profile, arm) {
+  if (!profile) return 1e3;
+  const rawOverall = arm === "LEFT" ? profile.overallLeftArmElo : profile.overallRightArmElo;
+  const rawOfficial = arm === "LEFT" ? profile.leftArmElo : profile.rightArmElo;
+  const official = typeof rawOfficial === "number" && Number.isFinite(rawOfficial) ? rawOfficial : 1e3;
+  if (typeof rawOverall === "number" && Number.isFinite(rawOverall)) {
+    if (rawOverall === 1e3 && official !== 1e3 && profile._overallExplicit !== true) {
+      return official;
+    }
+    return rawOverall;
+  }
+  return official;
+}
+function getMatchEventMs(m3) {
+  const raw = m3?.peerConfirmedAt ?? m3?.verifiedAt ?? m3?.updatedAt ?? m3?.createdAt;
+  if (!raw) return 0;
+  const t = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+function getExpiryMs(m3) {
+  const raw = m3?.expiresAt;
+  if (!raw) return null;
+  const t = raw instanceof Date ? raw.getTime() : new Date(raw).getTime();
+  return Number.isNaN(t) ? null : t;
+}
+function formatDurationHuman(seconds) {
+  const safeSec = Math.max(1, Math.ceil(seconds));
+  if (safeSec >= 86400) {
+    const days = Math.floor(safeSec / 86400);
+    const hours = Math.max(0, Math.ceil(safeSec % 86400 / 3600));
+    return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  }
+  if (safeSec >= 3600) {
+    const hours = Math.floor(safeSec / 3600);
+    const mins = Math.max(0, Math.ceil(safeSec % 3600 / 60));
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  return `${Math.max(1, Math.ceil(safeSec / 60))}m`;
+}
+function computePeerKFactor(matchCount, elo) {
+  if (matchCount < 10) return 64;
+  if (elo >= 2200) return 16;
+  return 32;
+}
+function computeProjectedEloDelta(params) {
+  const { ratingA, ratingB, countA, countB, winnerIsA } = params;
+  const kA = computePeerKFactor(countA, ratingA);
+  const kB = computePeerKFactor(countB, ratingB);
+  const expectedA = 1 / (1 + Math.pow(10, (ratingB - ratingA) / 400));
+  const expectedB = 1 / (1 + Math.pow(10, (ratingA - ratingB) / 400));
+  const actualA = winnerIsA ? 1 : 0;
+  const actualB = winnerIsA ? 0 : 1;
+  const deltaA = Math.round(kA * (actualA - expectedA));
+  const deltaB = Math.round(kB * (actualB - expectedB));
+  return {
+    deltaA,
+    deltaB,
+    newRatingA: Math.max(1e3, ratingA + deltaA),
+    newRatingB: Math.max(1e3, ratingB + deltaB)
+  };
+}
+function evaluatePeerLimitsFromRows(params) {
+  const {
+    allRows,
+    challengerProfile,
+    opponentProfile,
+    arm,
+    nowMs,
+    excludeMatchId
+  } = params;
+  const armLabel = arm === "LEFT" ? "Left Arm" : "Right Arm";
+  const otherArmLabel = arm === "LEFT" ? "Right Arm" : "Left Arm";
+  const pairFingerprint = computePairFingerprint(
+    challengerProfile.id,
+    opponentProfile.id,
+    arm
+  );
+  const cooldownDays = Math.round(OPPONENT_COOLDOWN_MS / (24 * 60 * 60 * 1e3));
+  const pacingMinutes = Math.round(PACING_COOLDOWN_MS / (60 * 1e3));
+  const peerRows = allRows.filter(
+    (m3) => m3 && m3.id !== excludeMatchId && String(m3.verificationTier || "").toUpperCase() === PEER_VERIFICATION_TIER
+  );
+  const activePending = peerRows.find((m3) => {
+    const status = String(m3.status || "").toUpperCase();
+    if (!PENDING_PEER_STATUSES.has(status)) return false;
+    const exp = getExpiryMs(m3);
+    if (exp !== null && exp <= nowMs) return false;
+    const fp = m3.pairFingerprint || computePairFingerprint(m3.challengerId, m3.opponentId, String(m3.arm || "RIGHT"));
+    return fp === pairFingerprint;
+  });
+  const confirmedSameArm = peerRows.filter(
+    (m3) => String(m3.status || "").toUpperCase() === "CONFIRMED_PEER" && String(m3.arm || "RIGHT").toUpperCase() === arm
+  ).sort((a5, b5) => getMatchEventMs(b5) - getMatchEventMs(a5));
+  const myDailyCount = confirmedSameArm.filter(
+    (m3) => (m3.challengerId === challengerProfile.id || m3.opponentId === challengerProfile.id) && nowMs - getMatchEventMs(m3) <= DAILY_WINDOW_MS
+  ).length;
+  const base = {
+    eligible: true,
+    code: null,
+    message: null,
+    retryAfterSeconds: 0,
+    unlocksAt: null,
+    dailyCompleted: myDailyCount,
+    dailyLimit: ATHLETE_DAILY_STANDALONE_CAP,
+    cooldownDays,
+    pacingMinutes,
+    pendingMatchId: activePending?.id ?? null,
+    arm,
+    pairFingerprint
+  };
+  if (activePending) {
+    return {
+      ...base,
+      eligible: false,
+      code: "PEER_MATCH_PENDING_EXISTS",
+      message: `A ${armLabel} peer match proposal between you and ${opponentProfile.displayName} is already awaiting confirmation.`
+    };
+  }
+  const latestSamePair = confirmedSameArm.find((m3) => {
+    const fp = m3.pairFingerprint || computePairFingerprint(m3.challengerId, m3.opponentId, String(m3.arm || "RIGHT"));
+    return fp === pairFingerprint;
+  });
+  if (latestSamePair) {
+    const elapsedMs = Math.max(0, nowMs - getMatchEventMs(latestSamePair));
+    if (elapsedMs < OPPONENT_COOLDOWN_MS) {
+      const unlocksAtMs = getMatchEventMs(latestSamePair) + OPPONENT_COOLDOWN_MS;
+      const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1e3));
+      const waitLabel = formatDurationHuman(retryAfterSeconds);
+      return {
+        ...base,
+        eligible: false,
+        code: "OPPONENT_ARM_COOLDOWN",
+        retryAfterSeconds,
+        unlocksAt: new Date(unlocksAtMs).toISOString(),
+        message: `${armLabel} cooldown active with ${opponentProfile.displayName}. Try again in ${waitLabel} (${otherArmLabel} remains open).`
+      };
+    }
+  }
+  for (const participant of [challengerProfile, opponentProfile]) {
+    const latestForAthlete = confirmedSameArm.find(
+      (m3) => m3.challengerId === participant.id || m3.opponentId === participant.id
+    );
+    if (latestForAthlete) {
+      const elapsedMs = Math.max(0, nowMs - getMatchEventMs(latestForAthlete));
+      if (elapsedMs < PACING_COOLDOWN_MS) {
+        const unlocksAtMs = getMatchEventMs(latestForAthlete) + PACING_COOLDOWN_MS;
+        const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1e3));
+        const waitLabel = formatDurationHuman(retryAfterSeconds);
+        return {
+          ...base,
+          eligible: false,
+          code: "ATHLETE_PACING_COOLDOWN",
+          retryAfterSeconds,
+          unlocksAt: new Date(unlocksAtMs).toISOString(),
+          message: `${armLabel} ${pacingMinutes}-minute recovery pacing active for ${participant.displayName}. Ready in ${waitLabel} (${otherArmLabel} remains open).`
+        };
+      }
+    }
+  }
+  for (const participant of [challengerProfile, opponentProfile]) {
+    const dailyForAthlete = confirmedSameArm.filter(
+      (m3) => (m3.challengerId === participant.id || m3.opponentId === participant.id) && nowMs - getMatchEventMs(m3) <= DAILY_WINDOW_MS
+    );
+    if (dailyForAthlete.length >= ATHLETE_DAILY_STANDALONE_CAP) {
+      const oldestInWindow = dailyForAthlete[dailyForAthlete.length - 1];
+      const unlocksAtMs = getMatchEventMs(oldestInWindow) + DAILY_WINDOW_MS;
+      const retryAfterSeconds = Math.max(1, Math.ceil((unlocksAtMs - nowMs) / 1e3));
+      const waitLabel = formatDurationHuman(retryAfterSeconds);
+      return {
+        ...base,
+        eligible: false,
+        code: "ATHLETE_DAILY_CAP",
+        retryAfterSeconds,
+        unlocksAt: new Date(unlocksAtMs).toISOString(),
+        message: `Daily limit reached (${ATHLETE_DAILY_STANDALONE_CAP} ${armLabel} matches per 24h) for ${participant.displayName}. Try again in ${waitLabel} (${otherArmLabel} remains open).`
+      };
+    }
+  }
+  return base;
+}
+var PeerMatchService = class _PeerMatchService {
+  static async resolveProfileByUserOrId(identifier) {
+    const clean = extractQrIdentifier(identifier);
+    if (!clean) return null;
+    const [profile] = await db.select().from(athleteProfiles).where(
+      and(
+        or(eq(athleteProfiles.id, clean), eq(athleteProfiles.userId, clean)),
+        eq(athleteProfiles.isDeleted, false)
+      )
+    ).limit(1);
+    return profile || null;
+  }
+  static async expireOverdueProposals(executor, now) {
+    const nowMs = now.getTime();
+    const allRows = await executor.select().from(matches);
+    const overdue = allRows.filter((m3) => {
+      if (String(m3?.verificationTier || "").toUpperCase() !== PEER_VERIFICATION_TIER) {
+        return false;
+      }
+      if (!PENDING_PEER_STATUSES.has(String(m3?.status || "").toUpperCase())) {
+        return false;
+      }
+      const exp = getExpiryMs(m3);
+      return exp !== null && exp <= nowMs;
+    });
+    for (const row of overdue) {
+      await executor.update(matches).set({
+        status: "EXPIRED",
+        awaitingActionByUserId: null,
+        updatedAt: now
+      }).where(eq(matches.id, row.id));
+    }
+    return allRows;
+  }
+  static async checkEligibility(params) {
+    const armUpper = String(params.arm || "RIGHT").trim().toUpperCase() === "LEFT" ? "LEFT" : "RIGHT";
+    const [challenger, opponent] = await Promise.all([
+      _PeerMatchService.resolveProfileByUserOrId(params.actorUserId),
+      _PeerMatchService.resolveProfileByUserOrId(params.opponentIdentifier)
+    ]);
+    if (!challenger) {
+      throw new NotFoundError("Your athlete profile was not found.");
+    }
+    if (!opponent) {
+      throw new NotFoundError("Opponent athlete profile not found.");
+    }
+    if (challenger.id === opponent.id || challenger.userId === opponent.userId) {
+      throw new BadRequestError("You cannot log a 1v1 match against yourself.");
+    }
+    const now = /* @__PURE__ */ new Date();
+    const allRows = await _PeerMatchService.expireOverdueProposals(db, now);
+    return evaluatePeerLimitsFromRows({
+      allRows,
+      challengerProfile: challenger,
+      opponentProfile: opponent,
+      arm: armUpper,
+      nowMs: now.getTime()
+    });
+  }
+  static async listPendingForUser(actorUserId) {
+    const profile = await _PeerMatchService.resolveProfileByUserOrId(actorUserId);
+    if (!profile) return [];
+    const now = /* @__PURE__ */ new Date();
+    const allRows = await _PeerMatchService.expireOverdueProposals(db, now);
+    const pending = allRows.filter(
+      (m3) => String(m3?.verificationTier || "").toUpperCase() === PEER_VERIFICATION_TIER && PENDING_PEER_STATUSES.has(String(m3?.status || "").toUpperCase()) && (m3.challengerId === profile.id || m3.opponentId === profile.id)
+    );
+    if (pending.length === 0) return [];
+    const profileIds = Array.from(
+      new Set(
+        pending.flatMap((m3) => [m3.challengerId, m3.opponentId]).filter(Boolean)
+      )
+    );
+    const profiles = profileIds.length > 0 ? await db.select().from(athleteProfiles).where(inArray(athleteProfiles.id, profileIds)) : [];
+    const byId = new Map(profiles.map((p3) => [p3.id, p3]));
+    return pending.sort((a5, b5) => getMatchEventMs(b5) - getMatchEventMs(a5)).map((m3) => {
+      const c5 = byId.get(m3.challengerId);
+      const o3 = byId.get(m3.opponentId);
+      return {
+        ...m3,
+        challengerName: c5?.displayName ?? "Challenger",
+        opponentName: o3?.displayName ?? "Opponent",
+        challengerAvatar: c5?.profilePhoto ?? null,
+        opponentAvatar: o3?.profilePhoto ?? null,
+        challengerUserId: c5?.userId ?? null,
+        opponentUserId: o3?.userId ?? null,
+        isAwaitingMe: m3.awaitingActionByUserId === actorUserId,
+        maxCounterRounds: PEER_MAX_COUNTER_ROUNDS
+      };
+    });
+  }
+  static async proposePeerMatch(actorUserId, input2) {
+    const armUpper = String(input2.arm || "RIGHT").trim().toUpperCase();
+    if (armUpper !== "LEFT" && armUpper !== "RIGHT") {
+      throw new BadRequestError("Invalid arm field. Must be 'LEFT' or 'RIGHT'.");
+    }
+    const challenger = await _PeerMatchService.resolveProfileByUserOrId(actorUserId);
+    if (!challenger) {
+      throw new NotFoundError("Your athlete profile was not found.");
+    }
+    const opponent = await _PeerMatchService.resolveProfileByUserOrId(input2.opponentId);
+    if (!opponent) {
+      throw new NotFoundError("Opponent athlete profile not found.");
+    }
+    if (challenger.id === opponent.id || challenger.userId === opponent.userId) {
+      throw new BadRequestError("You cannot start a 1v1 peer match against yourself.");
+    }
+    const rawWinnerSide = String(input2.winnerSide || "").trim().toUpperCase();
+    let winnerId = (input2.winnerId || "").trim();
+    if (!winnerId) {
+      winnerId = rawWinnerSide === "OPPONENT" || rawWinnerSide === "BLUE" ? opponent.id : challenger.id;
+    }
+    if (winnerId !== challenger.id && winnerId !== opponent.id) {
+      throw new BadRequestError("Winner must be either you or the scanned opponent.");
+    }
+    const normalizedScore = normalizeSubmittedScoreLine({
+      scoreLine: input2.scoreLine,
+      winnerId,
+      athleteAId: challenger.id,
+      athleteBId: opponent.id,
+      scorePerspective: input2.scorePerspective || "CORNER_ORDERED",
+      allowNonNumeric: false
+    });
+    const idempotencyKey = (input2.idempotencyKey || "").trim() || null;
+    if (idempotencyKey) {
+      const [existingByKey] = await db.select().from(matches).where(eq(matches.idempotencyKey, idempotencyKey)).limit(1);
+      if (existingByKey) {
+        return existingByKey;
+      }
+    }
+    const pairFingerprint = computePairFingerprint(
+      challenger.id,
+      opponent.id,
+      armUpper
+    );
+    const now = /* @__PURE__ */ new Date();
+    const expiresAt = new Date(now.getTime() + PEER_PROPOSAL_TTL_MS);
+    const created = await db.transaction(async (tx) => {
+      const allRows = await _PeerMatchService.expireOverdueProposals(tx, now);
+      const eligibility = evaluatePeerLimitsFromRows({
+        allRows,
+        challengerProfile: challenger,
+        opponentProfile: opponent,
+        arm: armUpper,
+        nowMs: now.getTime()
+      });
+      if (!eligibility.eligible) {
+        const statusCode = eligibility.code === "PEER_MATCH_PENDING_EXISTS" ? 409 : 429;
+        throw new MatchIntegrityError(statusCode, {
+          code: eligibility.code,
+          message: eligibility.message,
+          retryAfterSeconds: eligibility.retryAfterSeconds,
+          unlocksAt: eligibility.unlocksAt,
+          dailyCompleted: eligibility.dailyCompleted,
+          dailyLimit: eligibility.dailyLimit,
+          pendingMatchId: eligibility.pendingMatchId
+        });
+      }
+      const [inserted] = await tx.insert(matches).values({
+        challengerId: challenger.id,
+        opponentId: opponent.id,
+        arm: armUpper,
+        refereeId: null,
+        winnerId,
+        scoreLine: normalizedScore.canonicalScoreLine,
+        status: "PENDING_OPPONENT_CONFIRMATION",
+        verificationTier: PEER_VERIFICATION_TIER,
+        initiatedByUserId: actorUserId,
+        awaitingActionByUserId: opponent.userId,
+        lastProposalByUserId: actorUserId,
+        lastProposalNote: input2.note ? String(input2.note).trim().slice(0, 300) : null,
+        formatRounds: typeof input2.formatRounds === "number" && Number.isFinite(input2.formatRounds) ? Math.max(1, Math.min(99, Math.round(input2.formatRounds))) : null,
+        counterRound: 0,
+        expiresAt,
+        idempotencyKey,
+        province: challenger.province ?? opponent.province ?? null,
+        matchContext: "STANDALONE",
+        pairFingerprint,
+        createdAt: now,
+        updatedAt: now
+      }).returning();
+      const ratingA = getEffectiveOverallElo(challenger, armUpper);
+      const ratingB = getEffectiveOverallElo(opponent, armUpper);
+      const countFor = (athleteId) => allRows.filter(
+        (m3) => String(m3.arm || "").toUpperCase() === armUpper && (m3.status === "VERIFIED" || m3.status === "CONFIRMED_PEER") && (m3.challengerId === athleteId || m3.opponentId === athleteId)
+      ).length;
+      const projection = computeProjectedEloDelta({
+        ratingA,
+        ratingB,
+        countA: countFor(challenger.id),
+        countB: countFor(opponent.id),
+        winnerIsA: winnerId === challenger.id
+      });
+      if (opponent.userId) {
+        try {
+          await tx.insert(notifications).values({
+            userId: opponent.userId,
+            title: "1v1 Match Confirmation Needed",
+            content: `${challenger.displayName} logged a ${armUpper === "LEFT" ? "Left Arm" : "Right Arm"} peer match (${normalizedScore.canonicalScoreLine}). Tap to confirm, correct, or decline.`,
+            priority: "NORMAL",
+            category: "PEER_MATCH_PROPOSAL",
+            status: "UNREAD",
+            metadata: {
+              matchId: inserted.id,
+              verificationTier: PEER_VERIFICATION_TIER,
+              action: "CONFIRM_PEER_MATCH",
+              arm: armUpper,
+              scoreLine: normalizedScore.canonicalScoreLine,
+              formatRounds: inserted.formatRounds ?? null,
+              counterRound: 0,
+              maxCounterRounds: PEER_MAX_COUNTER_ROUNDS,
+              challengerId: challenger.id,
+              challengerName: challenger.displayName,
+              opponentId: opponent.id,
+              opponentName: opponent.displayName,
+              winnerId,
+              projectedEloDeltaForOpponent: projection.deltaB,
+              projectedEloDeltaForChallenger: projection.deltaA,
+              expiresAt: expiresAt.toISOString()
+            },
+            deliveryReceipts: { in_app: "DELIVERED" },
+            retryCount: 0,
+            maxRetries: 3
+          });
+        } catch (err) {
+          logger.warn({ err, matchId: inserted.id }, "Non-fatal peer proposal notification error");
+        }
+      }
+      return {
+        ...inserted,
+        challengerName: challenger.displayName,
+        opponentName: opponent.displayName,
+        projectedEloDeltaChallenger: projection.deltaA,
+        projectedEloDeltaOpponent: projection.deltaB,
+        maxCounterRounds: PEER_MAX_COUNTER_ROUNDS
+      };
+    });
+    return created;
+  }
+  static async confirmPeerMatch(matchId, actorUserId) {
+    const result = await db.transaction(async (tx) => {
+      const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for("update").limit(1);
+      if (!match) {
+        throw new NotFoundError("Peer match not found.");
+      }
+      if (String(match.verificationTier || "").toUpperCase() !== PEER_VERIFICATION_TIER) {
+        throw new BadRequestError("This endpoint is only for peer-confirmed matches.");
+      }
+      if (match.status === "CONFIRMED_PEER") {
+        return { match, alreadyConfirmed: true };
+      }
+      if (match.status === "CANCELLED_OR_DECLINED" || match.status === "EXPIRED") {
+        throw new ConflictError(`This peer match is already ${match.status}.`);
+      }
+      if (!PENDING_PEER_STATUSES.has(String(match.status || "").toUpperCase())) {
+        throw new ConflictError(`Cannot confirm a peer match with status ${match.status}.`);
+      }
+      const now = /* @__PURE__ */ new Date();
+      const nowMs = now.getTime();
+      const expMs = getExpiryMs(match);
+      if (expMs !== null && expMs <= nowMs) {
+        await tx.update(matches).set({
+          status: "EXPIRED",
+          awaitingActionByUserId: null,
+          updatedAt: now
+        }).where(eq(matches.id, matchId));
+        return { __expired: true };
+      }
+      if (match.awaitingActionByUserId !== actorUserId) {
+        throw new ForbiddenError(
+          "Only the opposing athlete awaiting confirmation may confirm this result."
+        );
+      }
+      const sortedIds = [match.challengerId, match.opponentId].sort();
+      const lockedResults = await Promise.all(
+        sortedIds.map(
+          (id) => tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, id)).for("update").limit(1)
+        )
+      );
+      const challenger = lockedResults.find(([p3]) => p3?.id === match.challengerId)?.[0];
+      const opponent = lockedResults.find(([p3]) => p3?.id === match.opponentId)?.[0];
+      if (!challenger || !opponent) {
+        throw new NotFoundError("Competitor athlete profile not found.");
+      }
+      const armUpper = String(match.arm || "RIGHT").toUpperCase();
+      const allRows = await tx.select().from(matches);
+      const eligibility = evaluatePeerLimitsFromRows({
+        allRows,
+        challengerProfile: challenger,
+        opponentProfile: opponent,
+        arm: armUpper,
+        nowMs,
+        excludeMatchId: match.id
+      });
+      if (!eligibility.eligible) {
+        const statusCode = eligibility.code === "PEER_MATCH_PENDING_EXISTS" ? 409 : 429;
+        throw new MatchIntegrityError(statusCode, {
+          code: eligibility.code,
+          message: eligibility.message,
+          retryAfterSeconds: eligibility.retryAfterSeconds,
+          unlocksAt: eligibility.unlocksAt,
+          dailyCompleted: eligibility.dailyCompleted,
+          dailyLimit: eligibility.dailyLimit
+        });
+      }
+      const ratingA = getEffectiveOverallElo(challenger, armUpper);
+      const ratingB = getEffectiveOverallElo(opponent, armUpper);
+      const countFor = (athleteId) => allRows.filter(
+        (m3) => m3.id !== match.id && String(m3.arm || "").toUpperCase() === armUpper && (m3.status === "VERIFIED" || m3.status === "CONFIRMED_PEER") && (m3.challengerId === athleteId || m3.opponentId === athleteId)
+      ).length;
+      const { deltaA, deltaB, newRatingA, newRatingB } = computeProjectedEloDelta({
+        ratingA,
+        ratingB,
+        countA: countFor(challenger.id),
+        countB: countFor(opponent.id),
+        winnerIsA: match.winnerId === challenger.id
+      });
+      const challengerOtherArm = armUpper === "LEFT" ? getEffectiveOverallElo(challenger, "RIGHT") : getEffectiveOverallElo(challenger, "LEFT");
+      const opponentOtherArm = armUpper === "LEFT" ? getEffectiveOverallElo(opponent, "RIGHT") : getEffectiveOverallElo(opponent, "LEFT");
+      if (armUpper === "LEFT") {
+        await tx.update(athleteProfiles).set({
+          overallLeftArmElo: newRatingA,
+          overallRightArmElo: challengerOtherArm,
+          updatedAt: now
+        }).where(eq(athleteProfiles.id, challenger.id));
+        await tx.update(athleteProfiles).set({
+          overallLeftArmElo: newRatingB,
+          overallRightArmElo: opponentOtherArm,
+          updatedAt: now
+        }).where(eq(athleteProfiles.id, opponent.id));
+      } else {
+        await tx.update(athleteProfiles).set({
+          overallRightArmElo: newRatingA,
+          overallLeftArmElo: challengerOtherArm,
+          updatedAt: now
+        }).where(eq(athleteProfiles.id, challenger.id));
+        await tx.update(athleteProfiles).set({
+          overallRightArmElo: newRatingB,
+          overallLeftArmElo: opponentOtherArm,
+          updatedAt: now
+        }).where(eq(athleteProfiles.id, opponent.id));
+      }
+      const [confirmed] = await tx.update(matches).set({
+        status: "CONFIRMED_PEER",
+        awaitingActionByUserId: null,
+        peerConfirmedAt: now,
+        verifiedAt: now,
+        athleteAEloBefore: ratingA,
+        athleteAEloAfter: newRatingA,
+        athleteAEloDelta: deltaA,
+        athleteBEloBefore: ratingB,
+        athleteBEloAfter: newRatingB,
+        athleteBEloDelta: deltaB,
+        updatedAt: now
+      }).where(eq(matches.id, match.id)).returning();
+      RankingsService.clearCache();
+      try {
+        const recipients = [
+          {
+            userId: challenger.userId,
+            oppName: opponent.displayName,
+            delta: deltaA,
+            newElo: newRatingA
+          },
+          {
+            userId: opponent.userId,
+            oppName: challenger.displayName,
+            delta: deltaB,
+            newElo: newRatingB
+          }
+        ];
+        for (const r5 of recipients) {
+          if (!r5.userId) continue;
+          const sign4 = r5.delta >= 0 ? "+" : "";
+          await tx.insert(notifications).values({
+            userId: r5.userId,
+            title: "Peer Match Confirmed",
+            content: `Your ${armUpper === "LEFT" ? "Left Arm" : "Right Arm"} match vs ${r5.oppName} (${match.scoreLine}) is confirmed. Overall ELO: ${sign4}${r5.delta} (${r5.newElo}). Official ELO unaffected.`,
+            priority: "NORMAL",
+            category: "PEER_MATCH_CONFIRMED",
+            status: "UNREAD",
+            metadata: {
+              matchId: match.id,
+              verificationTier: PEER_VERIFICATION_TIER,
+              arm: armUpper,
+              scoreLine: match.scoreLine,
+              overallEloDelta: r5.delta,
+              overallNewElo: r5.newElo
+            },
+            deliveryReceipts: { in_app: "DELIVERED" },
+            retryCount: 0,
+            maxRetries: 3
+          });
+        }
+      } catch (err) {
+        logger.warn({ err, matchId }, "Non-fatal peer confirmation notification error");
+      }
+      return {
+        match: confirmed,
+        alreadyConfirmed: false,
+        overallChanges: {
+          challenger: { previousElo: ratingA, newElo: newRatingA, eloDelta: deltaA },
+          opponent: { previousElo: ratingB, newElo: newRatingB, eloDelta: deltaB }
+        }
+      };
+    });
+    if (result && "__expired" in result && result.__expired) {
+      throw new ConflictError("This peer match proposal has expired after 72 hours.");
+    }
+    return result;
+  }
+  static async counterPeerMatch(matchId, actorUserId, input2) {
+    const result = await db.transaction(async (tx) => {
+      const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for("update").limit(1);
+      if (!match) throw new NotFoundError("Peer match not found.");
+      if (String(match.verificationTier || "").toUpperCase() !== PEER_VERIFICATION_TIER) {
+        throw new BadRequestError("Counter-proposals apply only to peer matches.");
+      }
+      if (!PENDING_PEER_STATUSES.has(String(match.status || "").toUpperCase())) {
+        throw new ConflictError(`Cannot counter-propose a match with status ${match.status}.`);
+      }
+      const now = /* @__PURE__ */ new Date();
+      const expMs = getExpiryMs(match);
+      if (expMs !== null && expMs <= now.getTime()) {
+        await tx.update(matches).set({ status: "EXPIRED", awaitingActionByUserId: null, updatedAt: now }).where(eq(matches.id, matchId));
+        return { __expired: true };
+      }
+      if (match.awaitingActionByUserId !== actorUserId) {
+        throw new ForbiddenError("It is not your turn to counter-propose this match.");
+      }
+      const currentRound = Number(match.counterRound || 0);
+      if (currentRound >= PEER_MAX_COUNTER_ROUNDS) {
+        throw new ConflictError(
+          `Maximum ${PEER_MAX_COUNTER_ROUNDS} counter-proposals reached. Accept the current result, decline/cancel, or assign a Certified Referee.`
+        );
+      }
+      const [challenger] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.challengerId)).limit(1);
+      const [opponent] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.opponentId)).limit(1);
+      if (!challenger || !opponent) {
+        throw new NotFoundError("Competitor profile not found.");
+      }
+      const armUpper = String(input2.arm || match.arm || "RIGHT").toUpperCase();
+      if (armUpper !== "LEFT" && armUpper !== "RIGHT") {
+        throw new BadRequestError("Invalid arm field. Must be 'LEFT' or 'RIGHT'.");
+      }
+      const rawWinnerSide = String(input2.winnerSide || "").trim().toUpperCase();
+      let winnerId = (input2.winnerId || "").trim();
+      if (!winnerId) {
+        winnerId = rawWinnerSide === "OPPONENT" || rawWinnerSide === "BLUE" ? opponent.id : challenger.id;
+      }
+      if (winnerId !== challenger.id && winnerId !== opponent.id) {
+        throw new BadRequestError("Winner must be one of the two athletes.");
+      }
+      const normalizedScore = normalizeSubmittedScoreLine({
+        scoreLine: input2.scoreLine,
+        winnerId,
+        athleteAId: challenger.id,
+        athleteBId: opponent.id,
+        scorePerspective: input2.scorePerspective || "CORNER_ORDERED",
+        allowNonNumeric: false
+      });
+      const nextRound = currentRound + 1;
+      const nextAwaitingUserId = actorUserId === challenger.userId ? opponent.userId : challenger.userId;
+      const actorName = actorUserId === challenger.userId ? challenger.displayName : opponent.displayName;
+      const nextExpiresAt = new Date(now.getTime() + PEER_PROPOSAL_TTL_MS);
+      const [updated] = await tx.update(matches).set({
+        arm: armUpper,
+        winnerId,
+        scoreLine: normalizedScore.canonicalScoreLine,
+        formatRounds: typeof input2.formatRounds === "number" && Number.isFinite(input2.formatRounds) ? Math.max(1, Math.min(99, Math.round(input2.formatRounds))) : match.formatRounds,
+        status: "COUNTER_PROPOSED",
+        counterRound: nextRound,
+        lastProposalByUserId: actorUserId,
+        awaitingActionByUserId: nextAwaitingUserId,
+        lastProposalNote: input2.note ? String(input2.note).trim().slice(0, 300) : null,
+        expiresAt: nextExpiresAt,
+        pairFingerprint: computePairFingerprint(challenger.id, opponent.id, armUpper),
+        updatedAt: now
+      }).where(eq(matches.id, matchId)).returning();
+      if (nextAwaitingUserId) {
+        try {
+          await tx.insert(notifications).values({
+            userId: nextAwaitingUserId,
+            title: `Score Correction (${nextRound}/${PEER_MAX_COUNTER_ROUNDS})`,
+            content: `${actorName} proposed a corrected score (${normalizedScore.canonicalScoreLine}) for your ${armUpper === "LEFT" ? "Left Arm" : "Right Arm"} peer match.`,
+            priority: "NORMAL",
+            category: "PEER_MATCH_COUNTER",
+            status: "UNREAD",
+            metadata: {
+              matchId: match.id,
+              verificationTier: PEER_VERIFICATION_TIER,
+              action: "CONFIRM_PEER_MATCH",
+              arm: armUpper,
+              scoreLine: normalizedScore.canonicalScoreLine,
+              formatRounds: updated.formatRounds ?? null,
+              counterRound: nextRound,
+              maxCounterRounds: PEER_MAX_COUNTER_ROUNDS,
+              challengerId: challenger.id,
+              challengerName: challenger.displayName,
+              opponentId: opponent.id,
+              opponentName: opponent.displayName,
+              winnerId,
+              expiresAt: nextExpiresAt.toISOString()
+            },
+            deliveryReceipts: { in_app: "DELIVERED" },
+            retryCount: 0,
+            maxRetries: 3
+          });
+        } catch (err) {
+          logger.warn({ err, matchId }, "Non-fatal peer counter notification error");
+        }
+      }
+      return {
+        ...updated,
+        maxCounterRounds: PEER_MAX_COUNTER_ROUNDS
+      };
+    });
+    if (result && "__expired" in result && result.__expired) {
+      throw new ConflictError("This peer match proposal has expired after 72 hours.");
+    }
+    return result;
+  }
+  static async declinePeerMatch(matchId, actorUserId) {
+    return await db.transaction(async (tx) => {
+      const [match] = await tx.select().from(matches).where(eq(matches.id, matchId)).for("update").limit(1);
+      if (!match) throw new NotFoundError("Peer match not found.");
+      if (String(match.verificationTier || "").toUpperCase() !== PEER_VERIFICATION_TIER) {
+        throw new BadRequestError("Only peer-confirmed matches can be declined here.");
+      }
+      if (match.status === "CANCELLED_OR_DECLINED") {
+        return { match, alreadyDeclined: true };
+      }
+      if (!PENDING_PEER_STATUSES.has(String(match.status || "").toUpperCase())) {
+        throw new ConflictError(`Cannot decline a match with status ${match.status}.`);
+      }
+      const [challenger] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.challengerId)).limit(1);
+      const [opponent] = await tx.select().from(athleteProfiles).where(eq(athleteProfiles.id, match.opponentId)).limit(1);
+      const isParticipant = challenger?.userId === actorUserId || opponent?.userId === actorUserId;
+      if (!isParticipant) {
+        throw new ForbiddenError("Only a match participant may decline or cancel this proposal.");
+      }
+      const [updated] = await tx.update(matches).set({
+        status: "CANCELLED_OR_DECLINED",
+        awaitingActionByUserId: null,
+        updatedAt: /* @__PURE__ */ new Date()
+      }).where(eq(matches.id, matchId)).returning();
+      const otherUserId = challenger?.userId === actorUserId ? opponent?.userId : challenger?.userId;
+      const actorName = challenger?.userId === actorUserId ? challenger?.displayName : opponent?.displayName;
+      if (otherUserId) {
+        try {
+          await tx.insert(notifications).values({
+            userId: otherUserId,
+            title: "Peer Match Cancelled",
+            content: `${actorName || "Your opponent"} declined/cancelled the pending peer match (${match.scoreLine}). Zero ELO change.`,
+            priority: "NORMAL",
+            category: "PEER_MATCH_DECLINED",
+            status: "UNREAD",
+            metadata: {
+              matchId: match.id,
+              verificationTier: PEER_VERIFICATION_TIER,
+              arm: match.arm,
+              scoreLine: match.scoreLine
+            },
+            deliveryReceipts: { in_app: "DELIVERED" },
+            retryCount: 0,
+            maxRetries: 3
+          });
+        } catch (_) {
+        }
+      }
+      return { match: updated, alreadyDeclined: false };
+    });
+  }
+};
+
+// apps/api/src/controllers/match.ts
 init_zod();
 var submitMatchSchema = external_exports.object({
   challengerId: uuidString("Challenger ID must be a valid UUID"),
@@ -218337,6 +219699,30 @@ var getRecentMatchesQuerySchema = external_exports.object({
   offset: external_exports.preprocess((val) => val ? parseInt(val, 10) : 0, external_exports.number().min(0)).default(0)
 });
 var matchIdParamSchema = uuidString("Invalid match ID");
+var peerEligibilityQuerySchema = external_exports.object({
+  opponentId: external_exports.string().min(1, "Opponent ID or QR code is required"),
+  arm: external_exports.enum(["LEFT", "RIGHT", "left", "right"]).default("RIGHT")
+});
+var proposePeerMatchSchema = external_exports.object({
+  opponentId: external_exports.string().min(1, "Opponent ID or QR code is required"),
+  arm: external_exports.enum(["LEFT", "RIGHT", "left", "right"]),
+  winnerId: external_exports.string().min(1).optional(),
+  winnerSide: external_exports.enum(["CHALLENGER", "OPPONENT", "ME", "YOU", "RED", "BLUE", "challenger", "opponent"]).optional(),
+  scoreLine: external_exports.string().min(3, "Score line must be at least 3 characters"),
+  scorePerspective: external_exports.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
+  formatRounds: external_exports.number().int().min(1).max(99).nullable().optional(),
+  note: external_exports.string().max(300).nullable().optional(),
+  idempotencyKey: external_exports.string().min(1).max(200).nullable().optional()
+});
+var counterPeerMatchSchema = external_exports.object({
+  arm: external_exports.enum(["LEFT", "RIGHT", "left", "right"]).optional(),
+  winnerId: external_exports.string().min(1).optional(),
+  winnerSide: external_exports.enum(["CHALLENGER", "OPPONENT", "RED", "BLUE", "challenger", "opponent"]).optional(),
+  scoreLine: external_exports.string().min(3, "Score line must be at least 3 characters"),
+  scorePerspective: external_exports.enum(["CORNER_ORDERED", "WINNER_PERSPECTIVE"]).optional(),
+  formatRounds: external_exports.number().int().min(1).max(99).nullable().optional(),
+  note: external_exports.string().max(300).nullable().optional()
+});
 var MatchController = class {
   /**
    * Post a new competitive match outcome (submitted by an authorized official: referee, provincial/national director, or system admin — not by match participants themselves)
@@ -218448,6 +219834,104 @@ var MatchController = class {
       next(error63);
     }
   }
+  /**
+   * Check peer-match cooldown/cap eligibility for a pair + arm before submission.
+   */
+  static async checkPeerEligibility(req, res, next) {
+    try {
+      const validated = peerEligibilityQuerySchema.parse(req.query);
+      const result = await PeerMatchService.checkEligibility({
+        actorUserId: req.user.id,
+        opponentIdentifier: validated.opponentId,
+        arm: validated.arm
+      });
+      res.status(200).json({ success: true, data: result });
+    } catch (error63) {
+      next(error63);
+    }
+  }
+  /**
+   * List pending / counter-proposed peer matches for the current athlete.
+   */
+  static async getPendingPeerMatches(req, res, next) {
+    try {
+      const data = await PeerMatchService.listPendingForUser(req.user.id);
+      res.status(200).json({ success: true, data });
+    } catch (error63) {
+      next(error63);
+    }
+  }
+  /**
+   * Propose an independent 1v1 peer-confirmed match (ZERO ELO change until confirmed).
+   */
+  static async proposePeerMatch(req, res, next) {
+    try {
+      const validated = proposePeerMatchSchema.parse(req.body);
+      const idempotencyKey = req.headers["x-idempotency-key"] || validated.idempotencyKey || null;
+      const result = await PeerMatchService.proposePeerMatch(req.user.id, {
+        ...validated,
+        idempotencyKey
+      });
+      res.status(201).json({ success: true, data: result });
+    } catch (error63) {
+      if (error63 instanceof MatchIntegrityError || error63?.name === "MatchIntegrityError") {
+        const statusCode = error63.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          status: statusCode,
+          detail: error63.payload?.message || error63.message,
+          ...error63.payload
+        });
+      }
+      next(error63);
+    }
+  }
+  /**
+   * Confirm a pending peer match (updates Overall ELO only; Official ELO untouched).
+   */
+  static async confirmPeerMatch(req, res, next) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const result = await PeerMatchService.confirmPeerMatch(matchId, req.user.id);
+      res.status(200).json({ success: true, data: result });
+    } catch (error63) {
+      if (error63 instanceof MatchIntegrityError || error63?.name === "MatchIntegrityError") {
+        const statusCode = error63.statusCode || 409;
+        return res.status(statusCode).json({
+          success: false,
+          status: statusCode,
+          detail: error63.payload?.message || error63.message,
+          ...error63.payload
+        });
+      }
+      next(error63);
+    }
+  }
+  /**
+   * Counter-propose a corrected score/winner/arm on a pending peer match (capped at 3 rounds).
+   */
+  static async counterPeerMatch(req, res, next) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const validated = counterPeerMatchSchema.parse(req.body);
+      const result = await PeerMatchService.counterPeerMatch(matchId, req.user.id, validated);
+      res.status(200).json({ success: true, data: result });
+    } catch (error63) {
+      next(error63);
+    }
+  }
+  /**
+   * Decline or cancel a pending peer match proposal (zero ELO change).
+   */
+  static async declinePeerMatch(req, res, next) {
+    try {
+      const matchId = matchIdParamSchema.parse(req.params.id);
+      const result = await PeerMatchService.declinePeerMatch(matchId, req.user.id);
+      res.status(200).json({ success: true, data: result });
+    } catch (error63) {
+      next(error63);
+    }
+  }
 };
 
 // apps/api/src/routes/match.ts
@@ -218460,6 +219944,12 @@ matchRouter.post(
   MatchController.submitMatch
 );
 matchRouter.get("/recent", authenticate, MatchController.getRecentMatches);
+matchRouter.get("/peer/eligibility", authenticate, MatchController.checkPeerEligibility);
+matchRouter.get("/peer/pending", authenticate, MatchController.getPendingPeerMatches);
+matchRouter.post("/peer", authenticate, MatchController.proposePeerMatch);
+matchRouter.post("/peer/:id/confirm", authenticate, MatchController.confirmPeerMatch);
+matchRouter.post("/peer/:id/counter", authenticate, MatchController.counterPeerMatch);
+matchRouter.post("/peer/:id/decline", authenticate, MatchController.declinePeerMatch);
 matchRouter.get("/:id", authenticate, MatchController.getMatch);
 matchRouter.post(
   "/:id/verify",
@@ -218483,6 +219973,10 @@ init_rankings();
 init_zod();
 var leaderboardQuerySchema = external_exports.object({
   arm: external_exports.enum(["LEFT", "RIGHT"]).default("RIGHT"),
+  rankingScope: external_exports.preprocess(
+    (val) => typeof val === "string" ? val.trim().toLowerCase() : val,
+    external_exports.enum(["official", "all"]).default("official")
+  ),
   division: external_exports.enum(["ALL", "JUNIOR", "SENIOR", "FEMALE"]).optional(),
   weightClass: external_exports.string().optional(),
   country: external_exports.string().optional(),
@@ -223572,6 +225066,1413 @@ var OrganizationController = class {
   }
 };
 
+// apps/api/src/controllers/waitlist.ts
+init_zod();
+init_dist();
+
+// apps/api/src/services/waitlist.ts
+init_drizzle_orm();
+init_db3();
+init_dist2();
+init_dist();
+import crypto19 from "crypto";
+init_dbErrors();
+var DEFAULT_LAUNCH_CAMPAIGN_SLUG = "launch-hub";
+var STANDARD_THEME_ID = "classic_arena";
+var PREMIUM_THEME_ID = "forged_mythic";
+var WAITLIST_STATUSES = [
+  "pending_verification",
+  "verified",
+  "claimed",
+  "rejected"
+];
+var WAITLIST_ROLE_INTERESTS = [
+  "ATHLETE",
+  "REFEREE",
+  "ORGANIZER",
+  "CLUB_LEADER",
+  "FAN",
+  "OTHER"
+];
+var WAITLIST_VERIFY_TTL_MS = 24 * 60 * 60 * 1e3;
+var WAITLIST_CLAIM_TTL_MS = 24 * 60 * 60 * 1e3;
+var WAITLIST_RESEND_COOLDOWN_MS = 60 * 1e3;
+var TOKEN_HEX_REGEX = /^[0-9a-f]{64}$/;
+function normalizeWaitlistEmail(email3) {
+  return email3.trim().toLowerCase();
+}
+function sha2563(value) {
+  return crypto19.createHash("sha256").update(value).digest("hex");
+}
+function generateOneTimeToken() {
+  return crypto19.randomBytes(32).toString("hex");
+}
+function formatFounderBadgeLabel(founderNumber) {
+  if (typeof founderNumber !== "number" || !Number.isInteger(founderNumber) || founderNumber < 1) {
+    return null;
+  }
+  return `Founder #${String(founderNumber).padStart(3, "0")}`;
+}
+function deriveLaunchMode(campaign, now = /* @__PURE__ */ new Date()) {
+  if (!campaign?.launchAtUtc) {
+    return {
+      launchMode: "coming_soon",
+      launchAtUtc: null,
+      launchWindowEndsAt: null
+    };
+  }
+  const launchDate = new Date(campaign.launchAtUtc);
+  const launchMs = launchDate.getTime();
+  const windowEndDate = new Date(launchMs + campaign.launchWindowDays * 24 * 60 * 60 * 1e3);
+  const nowMs = now.getTime();
+  let launchMode;
+  if (nowMs < launchMs) {
+    launchMode = "scheduled";
+  } else if (nowMs <= windowEndDate.getTime()) {
+    launchMode = "launch_wave_open";
+  } else {
+    launchMode = "post_launch";
+  }
+  return {
+    launchMode,
+    launchAtUtc: launchDate.toISOString(),
+    launchWindowEndsAt: windowEndDate.toISOString()
+  };
+}
+function isUniqueViolation(err) {
+  const root5 = rootDbError(err);
+  return root5.code === "23505" || String(root5.message ?? "").toLowerCase().includes("unique");
+}
+function isValidTokenFormat(token) {
+  return TOKEN_HEX_REGEX.test(token);
+}
+var GENERIC_JOIN_RESPONSE = {
+  status: "verification_pending",
+  message: "If this email is eligible, a verification link has been sent. Please check your inbox."
+};
+var GENERIC_CLAIM_REQUEST_RESPONSE = {
+  status: "claim_email_sent_if_eligible",
+  message: "If a verified waitlist spot matches your account email, a one-time claim link has been sent."
+};
+var WaitlistService = class {
+  static async getDefaultCampaign() {
+    const [campaign] = await db.select().from(launchCampaigns).where(eq(launchCampaigns.slug, DEFAULT_LAUNCH_CAMPAIGN_SLUG)).limit(1);
+    return campaign ?? null;
+  }
+  /**
+   * Public waitlist signup.
+   *
+   * Security invariants:
+   * - Never trusts client-supplied cohort, founder, position, status, or theme fields.
+   * - Fails closed when registration is disabled or production email delivery is unconfigured.
+   * - Uses anti-enumeration responses for duplicate, verified, claimed, and rejected emails.
+   * - Never returns or logs raw verification tokens.
+   */
+  static async joinWaitlist(input2) {
+    const campaign = await this.getDefaultCampaign();
+    if (!campaign || !campaign.enabled) {
+      throw new ServiceUnavailableError("Waitlist registration is currently closed.", {
+        code: "WAITLIST_DISABLED"
+      });
+    }
+    if (!EmailDeliveryService.isConfigured()) {
+      throw new ServiceUnavailableError(
+        "Waitlist email delivery is not configured. Registration is temporarily unavailable.",
+        { code: "EMAIL_PROVIDER_UNCONFIGURED" }
+      );
+    }
+    const email3 = normalizeWaitlistEmail(input2.email);
+    const displayName = input2.displayName?.trim() || null;
+    const roleInterest = input2.roleInterest ?? null;
+    const consentMarketing = Boolean(input2.consentMarketing);
+    const publicDisplayOptIn = Boolean(input2.publicDisplayOptIn);
+    const now = /* @__PURE__ */ new Date();
+    const [existing] = await db.select().from(waitlistEntries).where(eq(waitlistEntries.email, email3)).limit(1);
+    if (existing) {
+      if (existing.status !== "pending_verification") {
+        return GENERIC_JOIN_RESPONSE;
+      }
+      if (existing.verificationSentAt && now.getTime() - new Date(existing.verificationSentAt).getTime() < WAITLIST_RESEND_COOLDOWN_MS) {
+        return GENERIC_JOIN_RESPONSE;
+      }
+      const rawToken2 = generateOneTimeToken();
+      const tokenHash2 = sha2563(rawToken2);
+      const expiresAt2 = new Date(now.getTime() + WAITLIST_VERIFY_TTL_MS);
+      const priorSnapshot = {
+        verificationTokenHash: existing.verificationTokenHash,
+        verificationSentAt: existing.verificationSentAt,
+        verificationExpiresAt: existing.verificationExpiresAt,
+        displayName: existing.displayName,
+        roleInterest: existing.roleInterest,
+        consentMarketing: existing.consentMarketing,
+        publicDisplayOptIn: existing.publicDisplayOptIn,
+        updatedAt: existing.updatedAt
+      };
+      await db.update(waitlistEntries).set({
+        displayName: displayName ?? existing.displayName,
+        roleInterest: roleInterest ?? existing.roleInterest,
+        consentMarketing,
+        publicDisplayOptIn,
+        verificationTokenHash: tokenHash2,
+        verificationSentAt: now,
+        verificationExpiresAt: expiresAt2,
+        updatedAt: now
+      }).where(eq(waitlistEntries.id, existing.id));
+      try {
+        await EmailDeliveryService.sendWaitlistVerificationEmail({
+          to: existing.email,
+          verifyToken: rawToken2,
+          expiresAt: expiresAt2,
+          displayName: displayName ?? existing.displayName
+        });
+      } catch (err) {
+        await db.update(waitlistEntries).set(priorSnapshot).where(eq(waitlistEntries.id, existing.id));
+        logger.error({ err, entryId: existing.id }, "Waitlist verification email dispatch failed; rolled back token");
+        throw new ServiceUnavailableError(
+          "Waitlist email delivery is temporarily unavailable. Please try again later.",
+          { code: "EMAIL_DELIVERY_FAILED" }
+        );
+      }
+      await db.insert(auditLogs).values({
+        userId: null,
+        action: "WAITLIST_VERIFICATION_REISSUED",
+        details: { entryId: existing.id, expiresAt: expiresAt2 }
+      });
+      return GENERIC_JOIN_RESPONSE;
+    }
+    const rawToken = generateOneTimeToken();
+    const tokenHash = sha2563(rawToken);
+    const expiresAt = new Date(now.getTime() + WAITLIST_VERIFY_TTL_MS);
+    let inserted;
+    try {
+      const [row] = await db.insert(waitlistEntries).values({
+        campaignId: campaign.id,
+        email: email3,
+        displayName,
+        roleInterest,
+        status: "pending_verification",
+        verificationTokenHash: tokenHash,
+        verificationSentAt: now,
+        verificationExpiresAt: expiresAt,
+        consentMarketing,
+        publicDisplayOptIn,
+        createdAt: now,
+        updatedAt: now
+      }).returning();
+      inserted = row;
+    } catch (err) {
+      if (isUniqueViolation(err)) {
+        return GENERIC_JOIN_RESPONSE;
+      }
+      throw err;
+    }
+    try {
+      await EmailDeliveryService.sendWaitlistVerificationEmail({
+        to: email3,
+        verifyToken: rawToken,
+        expiresAt,
+        displayName
+      });
+    } catch (err) {
+      await db.delete(waitlistEntries).where(eq(waitlistEntries.id, inserted.id));
+      logger.error({ err, entryId: inserted.id }, "Waitlist verification email dispatch failed; removed pending entry");
+      throw new ServiceUnavailableError(
+        "Waitlist email delivery is temporarily unavailable. Please try again later.",
+        { code: "EMAIL_DELIVERY_FAILED" }
+      );
+    }
+    await db.insert(auditLogs).values({
+      userId: null,
+      action: "WAITLIST_ENTRY_JOINED",
+      details: {
+        entryId: inserted.id,
+        roleInterest,
+        consentMarketing,
+        publicDisplayOptIn,
+        expiresAt
+      }
+    });
+    return GENERIC_JOIN_RESPONSE;
+  }
+  /**
+   * Read-only preview for GET /waitlist/verify?token=...
+   *
+   * EMAIL-SCANNER SAFEGUARD: NEVER mutates database state, NEVER assigns a position,
+   * and NEVER consumes the verification token. Safe against SafeLinks/prefetch crawlers.
+   */
+  static async previewVerificationToken(rawToken) {
+    const token = rawToken.trim().toLowerCase();
+    if (!isValidTokenFormat(token)) {
+      return { state: "invalid" };
+    }
+    const tokenHash = sha2563(token);
+    const [entry] = await db.select({
+      id: waitlistEntries.id,
+      status: waitlistEntries.status,
+      verificationExpiresAt: waitlistEntries.verificationExpiresAt
+    }).from(waitlistEntries).where(eq(waitlistEntries.verificationTokenHash, tokenHash)).limit(1);
+    if (!entry) {
+      return { state: "invalid" };
+    }
+    if (entry.status === "rejected") {
+      return { state: "rejected" };
+    }
+    if (entry.status !== "pending_verification") {
+      return { state: "invalid" };
+    }
+    if (!entry.verificationExpiresAt || new Date(entry.verificationExpiresAt).getTime() <= Date.now()) {
+      return { state: "expired" };
+    }
+    return { state: "pending_confirmation" };
+  }
+  /**
+   * Explicit POST /waitlist/verify/confirm handler.
+   *
+   * Consumes the one-time token and atomically assigns a gap-free position while holding
+   * row locks in canonical order: launch_campaigns FOR UPDATE -> waitlist_entries FOR UPDATE.
+   */
+  static async confirmVerificationToken(rawToken) {
+    const token = rawToken.trim().toLowerCase();
+    if (!isValidTokenFormat(token)) {
+      throw new BadRequestError("The verification token is invalid, expired, or has already been used.");
+    }
+    const tokenHash = sha2563(token);
+    const now = /* @__PURE__ */ new Date();
+    return db.transaction(async (tx) => {
+      const [candidate] = await tx.select({
+        id: waitlistEntries.id,
+        campaignId: waitlistEntries.campaignId
+      }).from(waitlistEntries).where(eq(waitlistEntries.verificationTokenHash, tokenHash)).limit(1);
+      if (!candidate) {
+        throw new BadRequestError("The verification token is invalid, expired, or has already been used.");
+      }
+      const [lockedCampaign] = await tx.select().from(launchCampaigns).where(eq(launchCampaigns.id, candidate.campaignId)).for("update").limit(1);
+      if (!lockedCampaign) {
+        throw new ServiceUnavailableError("Launch campaign configuration is missing.");
+      }
+      const [lockedEntry] = await tx.select().from(waitlistEntries).where(eq(waitlistEntries.id, candidate.id)).for("update").limit(1);
+      if (!lockedEntry || lockedEntry.verificationTokenHash !== tokenHash) {
+        throw new BadRequestError("The verification token is invalid, expired, or has already been used.");
+      }
+      if (lockedEntry.status === "rejected") {
+        throw new ForbiddenError("This waitlist entry is not eligible for verification.");
+      }
+      if (lockedEntry.status === "verified" || lockedEntry.status === "claimed") {
+        const [existingPos] = await tx.select().from(waitlistPositions).where(eq(waitlistPositions.entryId, lockedEntry.id)).limit(1);
+        if (existingPos) {
+          return {
+            status: lockedEntry.status,
+            alreadyVerified: true,
+            position: existingPos.position,
+            founder: existingPos.founder,
+            founderNumber: existingPos.founderNumber,
+            founderBadgeLabel: formatFounderBadgeLabel(existingPos.founderNumber),
+            cohort: existingPos.founder ? "founder_50" : "launch_wave",
+            ...deriveLaunchMode(lockedCampaign, now)
+          };
+        }
+        throw new ConflictError("Waitlist entry is already verified.");
+      }
+      if (!lockedEntry.verificationExpiresAt || new Date(lockedEntry.verificationExpiresAt).getTime() <= now.getTime()) {
+        throw new BadRequestError(
+          "The verification token has expired. Submit your email again to receive a new verification link."
+        );
+      }
+      const position = lockedCampaign.nextPosition;
+      const beforeLaunchCutoff = !lockedCampaign.launchAtUtc || now.getTime() < new Date(lockedCampaign.launchAtUtc).getTime();
+      const isFounder = beforeLaunchCutoff && position <= lockedCampaign.founderCap;
+      const founderNumber = isFounder ? position : null;
+      await tx.update(launchCampaigns).set({
+        nextPosition: position + 1,
+        updatedAt: now
+      }).where(eq(launchCampaigns.id, lockedCampaign.id));
+      await tx.insert(waitlistPositions).values({
+        entryId: lockedEntry.id,
+        campaignId: lockedCampaign.id,
+        position,
+        founder: isFounder,
+        founderNumber,
+        assignedAt: now
+      });
+      await tx.update(waitlistEntries).set({
+        status: "verified",
+        verifiedAt: now,
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+        updatedAt: now
+      }).where(eq(waitlistEntries.id, lockedEntry.id));
+      await tx.insert(auditLogs).values({
+        userId: null,
+        action: "WAITLIST_ENTRY_VERIFIED",
+        details: {
+          entryId: lockedEntry.id,
+          position,
+          founder: isFounder,
+          founderNumber,
+          cohort: isFounder ? "founder_50" : "launch_wave"
+        }
+      });
+      return {
+        status: "verified",
+        alreadyVerified: false,
+        position,
+        founder: isFounder,
+        founderNumber,
+        founderBadgeLabel: formatFounderBadgeLabel(founderNumber),
+        cohort: isFounder ? "founder_50" : "launch_wave",
+        ...deriveLaunchMode(lockedCampaign, now)
+      };
+    });
+  }
+  /**
+   * Sends a one-time claim token strictly to the verified waitlist email address.
+   *
+   * SECURITY INVARIANT: ArmSphere accounts do not store an immutable email_verified
+   * column on `users`. Requiring a fresh one-time claim token emailed ONLY to the
+   * verified waitlist address prevents account-takeover claiming via unverified signup.
+   */
+  static async requestClaimToken(userId) {
+    const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!user) {
+      throw new UnauthorizedError("Authenticated user not found.");
+    }
+    if (!EmailDeliveryService.isConfigured()) {
+      throw new ServiceUnavailableError(
+        "Email delivery is not configured. Claim verification is temporarily unavailable.",
+        { code: "EMAIL_PROVIDER_UNCONFIGURED" }
+      );
+    }
+    const email3 = normalizeWaitlistEmail(user.email);
+    const [entry] = await db.select().from(waitlistEntries).where(eq(waitlistEntries.email, email3)).limit(1);
+    if (!entry || entry.status !== "verified") {
+      return GENERIC_CLAIM_REQUEST_RESPONSE;
+    }
+    const now = /* @__PURE__ */ new Date();
+    if (entry.claimTokenSentAt && now.getTime() - new Date(entry.claimTokenSentAt).getTime() < WAITLIST_RESEND_COOLDOWN_MS) {
+      return GENERIC_CLAIM_REQUEST_RESPONSE;
+    }
+    const [positionRow] = await db.select().from(waitlistPositions).where(eq(waitlistPositions.entryId, entry.id)).limit(1);
+    if (!positionRow) {
+      return GENERIC_CLAIM_REQUEST_RESPONSE;
+    }
+    const rawClaimToken = generateOneTimeToken();
+    const claimTokenHash = sha2563(rawClaimToken);
+    const expiresAt = new Date(now.getTime() + WAITLIST_CLAIM_TTL_MS);
+    const priorSnapshot = {
+      claimTokenHash: entry.claimTokenHash,
+      claimTokenSentAt: entry.claimTokenSentAt,
+      claimTokenExpiresAt: entry.claimTokenExpiresAt,
+      updatedAt: entry.updatedAt
+    };
+    await db.update(waitlistEntries).set({
+      claimTokenHash,
+      claimTokenSentAt: now,
+      claimTokenExpiresAt: expiresAt,
+      updatedAt: now
+    }).where(eq(waitlistEntries.id, entry.id));
+    try {
+      await EmailDeliveryService.sendWaitlistClaimEmail({
+        to: entry.email,
+        claimToken: rawClaimToken,
+        expiresAt,
+        position: positionRow.position,
+        founder: positionRow.founder,
+        founderNumber: positionRow.founderNumber
+      });
+    } catch (err) {
+      await db.update(waitlistEntries).set(priorSnapshot).where(eq(waitlistEntries.id, entry.id));
+      logger.error({ err, entryId: entry.id }, "Waitlist claim email dispatch failed; rolled back token");
+      throw new ServiceUnavailableError(
+        "Email delivery is temporarily unavailable. Please try again later.",
+        { code: "EMAIL_DELIVERY_FAILED" }
+      );
+    }
+    await db.insert(auditLogs).values({
+      userId,
+      action: "WAITLIST_CLAIM_TOKEN_SENT",
+      details: { entryId: entry.id, expiresAt }
+    });
+    return GENERIC_CLAIM_REQUEST_RESPONSE;
+  }
+  /**
+   * Authenticated, idempotent waitlist claim linking a verified waitlist spot to a user
+   * and granting the server-authoritative permanent `forged_mythic` entitlement.
+   */
+  static async claimWaitlistEntry(userId, rawClaimToken) {
+    const token = rawClaimToken.trim().toLowerCase();
+    if (!isValidTokenFormat(token)) {
+      throw new BadRequestError("The claim token is invalid, expired, or has already been used.");
+    }
+    const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+    if (!user) {
+      throw new UnauthorizedError("Authenticated user not found.");
+    }
+    const userEmail = normalizeWaitlistEmail(user.email);
+    const tokenHash = sha2563(token);
+    const now = /* @__PURE__ */ new Date();
+    const claimOutcome = await db.transaction(async (tx) => {
+      const [priorClaim] = await tx.select().from(waitlistClaims).where(eq(waitlistClaims.claimTokenHash, tokenHash)).limit(1);
+      if (priorClaim) {
+        if (priorClaim.userId === userId) {
+          return { alreadyClaimed: true };
+        }
+        throw new ConflictError("This claim token has already been used.");
+      }
+      const [candidate] = await tx.select({
+        id: waitlistEntries.id,
+        campaignId: waitlistEntries.campaignId
+      }).from(waitlistEntries).where(eq(waitlistEntries.claimTokenHash, tokenHash)).limit(1);
+      if (!candidate) {
+        throw new BadRequestError("The claim token is invalid, expired, or has already been used.");
+      }
+      const [lockedCampaign] = await tx.select().from(launchCampaigns).where(eq(launchCampaigns.id, candidate.campaignId)).for("update").limit(1);
+      if (!lockedCampaign) {
+        throw new ServiceUnavailableError("Launch campaign configuration is missing.");
+      }
+      const [lockedEntry] = await tx.select().from(waitlistEntries).where(eq(waitlistEntries.id, candidate.id)).for("update").limit(1);
+      if (!lockedEntry || lockedEntry.claimTokenHash !== tokenHash) {
+        const [entryClaim] = await tx.select().from(waitlistClaims).where(eq(waitlistClaims.entryId, candidate.id)).limit(1);
+        if (entryClaim?.userId === userId) {
+          return { alreadyClaimed: true };
+        }
+        throw new BadRequestError("The claim token is invalid, expired, or has already been used.");
+      }
+      if (lockedEntry.email !== userEmail) {
+        throw new ForbiddenError("This claim token does not belong to the signed-in account email.");
+      }
+      if (lockedEntry.status === "claimed") {
+        const [entryClaim] = await tx.select().from(waitlistClaims).where(eq(waitlistClaims.entryId, lockedEntry.id)).limit(1);
+        if (entryClaim?.userId === userId) {
+          return { alreadyClaimed: true };
+        }
+        throw new ConflictError("This waitlist spot has already been claimed.");
+      }
+      if (lockedEntry.status !== "verified") {
+        throw new ForbiddenError("Only verified waitlist entries can be claimed.");
+      }
+      if (!lockedEntry.claimTokenExpiresAt || new Date(lockedEntry.claimTokenExpiresAt).getTime() <= now.getTime()) {
+        throw new BadRequestError("The claim token has expired. Request a new claim link to continue.");
+      }
+      const [existingUserClaim] = await tx.select().from(waitlistClaims).where(eq(waitlistClaims.userId, userId)).limit(1);
+      if (existingUserClaim) {
+        if (existingUserClaim.entryId === lockedEntry.id) {
+          return { alreadyClaimed: true };
+        }
+        throw new ConflictError("This account has already claimed a waitlist spot.");
+      }
+      const [positionRow] = await tx.select().from(waitlistPositions).where(eq(waitlistPositions.entryId, lockedEntry.id)).limit(1);
+      if (!positionRow) {
+        throw new ConflictError("Waitlist entry does not have an assigned position.");
+      }
+      let grantSource;
+      let grantFounderNumber;
+      if (positionRow.founder && positionRow.founderNumber !== null) {
+        grantSource = "founder_50";
+        grantFounderNumber = positionRow.founderNumber;
+      } else {
+        if (!lockedCampaign.launchAtUtc) {
+          throw new ConflictError("Launch Wave claiming opens once the launch window begins.");
+        }
+        const launchMs = new Date(lockedCampaign.launchAtUtc).getTime();
+        const windowEndMs = launchMs + lockedCampaign.launchWindowDays * 24 * 60 * 60 * 1e3;
+        if (now.getTime() < launchMs) {
+          throw new ConflictError("Launch Wave claiming opens once the launch window begins.");
+        }
+        if (now.getTime() > windowEndMs) {
+          throw new ConflictError("The Launch Wave claim window has closed.");
+        }
+        grantSource = "launch_wave";
+        grantFounderNumber = null;
+      }
+      await tx.insert(waitlistClaims).values({
+        entryId: lockedEntry.id,
+        userId,
+        claimTokenHash: tokenHash,
+        claimedAt: now
+      });
+      await tx.update(waitlistEntries).set({
+        status: "claimed",
+        claimTokenHash: null,
+        claimTokenExpiresAt: null,
+        updatedAt: now
+      }).where(eq(waitlistEntries.id, lockedEntry.id));
+      const [existingEntitlement] = await tx.select().from(themeEntitlements).where(
+        and(
+          eq(themeEntitlements.userId, userId),
+          eq(themeEntitlements.themeId, PREMIUM_THEME_ID)
+        )
+      ).limit(1);
+      if (existingEntitlement) {
+        const preserveFounder = existingEntitlement.source === "founder_50" && existingEntitlement.revokedAt === null;
+        if (!preserveFounder) {
+          await tx.update(themeEntitlements).set({
+            source: grantSource,
+            founderNumber: grantFounderNumber,
+            waitlistEntryId: lockedEntry.id,
+            reason: `Waitlist claim (${grantSource})`,
+            revokedAt: null,
+            grantedAt: now,
+            updatedAt: now
+          }).where(eq(themeEntitlements.id, existingEntitlement.id));
+        }
+      } else {
+        await tx.insert(themeEntitlements).values({
+          userId,
+          themeId: PREMIUM_THEME_ID,
+          source: grantSource,
+          founderNumber: grantFounderNumber,
+          waitlistEntryId: lockedEntry.id,
+          grantedByUserId: null,
+          reason: `Waitlist claim (${grantSource})`,
+          revokedAt: null,
+          grantedAt: now,
+          updatedAt: now
+        });
+      }
+      await tx.insert(auditLogs).values({
+        userId,
+        action: "WAITLIST_ENTRY_CLAIMED",
+        details: {
+          entryId: lockedEntry.id,
+          source: grantSource,
+          position: positionRow.position,
+          founderNumber: grantFounderNumber
+        }
+      });
+      return { alreadyClaimed: false };
+    });
+    const summary = await this.getThemeEntitlements(userId);
+    return {
+      claimed: true,
+      alreadyClaimed: claimOutcome.alreadyClaimed,
+      ...summary
+    };
+  }
+  /**
+   * Read-only server-authoritative theme entitlement resolution for GET /me/theme-entitlements.
+   * Non-entitled accounts always resolve strictly to `classic_arena`.
+   */
+  static async getThemeEntitlements(userId) {
+    const [activeEntitlements, claimRows, campaign] = await Promise.all([
+      db.select().from(themeEntitlements).where(
+        and(
+          eq(themeEntitlements.userId, userId),
+          isNull(themeEntitlements.revokedAt)
+        )
+      ),
+      db.select().from(waitlistClaims).where(eq(waitlistClaims.userId, userId)).limit(1),
+      this.getDefaultCampaign()
+    ]);
+    const forgedEntitlement = activeEntitlements.find((e5) => e5.themeId === PREMIUM_THEME_ID) ?? null;
+    const hasForgedMythic = forgedEntitlement !== null;
+    const entitledThemes = hasForgedMythic ? [STANDARD_THEME_ID, PREMIUM_THEME_ID] : [STANDARD_THEME_ID];
+    let cohort = "standard";
+    let founderNumber = null;
+    if (forgedEntitlement) {
+      if (forgedEntitlement.source === "founder_50") {
+        cohort = "founder_50";
+        founderNumber = forgedEntitlement.founderNumber ?? null;
+      } else if (forgedEntitlement.source === "launch_wave") {
+        cohort = "launch_wave";
+      } else {
+        cohort = "admin_grant";
+      }
+    }
+    let waitlist = null;
+    const claim2 = claimRows[0];
+    if (claim2) {
+      const [[entry], [pos]] = await Promise.all([
+        db.select({ status: waitlistEntries.status }).from(waitlistEntries).where(eq(waitlistEntries.id, claim2.entryId)).limit(1),
+        db.select().from(waitlistPositions).where(eq(waitlistPositions.entryId, claim2.entryId)).limit(1)
+      ]);
+      waitlist = {
+        status: entry?.status ?? "claimed",
+        position: pos?.position ?? null,
+        founder: Boolean(pos?.founder),
+        founderNumber: pos?.founderNumber ?? null,
+        founderBadgeLabel: formatFounderBadgeLabel(pos?.founderNumber),
+        claimedAt: new Date(claim2.claimedAt).toISOString()
+      };
+    }
+    const launchMeta = deriveLaunchMode(campaign);
+    return {
+      entitledThemes,
+      defaultTheme: STANDARD_THEME_ID,
+      hasForgedMythic,
+      cohort,
+      founderNumber,
+      founderBadgeLabel: formatFounderBadgeLabel(founderNumber),
+      entitlements: activeEntitlements.map((e5) => ({
+        themeId: e5.themeId,
+        source: e5.source,
+        founderNumber: e5.founderNumber ?? null,
+        founderBadgeLabel: formatFounderBadgeLabel(e5.founderNumber),
+        grantedAt: new Date(e5.grantedAt).toISOString()
+      })),
+      waitlist,
+      campaign: {
+        ...launchMeta,
+        launchWindowDays: campaign?.launchWindowDays ?? 30,
+        registrationEnabled: Boolean(campaign?.enabled)
+      }
+    };
+  }
+  // --- ADMIN OPERATIONS (mounted under /admin/waitlist/*) ---
+  static async adminGetSummary() {
+    const [campaign, entries, positions, entitlements] = await Promise.all([
+      this.getDefaultCampaign(),
+      db.select({
+        id: waitlistEntries.id,
+        status: waitlistEntries.status,
+        publicDisplayOptIn: waitlistEntries.publicDisplayOptIn
+      }).from(waitlistEntries),
+      db.select({
+        entryId: waitlistPositions.entryId,
+        founder: waitlistPositions.founder
+      }).from(waitlistPositions),
+      db.select({
+        source: themeEntitlements.source,
+        revokedAt: themeEntitlements.revokedAt
+      }).from(themeEntitlements)
+    ]);
+    const statusByEntry = new Map(entries.map((e5) => [e5.id, e5.status]));
+    const pendingVerification = entries.filter((e5) => e5.status === "pending_verification").length;
+    const verified = entries.filter((e5) => e5.status === "verified").length;
+    const claimed = entries.filter((e5) => e5.status === "claimed").length;
+    const rejected = entries.filter((e5) => e5.status === "rejected").length;
+    const foundersAssigned = positions.filter((p3) => p3.founder).length;
+    const foundersClaimed = positions.filter(
+      (p3) => p3.founder && statusByEntry.get(p3.entryId) === "claimed"
+    ).length;
+    const launchWaveEligible = positions.filter((p3) => !p3.founder).length;
+    const launchWaveClaimed = positions.filter(
+      (p3) => !p3.founder && statusByEntry.get(p3.entryId) === "claimed"
+    ).length;
+    const founderIds = new Set(positions.filter((p3) => p3.founder).map((p3) => p3.entryId));
+    const founderWallOptInCount = entries.filter(
+      (e5) => founderIds.has(e5.id) && e5.publicDisplayOptIn && e5.status !== "rejected"
+    ).length;
+    const activeEntitlements = entitlements.filter((e5) => e5.revokedAt === null);
+    const adminGrantCount = activeEntitlements.filter((e5) => e5.source === "admin_grant").length;
+    const founderCap = campaign?.founderCap ?? 50;
+    const launchMeta = deriveLaunchMode(campaign);
+    return {
+      campaign: campaign ? {
+        id: campaign.id,
+        slug: campaign.slug,
+        enabled: campaign.enabled,
+        founderCap: campaign.founderCap,
+        launchWindowDays: campaign.launchWindowDays,
+        nextPosition: campaign.nextPosition,
+        ...launchMeta
+      } : null,
+      counts: {
+        totalEntries: entries.length,
+        pendingVerification,
+        verified,
+        claimed,
+        rejected,
+        foundersAssigned,
+        foundersClaimed,
+        foundersRemaining: Math.max(0, founderCap - foundersAssigned),
+        launchWaveEligible,
+        launchWaveClaimed,
+        founderWallOptInCount,
+        adminGrantCount
+      },
+      emailProviderConfigured: EmailDeliveryService.hasLiveProviderConfigured()
+    };
+  }
+  static async adminListEntries(filter = {}) {
+    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+    const offset = Math.max(filter.offset ?? 0, 0);
+    const [entries, positions, claims] = await Promise.all([
+      db.select({
+        id: waitlistEntries.id,
+        campaignId: waitlistEntries.campaignId,
+        email: waitlistEntries.email,
+        displayName: waitlistEntries.displayName,
+        roleInterest: waitlistEntries.roleInterest,
+        status: waitlistEntries.status,
+        verificationSentAt: waitlistEntries.verificationSentAt,
+        verificationExpiresAt: waitlistEntries.verificationExpiresAt,
+        verifiedAt: waitlistEntries.verifiedAt,
+        consentMarketing: waitlistEntries.consentMarketing,
+        publicDisplayOptIn: waitlistEntries.publicDisplayOptIn,
+        rejectedReason: waitlistEntries.rejectedReason,
+        createdAt: waitlistEntries.createdAt,
+        updatedAt: waitlistEntries.updatedAt
+      }).from(waitlistEntries).orderBy(desc(waitlistEntries.createdAt)),
+      db.select().from(waitlistPositions).orderBy(asc(waitlistPositions.position)),
+      db.select({
+        entryId: waitlistClaims.entryId,
+        userId: waitlistClaims.userId,
+        claimedAt: waitlistClaims.claimedAt
+      }).from(waitlistClaims)
+    ]);
+    const positionByEntry = new Map(positions.map((p3) => [p3.entryId, p3]));
+    const claimByEntry = new Map(claims.map((c5) => [c5.entryId, c5]));
+    let combined = entries.map((entry) => {
+      const pos = positionByEntry.get(entry.id) ?? null;
+      const claim2 = claimByEntry.get(entry.id) ?? null;
+      return {
+        id: entry.id,
+        campaignId: entry.campaignId,
+        email: entry.email,
+        displayName: entry.displayName,
+        roleInterest: entry.roleInterest,
+        status: entry.status,
+        verificationSentAt: entry.verificationSentAt,
+        verificationExpiresAt: entry.verificationExpiresAt,
+        verifiedAt: entry.verifiedAt,
+        consentMarketing: entry.consentMarketing,
+        publicDisplayOptIn: entry.publicDisplayOptIn,
+        rejectedReason: entry.rejectedReason,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+        position: pos?.position ?? null,
+        founder: Boolean(pos?.founder),
+        founderNumber: pos?.founderNumber ?? null,
+        founderBadgeLabel: formatFounderBadgeLabel(pos?.founderNumber),
+        assignedAt: pos?.assignedAt ?? null,
+        claimedByUserId: claim2?.userId ?? null,
+        claimedAt: claim2?.claimedAt ?? null
+      };
+    });
+    if (filter.status) {
+      combined = combined.filter((item) => item.status === filter.status);
+    }
+    if (typeof filter.founder === "boolean") {
+      combined = combined.filter((item) => item.founder === filter.founder);
+    }
+    if (typeof filter.publicDisplayOptIn === "boolean") {
+      combined = combined.filter((item) => item.publicDisplayOptIn === filter.publicDisplayOptIn);
+    }
+    if (filter.search?.trim()) {
+      const q3 = filter.search.trim().toLowerCase();
+      combined = combined.filter(
+        (item) => item.email.toLowerCase().includes(q3) || item.displayName && item.displayName.toLowerCase().includes(q3)
+      );
+    }
+    const total = combined.length;
+    const items = combined.slice(offset, offset + limit);
+    return { items, total, limit, offset };
+  }
+  static async adminUpdateCampaign(actorId, input2) {
+    const campaign = await this.getDefaultCampaign();
+    if (!campaign) {
+      throw new NotFoundError("Default launch campaign not found.");
+    }
+    let nextLaunchAtUtc = campaign.launchAtUtc ? new Date(campaign.launchAtUtc) : null;
+    if (input2.launchAtUtc !== void 0) {
+      if (input2.launchAtUtc === null) {
+        nextLaunchAtUtc = null;
+      } else {
+        const parsed2 = new Date(input2.launchAtUtc);
+        if (Number.isNaN(parsed2.getTime())) {
+          throw new BadRequestError("launchAtUtc must be a valid ISO-8601 timestamp or null.");
+        }
+        nextLaunchAtUtc = parsed2;
+      }
+    }
+    const nextEnabled = input2.enabled !== void 0 ? input2.enabled : campaign.enabled;
+    const nextFounderCap = input2.founderCap !== void 0 ? input2.founderCap : campaign.founderCap;
+    const nextLaunchWindowDays = input2.launchWindowDays !== void 0 ? input2.launchWindowDays : campaign.launchWindowDays;
+    const before = {
+      enabled: campaign.enabled,
+      launchAtUtc: campaign.launchAtUtc ? new Date(campaign.launchAtUtc).toISOString() : null,
+      founderCap: campaign.founderCap,
+      launchWindowDays: campaign.launchWindowDays
+    };
+    const now = /* @__PURE__ */ new Date();
+    const [updated] = await db.update(launchCampaigns).set({
+      enabled: nextEnabled,
+      launchAtUtc: nextLaunchAtUtc,
+      founderCap: nextFounderCap,
+      launchWindowDays: nextLaunchWindowDays,
+      updatedAt: now
+    }).where(eq(launchCampaigns.id, campaign.id)).returning();
+    const after = {
+      enabled: updated.enabled,
+      launchAtUtc: updated.launchAtUtc ? new Date(updated.launchAtUtc).toISOString() : null,
+      founderCap: updated.founderCap,
+      launchWindowDays: updated.launchWindowDays
+    };
+    await db.insert(auditLogs).values({
+      userId: actorId,
+      action: "WAITLIST_CAMPAIGN_UPDATED",
+      details: { campaignId: campaign.id, reason: input2.reason, before, after }
+    });
+    return {
+      ...updated,
+      ...deriveLaunchMode(updated, now)
+    };
+  }
+  static async adminResendVerification(actorId, entryId) {
+    if (!EmailDeliveryService.isConfigured()) {
+      throw new ServiceUnavailableError(
+        "Email delivery is not configured. Cannot resend verification email.",
+        { code: "EMAIL_PROVIDER_UNCONFIGURED" }
+      );
+    }
+    const [entry] = await db.select().from(waitlistEntries).where(eq(waitlistEntries.id, entryId)).limit(1);
+    if (!entry) {
+      throw new NotFoundError("Waitlist entry not found.");
+    }
+    if (entry.status !== "pending_verification") {
+      throw new ConflictError("Verification emails can only be resent for pending entries.");
+    }
+    const now = /* @__PURE__ */ new Date();
+    const rawToken = generateOneTimeToken();
+    const tokenHash = sha2563(rawToken);
+    const expiresAt = new Date(now.getTime() + WAITLIST_VERIFY_TTL_MS);
+    const priorSnapshot = {
+      verificationTokenHash: entry.verificationTokenHash,
+      verificationSentAt: entry.verificationSentAt,
+      verificationExpiresAt: entry.verificationExpiresAt,
+      updatedAt: entry.updatedAt
+    };
+    await db.update(waitlistEntries).set({
+      verificationTokenHash: tokenHash,
+      verificationSentAt: now,
+      verificationExpiresAt: expiresAt,
+      updatedAt: now
+    }).where(eq(waitlistEntries.id, entry.id));
+    try {
+      await EmailDeliveryService.sendWaitlistVerificationEmail({
+        to: entry.email,
+        verifyToken: rawToken,
+        expiresAt,
+        displayName: entry.displayName
+      });
+    } catch (err) {
+      await db.update(waitlistEntries).set(priorSnapshot).where(eq(waitlistEntries.id, entry.id));
+      logger.error({ err, entryId: entry.id }, "Admin waitlist verification resend failed; rolled back token");
+      throw new ServiceUnavailableError("Email delivery failed while resending verification.", {
+        code: "EMAIL_DELIVERY_FAILED"
+      });
+    }
+    await db.insert(auditLogs).values({
+      userId: actorId,
+      action: "WAITLIST_VERIFICATION_RESENT",
+      details: { entryId: entry.id, expiresAt }
+    });
+    return { sent: true, entryId: entry.id, expiresAt: expiresAt.toISOString() };
+  }
+  static async adminCorrectEntry(actorId, entryId, input2) {
+    const [entry] = await db.select().from(waitlistEntries).where(eq(waitlistEntries.id, entryId)).limit(1);
+    if (!entry) {
+      throw new NotFoundError("Waitlist entry not found.");
+    }
+    if (input2.status !== void 0) {
+      if (entry.status === "claimed") {
+        throw new ConflictError("Cannot change the status of a claimed waitlist entry.");
+      }
+      if (input2.status === "pending_verification") {
+        const [pos] = await db.select({ id: waitlistPositions.id }).from(waitlistPositions).where(eq(waitlistPositions.entryId, entry.id)).limit(1);
+        if (pos) {
+          throw new ConflictError("Cannot revert an entry with an assigned position to pending_verification.");
+        }
+      }
+    }
+    const before = {
+      status: entry.status,
+      displayName: entry.displayName,
+      publicDisplayOptIn: entry.publicDisplayOptIn,
+      rejectedReason: entry.rejectedReason
+    };
+    const nextStatus = input2.status !== void 0 ? input2.status : entry.status;
+    const nextDisplayName = input2.displayName !== void 0 ? input2.displayName?.trim() || null : entry.displayName;
+    const nextPublicDisplayOptIn = input2.publicDisplayOptIn !== void 0 ? input2.publicDisplayOptIn : entry.publicDisplayOptIn;
+    const nextRejectedReason = nextStatus === "rejected" ? input2.reason : input2.status === "pending_verification" ? null : entry.rejectedReason;
+    const now = /* @__PURE__ */ new Date();
+    const [updated] = await db.update(waitlistEntries).set({
+      status: nextStatus,
+      displayName: nextDisplayName,
+      publicDisplayOptIn: nextPublicDisplayOptIn,
+      rejectedReason: nextRejectedReason,
+      ...nextStatus === "rejected" ? {
+        verificationTokenHash: null,
+        verificationExpiresAt: null,
+        claimTokenHash: null,
+        claimTokenExpiresAt: null
+      } : {},
+      updatedAt: now
+    }).where(eq(waitlistEntries.id, entry.id)).returning({
+      id: waitlistEntries.id,
+      email: waitlistEntries.email,
+      displayName: waitlistEntries.displayName,
+      roleInterest: waitlistEntries.roleInterest,
+      status: waitlistEntries.status,
+      publicDisplayOptIn: waitlistEntries.publicDisplayOptIn,
+      rejectedReason: waitlistEntries.rejectedReason,
+      updatedAt: waitlistEntries.updatedAt
+    });
+    const safeUpdated = {
+      id: updated.id,
+      email: updated.email,
+      displayName: updated.displayName,
+      roleInterest: updated.roleInterest,
+      status: updated.status,
+      publicDisplayOptIn: updated.publicDisplayOptIn,
+      rejectedReason: updated.rejectedReason,
+      updatedAt: updated.updatedAt
+    };
+    const after = {
+      status: safeUpdated.status,
+      displayName: safeUpdated.displayName,
+      publicDisplayOptIn: safeUpdated.publicDisplayOptIn,
+      rejectedReason: safeUpdated.rejectedReason
+    };
+    await db.insert(auditLogs).values({
+      userId: actorId,
+      action: "WAITLIST_ENTRY_CORRECTED",
+      details: { entryId: entry.id, reason: input2.reason, before, after }
+    });
+    return safeUpdated;
+  }
+  static async adminGrantThemeEntitlement(actorId, input2) {
+    const [targetUser] = await db.select({ id: users.id }).from(users).where(eq(users.id, input2.userId)).limit(1);
+    if (!targetUser) {
+      throw new NotFoundError("Target user not found.");
+    }
+    const now = /* @__PURE__ */ new Date();
+    const [existing] = await db.select().from(themeEntitlements).where(
+      and(
+        eq(themeEntitlements.userId, input2.userId),
+        eq(themeEntitlements.themeId, input2.themeId)
+      )
+    ).limit(1);
+    if (existing && existing.source === "founder_50" && existing.revokedAt === null) {
+      throw new ConflictError("User already holds an active Founder entitlement; refusing to overwrite it.");
+    }
+    let entitlement;
+    if (existing) {
+      const [updated] = await db.update(themeEntitlements).set({
+        source: "admin_grant",
+        founderNumber: null,
+        grantedByUserId: actorId,
+        reason: input2.reason,
+        revokedAt: null,
+        grantedAt: now,
+        updatedAt: now
+      }).where(eq(themeEntitlements.id, existing.id)).returning();
+      entitlement = updated;
+    } else {
+      const [inserted] = await db.insert(themeEntitlements).values({
+        userId: input2.userId,
+        themeId: input2.themeId,
+        source: "admin_grant",
+        founderNumber: null,
+        waitlistEntryId: null,
+        grantedByUserId: actorId,
+        reason: input2.reason,
+        revokedAt: null,
+        grantedAt: now,
+        updatedAt: now
+      }).returning();
+      entitlement = inserted;
+    }
+    await db.insert(auditLogs).values({
+      userId: actorId,
+      action: "THEME_ENTITLEMENT_ADMIN_GRANTED",
+      details: {
+        entitlementId: entitlement.id,
+        targetUserId: input2.userId,
+        themeId: input2.themeId,
+        reason: input2.reason
+      }
+    });
+    return entitlement;
+  }
+  static async adminRevokeThemeEntitlement(actorId, input2) {
+    const [existing] = await db.select().from(themeEntitlements).where(
+      and(
+        eq(themeEntitlements.userId, input2.userId),
+        eq(themeEntitlements.themeId, input2.themeId),
+        isNull(themeEntitlements.revokedAt)
+      )
+    ).limit(1);
+    if (!existing) {
+      throw new NotFoundError("Active theme entitlement not found for this user.");
+    }
+    if (existing.source === "founder_50" && !input2.confirmFounderRevoke) {
+      throw new ConflictError(
+        "Refusing to revoke a Founder entitlement without explicit confirmFounderRevoke=true."
+      );
+    }
+    const now = /* @__PURE__ */ new Date();
+    const [updated] = await db.update(themeEntitlements).set({
+      revokedAt: now,
+      reason: input2.reason,
+      updatedAt: now
+    }).where(eq(themeEntitlements.id, existing.id)).returning();
+    await db.insert(auditLogs).values({
+      userId: actorId,
+      action: "THEME_ENTITLEMENT_ADMIN_REVOKED",
+      details: {
+        entitlementId: existing.id,
+        targetUserId: input2.userId,
+        themeId: input2.themeId,
+        previousSource: existing.source,
+        previousFounderNumber: existing.founderNumber,
+        reason: input2.reason
+      }
+    });
+    return updated;
+  }
+};
+
+// apps/api/src/controllers/waitlist.ts
+var JoinWaitlistSchema = external_exports.object({
+  email: external_exports.string().trim().email("Please enter a valid email address.").max(320),
+  displayName: external_exports.string().trim().max(120).optional().nullable(),
+  roleInterest: external_exports.enum(WAITLIST_ROLE_INTERESTS).optional().nullable(),
+  consentMarketing: external_exports.boolean().optional().default(false),
+  publicDisplayOptIn: external_exports.boolean().optional().default(false)
+});
+var ConfirmTokenSchema = external_exports.object({
+  token: external_exports.string().trim().min(1, "Verification token is required.").max(128)
+});
+var ClaimSchema = external_exports.object({
+  claimToken: external_exports.string().trim().min(1, "Claim token is required.").max(128)
+});
+var AdminListEntriesQuerySchema = external_exports.object({
+  status: external_exports.enum(WAITLIST_STATUSES).optional(),
+  founder: external_exports.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  publicDisplayOptIn: external_exports.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  search: external_exports.string().trim().max(120).optional(),
+  limit: external_exports.coerce.number().int().min(1).max(200).optional(),
+  offset: external_exports.coerce.number().int().min(0).optional()
+});
+var AdminUpdateCampaignSchema = external_exports.object({
+  enabled: external_exports.boolean().optional(),
+  launchAtUtc: external_exports.string().datetime({ offset: true }).nullable().optional(),
+  founderCap: external_exports.number().int().min(1).max(1e4).optional(),
+  launchWindowDays: external_exports.number().int().min(1).max(365).optional(),
+  reason: external_exports.string().trim().min(3, "An audit reason (at least 3 characters) is required.").max(500)
+});
+var AdminCorrectEntrySchema = external_exports.object({
+  status: external_exports.enum(["pending_verification", "rejected"]).optional(),
+  displayName: external_exports.string().trim().max(120).nullable().optional(),
+  publicDisplayOptIn: external_exports.boolean().optional(),
+  reason: external_exports.string().trim().min(5, "An audit reason (at least 5 characters) is required.").max(500)
+});
+var AdminGrantEntitlementSchema = external_exports.object({
+  userId: uuidString("Valid userId UUID is required."),
+  themeId: external_exports.literal(PREMIUM_THEME_ID),
+  reason: external_exports.string().trim().min(5, "An audit reason (at least 5 characters) is required.").max(500)
+});
+var AdminRevokeEntitlementSchema = external_exports.object({
+  userId: uuidString("Valid userId UUID is required."),
+  themeId: external_exports.literal(PREMIUM_THEME_ID),
+  reason: external_exports.string().trim().min(5, "An audit reason (at least 5 characters) is required.").max(500),
+  confirmFounderRevoke: external_exports.boolean().optional().default(false)
+});
+function escapeHtml2(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function setTokenPageHeaders(res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+}
+function wantsJson(req) {
+  const accept = (req.headers.accept || "").toLowerCase();
+  const contentType = (req.headers["content-type"] || "").toLowerCase();
+  if (contentType.includes("application/json")) return true;
+  if (accept.includes("application/json") && !accept.includes("text/html")) return true;
+  return false;
+}
+function renderHtmlPage(title, bodyHtml) {
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+    `<title>${escapeHtml2(title)} \u2014 ArmSphere</title>`,
+    "<style>",
+    "body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b0d10;color:#f3f4f6;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;}",
+    ".card{max-width:460px;width:100%;background:#14181f;border:1px solid #262c36;border-radius:12px;padding:32px;box-sizing:border-box;}",
+    "h1{font-size:22px;margin:0 0 12px;letter-spacing:-0.01em;}",
+    "p{color:#b8c0cc;line-height:1.5;margin:0 0 20px;font-size:15px;}",
+    "button{width:100%;background:#d4a359;color:#0b0d10;border:0;border-radius:8px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;}",
+    "button:hover{background:#e1b570;}",
+    ".badge{display:inline-block;padding:6px 12px;border-radius:999px;background:#232833;color:#e5c185;font-weight:600;font-size:13px;margin-bottom:16px;}",
+    "</style>",
+    "</head>",
+    "<body>",
+    `<main class="card">${bodyHtml}</main>`,
+    "</body>",
+    "</html>"
+  ].join("");
+}
+var WaitlistController = class {
+  /**
+   * POST /waitlist (public)
+   */
+  static async join(req, res, next) {
+    try {
+      const parsed2 = JoinWaitlistSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.joinWaitlist(parsed2.data);
+      return res.status(202).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  /**
+   * GET /waitlist/verify?token=... (public, email-scanner safe — strictly read-only)
+   */
+  static async previewVerification(req, res, next) {
+    try {
+      setTokenPageHeaders(res);
+      const rawToken = typeof req.query.token === "string" ? req.query.token.trim() : "";
+      const preview = await WaitlistService.previewVerificationToken(rawToken);
+      if (wantsJson(req)) {
+        const status = preview.state === "pending_confirmation" ? 200 : preview.state === "expired" ? 410 : preview.state === "rejected" ? 403 : 400;
+        return res.status(status).json({
+          success: preview.state === "pending_confirmation",
+          data: {
+            state: preview.state,
+            requiresPostConfirmation: preview.state === "pending_confirmation"
+          }
+        });
+      }
+      if (preview.state === "pending_confirmation") {
+        const actionPath = req.baseUrl.startsWith("/api/v1") ? "/api/v1/waitlist/verify/confirm" : "/waitlist/verify/confirm";
+        const html = renderHtmlPage(
+          "Confirm Waitlist Email",
+          [
+            "<h1>Confirm your ArmSphere waitlist spot</h1>",
+            "<p>Click the button below to verify your email address and receive your waitlist position. Opening this link alone does not confirm your spot.</p>",
+            `<form method="POST" action="${escapeHtml2(actionPath)}">`,
+            `<input type="hidden" name="token" value="${escapeHtml2(rawToken)}" />`,
+            '<button type="submit">Confirm Email &amp; Reserve Spot</button>',
+            "</form>"
+          ].join("")
+        );
+        return res.status(200).type("html").send(html);
+      }
+      if (preview.state === "expired") {
+        return res.status(410).type("html").send(
+          renderHtmlPage(
+            "Link Expired",
+            "<h1>Verification link expired</h1><p>This link has expired. Submit your email again on the ArmSphere waitlist to receive a fresh confirmation link.</p>"
+          )
+        );
+      }
+      if (preview.state === "rejected") {
+        return res.status(403).type("html").send(
+          renderHtmlPage(
+            "Unable to Verify",
+            "<h1>Unable to verify this entry</h1><p>This waitlist entry is not eligible for verification.</p>"
+          )
+        );
+      }
+      return res.status(400).type("html").send(
+        renderHtmlPage(
+          "Invalid Link",
+          "<h1>Verification link invalid or already used</h1><p>Please check that you opened the latest confirmation email, or request a new verification link.</p>"
+        )
+      );
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  /**
+   * POST /waitlist/verify/confirm (public, consumes verification token atomically)
+   */
+  static async confirmVerification(req, res, next) {
+    try {
+      setTokenPageHeaders(res);
+      const parsed2 = ConfirmTokenSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        if (wantsJson(req)) {
+          throw parsed2.error;
+        }
+        return res.status(400).type("html").send(
+          renderHtmlPage(
+            "Invalid Request",
+            "<h1>Missing verification token</h1><p>Please open the link from your verification email again.</p>"
+          )
+        );
+      }
+      const result = await WaitlistService.confirmVerificationToken(parsed2.data.token);
+      if (wantsJson(req)) {
+        return res.status(200).json({ success: true, data: result });
+      }
+      const badgeText = result.founder && result.founderBadgeLabel ? result.founderBadgeLabel : `Launch Wave Eligible \xB7 Position #${result.position}`;
+      const detailText = result.founder ? "Your email is verified. When launch opens, claim your spot with this email address to unlock the permanent Forged Mythic theme and your numbered Founder badge." : "Your email is verified and your waitlist place is saved. Claim your spot within the 30-day Launch Wave window after launch to unlock the permanent Forged Mythic theme.";
+      return res.status(200).type("html").send(
+        renderHtmlPage(
+          "Waitlist Confirmed",
+          [
+            `<span class="badge">${escapeHtml2(badgeText)}</span>`,
+            "<h1>You&apos;re on the ArmSphere waitlist</h1>",
+            `<p>${escapeHtml2(detailText)}</p>`
+          ].join("")
+        )
+      );
+    } catch (error63) {
+      if (wantsJson(req)) {
+        return next(error63);
+      }
+      const status = typeof error63?.status === "number" ? error63.status : 400;
+      const msg = typeof error63?.message === "string" ? error63.message : "This verification link is invalid or expired.";
+      return res.status(status).type("html").send(
+        renderHtmlPage(
+          "Verification Failed",
+          `<h1>Could not verify your email</h1><p>${escapeHtml2(msg)}</p>`
+        )
+      );
+    }
+  }
+  /**
+   * POST /waitlist/claim/request (authenticated)
+   */
+  static async requestClaim(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const data = await WaitlistService.requestClaimToken(req.user.id);
+      return res.status(202).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  /**
+   * POST /waitlist/claim (authenticated)
+   */
+  static async claim(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const parsed2 = ClaimSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.claimWaitlistEntry(req.user.id, parsed2.data.claimToken);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  /**
+   * GET /me/theme-entitlements (authenticated)
+   */
+  static async getMyThemeEntitlements(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const data = await WaitlistService.getThemeEntitlements(req.user.id);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  // --- Admin handlers ---
+  static async adminGetSummary(req, res, next) {
+    try {
+      const data = await WaitlistService.adminGetSummary();
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminListEntries(req, res, next) {
+    try {
+      const parsed2 = AdminListEntriesQuerySchema.safeParse(req.query);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.adminListEntries(parsed2.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminUpdateCampaign(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const parsed2 = AdminUpdateCampaignSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.adminUpdateCampaign(req.user.id, parsed2.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminResendVerification(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const entryId = uuidString("Invalid waitlist entry ID.").parse(req.params.id);
+      const data = await WaitlistService.adminResendVerification(req.user.id, entryId);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminCorrectEntry(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const entryId = uuidString("Invalid waitlist entry ID.").parse(req.params.id);
+      const parsed2 = AdminCorrectEntrySchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.adminCorrectEntry(req.user.id, entryId, parsed2.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminGrantThemeEntitlement(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const parsed2 = AdminGrantEntitlementSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.adminGrantThemeEntitlement(req.user.id, parsed2.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+  static async adminRevokeThemeEntitlement(req, res, next) {
+    try {
+      if (!req.user) {
+        throw new UnauthorizedError("Authentication is required.");
+      }
+      const parsed2 = AdminRevokeEntitlementSchema.safeParse(req.body);
+      if (!parsed2.success) {
+        throw parsed2.error;
+      }
+      const data = await WaitlistService.adminRevokeThemeEntitlement(req.user.id, parsed2.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error63) {
+      return next(error63);
+    }
+  }
+};
+
 // apps/api/src/routes/admin.ts
 init_dist3();
 var adminRouter = (0, import_express13.Router)();
@@ -223826,6 +226727,48 @@ adminRouter.post(
   authenticate,
   requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
   OrganizationController.adminRotateCode
+);
+adminRouter.get(
+  "/waitlist/summary",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  WaitlistController.adminGetSummary
+);
+adminRouter.get(
+  "/waitlist/entries",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  WaitlistController.adminListEntries
+);
+adminRouter.patch(
+  "/waitlist/campaign",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminUpdateCampaign
+);
+adminRouter.post(
+  "/waitlist/entries/:id/resend",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminResendVerification
+);
+adminRouter.patch(
+  "/waitlist/entries/:id",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminCorrectEntry
+);
+adminRouter.post(
+  "/waitlist/entitlements/grant",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminGrantThemeEntitlement
+);
+adminRouter.post(
+  "/waitlist/entitlements/revoke",
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminRevokeThemeEntitlement
 );
 
 // apps/api/src/routes/observability.ts
@@ -229776,9 +232719,39 @@ verificationRouter.post(
   VerificationController.reviewAdminSubmission
 );
 
+// apps/api/src/routes/waitlist.ts
+var import_express30 = __toESM(require_express2(), 1);
+var waitlistRouter = (0, import_express30.Router)();
+waitlistRouter.post("/", rateLimiter(60 * 1e3, 10), WaitlistController.join);
+waitlistRouter.get("/verify", rateLimiter(60 * 1e3, 30), WaitlistController.previewVerification);
+waitlistRouter.post(
+  "/verify/confirm",
+  rateLimiter(60 * 1e3, 20),
+  import_express30.default.urlencoded({ extended: false, limit: "32kb" }),
+  WaitlistController.confirmVerification
+);
+waitlistRouter.post(
+  "/claim/request",
+  authenticate,
+  rateLimiter(60 * 1e3, 5),
+  WaitlistController.requestClaim
+);
+waitlistRouter.post(
+  "/claim",
+  authenticate,
+  rateLimiter(60 * 1e3, 10),
+  WaitlistController.claim
+);
+var meThemeEntitlementsRouter = (0, import_express30.Router)();
+meThemeEntitlementsRouter.get(
+  "/theme-entitlements",
+  authenticate,
+  WaitlistController.getMyThemeEntitlements
+);
+
 // apps/api/src/app.ts
 init_env();
-var app = (0, import_express30.default)();
+var app = (0, import_express31.default)();
 app.set("trust proxy", true);
 app.disable("x-powered-by");
 app.use(securityHeaders);
@@ -229817,7 +232790,7 @@ app.use(
   })
 );
 app.use(
-  import_express30.default.json({
+  import_express31.default.json({
     limit: "15mb",
     verify: (req, res, buf) => {
       req.rawBody = buf;
@@ -229880,6 +232853,10 @@ app.use("/informal-events", informalEventRouter);
 app.use("/api/v1/informal-events", informalEventRouter);
 app.use("/admin", adminRouter);
 app.use("/api/v1/admin", adminRouter);
+app.use("/waitlist", waitlistRouter);
+app.use("/api/v1/waitlist", waitlistRouter);
+app.use("/me", meThemeEntitlementsRouter);
+app.use("/api/v1/me", meThemeEntitlementsRouter);
 app.use("/internal", internalRouter);
 app.use("/api/v1/internal", internalRouter);
 app.use("/support", supportRouter);
@@ -229907,7 +232884,7 @@ var candidateDistPaths = [
   path2.resolve(process.cwd(), ".")
 ];
 var distPath = candidateDistPaths.find((p3) => fs2.existsSync(path2.join(p3, "index.html"))) || candidateDistPaths[0];
-app.use(import_express30.default.static(distPath));
+app.use(import_express31.default.static(distPath));
 var apiPrefixes = [
   "/api",
   "/auth",
@@ -229938,6 +232915,8 @@ var apiPrefixes = [
   "/tickets",
   "/events",
   "/verification",
+  "/waitlist",
+  "/me",
   "/health"
 ];
 app.get("*", (req, res, next) => {

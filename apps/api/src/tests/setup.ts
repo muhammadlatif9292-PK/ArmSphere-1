@@ -81,7 +81,12 @@ import {
   teamChallenges,
   teamChallengeBouts,
   phoneOtpChallenges,
-  userDeviceBindings
+  userDeviceBindings,
+  launchCampaigns,
+  waitlistEntries,
+  waitlistPositions,
+  waitlistClaims,
+  themeEntitlements
 } from "@armsphere/db-schema";
 import { createTestUserFixture } from "./factories.js";
 
@@ -177,6 +182,11 @@ export const testDbStore = {
   teamChallengeBouts: [] as any[],
   phoneOtpChallenges: [] as any[],
   userDeviceBindings: [] as any[],
+  launchCampaigns: [] as any[],
+  waitlistEntries: [] as any[],
+  waitlistPositions: [] as any[],
+  waitlistClaims: [] as any[],
+  themeEntitlements: [] as any[],
 };
 
 // Reset store before each test run
@@ -279,6 +289,11 @@ beforeEach(() => {
   testDbStore.teamChallengeBouts = [];
   testDbStore.phoneOtpChallenges = [];
   testDbStore.userDeviceBindings = [];
+  testDbStore.launchCampaigns = [];
+  testDbStore.waitlistEntries = [];
+  testDbStore.waitlistPositions = [];
+  testDbStore.waitlistClaims = [];
+  testDbStore.themeEntitlements = [];
 });
 
 // Helper to evaluate mock query matching conditions
@@ -644,6 +659,16 @@ const mockDrizzle = {
         results = testDbStore.phoneOtpChallenges;
       } else if (table === userDeviceBindings) {
         results = testDbStore.userDeviceBindings;
+      } else if (table === launchCampaigns) {
+        results = testDbStore.launchCampaigns;
+      } else if (table === waitlistEntries) {
+        results = testDbStore.waitlistEntries;
+      } else if (table === waitlistPositions) {
+        results = testDbStore.waitlistPositions;
+      } else if (table === waitlistClaims) {
+        results = testDbStore.waitlistClaims;
+      } else if (table === themeEntitlements) {
+        results = testDbStore.themeEntitlements;
       } else if (table === follows) {
         results = testDbStore.follows;
       } else if (table === blockedUsers) {
@@ -1158,6 +1183,142 @@ const mockDrizzle = {
             status: "NOMINATED",
             challengerQrVerified: false,
             opponentQrVerified: false,
+            ...record,
+          });
+        } else if (table === launchCampaigns) {
+          if (testDbStore.launchCampaigns.some((c: any) => c.slug === record.slug)) {
+            const err: any = new Error('duplicate key value violates unique constraint "launch_campaigns_slug_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.launchCampaigns.push({
+            launchAtUtc: null,
+            founderCap: 50,
+            launchWindowDays: 30,
+            enabled: false,
+            nextPosition: 1,
+            ...record,
+          });
+        } else if (table === waitlistEntries) {
+          if (testDbStore.waitlistEntries.some((e: any) => e.email === record.email)) {
+            const err: any = new Error('duplicate key value violates unique constraint "waitlist_entries_email_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            record.verificationTokenHash &&
+            testDbStore.waitlistEntries.some((e: any) => e.verificationTokenHash === record.verificationTokenHash)
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_waitlist_entries_verification_token_hash"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            record.claimTokenHash &&
+            testDbStore.waitlistEntries.some((e: any) => e.claimTokenHash === record.claimTokenHash)
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_waitlist_entries_claim_token_hash"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.waitlistEntries.push({
+            displayName: null,
+            roleInterest: null,
+            status: "pending_verification",
+            verificationTokenHash: null,
+            verificationSentAt: null,
+            verificationExpiresAt: null,
+            verifiedAt: null,
+            claimTokenHash: null,
+            claimTokenSentAt: null,
+            claimTokenExpiresAt: null,
+            consentMarketing: false,
+            publicDisplayOptIn: false,
+            rejectedReason: null,
+            ...record,
+          });
+        } else if (table === waitlistPositions) {
+          if (testDbStore.waitlistPositions.some((p: any) => p.entryId === record.entryId)) {
+            const err: any = new Error('duplicate key value violates unique constraint "waitlist_positions_entry_id_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            testDbStore.waitlistPositions.some(
+              (p: any) => p.campaignId === record.campaignId && p.position === record.position
+            )
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_waitlist_positions_campaign_position"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            record.founderNumber !== null &&
+            record.founderNumber !== undefined &&
+            testDbStore.waitlistPositions.some(
+              (p: any) => p.campaignId === record.campaignId && p.founderNumber === record.founderNumber
+            )
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_waitlist_positions_campaign_founder_number"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.waitlistPositions.push({
+            founder: false,
+            founderNumber: null,
+            assignedAt: new Date(),
+            ...record,
+          });
+        } else if (table === waitlistClaims) {
+          if (testDbStore.waitlistClaims.some((c: any) => c.entryId === record.entryId)) {
+            const err: any = new Error('duplicate key value violates unique constraint "waitlist_claims_entry_id_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          if (testDbStore.waitlistClaims.some((c: any) => c.userId === record.userId)) {
+            const err: any = new Error('duplicate key value violates unique constraint "waitlist_claims_user_id_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            record.claimTokenHash &&
+            testDbStore.waitlistClaims.some((c: any) => c.claimTokenHash === record.claimTokenHash)
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_waitlist_claims_claim_token_hash"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.waitlistClaims.push({
+            claimTokenHash: null,
+            claimedAt: new Date(),
+            ...record,
+          });
+        } else if (table === themeEntitlements) {
+          if (
+            testDbStore.themeEntitlements.some(
+              (e: any) => e.userId === record.userId && e.themeId === record.themeId
+            )
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_theme_entitlements_user_theme"');
+            err.code = "23505";
+            throw err;
+          }
+          if (
+            record.founderNumber !== null &&
+            record.founderNumber !== undefined &&
+            testDbStore.themeEntitlements.some((e: any) => e.founderNumber === record.founderNumber)
+          ) {
+            const err: any = new Error('duplicate key value violates unique constraint "idx_theme_entitlements_founder_number"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.themeEntitlements.push({
+            founderNumber: null,
+            waitlistEntryId: null,
+            grantedByUserId: null,
+            reason: null,
+            revokedAt: null,
+            grantedAt: new Date(),
             ...record,
           });
         }
@@ -1761,6 +1922,51 @@ const mockDrizzle = {
             }
             return tcb;
           });
+        } else if (table === launchCampaigns) {
+          testDbStore.launchCampaigns = testDbStore.launchCampaigns.map((c) => {
+            if (checkMatch(c, expression)) {
+              const updated = { ...c, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return c;
+          });
+        } else if (table === waitlistEntries) {
+          testDbStore.waitlistEntries = testDbStore.waitlistEntries.map((e) => {
+            if (checkMatch(e, expression)) {
+              const updated = { ...e, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return e;
+          });
+        } else if (table === waitlistPositions) {
+          testDbStore.waitlistPositions = testDbStore.waitlistPositions.map((p) => {
+            if (checkMatch(p, expression)) {
+              const updated = { ...p, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return p;
+          });
+        } else if (table === waitlistClaims) {
+          testDbStore.waitlistClaims = testDbStore.waitlistClaims.map((c) => {
+            if (checkMatch(c, expression)) {
+              const updated = { ...c, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return c;
+          });
+        } else if (table === themeEntitlements) {
+          testDbStore.themeEntitlements = testDbStore.themeEntitlements.map((e) => {
+            if (checkMatch(e, expression)) {
+              const updated = { ...e, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return e;
+          });
         }
         
         const returnObj = {
@@ -1894,6 +2100,16 @@ const mockDrizzle = {
         testDbStore.teamChallenges = filterFn(testDbStore.teamChallenges);
       } else if (table === teamChallengeBouts) {
         testDbStore.teamChallengeBouts = filterFn(testDbStore.teamChallengeBouts);
+      } else if (table === launchCampaigns) {
+        testDbStore.launchCampaigns = filterFn(testDbStore.launchCampaigns);
+      } else if (table === waitlistEntries) {
+        testDbStore.waitlistEntries = filterFn(testDbStore.waitlistEntries);
+      } else if (table === waitlistPositions) {
+        testDbStore.waitlistPositions = filterFn(testDbStore.waitlistPositions);
+      } else if (table === waitlistClaims) {
+        testDbStore.waitlistClaims = filterFn(testDbStore.waitlistClaims);
+      } else if (table === themeEntitlements) {
+        testDbStore.themeEntitlements = filterFn(testDbStore.themeEntitlements);
       }
 
       return {
@@ -1965,6 +2181,11 @@ const mockDrizzle = {
       athleteBiometricHistory: [...testDbStore.athleteBiometricHistory],
       phoneOtpChallenges: [...testDbStore.phoneOtpChallenges],
       userDeviceBindings: [...testDbStore.userDeviceBindings],
+      launchCampaigns: [...testDbStore.launchCampaigns],
+      waitlistEntries: [...testDbStore.waitlistEntries],
+      waitlistPositions: [...testDbStore.waitlistPositions],
+      waitlistClaims: [...testDbStore.waitlistClaims],
+      themeEntitlements: [...testDbStore.themeEntitlements],
     };
 
     try {
@@ -2021,6 +2242,11 @@ const mockDrizzle = {
       testDbStore.teamMembers = snapshot.teamMembers;
       testDbStore.teamChallenges = snapshot.teamChallenges;
       testDbStore.teamChallengeBouts = snapshot.teamChallengeBouts;
+      testDbStore.launchCampaigns = snapshot.launchCampaigns;
+      testDbStore.waitlistEntries = snapshot.waitlistEntries;
+      testDbStore.waitlistPositions = snapshot.waitlistPositions;
+      testDbStore.waitlistClaims = snapshot.waitlistClaims;
+      testDbStore.themeEntitlements = snapshot.themeEntitlements;
 
       throw error;
     }

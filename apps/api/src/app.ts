@@ -33,6 +33,7 @@ import { organizationRouter } from "./routes/organization.js";
 import { radarRouter } from "./routes/radar.js";
 import { teamChallengeRouter } from "./routes/teamChallenge.js";
 import { verificationRouter } from "./routes/verification.js";
+import { waitlistRouter, meThemeEntitlementsRouter } from "./routes/waitlist.js";
 import env from "./config/env.js";
 
 export const app = express();
@@ -161,6 +162,10 @@ app.use("/informal-events", informalEventRouter);
 app.use("/api/v1/informal-events", informalEventRouter);
 app.use("/admin", adminRouter);
 app.use("/api/v1/admin", adminRouter);
+app.use("/waitlist", waitlistRouter);
+app.use("/api/v1/waitlist", waitlistRouter);
+app.use("/me", meThemeEntitlementsRouter);
+app.use("/api/v1/me", meThemeEntitlementsRouter);
 app.use("/internal", internalRouter);
 app.use("/api/v1/internal", internalRouter);
 app.use("/support", supportRouter);
@@ -222,6 +227,8 @@ const apiPrefixes = [
   "/tickets",
   "/events",
   "/verification",
+  "/waitlist",
+  "/me",
   "/health",
 ];
 
