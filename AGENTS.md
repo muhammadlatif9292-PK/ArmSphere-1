@@ -64,3 +64,18 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
 @.entire/agent-guide.md
 <!-- entire-agent:end -->
+
+## Multi-Agent Shared Memory & Entry Points
+
+- **Shared memory:** If `entire` is on `PATH`, run `entire brain brief "<task>" --json` and `entire brain recall "<topic>" --json` before starting, and save durable decisions/gotchas with `entire brain remember "<fact>" --path <category.sub.type> --json` (never secrets or tokens).
+- **Cloud / no-Entire fallback** (e.g., Devin, AI Studio, Copilot cloud): orient from `git log -n 10 --oneline`, this `AGENTS.md`, and `docs/launch-hub-plan-v0.4.md`.
+- **Public-repo safety:** `ArmSphere-1` is **PUBLIC**. Keep `push_sessions: false` and `telemetry: false` in `.entire/settings.json` — never auto-push raw agent transcripts to GitHub.
+- **Agent wiring** (all pointers defer to this file + `.entire/agent-guide.md`):
+  - **Antigravity:** `AGENTS.md` + `.agents/hooks.json`
+  - **Claude Code:** `CLAUDE.md` + `.claude/settings.json`
+  - **GitHub Copilot (IDE/CLI/cloud):** `.github/copilot-instructions.md` + `.github/hooks/entire.json`
+  - **OpenCode:** `AGENTS.md` + `.opencode/plugin/entire.ts`
+  - **Devin & Mistral Vibe:** native `AGENTS.md` (in Mistral Vibe, trust the folder via `vibe --trust` or prompt)
+  - **Trae:** `.trae/rules/project_rules.md` (`alwaysApply: true`)
+  - **Kiro:** `.kiro/steering/armsphere.md` (`inclusion: always`)
+- **Handoff rule:** Before stopping after any substantive phase, update this repo's Entire Brain memory (`entire brain remember`) and leave a concise summary of verified vs NOT RUN checks (branch, commit SHA, PR/CI status).
