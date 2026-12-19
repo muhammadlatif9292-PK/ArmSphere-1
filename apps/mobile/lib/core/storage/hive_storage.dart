@@ -3,16 +3,19 @@ import 'package:hive_flutter/hive_flutter.dart';
 class HiveStorage {
   static const String _syncQueueBoxName = 'offline_sync_queue';
   static const String _cacheBoxName = 'local_data_cache';
+  static const String _themeEntitlementsBoxName = 'theme_entitlements_v1';
 
   bool _isInitialized = false;
   late final Box<Map<dynamic, dynamic>> _syncQueueBox;
   late final Box<dynamic> _cacheBox;
+  late final Box<dynamic> _themeEntitlementsBox;
 
   Future<void> initialize() async {
     if (_isInitialized) return;
     await Hive.initFlutter();
     _syncQueueBox = await Hive.openBox<Map<dynamic, dynamic>>(_syncQueueBoxName);
     _cacheBox = await Hive.openBox<dynamic>(_cacheBoxName);
+    _themeEntitlementsBox = await Hive.openBox<dynamic>(_themeEntitlementsBoxName);
     _isInitialized = true;
   }
 
@@ -56,6 +59,23 @@ class HiveStorage {
   Future<void> clearAllCaches() async {
     if (!_isInitialized) return;
     await _cacheBox.clear();
+  }
+
+  /// Stores the last server-verified theme entitlement payload in an isolated
+  /// per-user box so offline saved-account switches retain prior verified access.
+  Future<void> cacheThemeEntitlements(String userId, dynamic value) async {
+    if (!_isInitialized) return;
+    await _themeEntitlementsBox.put(userId, value);
+  }
+
+  dynamic getCachedThemeEntitlements(String userId) {
+    if (!_isInitialized) return null;
+    return _themeEntitlementsBox.get(userId);
+  }
+
+  Future<void> evictThemeEntitlements(String userId) async {
+    if (!_isInitialized) return;
+    await _themeEntitlementsBox.delete(userId);
   }
 
   int _sequenceCounter = 0;

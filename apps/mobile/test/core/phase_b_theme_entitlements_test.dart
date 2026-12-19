@@ -15,6 +15,7 @@ import 'package:mobile/features/settings/widgets/arena_theme_switcher_card.dart'
 
 class _InMemoryHiveStorage extends HiveStorage {
   final Map<String, dynamic> _data = <String, dynamic>{};
+  final Map<String, dynamic> _themeEntitlements = <String, dynamic>{};
 
   @override
   Future<void> cacheData(String key, dynamic value) async {
@@ -37,6 +38,24 @@ class _InMemoryHiveStorage extends HiveStorage {
   @override
   Future<void> evictByPrefix(String prefix) async {
     _data.removeWhere((k, _) => k.startsWith(prefix));
+  }
+
+  @override
+  Future<void> clearAllCaches() async {
+    _data.clear();
+  }
+
+  @override
+  Future<void> cacheThemeEntitlements(String userId, dynamic value) async {
+    _themeEntitlements[userId] = value;
+  }
+
+  @override
+  dynamic getCachedThemeEntitlements(String userId) => _themeEntitlements[userId];
+
+  @override
+  Future<void> evictThemeEntitlements(String userId) async {
+    _themeEntitlements.remove(userId);
   }
 }
 
@@ -180,7 +199,7 @@ void main() {
         initial: ArmSphereVisualTheme.forgedMythic,
       );
       final hive = _InMemoryHiveStorage();
-      await hive.cacheData(
+      await hive.cacheThemeEntitlements(
         ThemeEntitlementsNotifier.cacheKeyForUser('user_cached'),
         const <String, dynamic>{
           'hasForgedMythic': true,
@@ -188,6 +207,9 @@ void main() {
           'cohort': 'launch_wave',
         },
       );
+      // Clearing general account-scoped caches (as switchToSavedAccount does)
+      // must keep the isolated last-verified theme entitlement intact.
+      await hive.clearAllCaches();
 
       final containerCached = ProviderContainer(
         overrides: [
@@ -250,16 +272,141 @@ void main() {
         containerUncached.read(effectiveVisualThemeProvider),
         equals(ArmSphereVisualTheme.classicArena),
       );
+      // Offline cache miss must preserve the saved preference so it restores
+      // cleanly once connectivity returns.
+      expect(store2.readSync(), equals(ArmSphereVisualTheme.forgedMythic));
+
+      // Explicit logout/delete eviction removes the isolated entry.
+      await hive.evictThemeEntitlements('user_cached');
+      expect(hive.getCachedThemeEntitlements('user_cached'), isNull);
+    });
+
+    test('denial followed by server grant unlocks on revalidation without sign-out, ignoring stale responses', () async {
+      final store = MemoryVisualThemeStore(
+        initial: ArmSphereVisualTheme.forgedMythic,
+      );
+      final hive = _InMemoryHiveStorage();
+      var callCount = 0;
+      final firstCall = Completer<Map<String, dynamic>>();
+      final secondCall = Completer<Map<String, dynamic>>();
+
+      final container = ProviderContainer(
+        overrides: [
+          visualThemeStoreProvider.overrideWithValue(store),
+          hiveStorageProvider.overrideWithValue(hive),
+          authProvider.overrideWith(
+            (ref) => _FakeAuthNotifier(
+              AuthState(
+                status: AuthStatus.authenticated,
+                userProfile: const <String, dynamic>{'id': 'user_reval'},
+              ),
+            ),
+          ),
+          themeEntitlementsFetcherProvider.overrideWithValue(() {
+            callCount++;
+            if (callCount == 1) return firstCall.future;
+            if (callCount == 2) return secondCall.future;
+            return Future<Map<String, dynamic>>.value(
+              const <String, dynamic>{
+                'hasForgedMythic': true,
+                'entitledThemes': <String>['classic_arena', 'forged_mythic'],
+                'cohort': 'admin_grant',
+              },
+            );
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(themeEntitlementsProvider);
+      await Future<void>.delayed(Duration.zero);
+      // Start a newer refresh before the first finishes; stale denial must not win.
+      final refreshFuture = container.read(themeEntitlementsProvider.notifier).refresh();
+      secondCall.complete(const <String, dynamic>{
+        'hasForgedMythic': false,
+        'entitledThemes': <String>['classic_arena'],
+        'cohort': 'standard',
+      });
+      await refreshFuture;
+      expect(container.read(themeEntitlementsProvider).canRenderForgedMythic, isFalse);
+
+      // Late completion of call 1 must be ignored.
+      firstCall.complete(const <String, dynamic>{
+        'hasForgedMythic': true,
+        'entitledThemes': <String>['classic_arena', 'forged_mythic'],
+        'cohort': 'founder_50',
+        'founderNumber': 3,
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(container.read(themeEntitlementsProvider).canRenderForgedMythic, isFalse);
+
+      // Revalidation past minInterval picks up the new admin grant without sign-out.
+      await container
+          .read(themeEntitlementsProvider.notifier)
+          .revalidateIfNeeded(minInterval: Duration.zero);
+      expect(container.read(themeEntitlementsProvider).canRenderForgedMythic, isTrue);
+      expect(container.read(themeEntitlementsProvider).badgeLabel, equals('Unlocked'));
+    });
+
+    test('offline cache miss preserves forgedMythic pref and restores it when back online', () async {
+      final store = MemoryVisualThemeStore(
+        initial: ArmSphereVisualTheme.forgedMythic,
+      );
+      final hive = _InMemoryHiveStorage();
+      var isOnline = false;
+
+      final container = ProviderContainer(
+        overrides: [
+          visualThemeStoreProvider.overrideWithValue(store),
+          hiveStorageProvider.overrideWithValue(hive),
+          authProvider.overrideWith(
+            (ref) => _FakeAuthNotifier(
+              AuthState(
+                status: AuthStatus.authenticated,
+                userProfile: const <String, dynamic>{'id': 'user_offline_first'},
+              ),
+            ),
+          ),
+          themeEntitlementsFetcherProvider.overrideWithValue(() async {
+            if (!isOnline) throw OfflineException();
+            return const <String, dynamic>{
+              'hasForgedMythic': true,
+              'entitledThemes': <String>['classic_arena', 'forged_mythic'],
+              'cohort': 'launch_wave',
+            };
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(themeEntitlementsProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(container.read(themeEntitlementsProvider).canRenderForgedMythic, isFalse);
+      expect(
+        container.read(effectiveVisualThemeProvider),
+        equals(ArmSphereVisualTheme.classicArena),
+      );
+      expect(store.readSync(), equals(ArmSphereVisualTheme.forgedMythic));
+
+      isOnline = true;
+      await container.read(themeEntitlementsProvider.notifier).revalidateIfNeeded();
+      expect(container.read(themeEntitlementsProvider).canRenderForgedMythic, isTrue);
+      expect(
+        container.read(effectiveVisualThemeProvider),
+        equals(ArmSphereVisualTheme.forgedMythic),
+      );
     });
   });
 
   group('Launch Hub Phase B — ArenaThemeSwitcherCard Lock/Unlock & Badges', () {
     Widget wrapCard({
+      Key? scopeKey,
       required MemoryVisualThemeStore store,
       required ThemeEntitlementsState entitlementsState,
       double textScale = 1.0,
     }) {
       return ProviderScope(
+        key: scopeKey,
         overrides: [
           visualThemeStoreProvider.overrideWithValue(store),
           themeEntitlementsProvider.overrideWith(
@@ -359,6 +506,7 @@ void main() {
       );
       await tester.pumpWidget(
         wrapCard(
+          scopeKey: const ValueKey<String>('scope_founder'),
           store: founderStore,
           entitlementsState: ThemeEntitlementsState.forTesting(
             hasForgedMythic: true,
@@ -387,6 +535,7 @@ void main() {
       );
       await tester.pumpWidget(
         wrapCard(
+          scopeKey: const ValueKey<String>('scope_wave'),
           store: waveStore,
           entitlementsState: ThemeEntitlementsState.forTesting(
             hasForgedMythic: true,

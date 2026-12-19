@@ -198,13 +198,13 @@ final themeEntitlementsFetcherProvider = Provider<ThemeEntitlementsFetcher>((ref
 });
 
 class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
-  static const String _cacheKeyPrefix = 'theme_entitlements_v1:';
-
   final Ref _ref;
   final HiveStorage _hiveStorage;
   final ThemeEntitlementsFetcher _fetcher;
   final bool _fixedMode;
   String? _activeUserId;
+  int _requestGeneration = 0;
+  DateTime? _lastLiveFetchAt;
   ProviderSubscription<AuthState>? _authSubscription;
 
   ThemeEntitlementsNotifier({
@@ -233,7 +233,7 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
         _activeUserId = initialState.userId,
         super(initialState);
 
-  static String cacheKeyForUser(String userId) => '$_cacheKeyPrefix$userId';
+  static String cacheKeyForUser(String userId) => userId;
 
   String? _extractUserId(AuthState authState) {
     if (authState.status != AuthStatus.authenticated) return null;
@@ -248,6 +248,8 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
 
     if (nextUserId == null) {
       _activeUserId = null;
+      _requestGeneration++;
+      _lastLiveFetchAt = null;
       state = ThemeEntitlementsState.initial();
       return;
     }
@@ -257,6 +259,8 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
     }
 
     _activeUserId = nextUserId;
+    _requestGeneration++;
+    _lastLiveFetchAt = null;
     // Loading-state safeguard: reset immediately to classicArena fallback
     // whenever signing in or switching accounts until the server responds.
     state = ThemeEntitlementsState.loading(userId: nextUserId);
@@ -267,30 +271,61 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
     });
   }
 
+  /// Triggers a bounded same-account revalidation when the user revisits theme
+  /// settings or after an offline/error state, so server-side grants take effect
+  /// without requiring a sign-out.
+  Future<void> revalidateIfNeeded({
+    Duration minInterval = const Duration(seconds: 30),
+  }) async {
+    if (_fixedMode) return;
+    final userId = _activeUserId;
+    if (userId == null || state.isLoading) return;
+
+    final needsRefresh = !state.isLoaded ||
+        state.userId != userId ||
+        state.isFromOfflineCache ||
+        state.errorMessage != null ||
+        _lastLiveFetchAt == null ||
+        DateTime.now().difference(_lastLiveFetchAt!) >= minInterval;
+
+    if (!needsRefresh) return;
+    await refresh();
+  }
+
   /// Refreshes theme entitlements from `GET /me/theme-entitlements`.
   Future<void> refresh() async {
     if (_fixedMode) return;
     final userId = _activeUserId;
     if (userId == null) {
+      _requestGeneration++;
+      _lastLiveFetchAt = null;
       state = ThemeEntitlementsState.initial();
       return;
     }
 
-    state = ThemeEntitlementsState.loading(userId: userId);
+    final requestId = ++_requestGeneration;
+    final isSameUserRevalidation =
+        state.isLoaded && state.userId == userId;
+    if (!isSameUserRevalidation) {
+      state = ThemeEntitlementsState.loading(userId: userId);
+    }
 
     try {
       final payload = await _fetcher();
-      if (!mounted || _activeUserId != userId) return;
+      if (!mounted || _activeUserId != userId || requestId != _requestGeneration) {
+        return;
+      }
 
       final resolved = ThemeEntitlementsState.fromApiPayload(
         payload,
         userId: userId,
         isFromOfflineCache: false,
       );
+      _lastLiveFetchAt = DateTime.now();
       state = resolved;
 
       try {
-        await _hiveStorage.cacheData(
+        await _hiveStorage.cacheThemeEntitlements(
           cacheKeyForUser(userId),
           resolved.toCacheJson(),
         );
@@ -302,7 +337,9 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
         await _fallbackPreferenceToClassicIfNeeded();
       }
     } catch (err) {
-      if (!mounted || _activeUserId != userId) return;
+      if (!mounted || _activeUserId != userId || requestId != _requestGeneration) {
+        return;
+      }
 
       // Only restore last-valid server response on network/offline errors,
       // and strictly for the exact same `userId`.
@@ -324,7 +361,9 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
         }
       }
 
-      // Fail closed to classicArena when unverified or non-network error occurs.
+      // Fail closed to classicArena while unverified, but do NOT overwrite
+      // the saved preference so an offline cache miss restores automatically
+      // once the server verifies access.
       state = ThemeEntitlementsState(
         userId: userId,
         isLoading: false,
@@ -333,13 +372,12 @@ class ThemeEntitlementsNotifier extends StateNotifier<ThemeEntitlementsState> {
         cohort: 'standard',
         errorMessage: err.toString(),
       );
-      await _fallbackPreferenceToClassicIfNeeded();
     }
   }
 
   ThemeEntitlementsState? _readCachedForUser(String userId) {
     try {
-      final raw = _hiveStorage.getCachedData(cacheKeyForUser(userId));
+      final raw = _hiveStorage.getCachedThemeEntitlements(cacheKeyForUser(userId));
       if (raw is Map) {
         return ThemeEntitlementsState.fromApiPayload(
           Map<String, dynamic>.from(raw),

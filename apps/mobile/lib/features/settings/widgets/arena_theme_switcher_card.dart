@@ -13,11 +13,28 @@ import '../../../core/widgets/forged_surface_card.dart';
 /// `Forged Mythic`) calibrated to fit 360dp viewports and >=1.25x text scales
 /// with zero `RenderFlex` overflow. Switching updates [visualThemeProvider]
 /// instantaneously without disrupting auth, GoRouter state, or Official QR passes.
-class ArenaThemeSwitcherCard extends ConsumerWidget {
+class ArenaThemeSwitcherCard extends ConsumerStatefulWidget {
   const ArenaThemeSwitcherCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ArenaThemeSwitcherCard> createState() =>
+      _ArenaThemeSwitcherCardState();
+}
+
+class _ArenaThemeSwitcherCardState
+    extends ConsumerState<ArenaThemeSwitcherCard> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(themeEntitlementsProvider.notifier).revalidateIfNeeded();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final activeTheme = ref.watch(effectiveVisualThemeProvider);
     final entitlements = ref.watch(themeEntitlementsProvider);
     final forgedUnlocked = entitlements.canRenderForgedMythic;
