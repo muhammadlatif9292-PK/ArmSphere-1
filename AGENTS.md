@@ -59,3 +59,8 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 3. Flutter changes need widget tests (`apps/mobile/test/`) — CI is the verifier.
 4. Web changes (`apps/admin-web`) need build + route checks; watch Vercel catch-all routing in `vercel.json`.
 5. One phase at a time per the plan's delivery sequence (A→F); stop and report after each.
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->
