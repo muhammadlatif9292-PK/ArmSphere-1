@@ -8,6 +8,7 @@ import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/rankings_provider.dart';
+import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';

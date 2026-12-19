@@ -123,6 +123,7 @@ class _FakeRankingsRepository implements RankingsRepository {
   @override
   Future<List<Map<String, dynamic>>> getLeaderboards({
     String arm = 'RIGHT',
+    String rankingScope = 'official',
     String? division,
     String? weightClass,
     String? country,

@@ -8,9 +8,10 @@ import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/theme/armsphere_theme_tokens.dart';
 import 'package:mobile/core/utils/display_formatters.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
-import 'package:mobile/features/organization/providers/organization_session_provider.dart';
+import 'package:mobile/core/providers/organization_session_provider.dart';
 import 'package:mobile/features/referee/screens/referee_screens.dart';
 import 'package:mobile/features/tournament/screens/tournament_operator_dashboard_screen.dart';
 import 'package:mobile/features/tournament/screens/tournament_screens.dart';
@@ -229,8 +230,8 @@ void main() {
             hiveStorageProvider.overrideWithValue(hive),
             authProvider.overrideWith(
               (ref) => _FakeAuthNotifier(
-                const AuthState(
-                  isAuthenticated: true,
+                AuthState(
+                  status: AuthStatus.authenticated,
                   activeRole: 'ATHLETE',
                   userProfile: {'id': 'ath-fp02', 'displayName': 'Hamad'},
                 ),
@@ -241,7 +242,7 @@ void main() {
             eventDetailProvider(eventId).overrideWith((ref) async => eventMap),
           ],
           child: MaterialApp(
-            theme: AppTheme.mythicDarkTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: TournamentDetailScreen(tournamentId: eventId),
           ),
         ),
@@ -267,8 +268,8 @@ void main() {
             hiveStorageProvider.overrideWithValue(hive),
             authProvider.overrideWith(
               (ref) => _FakeAuthNotifier(
-                const AuthState(
-                  isAuthenticated: true,
+                AuthState(
+                  status: AuthStatus.authenticated,
                   activeRole: 'TOURNAMENT_OPERATOR',
                   userProfile: {
                     'id': 'op-fp02',
@@ -286,6 +287,8 @@ void main() {
                   orgName: 'Pakistan Armwrestling League',
                   city: 'Rawalpindi',
                   province: 'KPK',
+                  isOnboarded: true,
+                  isAuthenticated: true,
                 ),
               ),
             ),
@@ -293,7 +296,7 @@ void main() {
                 .overrideWith(() => _FakeTournamentNotifier(const [])),
           ],
           child: MaterialApp(
-            theme: AppTheme.mythicDarkTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: const TournamentOperatorDashboardScreen(
               organizationId: 'org-pal',
               organizationName: 'Pakistan Armwrestling League',
@@ -371,8 +374,8 @@ void main() {
             athleteRepositoryProvider.overrideWithValue(mockAthleteRepo),
             authProvider.overrideWith(
               (ref) => _FakeAuthNotifier(
-                const AuthState(
-                  isAuthenticated: true,
+                AuthState(
+                  status: AuthStatus.authenticated,
                   activeRole: 'REFEREE',
                   userProfile: {
                     'id': 'ref-fp02',
@@ -383,7 +386,7 @@ void main() {
             ),
           ],
           child: MaterialApp(
-            theme: AppTheme.mythicDarkTheme,
+            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             home: const MatchSubmissionScreen(),
           ),
         ),

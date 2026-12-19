@@ -6,6 +6,7 @@ import 'package:mobile/core/cache/mythic_swr_cache.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/rankings_provider.dart';
+import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/athlete/models/arena_athlete_summary.dart';
 import 'package:mobile/features/athlete/screens/rankings_screen.dart';
@@ -20,6 +21,14 @@ class _FakeAuthNotifier extends StateNotifier<AuthState>
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAthleteProfileNotifier extends AthleteProfileNotifier {
+  final Map<String, dynamic> _profile;
+  _FakeAthleteProfileNotifier(this._profile);
+
+  @override
+  Future<Map<String, dynamic>> build() async => _profile;
 }
 
 class _FakeMatchRepository implements MatchRepository {
@@ -321,7 +330,7 @@ void main() {
     });
 
     test('resolveNotificationSemanticStyle treats PEER_MATCH_* alerts as calm non-crimson styles', () {
-      final tokens = ArmSphereThemeTokens.forgedMythic;
+      final tokens = ArmSphereThemeTokens.forgedMythic();
       final proposal = resolveNotificationSemanticStyle(
         const <String, dynamic>{'category': 'PEER_MATCH_PROPOSAL', 'priority': 'NORMAL'},
         tokens,
@@ -343,7 +352,9 @@ void main() {
             overrides: [
               rankingsRepositoryProvider.overrideWithValue(fakeRankingsRepo),
               athleteProfileProvider.overrideWith(
-                (ref) async => const <String, dynamic>{'id': 'p_me'},
+                () => _FakeAthleteProfileNotifier(
+                  const <String, dynamic>{'id': 'p_me'},
+                ),
               ),
               authProvider.overrideWith(
                 (ref) => _FakeAuthNotifier(

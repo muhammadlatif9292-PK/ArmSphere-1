@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/api/dio_client.dart';
+import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
@@ -74,7 +75,7 @@ class _FakeDiscoverFeedNotifier extends DiscoverFeedNotifier {
   _FakeDiscoverFeedNotifier(this._feed);
 
   @override
-  Future<Map<String, dynamic>> build() async => _feed;
+  Future<DiscoverFeed> build() async => DiscoverFeed.fromMap(_feed);
 }
 
 class _FakeHiveStorage extends HiveStorage {
