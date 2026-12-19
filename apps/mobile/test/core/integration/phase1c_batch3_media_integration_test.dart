@@ -94,7 +94,9 @@ void main() {
 
       // 3. Verify real tournament data preservation
       expect(find.text('National Armwrestling Championship 2026'), findsWidgets);
-      expect(find.text('ArmSphere Verified'), findsOneWidget);
+      // Sanctioning org names now render as federation abbreviations
+      // ('ArmSphere Verified' -> 'ASV').
+      expect(find.text('ASV'), findsOneWidget);
       expect(find.text('84 / 128 Athletes'), findsOneWidget);
       expect(find.text(formatEventFee(mockTournament['registrationFeeCents'])), findsOneWidget);
       expect(find.text('Liaquat Gymnasium, Islamabad, Federal Capital'), findsWidgets);

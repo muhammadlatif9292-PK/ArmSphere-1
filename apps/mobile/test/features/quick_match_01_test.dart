@@ -394,6 +394,10 @@ void main() {
             ],
             child: MaterialApp(
               theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
               home: Scaffold(
                 body: OfficialQrPassSheet(
                   onScanOpponent: () => scanOpponentCalls++,

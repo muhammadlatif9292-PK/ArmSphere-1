@@ -247,7 +247,12 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // Bounded pumps: the detail screen runs a 1s periodic countdown ticker,
+      // so pumpAndSettle would never settle. Stay under 1s of fake time.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('PAL'), findsWidgets);
       expect(tester.takeException(), isNull);
@@ -316,7 +321,10 @@ void main() {
       expect(find.text('Tournament Name *'), findsOneWidget);
 
       await tester.enterText(
-        find.byType(TextField).first,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
         'Bazu E Pakistan',
       );
       await tester.tap(find.text('Create Draft'));

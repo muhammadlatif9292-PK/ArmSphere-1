@@ -571,7 +571,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                   border: Border.all(color: tokens.cardBorder, width: 1.0),
                 ),
-                child: Row(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     // Arm & Division Pill
@@ -676,6 +678,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       ),
                     ),
                   ],
+                  ),
                 ),
               ),
 
@@ -869,7 +872,9 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                   border: Border.all(color: tokens.cardBorder),
                 ),
-                child: Row(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Semantics(
@@ -1057,6 +1062,7 @@ class _LiveScorepadControllerState extends State<LiveScorepadController> {
                       ),
                     ),
                   ],
+                  ),
                 ),
               ),
             ],
@@ -1268,7 +1274,9 @@ class _CornerScoringCard extends StatelessWidget {
             const SizedBox(height: 5),
 
             // Fouls and Warnings Badges
-            Row(
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 // Fouls (Max 2)
@@ -1327,6 +1335,7 @@ class _CornerScoringCard extends StatelessWidget {
                   ),
                 ),
               ],
+              ),
             ),
 
             const SizedBox(height: AppTheme.space8),
@@ -1657,7 +1666,9 @@ class _PinHoldButtonState extends State<_PinHoldButton>
 
                     // Button Label
                     Center(
-                      child: Row(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
@@ -1696,6 +1707,7 @@ class _PinHoldButtonState extends State<_PinHoldButton>
                             ),
                           ),
                         ],
+                        ),
                       ),
                     ),
                   ],

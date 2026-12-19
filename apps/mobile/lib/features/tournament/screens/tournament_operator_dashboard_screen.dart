@@ -2380,115 +2380,15 @@ class _TournamentOperatorDashboardScreenState
     Map<String, dynamic> profile,
   ) async {
     HapticFeedback.mediumImpact();
-    final nameController = TextEditingController();
-    String? nameError;
 
     final result = await showDialog<Map<String, String>>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            final dTokens = ArmSphereThemeTokens.of(ctx);
-            return AlertDialog(
-              backgroundColor: dTokens.modalSurface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-                side: BorderSide(color: dTokens.cardBorder),
-              ),
-              title: Row(
-                children: [
-                  Icon(
-                    Icons.emoji_events_rounded,
-                    color: dTokens.primaryAccent,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'New Tournament Draft',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: dTokens.textPure,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Enter a tournament name to start Stage 01 setup.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: dTokens.textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: nameController,
-                      autofocus: true,
-                      textCapitalization: TextCapitalization.words,
-                      style: TextStyle(color: dTokens.textPure),
-                      decoration: InputDecoration(
-                        labelText: 'Tournament Name *',
-                        hintText: 'e.g. Punjab Open Armwrestling Cup',
-                        errorText: nameError,
-                      ),
-                      onChanged: (_) {
-                        if (nameError != null) {
-                          setDialogState(() => nameError = null);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(color: dTokens.textSecondary),
-                  ),
-                ),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: dTokens.primaryAccent,
-                    foregroundColor:
-                        dTokens.isLight ? Colors.white : Colors.black,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () {
-                    final entered = nameController.text.trim();
-                    if (entered.length < 3) {
-                      setDialogState(() {
-                        nameError = 'Enter at least 3 characters';
-                      });
-                      return;
-                    }
-                    Navigator.of(dialogContext).pop({
-                      'name': entered,
-                    });
-                  },
-                  child: const Text('Create Draft'),
-                ),
-              ],
-            );
-          },
-        );
+        return const _NewTournamentDraftDialog();
       },
     );
 
-    nameController.dispose();
     if (result == null || !mounted) return;
 
     final chosenName = result['name'] ?? '';
@@ -3864,6 +3764,122 @@ class _TournamentOperatorDashboardScreenState
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Self-contained New Tournament Draft name dialog. Owns its [TextEditingController]
+/// lifecycle so the field is only disposed after the dialog route fully unmounts.
+class _NewTournamentDraftDialog extends StatefulWidget {
+  const _NewTournamentDraftDialog();
+
+  @override
+  State<_NewTournamentDraftDialog> createState() =>
+      _NewTournamentDraftDialogState();
+}
+
+class _NewTournamentDraftDialogState extends State<_NewTournamentDraftDialog> {
+  final TextEditingController _nameController = TextEditingController();
+  String? _nameError;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dTokens = ArmSphereThemeTokens.of(context);
+    return AlertDialog(
+      backgroundColor: dTokens.modalSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
+        side: BorderSide(color: dTokens.cardBorder),
+      ),
+      title: Row(
+        children: [
+          Icon(
+            Icons.emoji_events_rounded,
+            color: dTokens.primaryAccent,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'New Tournament Draft',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: dTokens.textPure,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enter a tournament name to start Stage 01 setup.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: dTokens.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              style: TextStyle(color: dTokens.textPure),
+              decoration: InputDecoration(
+                labelText: 'Tournament Name *',
+                hintText: 'e.g. Punjab Open Armwrestling Cup',
+                errorText: _nameError,
+              ),
+              onChanged: (_) {
+                if (_nameError != null) {
+                  setState(() => _nameError = null);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: dTokens.textSecondary),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: dTokens.primaryAccent,
+            foregroundColor: dTokens.isLight ? Colors.white : Colors.black,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () {
+            final entered = _nameController.text.trim();
+            if (entered.length < 3) {
+              setState(() {
+                _nameError = 'Enter at least 3 characters';
+              });
+              return;
+            }
+            Navigator.of(context).pop({'name': entered});
+          },
+          child: const Text('Create Draft'),
+        ),
+      ],
     );
   }
 }

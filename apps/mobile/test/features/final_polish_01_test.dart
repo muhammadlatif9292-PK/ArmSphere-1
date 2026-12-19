@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:mobile/core/api/dio_client.dart';
+import 'package:mobile/core/providers/biometric_provider.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
@@ -32,6 +34,14 @@ import 'package:mocktail/mocktail.dart';
 class _TestAuthNotifier extends StateNotifier<AuthState>
     implements AuthNotifier {
   _TestAuthNotifier(super.state);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MockBiometricEnabledNotifier extends StateNotifier<AsyncValue<bool>>
+    implements BiometricEnabledNotifier {
+  _MockBiometricEnabledNotifier() : super(const AsyncValue.data(false));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -398,6 +408,15 @@ void main() {
                     activeRole: 'ATHLETE',
                   ),
                 ),
+              ),
+              biometricCapabilityProvider.overrideWith(
+                (ref) async => BiometricCapability.unsupported,
+              ),
+              enrolledBiometricsProvider.overrideWith(
+                (ref) async => const <BiometricType>[],
+              ),
+              biometricEnabledProvider.overrideWith(
+                (ref) => _MockBiometricEnabledNotifier(),
               ),
             ],
             child: MaterialApp(

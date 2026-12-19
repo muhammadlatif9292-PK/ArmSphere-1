@@ -977,10 +977,16 @@ void main() {
 
       expect(find.text('VERIFIED'), findsNothing);
       expect(find.text('ARMSPHERE ATHLETE'), findsNothing);
-      final qrContainer = tester.widget<Container>(
-        find.byKey(const ValueKey('arena_hero_qr_button')),
+      final qrContainers = tester.widgetList<Container>(
+        find.descendant(
+          of: find.byKey(const ValueKey('arena_hero_qr_button')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Container && w.decoration is BoxDecoration,
+          ),
+        ),
       );
-      expect(qrContainer.decoration, isA<BoxDecoration>());
+      expect(qrContainers, isNotEmpty);
+      expect(qrContainers.first.decoration, isA<BoxDecoration>());
 
       expect(tester.takeException(), isNull);
       await _disposeDashboard(tester);
