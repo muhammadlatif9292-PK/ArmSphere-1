@@ -48,6 +48,7 @@ describe("Referee Certification and Action Gating API Suite", () => {
         role: UserRole.REFEREE,
         fullName: "Official Referee",
         isActive: true,
+        phoneVerificationStatus: "VERIFIED",
       },
       {
         id: athleteId,
@@ -58,6 +59,20 @@ describe("Referee Certification and Action Gating API Suite", () => {
         isActive: true,
       }
     );
+
+    if (!testDbStore.athleteVerifications) {
+      testDbStore.athleteVerifications = [];
+    }
+    testDbStore.athleteVerifications = testDbStore.athleteVerifications.filter(
+      (v: any) => v.athleteId !== refereeId
+    );
+    testDbStore.athleteVerifications.push({
+      id: "ver-referee-001",
+      athleteId: refereeId,
+      status: "VERIFIED",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     // Seed events & registrations
     testDbStore.events.push({

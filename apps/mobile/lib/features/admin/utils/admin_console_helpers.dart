@@ -7,27 +7,99 @@
 /// Executive Command KPI parity, grammar formatting, role-grant athlete search,
 /// and Audit Dossier actor attribution are deterministic and directly unit-testable.
 
-const List<String> kAdminRefereeTierFilters = <String>[
+const List<String> kAdminRefereeIssuerFilters = <String>[
   '',
-  'NONE',
-  'REGIONAL',
-  'PROVINCIAL',
-  'NATIONAL',
-  'INTERNATIONAL',
+  'ARMSPHERE',
+  'ORGANIZATION',
+  'TEAM',
+  'REVOKED',
 ];
 
-const Map<String, int> _kRefereeTierRank = <String, int>{
-  'NONE': 0,
-  'REGIONAL': 1,
-  'PROVINCIAL': 2,
-  'NATIONAL': 3,
-  'INTERNATIONAL': 4,
-};
+/// Kept as an alias so any legacy reference automatically inherits the
+/// issuer-based ORG-CERT-03 filter list.
+const List<String> kAdminRefereeTierFilters = kAdminRefereeIssuerFilters;
 
-/// Normalizes any backend certification level string (e.g. `'Class II (Provincial)'`,
-/// `'National Referee'`, `'Grade B'`, `'Regional Official'`, `null`) into a
-/// canonical OPS-03 tier code: `'NONE'`, `'REGIONAL'`, `'PROVINCIAL'`, `'NATIONAL'`,
-/// or `'INTERNATIONAL'`.
+/// Resolves the canonical issuer type for a referee record:
+/// `'ARMSPHERE'`, `'ORGANIZATION'`, `'TEAM'`, or `'NONE'` if uncertified.
+String resolveRefereeIssuerType(Map<String, dynamic> referee) {
+  final topIssuer = (referee['issuerType'] ?? '').toString().trim().toUpperCase();
+  if (topIssuer == 'ARMSPHERE' || topIssuer == 'ORGANIZATION' || topIssuer == 'TEAM') {
+    return topIssuer;
+  }
+  final rawCerts = referee['certifications'];
+  if (rawCerts is List) {
+    Map<String, dynamic>? firstAny;
+    for (final item in rawCerts) {
+      if (item is Map) {
+        final cert = Map<String, dynamic>.from(item);
+        firstAny ??= cert;
+        if (_isCertificationActive(cert)) {
+          final ct = (cert['issuerType'] ?? '').toString().trim().toUpperCase();
+          if (ct == 'ARMSPHERE' || ct == 'ORGANIZATION' || ct == 'TEAM') return ct;
+          if ((cert['issuingTeamId'] ?? cert['issuerTeamId'])?.toString().isNotEmpty == true) {
+            return 'TEAM';
+          }
+          if ((cert['issuingOrganizationId'] ?? cert['issuerOrganizationId'])?.toString().isNotEmpty == true) {
+            return 'ORGANIZATION';
+          }
+          return 'ARMSPHERE';
+        }
+      }
+    }
+    if (firstAny != null) {
+      final ct = (firstAny['issuerType'] ?? '').toString().trim().toUpperCase();
+      if (ct == 'ARMSPHERE' || ct == 'ORGANIZATION' || ct == 'TEAM') return ct;
+    }
+  }
+  if ((referee['issuingTeamId'] ?? referee['issuerTeamId'])?.toString().isNotEmpty == true) {
+    return 'TEAM';
+  }
+  if ((referee['issuingOrganizationId'] ?? referee['issuerOrganizationId'])?.toString().isNotEmpty == true) {
+    return 'ORGANIZATION';
+  }
+  if ((referee['licenseClass'] ?? referee['certificationLevel'])?.toString().trim().isNotEmpty == true) {
+    return 'ARMSPHERE';
+  }
+  return 'NONE';
+}
+
+bool isRefereeCertificationRevoked(Map<String, dynamic> referee) {
+  final topStatus = (referee['certificationStatus'] ?? '').toString().trim().toUpperCase();
+  if (topStatus == 'REVOKED') return true;
+  final rawCerts = referee['certifications'];
+  if (rawCerts is List && rawCerts.isNotEmpty) {
+    final hasActive = rawCerts.any((item) => item is Map && _isCertificationActive(Map<String, dynamic>.from(item)));
+    final hasRevoked = rawCerts.any((item) => item is Map && (item['status'] ?? '').toString().trim().toUpperCase() == 'REVOKED');
+    return !hasActive && hasRevoked;
+  }
+  return false;
+}
+
+/// Checks whether a referee record matches an Admin Roster issuer filter chip.
+bool matchesRefereeIssuerFilter(Map<String, dynamic> referee, String filterValue) {
+  final f = filterValue.trim().toUpperCase();
+  if (f.isEmpty || f == 'ALL') return true;
+  if (f == 'REVOKED') return isRefereeCertificationRevoked(referee);
+  if (isRefereeCertificationRevoked(referee)) return false;
+  return resolveRefereeIssuerType(referee) == f;
+}
+
+/// Returns the user-facing `"Certified by ..."` badge text for a referee.
+String resolveRefereeIssuerBadge(Map<String, dynamic> referee) {
+  final explicit = (referee['badgeLabel'] ?? '').toString().trim();
+  if (explicit.isNotEmpty) return explicit;
+  final issuerType = resolveRefereeIssuerType(referee);
+  if (issuerType == 'NONE') return 'Uncertified';
+  if (issuerType == 'ARMSPHERE') return 'Certified by ArmSphere';
+  final abbr = (referee['issuerAbbreviation'] ?? '').toString().trim();
+  if (abbr.isNotEmpty) return 'Certified by $abbr';
+  final display = resolveRefereeIssuingOrg(referee);
+  if (display.isNotEmpty) return 'Certified by $display';
+  return issuerType == 'TEAM' ? 'Certified by Team' : 'Certified by Organization';
+}
+
+/// Normalizes legacy tier strings if encountered while keeping uncertified
+/// entries strictly `'NONE'` (never fabricating `'PROVINCIAL'`).
 String normalizeRefereeCertificationTier(dynamic raw) {
   if (raw == null) return 'NONE';
   final upper = raw.toString().trim().toUpperCase();
@@ -39,109 +111,44 @@ String normalizeRefereeCertificationTier(dynamic raw) {
       upper == 'NULL') {
     return 'NONE';
   }
-  if (upper.contains('INTERNATIONAL') ||
-      upper.contains('MASTER') ||
-      upper.contains('GRADE A') ||
-      upper.contains('CLASS I ') ||
-      upper == 'CLASS I' ||
-      upper == 'WORLD') {
-    return 'INTERNATIONAL';
-  }
-  if (upper.contains('NATIONAL') ||
-      upper.contains('GRADE B') ||
-      upper.contains('FEDERATION')) {
-    return 'NATIONAL';
-  }
-  if (upper.contains('PROVINCIAL') ||
-      upper.contains('GRADE C') ||
-      upper.contains('CLASS II')) {
-    return 'PROVINCIAL';
-  }
-  if (upper.contains('REGIONAL') ||
-      upper.contains('DISTRICT') ||
-      upper.contains('LOCAL') ||
-      upper.contains('GRADE D') ||
-      upper.contains('CLASS III')) {
-    return 'REGIONAL';
-  }
-  return 'NONE';
+  return upper;
 }
 
 bool _isCertificationActive(Map<String, dynamic> cert) {
   final status = (cert['status'] ?? 'ACTIVE').toString().trim().toUpperCase();
-  return status.isEmpty || (status != 'REVOKED' && status != 'EXPIRED');
+  return status.isEmpty || (status != 'REVOKED' && status != 'EXPIRED' && status != 'SUSPENDED');
 }
 
-/// Extracts all active canonical certification tiers held by a referee.
-///
-/// Reads both `referee['certifications']` (multi-cert array from `/admin/referees`)
-/// and top-level `licenseClass` / `licenseLevel` / `certificationLevel`.
-/// Returns `{'NONE'}` when the referee holds no active certifications.
+/// Returns active issuer codes (or `{'REVOKED'}` / `{'NONE'}`).
 Set<String> extractRefereeCertificationTiers(Map<String, dynamic> referee) {
-  final Set<String> tiers = <String>{};
-
-  final rawCerts = referee['certifications'];
-  if (rawCerts is List) {
-    for (final item in rawCerts) {
-      if (item is Map) {
-        final cert = Map<String, dynamic>.from(item);
-        if (_isCertificationActive(cert)) {
-          final normalized = normalizeRefereeCertificationTier(
-            cert['certificationLevel'] ?? cert['level'] ?? cert['licenseLevel'],
-          );
-          if (normalized != 'NONE') {
-            tiers.add(normalized);
-          }
-        }
-      }
-    }
-  }
-
-  final topLevelStatus =
-      (referee['certificationStatus'] ?? 'ACTIVE').toString().trim().toUpperCase();
-  final bool topLevelAllowed =
-      topLevelStatus.isEmpty || (topLevelStatus != 'REVOKED' && topLevelStatus != 'EXPIRED');
-  if (topLevelAllowed) {
-    final topLevelTier = normalizeRefereeCertificationTier(
-      referee['licenseClass'] ??
-          referee['licenseLevel'] ??
-          referee['certificationLevel'],
-    );
-    if (topLevelTier != 'NONE') {
-      tiers.add(topLevelTier);
-    }
-  }
-
-  if (tiers.isEmpty) {
-    tiers.add('NONE');
-  }
-  return tiers;
+  if (isRefereeCertificationRevoked(referee)) return <String>{'REVOKED'};
+  final issuerType = resolveRefereeIssuerType(referee);
+  return <String>{issuerType};
 }
 
-/// Picks the highest active canonical tier for display on a referee badge.
+/// Returns the primary display status/issuer code for a referee row.
 String resolveRefereePrimaryTier(Map<String, dynamic> referee) {
-  final tiers = extractRefereeCertificationTiers(referee);
-  String best = 'NONE';
-  int bestRank = -1;
-  for (final tier in tiers) {
-    final rank = _kRefereeTierRank[tier] ?? 0;
-    if (rank > bestRank) {
-      bestRank = rank;
-      best = tier;
-    }
-  }
-  return best;
+  if (isRefereeCertificationRevoked(referee)) return 'REVOKED';
+  return resolveRefereeIssuerType(referee);
 }
 
-/// Formats a referee filter chip or badge label cleanly.
+/// Formats an issuer filter chip label cleanly (`ALL`, `ARMSPHERE`, `ORGANIZATION`, `TEAM`, `REVOKED`).
 String formatRefereeFilterLabel(String filterValue) {
   switch (filterValue.trim().toUpperCase()) {
     case '':
     case 'ALL':
       return 'ALL';
+    case 'ARMSPHERE':
+      return 'ARMSPHERE';
+    case 'ORGANIZATION':
+      return 'ORGANIZATION';
+    case 'TEAM':
+      return 'TEAM';
+    case 'REVOKED':
+      return 'REVOKED';
     case 'NONE':
     case 'UNCERTIFIED':
-      return 'NONE / UNCERTIFIED';
+      return 'UNCERTIFIED';
     default:
       return filterValue.trim().toUpperCase();
   }
@@ -164,10 +171,10 @@ String resolveRefereeCoverage(
   return fallback;
 }
 
-/// Resolves the issuing organization name for a referee's primary active cert.
+/// Resolves the issuing name (ArmSphere, Organization, or Team) for a referee.
 String resolveRefereeIssuingOrg(Map<String, dynamic> referee) {
-  final top = (referee['issuingOrganizationName'] ?? '').toString().trim();
-  if (top.isNotEmpty) return top;
+  final topDisplay = (referee['issuerDisplayName'] ?? referee['issuingOrganizationName'] ?? '').toString().trim();
+  if (topDisplay.isNotEmpty) return topDisplay;
 
   final rawCerts = referee['certifications'];
   if (rawCerts is List) {
@@ -175,7 +182,7 @@ String resolveRefereeIssuingOrg(Map<String, dynamic> referee) {
       if (item is Map) {
         final cert = Map<String, dynamic>.from(item);
         if (_isCertificationActive(cert)) {
-          final org = (cert['issuingOrganizationName'] ?? cert['issuingBody'] ?? '')
+          final org = (cert['issuerDisplayName'] ?? cert['issuingOrganizationName'] ?? cert['issuingBody'] ?? '')
               .toString()
               .trim();
           if (org.isNotEmpty) return org;

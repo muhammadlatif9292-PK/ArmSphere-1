@@ -5086,9 +5086,11 @@ class AthleteProfileScreen extends ConsumerWidget {
       'AJK',
       'Gilgit-Baltistan',
     ];
-    String selectedProvince = ArmSphereMapConfig.normalizeProvince(
-      profile['province']?.toString() ?? 'Punjab',
-      fallbackCity: selectedCity,
+    String selectedProvince = ArmSphereMapConfig.toCompactProvinceLabel(
+      ArmSphereMapConfig.normalizeProvince(
+        profile['province']?.toString() ?? '',
+        fallbackCity: selectedCity,
+      ),
     );
     if (!provinces.contains(selectedProvince)) {
       selectedProvince = 'Punjab';
@@ -5165,15 +5167,46 @@ class AthleteProfileScreen extends ConsumerWidget {
                 }
                 final bytes = await picked.readAsBytes();
                 final lowerName = picked.name.toLowerCase();
-                final mimeType =
-                    lowerName.endsWith('.png') ? 'image/png' : 'image/jpeg';
+                final String mimeType;
+                if (bytes.length >= 8 &&
+                    bytes[0] == 0x89 &&
+                    bytes[1] == 0x50 &&
+                    bytes[2] == 0x4E &&
+                    bytes[3] == 0x47) {
+                  mimeType = 'image/png';
+                } else if (bytes.length >= 12 &&
+                    bytes[0] == 0x52 &&
+                    bytes[1] == 0x49 &&
+                    bytes[2] == 0x46 &&
+                    bytes[3] == 0x46 &&
+                    bytes[8] == 0x57 &&
+                    bytes[9] == 0x45 &&
+                    bytes[10] == 0x42 &&
+                    bytes[11] == 0x50) {
+                  mimeType = 'image/webp';
+                } else if (bytes.length >= 3 &&
+                    bytes[0] == 0xFF &&
+                    bytes[1] == 0xD8 &&
+                    bytes[2] == 0xFF) {
+                  mimeType = 'image/jpeg';
+                } else if (lowerName.endsWith('.png')) {
+                  mimeType = 'image/png';
+                } else if (lowerName.endsWith('.webp')) {
+                  mimeType = 'image/webp';
+                } else {
+                  mimeType = 'image/jpeg';
+                }
                 final result = await ref
                     .read(athleteProfileProvider.notifier)
                     .uploadAndSaveProfilePhoto(
                       athleteId: athleteId,
                       fileName: picked.name.isNotEmpty
                           ? picked.name
-                          : 'athlete_avatar.jpg',
+                          : (mimeType == 'image/png'
+                              ? 'athlete_avatar.png'
+                              : (mimeType == 'image/webp'
+                                  ? 'athlete_avatar.webp'
+                                  : 'athlete_avatar.jpg')),
                       mimeType: mimeType,
                       bytes: bytes,
                     );
@@ -6075,10 +6108,16 @@ class AthleteProfileScreen extends ConsumerWidget {
                           selectedCity = picked.city.trim();
                           cityCtrl.text = selectedCity;
                         }
-                        selectedProvince = ArmSphereMapConfig.normalizeProvince(
-                          picked.province,
-                          fallbackCity: picked.city,
+                        final compactProv =
+                            ArmSphereMapConfig.toCompactProvinceLabel(
+                          ArmSphereMapConfig.normalizeProvince(
+                            picked.province,
+                            fallbackCity: picked.city,
+                          ),
                         );
+                        if (provinces.contains(compactProv)) {
+                          selectedProvince = compactProv;
+                        }
                         resolvedAddress = picked.formattedAddress;
                       });
                     },

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'dio_client.dart';
@@ -251,7 +252,9 @@ class AuthRepository extends BaseRepository {
 
   Future<Map<String, dynamic>> applyForRole({
     required String role,
+    String? targetIssuerType,
     String? targetOrganizationId,
+    String? targetTeamId,
     String? experienceDetails,
     String? certificationNumber,
     dynamic documents,
@@ -260,8 +263,12 @@ class AuthRepository extends BaseRepository {
     try {
       final response = await dioClient.dio.post('/auth/roles/apply', data: {
         'role': role,
+        if (targetIssuerType != null && targetIssuerType.trim().isNotEmpty)
+          'targetIssuerType': targetIssuerType.trim().toUpperCase(),
         if (targetOrganizationId != null && targetOrganizationId.trim().isNotEmpty)
           'targetOrganizationId': targetOrganizationId.trim(),
+        if (targetTeamId != null && targetTeamId.trim().isNotEmpty)
+          'targetTeamId': targetTeamId.trim(),
         if (experienceDetails != null) 'experienceDetails': experienceDetails,
         if (certificationNumber != null) 'certificationNumber': certificationNumber,
         if (documents != null) 'documents': documents,
@@ -3397,6 +3404,126 @@ class SocialRepository extends BaseRepository {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getEligibleIssuerTeams({CancelToken? cancelToken}) async {
+    return executeRequest(
+      cacheKey: 'eligible_issuer_teams',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/social/teams/eligible-issuers',
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        if (payload is List) {
+          return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+        return const [];
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> getTeamCertificationEligibility(String teamId, {CancelToken? cancelToken}) async {
+    return executeRequest(
+      cacheKey: 'team_cert_eligibility_$teamId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/social/teams/$teamId/certification-eligibility',
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        return Map<String, dynamic>.from(payload as Map);
+      },
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getTeamCertificationRequests(String teamId, {String? status, CancelToken? cancelToken}) async {
+    return executeRequest(
+      cacheKey: 'team_cert_requests_${teamId}_${status ?? "all"}',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/social/teams/$teamId/certifications/requests',
+        queryParameters: {
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        if (payload is List) {
+          return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+        return const [];
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> reviewTeamCertificationRequest(
+    String teamId,
+    String requestId, {
+    required String decision,
+    String? reviewNotes,
+    String? certificationLevel,
+  }) async {
+    return executeRequest(
+      cacheKey: 'team_cert_review_${teamId}_${requestId}_${DateTime.now().millisecondsSinceEpoch}',
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/social/teams/$teamId/certifications/requests/$requestId/review',
+        data: {
+          'decision': decision,
+          if (reviewNotes != null && reviewNotes.trim().isNotEmpty)
+            'reviewNotes': reviewNotes.trim(),
+          if (certificationLevel != null && certificationLevel.trim().isNotEmpty)
+            'certificationLevel': certificationLevel.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        return Map<String, dynamic>.from(payload as Map);
+      },
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getTeamCertifications(String teamId, {CancelToken? cancelToken}) async {
+    return executeRequest(
+      cacheKey: 'team_certs_$teamId',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/social/teams/$teamId/certifications',
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        if (payload is List) {
+          return payload.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        }
+        return const [];
+      },
+    );
+  }
+
+  Future<Map<String, dynamic>> revokeTeamCertification(
+    String teamId,
+    String certId, {
+    required String reason,
+  }) async {
+    return executeRequest(
+      cacheKey: 'team_cert_revoke_${teamId}_${certId}_${DateTime.now().millisecondsSinceEpoch}',
+      isMutation: true,
+      request: (token) => dioClient.dio.patch(
+        '/social/teams/$teamId/certifications/$certId/revoke',
+        data: {'reason': reason.trim()},
+        cancelToken: token,
+      ),
+      parse: (data) {
+        final payload = (data is Map && data.containsKey('data')) ? data['data'] : data;
+        return Map<String, dynamic>.from(payload as Map);
+      },
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getMyTeams({CancelToken? cancelToken}) async {
     return executeRequest(
       cacheKey: 'my_teams',
@@ -5133,14 +5260,70 @@ class OrganizationRepository extends BaseRepository {
         return Map<String, dynamic>.from(payload['organization']);
       }
       return Map<String, dynamic>.from(payload);
+    } on DioException {
+      rethrow;
     } catch (e) {
-      // Local fallback for offline mode
-      return {
-        'id': organizationId,
-        ...data,
-        'isOnboarded': true,
-      };
+      rethrow;
     }
+  }
+
+  /// PATCH /organizations/:id — Organizer-owned profile update.
+  Future<Map<String, dynamic>> updateOrganizationProfile({
+    required String organizationId,
+    required Map<String, dynamic> data,
+    required String? token,
+  }) async {
+    final response = await dioClient.dio.patch(
+      '/organizations/$organizationId',
+      data: data,
+      options: _orgAuthOptions(token),
+    );
+    final payload = response.data;
+    if (payload is Map && payload['organization'] is Map) {
+      return Map<String, dynamic>.from(payload['organization'] as Map);
+    }
+    return _extractMap(payload);
+  }
+
+  /// POST /organizations/:id/logo — Uploads real logo via verified storage pipeline.
+  Future<Map<String, dynamic>> uploadOrganizationLogo({
+    required String organizationId,
+    required String fileName,
+    required String mimeType,
+    required Uint8List bytes,
+    required String? token,
+  }) async {
+    final base64Data = base64Encode(bytes);
+    final response = await dioClient.dio.post(
+      '/organizations/$organizationId/logo',
+      data: {
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'base64Data': base64Data,
+      },
+      options: _orgAuthOptions(token),
+    );
+    final payload = response.data;
+    if (payload is Map && payload['organization'] is Map) {
+      return Map<String, dynamic>.from(payload['organization'] as Map);
+    }
+    return _extractMap(payload);
+  }
+
+  /// DELETE /organizations/:id/logo — Removes uploaded logo and cleans up storage.
+  Future<Map<String, dynamic>> removeOrganizationLogo({
+    required String organizationId,
+    required String? token,
+  }) async {
+    final response = await dioClient.dio.delete(
+      '/organizations/$organizationId/logo',
+      options: _orgAuthOptions(token),
+    );
+    final payload = response.data;
+    if (payload is Map && payload['organization'] is Map) {
+      return Map<String, dynamic>.from(payload['organization'] as Map);
+    }
+    return _extractMap(payload);
   }
 
   Options? _orgAuthOptions(String? token) {

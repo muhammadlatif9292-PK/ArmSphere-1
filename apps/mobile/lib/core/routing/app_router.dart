@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../theme/app_theme.dart';
 import '../../features/auth/screens/splash_screen.dart';
 import '../../features/auth/screens/welcome_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
@@ -219,13 +220,7 @@ void resetAllShellBranchStacks() {
 /// sign-in/out never rebuilds the route table itself.
 final routerProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = ValueNotifier<int>(0);
-  String? lastActiveRole = ref.read(authProvider).activeRole?.toUpperCase();
   ref.listen<AuthState>(authProvider, (previous, next) {
-    final nextRole = next.activeRole?.toUpperCase();
-    if (lastActiveRole != null && nextRole != null && lastActiveRole != nextRole) {
-      resetAllShellBranchStacks();
-    }
-    lastActiveRole = nextRole;
     refreshNotifier.value++;
   });
   ref.onDispose(refreshNotifier.dispose);
@@ -234,6 +229,46 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/',
     refreshListenable: refreshNotifier,
     observers: [appRouteObserver],
+    errorBuilder: (context, state) {
+      final tokens = ArmSphereThemeTokens.of(context);
+      return Scaffold(
+        backgroundColor: tokens.canvas,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.sports_mma_rounded,
+                  size: 40,
+                  color: tokens.primaryAccent,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Returning to Arena...',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.textPure,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: () => GoRouter.of(context).go('/home'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: tokens.primaryAccent,
+                    side: BorderSide(color: tokens.primaryAccent),
+                  ),
+                  child: const Text('Go to Arena'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
     redirect: (context, state) {
       final authState = ref.read(authProvider);
       final status = authState.status;
@@ -1671,6 +1706,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => AppTransitionPage(
           key: state.pageKey,
           child: const OrganizationOnboardingScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/organization/edit',
+        name: 'organization_edit',
+        pageBuilder: (context, state) => AppTransitionPage(
+          key: state.pageKey,
+          child: const OrganizationOnboardingScreen(isEditMode: true),
         ),
       ),
       GoRoute(

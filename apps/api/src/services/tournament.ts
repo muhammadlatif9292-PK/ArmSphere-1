@@ -1106,14 +1106,42 @@ export class TournamentService {
           .filter((id): id is string => typeof id === "string" && id.length > 0)
       )
     );
-    const orgMap = new Map<string, { name: string; slug: string | null }>();
+    const orgMap = new Map<
+      string,
+      { name: string; slug: string | null; abbreviation: string | null; logoUrl: string | null }
+    >();
     if (orgIds.length > 0) {
       const orgRows = await db
-        .select({ id: organizations.id, name: organizations.name, slug: organizations.slug })
+        .select({
+          id: organizations.id,
+          name: organizations.name,
+          slug: organizations.slug,
+          abbreviation: organizations.abbreviation,
+          logoUrl: organizations.logoUrl,
+        })
         .from(organizations)
         .where(inArray(organizations.id, orgIds));
       for (const o of orgRows) {
-        orgMap.set(o.id, { name: o.name, slug: o.slug });
+        const resolvedLogo = o.logoUrl
+          ? await (async () => {
+              if (/^https?:\/\//i.test(o.logoUrl!.trim())) return o.logoUrl!.trim();
+              if (/^(javascript|data):/i.test(o.logoUrl!.trim())) return null;
+              try {
+                return await StorageService.generatePresignedDownloadUrl(
+                  env.B2_BUCKET_ATHLETE_AVATARS,
+                  o.logoUrl!.trim()
+                );
+              } catch {
+                return null;
+              }
+            })()
+          : null;
+        orgMap.set(o.id, {
+          name: o.name,
+          slug: o.slug,
+          abbreviation: o.abbreviation ? o.abbreviation.trim().toUpperCase() : null,
+          logoUrl: resolvedLogo,
+        });
       }
     }
 
@@ -1141,6 +1169,9 @@ export class TournamentService {
           : null;
       (event as any).organizationName = hostOrg?.name ?? step1OrgName;
       (event as any).organizationSlug = hostOrg?.slug ?? null;
+      (event as any).organizationAbbreviation = hostOrg?.abbreviation ?? null;
+      (event as any).organizationShortCode = hostOrg?.abbreviation ?? null;
+      (event as any).organizationLogoUrl = hostOrg?.logoUrl ?? null;
       await this.enrichEventPayload(event, viewerUserId);
       dedupedEventsList.push(event);
     }
@@ -1165,15 +1196,43 @@ export class TournamentService {
     }
     if (event.organizationId) {
       const [hostOrg] = await db
-        .select({ name: organizations.name, slug: organizations.slug })
+        .select({
+          name: organizations.name,
+          slug: organizations.slug,
+          abbreviation: organizations.abbreviation,
+          logoUrl: organizations.logoUrl,
+        })
         .from(organizations)
         .where(eq(organizations.id, event.organizationId))
         .limit(1);
+      let resolvedLogo: string | null = null;
+      if (hostOrg?.logoUrl) {
+        const trimmed = hostOrg.logoUrl.trim();
+        if (/^https?:\/\//i.test(trimmed)) {
+          resolvedLogo = trimmed;
+        } else if (!/^(javascript|data):/i.test(trimmed)) {
+          try {
+            resolvedLogo = await StorageService.generatePresignedDownloadUrl(
+              env.B2_BUCKET_ATHLETE_AVATARS,
+              trimmed
+            );
+          } catch {
+            resolvedLogo = null;
+          }
+        }
+      }
+      const abbr = hostOrg?.abbreviation ? hostOrg.abbreviation.trim().toUpperCase() : null;
       (event as any).organizationName = hostOrg?.name ?? null;
       (event as any).organizationSlug = hostOrg?.slug ?? null;
+      (event as any).organizationAbbreviation = abbr;
+      (event as any).organizationShortCode = abbr;
+      (event as any).organizationLogoUrl = resolvedLogo;
     } else {
       (event as any).organizationName = null;
       (event as any).organizationSlug = null;
+      (event as any).organizationAbbreviation = null;
+      (event as any).organizationShortCode = null;
+      (event as any).organizationLogoUrl = null;
     }
     await this.enrichEventPayload(event, viewerUserId);
     return event;

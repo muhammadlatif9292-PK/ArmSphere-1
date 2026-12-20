@@ -19,6 +19,7 @@ import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../tournament/screens/tournament_screens.dart';
@@ -389,22 +390,13 @@ class _OrganizationDirectoryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: tokens.primaryAccent.withValues(alpha: 0.65),
-                    width: 1.4,
-                  ),
-                ),
-                child: const ArmSphereImage(
-                  assetPath: ArmSphereAssets.sealFed,
-                  fit: BoxFit.contain,
-                  semanticLabel: 'Organization Crest',
-                ),
+              OrganizationCrestAvatar(
+                logoUrl: org['logoUrl']?.toString(),
+                organizationName: name,
+                abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
+                size: 52,
+                borderColor: tokens.primaryAccent.withValues(alpha: 0.65),
+                borderWidth: 1.4,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -587,7 +579,8 @@ class _OrganizationProfileScreenState
             );
             final city = (org['city'] ?? '').toString();
             final country = (org['country'] ?? '').toString();
-            final description = (org['description'] ?? '').toString();
+            final description = (org['bio'] ?? org['description'] ?? '').toString().trim();
+            final socialHandle = (org['socialHandle'] ?? '').toString().trim();
             final status = (org['status'] ?? 'VERIFIED').toString().toUpperCase();
             final isVerified = status == 'VERIFIED' || status == 'APPROVED';
             final foundationParsed = org['foundationDate'] != null
@@ -595,7 +588,7 @@ class _OrganizationProfileScreenState
                 : null;
             final foundedYear = org['foundedYear']?.toString() ??
                 foundationParsed?.toString() ??
-                '2020';
+                '';
 
             return ListView(
               padding: EdgeInsets.fromLTRB(16, 12, 16, listBottomPadding),
@@ -607,30 +600,15 @@ class _OrganizationProfileScreenState
                 borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
                 child: Column(
                   children: [
-                    Container(
-                      width: 84,
-                      height: 84,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: tokens.canvas.withValues(alpha: 0.6),
-                        border: Border.all(
-                          color: tokens.primaryAccent,
-                          width: 1.8,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: tokens.primaryAccent.withValues(alpha: 0.22),
-                            blurRadius: 18,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                      child: const ArmSphereImage(
-                        assetPath: ArmSphereAssets.sealFed,
-                        fit: BoxFit.contain,
-                        semanticLabel: 'Sanctioning Crest',
-                      ),
+                    OrganizationCrestAvatar(
+                      key: const ValueKey('org_dossier_hero_crest'),
+                      logoUrl: org['logoUrl']?.toString(),
+                      organizationName: name,
+                      abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
+                      size: 84,
+                      borderColor: tokens.primaryAccent,
+                      borderWidth: 1.8,
+                      showGlow: true,
                     ),
                     const SizedBox(height: 14),
                     Row(
@@ -686,8 +664,11 @@ class _OrganizationProfileScreenState
                           icon: Icons.verified_user_rounded,
                         ),
                         StatusChip(
-                          label:
-                              '${city.isNotEmpty ? "$city, " : ""}$country • EST. $foundedYear',
+                          label: [
+                            if (city.isNotEmpty) city,
+                            if (country.isNotEmpty) country,
+                            if (foundedYear.isNotEmpty) 'EST. $foundedYear',
+                          ].join(' • '),
                           color: tokens.textSecondary,
                           icon: Icons.public_rounded,
                         ),
@@ -696,6 +677,12 @@ class _OrganizationProfileScreenState
                           color: tokens.semanticEmerald,
                           icon: Icons.person_outline_rounded,
                         ),
+                        if (socialHandle.isNotEmpty)
+                          StatusChip(
+                            label: socialHandle,
+                            color: tokens.primaryAccent,
+                            icon: Icons.alternate_email_rounded,
+                          ),
                       ],
                     ),
                     if (description.isNotEmpty) ...[

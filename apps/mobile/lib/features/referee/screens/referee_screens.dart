@@ -3921,7 +3921,7 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: AppTheme.space12),
                           Text(
-                            'No organization-issued certifications yet',
+                            'No referee certifications yet',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontFamily: AppTheme.fontDisplay,
@@ -3932,7 +3932,7 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: AppTheme.space8),
                           Text(
-                            'Referee certifications are issued directly by registered ArmSphere sanctioning organizations. Apply for a referee role under an organization to receive your official credential.',
+                            'Referee certifications are issued by ArmSphere Administration, registered sanctioning organizations, or eligible teams. Apply for a referee role to receive your official credential.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -3987,16 +3987,25 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                 final status = c['status']?.toString() ?? 'ACTIVE';
                 final issuedAt = c['issuedAt']?.toString();
                 final expires = c['expiresAt']?.toString();
-                final rawIssuer = (c['issuingOrganizationName'] ??
+                final issuerType =
+                    (c['issuerType'] ?? '').toString().trim().toUpperCase();
+                final rawIssuer = (c['issuerDisplayName'] ??
+                        c['issuingOrganizationName'] ??
+                        c['issuingTeamName'] ??
                         c['issuingBody'] ??
                         '')
                     .toString()
                     .trim();
-                final issuerName =
-                    ArmSphereFormatters.formatOrganizationName(
-                  rawIssuer,
-                  fallback: 'ArmSphere Verified Organization',
-                );
+                final badgeLabel = (c['badgeLabel'] ?? '').toString().trim();
+                final issuerName = issuerType == 'ARMSPHERE'
+                    ? 'ArmSphere'
+                    : ArmSphereFormatters.formatOrganizationName(
+                        rawIssuer,
+                        fallback: 'ArmSphere',
+                      );
+                final displayIssuerBadge = badgeLabel.isNotEmpty
+                    ? badgeLabel
+                    : 'Certified by $issuerName';
                 final issuedLabel = (issuedAt != null &&
                         issuedAt.isNotEmpty &&
                         issuedAt != 'null')
@@ -4034,7 +4043,7 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                c['certificationLevel']?.toString() ?? 'Certified Referee',
+                                c['certificationLevel']?.toString() ?? 'Official Referee',
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontWeight: FontWeight.bold,
@@ -4044,7 +4053,7 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: AppTheme.space4),
                               Text(
-                                'Issued by: $issuerName',
+                                displayIssuerBadge,
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -4268,42 +4277,92 @@ class _MatchSubmissionScreenState extends ConsumerState<MatchSubmissionScreen> {
   }
 
   Widget _buildArmSegmentedToggle(ArmSphereThemeTokens tokens) {
-    return SegmentedButton<String>(
-      style: ButtonStyle(
-        backgroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return tokens.primaryAccent.withValues(alpha: 0.14);
-          }
-          return Colors.transparent;
-        }),
-        foregroundColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return tokens.textPure;
-          }
-          return tokens.textSecondary;
-        }),
-        iconColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return tokens.primaryAccent;
-          }
-          return tokens.textSecondary;
-        }),
-        side: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return BorderSide(color: tokens.primaryAccent, width: 1.2);
-          }
-          return BorderSide(color: tokens.cardBorder, width: 1.0);
-        }),
+    Widget buildSegment({
+      required String value,
+      required String label,
+      required bool isLeft,
+    }) {
+      final bool isSelected = _arm == value;
+      final BorderRadius segmentRadius = isLeft
+          ? const BorderRadius.horizontal(left: Radius.circular(11))
+          : const BorderRadius.horizontal(right: Radius.circular(11));
+      return Expanded(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: ValueKey<String>('quick_entry_arm_${value.toLowerCase()}'),
+            borderRadius: segmentRadius,
+            onTap: () {
+              if (_arm == value) return;
+              HapticFeedback.lightImpact();
+              setState(() => _arm = value);
+            },
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              height: 38,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? tokens.primaryAccent.withValues(alpha: 0.16)
+                    : Colors.transparent,
+                borderRadius: segmentRadius,
+                border: Border.all(
+                  color: isSelected ? tokens.primaryAccent : tokens.cardBorder,
+                  width: isSelected ? 1.2 : 1.0,
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    if (isSelected) ...[
+                      Icon(
+                        Icons.check_rounded,
+                        size: 15,
+                        color: tokens.primaryAccent,
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12.5,
+                        fontWeight:
+                            isSelected ? FontWeight.w800 : FontWeight.w600,
+                        height: 1.0,
+                        color:
+                            isSelected ? tokens.textPure : tokens.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 38,
+      width: double.infinity,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          buildSegment(value: 'RIGHT', label: 'Right Arm', isLeft: true),
+          buildSegment(value: 'LEFT', label: 'Left Arm', isLeft: false),
+        ],
       ),
-      segments: const [
-        ButtonSegment(value: 'RIGHT', label: Text('Right Arm')),
-        ButtonSegment(value: 'LEFT', label: Text('Left Arm')),
-      ],
-      selected: {_arm},
-      onSelectionChanged: (v) {
-        HapticFeedback.lightImpact();
-        setState(() => _arm = v.first);
-      },
     );
   }
 

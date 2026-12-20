@@ -489,26 +489,18 @@ class TacticalCommandSheet extends ConsumerWidget {
   }) async {
     HapticFeedback.selectionClick();
     final router = GoRouter.maybeOf(context);
+    final authNotifier = ref.read(authProvider.notifier);
     if (context.mounted) {
       Navigator.of(context).pop();
     }
     if (isVerified) {
       try {
-        await ref.read(authProvider.notifier).switchActiveRole(roleKey);
+        await authNotifier.switchActiveRole(roleKey);
       } catch (_) {}
-      if (router != null) {
-        int safety = 0;
-        try {
-          while (router.canPop() && safety < 24) {
-            router.pop();
-            safety++;
-          }
-        } catch (_) {}
-        final destination = roleKey.trim().toUpperCase() == 'REFEREE'
-            ? '/referee/dashboard'
-            : '/home';
-        router.go(destination);
-      }
+      final destination = roleKey.trim().toUpperCase() == 'REFEREE'
+          ? '/referee/dashboard'
+          : '/home';
+      router?.go(destination);
       return;
     }
     router?.push('/settings/roles');

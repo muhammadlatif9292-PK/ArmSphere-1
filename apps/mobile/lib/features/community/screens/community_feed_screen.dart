@@ -591,7 +591,6 @@ class CommunityFeedScreen extends ConsumerStatefulWidget {
 class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     with WidgetsBindingObserver, RouteAware {
   CommunityVideoCategory? _selectedCategory;
-  bool _isVerticalClipsMode = false;
   final ValueNotifier<String?> _activeVideoPostId = ValueNotifier<String?>(null);
   final Map<String, GlobalKey> _videoCardKeys = <String, GlobalKey>{};
   GoRouterDelegate? _attachedRouterDelegate;
@@ -730,12 +729,124 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     super.dispose();
   }
 
+  void _exitReelsToArena(BuildContext context) {
+    HapticFeedback.selectionClick();
+    _stopAllActiveVideos();
+    final shellScope = MainShellScope.maybeOf(context);
+    if (shellScope != null) {
+      MainShellScope.goToMainTab(context, 0);
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/home');
+      }
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _openCategoryPickerSheet(BuildContext context) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierColor: AppTheme.overlayG6Barrier,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final tokens = ArmSphereThemeTokens.of(sheetCtx);
+        return Material(
+          color: tokens.modalSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            side: BorderSide(
+              color: tokens.primaryAccent.withValues(alpha: 0.4),
+              width: 1.2,
+            ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              MediaQuery.paddingOf(sheetCtx).bottom + 18,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: tokens.textMuted.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'FILTER CLIPS',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.9,
+                    color: tokens.primaryAccent,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _filterOptions.map((cat) {
+                    final isSelected = cat == _selectedCategory;
+                    final label = cat?.label.toUpperCase() ?? 'ALL';
+                    return ChoiceChip(
+                      label: Text(label),
+                      selected: isSelected,
+                      selectedColor: tokens.primaryAccent.withValues(alpha: 0.2),
+                      backgroundColor: tokens.recessedSurface,
+                      labelStyle: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11.5,
+                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                        color: isSelected
+                            ? tokens.primaryAccent
+                            : tokens.textSecondary,
+                      ),
+                      side: BorderSide(
+                        color: isSelected
+                            ? tokens.primaryAccent
+                            : tokens.cardBorder,
+                      ),
+                      onSelected: (_) {
+                        HapticFeedback.selectionClick();
+                        _stopAllActiveVideos();
+                        setState(() => _selectedCategory = cat);
+                        Navigator.of(sheetCtx).pop();
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final feedAsync = ref.watch(communityFeedProvider);
+    final bool isVerticalClipsMode = ref.watch(communityReelsModeProvider);
     final shellScope = MainShellScope.maybeOf(context);
-    final bool insideRootShell = shellScope != null;
     if (shellScope != null &&
         (shellScope.activeTabIndex != 3 || !shellScope.isRootTab) &&
         _activeVideoPostId.value != null) {
@@ -747,6 +858,267 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     final double scrollBottomPadding =
         MainShellScope.dockedScrollBottomPadding(context);
 
+    // =========================================================================
+    // FULL-SCREEN REELS / SHORTS MODE (Default — floating dock hidden)
+    // =========================================================================
+    if (isVerticalClipsMode) {
+      final topInset = MediaQuery.paddingOf(context).top;
+      final activeCategoryLabel =
+          _selectedCategory?.label.toUpperCase() ?? 'COMMUNITY';
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _exitReelsToArena(context);
+          }
+        },
+        child: Scaffold(
+          key: const ValueKey<String>('community_reels_scaffold'),
+          backgroundColor: const Color(0xFF000000),
+          extendBody: true,
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              feedAsync.when(
+                loading: () => Center(
+                  child: CircularProgressIndicator(
+                    color: tokens.primaryAccent,
+                  ),
+                ),
+                error: (error, _) => SafeArea(
+                  child: AppErrorView(
+                    error: error,
+                    title: 'Could not load feed',
+                    onRetry: () => ref.invalidate(communityFeedProvider),
+                    showSecondaryAction: false,
+                    onSessionExpired: () =>
+                        ref.read(authProvider.notifier).logout(),
+                  ),
+                ),
+                data: (allPosts) {
+                  final posts = allPosts
+                      .where((p) => CommunityVideoCategory.matchesFilter(
+                            p['category']?.toString(),
+                            _selectedCategory,
+                          ))
+                      .toList();
+                  if (posts.isEmpty) {
+                    return SafeArea(
+                      child: Center(
+                        child: AppEmptyState(
+                          icon: Icons.videocam_off_outlined,
+                          title: 'No clips found',
+                          subtitle: _selectedCategory == null
+                              ? 'Be the first to share a training or match video.'
+                              : 'No clips currently tagged with ${_selectedCategory!.label}.',
+                          ctaLabel: 'Share a video',
+                          onCtaTap: () => context.push('/community/post/create'),
+                        ),
+                      ),
+                    );
+                  }
+                  return _VerticalClipsFeed(
+                    posts: posts,
+                    activeVideoPostId: _activeVideoPostId,
+                    onRefresh: () =>
+                        ref.read(communityFeedProvider.notifier).refresh(),
+                    onLoadMore: () =>
+                        ref.read(communityFeedProvider.notifier).loadMore(),
+                  );
+                },
+              ),
+
+              // Subtle top fade scrim so minimal floating controls stay legible
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: topInset + 64,
+                child: const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xB804060B),
+                          Color(0x0004060B),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Minimal Floating Top Bar: < Back | COMMUNITY pill | Feed | +
+              Positioned(
+                top: topInset + 8,
+                left: 12,
+                right: 12,
+                child: Row(
+                  children: [
+                    Material(
+                      color: const Color(0xA6070A11),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        key: const ValueKey<String>('community_reels_back_btn'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _exitReelsToArena(context),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            size: 17,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Material(
+                        color: const Color(0xA6070A11),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          key: const ValueKey<String>(
+                              'community_reels_category_chip'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _openCategoryPickerSheet(context),
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    activeCategoryLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                      color: tokens.textPure,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 16,
+                                  color: tokens.primaryAccent,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Material(
+                      color: const Color(0xA6070A11),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        key: const ValueKey<String>(
+                            'community_reels_feed_toggle'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _stopAllActiveVideos();
+                          ref.read(communityReelsModeProvider.notifier).state =
+                              false;
+                        },
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 11),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.view_agenda_outlined,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Feed',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: tokens.primaryAccent.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        key: const ValueKey<String>('community_reels_post_btn'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          _stopAllActiveVideos();
+                          context.push('/community/post/create');
+                        },
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: tokens.primaryAccent,
+                              width: 1.1,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.add_rounded,
+                            size: 20,
+                            color: tokens.textPure,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // =========================================================================
+    // CLASSIC SCROLLABLE CARD FEED MODE (5-tab floating dock visible)
+    // =========================================================================
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.arenaBackdrop,
       classicAssetOverride: ArmSphereAssets.stageCommunity9x16,
@@ -853,21 +1225,14 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
                     },
                   ),
                   CrystalIconPillButton(
-                    tooltip: _isVerticalClipsMode
-                        ? 'Stream Card View'
-                        : 'Vertical Clip Reels',
-                    icon: _isVerticalClipsMode
-                        ? Icons.view_agenda_outlined
-                        : Icons.play_lesson_outlined,
-                    iconColor: _isVerticalClipsMode
-                        ? tokens.primaryAccent
-                        : tokens.textPure,
+                    tooltip: 'Vertical Clip Reels',
+                    icon: Icons.play_lesson_outlined,
+                    iconColor: tokens.textPure,
                     iconSize: 18,
                     onPressed: () {
+                      HapticFeedback.selectionClick();
                       _stopAllActiveVideos();
-                      setState(() {
-                        _isVerticalClipsMode = !_isVerticalClipsMode;
-                      });
+                      ref.read(communityReelsModeProvider.notifier).state = true;
                     },
                   ),
                   const SizedBox(width: 2),
@@ -941,57 +1306,9 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
             ),
             const SizedBox(height: 4),
 
-            // Feed vs Vertical Reels Viewport
+            // Scrollable Card Feed Viewport
             Expanded(
-              child: _isVerticalClipsMode
-                  ? feedAsync.when(
-                      loading: () => Center(
-                        child: CircularProgressIndicator(
-                          color: tokens.primaryAccent,
-                        ),
-                      ),
-                      error: (error, _) => AppErrorView(
-                        error: error,
-                        title: 'Could not load feed',
-                        onRetry: () => ref.invalidate(communityFeedProvider),
-                        showSecondaryAction: false,
-                        onSessionExpired: () =>
-                            ref.read(authProvider.notifier).logout(),
-                      ),
-                      data: (allPosts) {
-                        final posts = allPosts
-                            .where((p) => CommunityVideoCategory.matchesFilter(
-                                  p['category']?.toString(),
-                                  _selectedCategory,
-                                ))
-                            .toList();
-                        if (posts.isEmpty) {
-                          return Center(
-                            child: AppEmptyState(
-                              icon: Icons.videocam_off_outlined,
-                              title: 'No clips found',
-                              subtitle: _selectedCategory == null
-                                  ? 'Be the first to share a training or match video.'
-                                  : 'No clips currently tagged with ${_selectedCategory!.label}.',
-                              ctaLabel: 'Share a video',
-                              onCtaTap: () =>
-                                  context.push('/community/post/create'),
-                            ),
-                          );
-                        }
-                        return _VerticalClipsFeed(
-                          posts: posts,
-                          activeVideoPostId: _activeVideoPostId,
-                          onRefresh: () => ref
-                              .read(communityFeedProvider.notifier)
-                              .refresh(),
-                          onLoadMore: () => ref
-                              .read(communityFeedProvider.notifier)
-                              .loadMore(),
-                        );
-                      },
-                    )
-                  : CrystalVaporDissolve(
+              child: CrystalVaporDissolve(
                       bottomMargin: bottomDockGap,
                       child: feedAsync.when(
                         loading: () => ListView.separated(
@@ -1443,15 +1760,15 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                 ),
 
                 // Right Action Dock: Direct Share + Send to Athlete Chat
+                // Padded clear of YouTube built-in right-side chrome & bottom scrubber
                 Positioned(
-                  right: 16,
-                  bottom:
-                      MainShellScope.bottomClearance(context, additionalPadding: 86),
+                  right: 12,
+                  bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xB304060B),
+                      color: const Color(0xB804060B),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(
                         color: tokens.primaryAccent.withValues(alpha: 0.45),
@@ -1520,12 +1837,11 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                   ),
                 ),
 
-                // Bottom Athlete & Category Overlay
+                // Bottom Athlete & Category Overlay (above YouTube bottom scrubber)
                 Positioned(
                   left: 16,
-                  right: 86,
-                  bottom: MainShellScope.bottomClearance(context,
-                      additionalPadding: 16),
+                  right: 84,
+                  bottom: MediaQuery.viewPaddingOf(context).bottom + 56,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,

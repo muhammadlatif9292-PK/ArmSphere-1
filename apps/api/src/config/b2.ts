@@ -1,4 +1,5 @@
 import { S3Client } from "@aws-sdk/client-s3";
+import { ServiceUnavailableError } from "@armsphere/core";
 import env from "./env.js";
 
 let clientInstance: S3Client | null = null;
@@ -11,8 +12,9 @@ export function getB2Client(): S3Client {
       !env.B2_SECRET_ACCESS_KEY ||
       env.B2_SECRET_ACCESS_KEY === "mock-secret-key"
     ) {
-      throw new Error(
-        "Production configuration error: Valid non-mock B2_ACCESS_KEY_ID and B2_SECRET_ACCESS_KEY must be configured when STORAGE_PROVIDER is b2."
+      throw new ServiceUnavailableError(
+        "Object storage is temporarily unavailable on the server. Please try again later.",
+        { code: "STORAGE_NOT_CONFIGURED" }
       );
     }
   }

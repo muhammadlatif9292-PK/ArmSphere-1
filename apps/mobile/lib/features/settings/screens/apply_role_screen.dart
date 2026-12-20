@@ -8,6 +8,7 @@ import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/sticky_form_scaffold.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
@@ -24,8 +25,16 @@ class ApplyRoleScreen extends ConsumerStatefulWidget {
 class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
   final _formKey = GlobalKey<FormState>();
   String _selectedRole = 'REFEREE';
+  String _selectedIssuerType = 'ORGANIZATION'; // ARMSPHERE | ORGANIZATION | TEAM
   String? _selectedOrgId;
   String? _selectedOrgName;
+  String? _selectedOrgLogoUrl;
+  String? _selectedOrgAbbr;
+  String? _selectedTeamId;
+  String? _selectedTeamName;
+  List<Map<String, dynamic>> _eligibleTeams = const [];
+  bool _loadingEligibleTeams = false;
+  String? _eligibleTeamsError;
   final _experienceController = TextEditingController();
   final _certificationController = TextEditingController();
   bool _isSubmitting = false;
@@ -35,7 +44,7 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
       'key': 'REFEREE',
       'label': 'Certified Referee',
       'description':
-          'Apply to a registered ArmSphere organization for official referee certification.',
+          'Apply to ArmSphere Admin, a registered organization, or an eligible team for referee certification.',
     },
     {
       'key': 'TOURNAMENT_OPERATOR',
@@ -58,10 +67,151 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadEligibleTeams();
+    });
+  }
+
+  @override
   void dispose() {
     _experienceController.dispose();
     _certificationController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadEligibleTeams() async {
+    if (!mounted) return;
+    setState(() {
+      _loadingEligibleTeams = true;
+      _eligibleTeamsError = null;
+    });
+    try {
+      final teams = await ref.read(socialRepositoryProvider).getEligibleIssuerTeams();
+      if (mounted) {
+        setState(() {
+          _eligibleTeams = teams;
+          _loadingEligibleTeams = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadingEligibleTeams = false;
+          _eligibleTeamsError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        });
+      }
+    }
+  }
+
+  Future<void> _openTeamPicker() async {
+    HapticFeedback.selectionClick();
+    final picked = await CrystalModalSheet.show<Map<String, dynamic>>(
+      context: context,
+      title: 'SELECT ELIGIBLE TEAM / CLUB',
+      subtitle:
+          'Only active teams meeting ArmSphere eligibility criteria can certify referees.',
+      icon: Icons.groups_rounded,
+      accentColor: AppTheme.goldPrimary,
+      builder: (sheetCtx) {
+        if (_eligibleTeams.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              'No teams currently meet referee certification eligibility (5+ members, 3+ verified, 2+ completed team matches, 30+ days active). You can still apply to ArmSphere Admin or a registered Organization.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13, height: 1.4),
+            ),
+          );
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: _eligibleTeams.map((team) {
+            final id = (team['id'] ?? '').toString();
+            final name = (team['name'] ?? 'Eligible Team').toString();
+            final city = (team['city'] ?? '').toString();
+            final members = team['totalMembers'] ?? team['memberCount'];
+            final matches = team['completedTeamMatches'];
+            final subtitleParts = <String>[
+              if (city.isNotEmpty) city,
+              if (members != null) '$members members',
+              if (matches != null) '$matches matches',
+            ];
+            final isSelected = _selectedTeamId == id;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.of(sheetCtx).pop(team),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppTheme.goldPrimary.withValues(alpha: 0.14)
+                        : AppTheme.obsidianGlassWell,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: isSelected ? AppTheme.goldPrimary : const Color(0x28FFFFFF),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.groups_rounded, color: AppTheme.goldPrimary, size: 22),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: AppTheme.textPure,
+                              ),
+                            ),
+                            if (subtitleParts.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                subtitleParts.join(' • '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (isSelected)
+                        const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppTheme.goldPrimary,
+                          size: 20,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedTeamId = picked['id']?.toString();
+        _selectedTeamName = (picked['name'] ?? 'Selected Team').toString();
+      });
+    }
   }
 
   Future<void> _openOrganizationPicker(
@@ -120,10 +270,15 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.verified_outlined,
-                        color: AppTheme.goldPrimary,
-                        size: 20,
+                      OrganizationCrestAvatar(
+                        logoUrl: org['logoUrl']?.toString(),
+                        organizationName: name,
+                        abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
+                        size: 32,
+                        borderColor: isSelected
+                            ? AppTheme.goldPrimary
+                            : const Color(0x44FFFFFF),
+                        borderWidth: 1.2,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -179,6 +334,8 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
           picked['name']?.toString(),
           fallback: 'Selected Organization',
         );
+        _selectedOrgLogoUrl = picked['logoUrl']?.toString();
+        _selectedOrgAbbr = (picked['abbreviation'] ?? picked['shortCode'])?.toString();
       });
     }
   }
@@ -186,17 +343,31 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_selectedRole == 'REFEREE' &&
-        (_selectedOrgId == null || _selectedOrgId!.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        CrystalSnackBar(
-          content: const Text(
-            'Please select a registered ArmSphere organization to apply for Referee certification.',
+    if (_selectedRole == 'REFEREE') {
+      if (_selectedIssuerType == 'ORGANIZATION' &&
+          (_selectedOrgId == null || _selectedOrgId!.isEmpty)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text(
+              'Please select a registered ArmSphere organization to apply for Referee certification.',
+            ),
+            backgroundColor: AppTheme.error,
           ),
-          backgroundColor: AppTheme.error,
-        ),
-      );
-      return;
+        );
+        return;
+      }
+      if (_selectedIssuerType == 'TEAM' &&
+          (_selectedTeamId == null || _selectedTeamId!.isEmpty)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          CrystalSnackBar(
+            content: const Text(
+              'Please select an eligible team to apply for Referee certification.',
+            ),
+            backgroundColor: AppTheme.error,
+          ),
+        );
+        return;
+      }
     }
 
     HapticFeedback.lightImpact();
@@ -206,8 +377,15 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
       final repo = ref.read(authRepositoryProvider);
       await repo.applyForRole(
         role: _selectedRole,
-        targetOrganizationId:
-            _selectedRole == 'REFEREE' ? _selectedOrgId : null,
+        targetIssuerType: _selectedRole == 'REFEREE' ? _selectedIssuerType : null,
+        targetOrganizationId: _selectedRole == 'REFEREE' &&
+                _selectedIssuerType == 'ORGANIZATION'
+            ? _selectedOrgId
+            : null,
+        targetTeamId:
+            _selectedRole == 'REFEREE' && _selectedIssuerType == 'TEAM'
+                ? _selectedTeamId
+                : null,
         experienceDetails: _experienceController.text.trim(),
         certificationNumber: _certificationController.text.trim().isNotEmpty
             ? _certificationController.text.trim()
@@ -217,9 +395,16 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
       await ref.read(authProvider.notifier).refreshUserRoles();
 
       if (mounted) {
-        final msg = _selectedRole == 'REFEREE' && _selectedOrgName != null
-            ? 'Referee certification request sent to $_selectedOrgName.'
-            : 'Application submitted successfully for review.';
+        String msg = 'Application submitted successfully for review.';
+        if (_selectedRole == 'REFEREE') {
+          if (_selectedIssuerType == 'ARMSPHERE') {
+            msg = 'Referee certification request sent to ArmSphere Administration.';
+          } else if (_selectedIssuerType == 'TEAM' && _selectedTeamName != null) {
+            msg = 'Referee certification request sent to $_selectedTeamName.';
+          } else if (_selectedOrgName != null) {
+            msg = 'Referee certification request sent to $_selectedOrgName.';
+          }
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(msg),
@@ -230,9 +415,18 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final rawError = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        final needsVerification = rawError.toUpperCase().contains('VERIFICATION_REQUIRED') ||
+            rawError.toLowerCase().contains('identity verification') ||
+            rawError.toLowerCase().contains('phone verification') ||
+            rawError.toLowerCase().contains('verify your phone');
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
-            content: Text(e.toString()),
+            content: Text(
+              needsVerification
+                  ? 'Verification Required: Complete Tier 1 (Phone) & Tier 2 (Identity) verification to apply as a Referee. $rawError'
+                  : rawError,
+            ),
             backgroundColor: AppTheme.error,
           ),
         );
@@ -285,7 +479,7 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                       const SizedBox(height: AppTheme.space4),
                       Text(
                         _selectedRole == 'REFEREE'
-                            ? 'Referee certifications are issued directly by registered ArmSphere organizations. Select the organization you are applying to below.'
+                            ? 'Choose who you want to apply to: ArmSphere Administration, a registered organization, or an eligible team. Tier 1 (Phone) & Tier 2 (Identity) verification is required.'
                             : 'Applying for a role does not grant permissions immediately. All roles require verification and review by authorized leadership.',
                         style: const TextStyle(
                           fontSize: 12,
@@ -348,10 +542,10 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
           ),
           const SizedBox(height: AppTheme.space20),
 
-          // Required Organization Picker for REFEREE
+          // Issuer Selection & Target Picker for REFEREE
           if (_selectedRole == 'REFEREE') ...[
             const Text(
-              'CERTIFYING ORGANIZATION *',
+              'CERTIFYING ISSUER *',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
@@ -360,57 +554,135 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
               ),
             ),
             const SizedBox(height: AppTheme.space8),
-            orgsAsync.when(
-              loading: () => const ElevatedActionCard(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('ArmSphere (Admin)'),
+                  selected: _selectedIssuerType == 'ARMSPHERE',
+                  selectedColor: AppTheme.goldPrimary,
+                  labelStyle: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: _selectedIssuerType == 'ARMSPHERE'
+                        ? Colors.black
+                        : AppTheme.textPrimary,
+                  ),
+                  onSelected: (_) =>
+                      setState(() => _selectedIssuerType = 'ARMSPHERE'),
+                ),
+                ChoiceChip(
+                  label: const Text('Organization'),
+                  selected: _selectedIssuerType == 'ORGANIZATION',
+                  selectedColor: AppTheme.goldPrimary,
+                  labelStyle: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: _selectedIssuerType == 'ORGANIZATION'
+                        ? Colors.black
+                        : AppTheme.textPrimary,
+                  ),
+                  onSelected: (_) =>
+                      setState(() => _selectedIssuerType = 'ORGANIZATION'),
+                ),
+                ChoiceChip(
+                  label: const Text('Eligible Team / Club'),
+                  selected: _selectedIssuerType == 'TEAM',
+                  selectedColor: AppTheme.goldPrimary,
+                  labelStyle: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    color: _selectedIssuerType == 'TEAM'
+                        ? Colors.black
+                        : AppTheme.textPrimary,
+                  ),
+                  onSelected: (_) {
+                    setState(() => _selectedIssuerType = 'TEAM');
+                    if (_eligibleTeams.isEmpty && !_loadingEligibleTeams) {
+                      _loadEligibleTeams();
+                    }
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.space14),
+            if (_selectedIssuerType == 'ARMSPHERE')
+              const ElevatedActionCard(
                 padding: EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppTheme.goldPrimary,
-                      ),
-                    ),
+                    Icon(Icons.shield_rounded, color: AppTheme.goldPrimary, size: 20),
                     SizedBox(width: 12),
-                    Text(
-                      'Loading registered organizations...',
-                      style: TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              error: (_, __) => ElevatedActionCard(
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline,
-                        color: AppTheme.crimson, size: 18),
-                    const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Unable to load organizations. Tap to retry.',
+                        'Your request will be reviewed directly by ArmSphere Administration. Approved credentials display "Certified by ArmSphere".',
                         style: TextStyle(
-                          color: AppTheme.textSecondary,
                           fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                          height: 1.35,
                         ),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => ref.invalidate(organizationsProvider),
-                      child: const Text('Retry'),
-                    ),
                   ],
                 ),
-              ),
-              data: (organizations) {
-                return InkWell(
+              )
+            else if (_selectedIssuerType == 'TEAM') ...[
+              if (_loadingEligibleTeams)
+                const ElevatedActionCard(
+                  padding: EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Text(
+                        'Loading eligible teams...',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else if (_eligibleTeamsError != null)
+                ElevatedActionCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: AppTheme.crimson, size: 18),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Unable to load eligible teams. Tap to retry.',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _loadEligibleTeams,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => _openOrganizationPicker(organizations),
+                  onTap: _openTeamPicker,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 14),
@@ -418,7 +690,7 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                       color: const Color(0x990D121D),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: _selectedOrgId != null
+                        color: _selectedTeamId != null
                             ? AppTheme.goldPrimary
                             : const Color(0x38FFFFFF),
                       ),
@@ -426,23 +698,25 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                     child: Row(
                       children: [
                         const Icon(
-                          Icons.account_balance_rounded,
+                          Icons.groups_rounded,
                           color: AppTheme.goldPrimary,
                           size: 20,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            _selectedOrgName ??
-                                'Choose a registered ArmSphere organization',
+                            _selectedTeamName ??
+                                (_eligibleTeams.isEmpty
+                                    ? 'No eligible teams available yet'
+                                    : 'Choose an eligible team / club'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
-                              fontWeight: _selectedOrgName != null
+                              fontWeight: _selectedTeamName != null
                                   ? FontWeight.w700
                                   : FontWeight.w500,
-                              color: _selectedOrgName != null
+                              color: _selectedTeamName != null
                                   ? AppTheme.textPure
                                   : AppTheme.textMuted,
                             ),
@@ -455,9 +729,117 @@ class _ApplyRoleScreenState extends ConsumerState<ApplyRoleScreen> {
                       ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+            ] else ...[
+              orgsAsync.when(
+                loading: () => const ElevatedActionCard(
+                  padding: EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppTheme.goldPrimary,
+                        ),
+                      ),
+                      SizedBox(width: 12),
+                      Text(
+                        'Loading registered organizations...',
+                        style: TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                error: (_, __) => ElevatedActionCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline,
+                          color: AppTheme.crimson, size: 18),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Unable to load organizations. Tap to retry.',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => ref.invalidate(organizationsProvider),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+                data: (organizations) {
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _openOrganizationPicker(organizations),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0x990D121D),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _selectedOrgId != null
+                              ? AppTheme.goldPrimary
+                              : const Color(0x38FFFFFF),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (_selectedOrgId != null)
+                            OrganizationCrestAvatar(
+                              logoUrl: _selectedOrgLogoUrl,
+                              organizationName: _selectedOrgName,
+                              abbreviation: _selectedOrgAbbr,
+                              size: 28,
+                              borderColor: AppTheme.goldPrimary,
+                              borderWidth: 1.2,
+                            )
+                          else
+                            const Icon(
+                              Icons.account_balance_rounded,
+                              color: AppTheme.goldPrimary,
+                              size: 20,
+                            ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _selectedOrgName ??
+                                  'Choose a registered ArmSphere organization',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: _selectedOrgName != null
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _selectedOrgName != null
+                                    ? AppTheme.textPure
+                                    : AppTheme.textMuted,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: AppTheme.space20),
           ],
 

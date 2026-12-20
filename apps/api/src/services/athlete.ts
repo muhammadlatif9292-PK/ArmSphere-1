@@ -716,7 +716,10 @@ export class AthleteService {
     if (input.height !== undefined) updatePayload.height = input.height;
     if (input.weight !== undefined) updatePayload.weight = input.weight;
     if (input.reach !== undefined) updatePayload.reach = input.reach;
-    if (input.profilePhoto !== undefined) updatePayload.profilePhoto = input.profilePhoto;
+    if (input.profilePhoto !== undefined) {
+      const trimmedPhoto = input.profilePhoto.trim();
+      updatePayload.profilePhoto = trimmedPhoto.length > 0 ? trimmedPhoto : null;
+    }
     if (input.profileVisibility !== undefined) updatePayload.profileVisibility = input.profileVisibility;
     if (input.isSearchable !== undefined) updatePayload.isSearchable = input.isSearchable;
     if (input.latitude !== undefined) updatePayload.latitude = input.latitude;

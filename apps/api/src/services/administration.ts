@@ -18,13 +18,16 @@ import {
   auditLogs,
   refereeCertifications,
   userRoleGrants,
-  organizations
+  organizations,
+  teams,
 } from "@armsphere/db-schema";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, logger } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
 import { scheduleJob, SCHEDULED_JOB_TYPES, processedJobsTracker } from "./scheduledJobs.js";
 import { MatchService } from "./match.js";
 import { UserRoleService } from "./userRole.js";
+import { auditLedgerService } from "./auditLedger.js";
+import { resolveCertIssuerMeta } from "./certificationHelpers.js";
 import {
   normalizeSubmittedScoreLine,
   type ScorePerspective,
@@ -441,16 +444,25 @@ export class AdministrationService {
       .select({
         id: refereeCertifications.id,
         userId: refereeCertifications.userId,
+        issuerType: refereeCertifications.issuerType,
         issuingOrganizationId: refereeCertifications.issuingOrganizationId,
+        issuingTeamId: refereeCertifications.issuingTeamId,
         certificationLevel: refereeCertifications.certificationLevel,
+        legacyTierLabel: refereeCertifications.legacyTierLabel,
         issuedAt: refereeCertifications.issuedAt,
         expiresAt: refereeCertifications.expiresAt,
         issuingBody: refereeCertifications.issuingBody,
         status: refereeCertifications.status,
+        overrideNote: refereeCertifications.overrideNote,
+        revokedReason: refereeCertifications.revokedReason,
+        revokedAt: refereeCertifications.revokedAt,
         organizationName: organizations.name,
+        organizationAbbreviation: organizations.abbreviation,
+        teamName: teams.name,
       })
       .from(refereeCertifications)
-      .leftJoin(organizations, eq(refereeCertifications.issuingOrganizationId, organizations.id));
+      .leftJoin(organizations, eq(refereeCertifications.issuingOrganizationId, organizations.id))
+      .leftJoin(teams, eq(refereeCertifications.issuingTeamId, teams.id));
     const allDisputes = await db.select().from(disputes);
 
     return refereeUsers.map(user => {
@@ -459,19 +471,15 @@ export class AdministrationService {
       const tournamentCount = allTMatches.filter(m => m.refereeId === user.id).length;
       const totalMatchesRefereed = standardCount + tournamentCount;
 
-      // Map all match IDs officiated by this referee
       const userMatchIds = new Set([
         ...allMatches.filter(m => m.refereeId === user.id).map(m => m.id),
         ...allTMatches.filter(m => m.refereeId === user.id).map(m => m.id),
       ]);
 
-      // Attributed disputes filed against matches officiated by this referee
       const refereeDisputes = allDisputes.filter(d => d.matchId && userMatchIds.has(d.matchId));
       const disputeCount = refereeDisputes.length;
       const overturnedDisputes = refereeDisputes.filter(d => d.status === "RESOLVED").length;
 
-      // Honest attribution: when totalMatchesRefereed is 0, rates are null (uncalculated);
-      // when matches were officiated, calculate real dispute and accuracy percentages.
       const disputeRate = totalMatchesRefereed > 0
         ? Number(((disputeCount / totalMatchesRefereed) * 100).toFixed(1))
         : null;
@@ -480,21 +488,27 @@ export class AdministrationService {
         ? Number((Math.max(0, (totalMatchesRefereed - overturnedDisputes) / totalMatchesRefereed) * 100).toFixed(1))
         : null;
 
-      // Prefer this referee's most recently issued ACTIVE certification, if any;
-      // otherwise fall back to their most recent certification of any status.
       const ownCertifications = allCertifications
         .filter(c => c.userId === user.id)
         .sort((a, b) => new Date(b.issuedAt).getTime() - new Date(a.issuedAt).getTime())
-        .map(c => ({
-          id: c.id,
-          certificationLevel: c.certificationLevel,
-          issuingOrganizationId: c.issuingOrganizationId,
-          issuingOrganizationName: c.organizationName || c.issuingBody,
-          issuingBody: c.organizationName || c.issuingBody,
-          issuedAt: c.issuedAt,
-          expiresAt: c.expiresAt,
-          status: c.status,
-        }));
+        .map(c => {
+          const issuerMeta = resolveCertIssuerMeta(c);
+          return {
+            id: c.id,
+            certificationLevel: c.certificationLevel,
+            legacyTierLabel: c.legacyTierLabel,
+            ...issuerMeta,
+            issuingOrganizationId: issuerMeta.issuerOrganizationId,
+            issuingOrganizationName: issuerMeta.issuerDisplayName,
+            issuingBody: issuerMeta.issuerDisplayName,
+            issuedAt: c.issuedAt,
+            expiresAt: c.expiresAt,
+            status: c.status,
+            overrideNote: c.overrideNote,
+            revokedReason: c.revokedReason,
+            revokedAt: c.revokedAt,
+          };
+        });
       const bestCertification =
         ownCertifications.find(c => c.status === "ACTIVE") || ownCertifications[0] || null;
 
@@ -506,6 +520,14 @@ export class AdministrationService {
         createdAt: user.createdAt,
         licenseClass: bestCertification?.certificationLevel ?? null,
         certificationStatus: bestCertification?.status ?? null,
+        issuerType: bestCertification?.issuerType ?? null,
+        issuerOrganizationId: bestCertification?.issuerOrganizationId ?? null,
+        issuerTeamId: bestCertification?.issuerTeamId ?? null,
+        issuerDisplayName: bestCertification?.issuerDisplayName ?? null,
+        issuerAbbreviation: bestCertification?.issuerAbbreviation ?? null,
+        badgeLabel: bestCertification?.badgeLabel ?? null,
+        overrideNote: bestCertification?.overrideNote ?? null,
+        revokedReason: bestCertification?.revokedReason ?? null,
         issuingOrganizationId: bestCertification?.issuingOrganizationId ?? null,
         issuingOrganizationName: bestCertification?.issuingOrganizationName ?? null,
         certifications: ownCertifications,
@@ -519,7 +541,13 @@ export class AdministrationService {
     });
   }
 
-  static async updateRefereeLicense(refereeId: string, certification: string, status: string, reviewerId: string) {
+  static async updateRefereeLicense(
+    refereeId: string,
+    certification: string,
+    status: string,
+    reviewerId: string,
+    reason?: string
+  ) {
     logger.info({ refereeId, certification, status }, "Updating referee license");
 
     const [user] = await db.select().from(users).where(eq(users.id, refereeId));
@@ -533,14 +561,73 @@ export class AdministrationService {
       throw new NotFoundError("Referee not found");
     }
 
-    // Write audit event
+    const now = new Date();
+    const cleanedStatus = (status || "ACTIVE").toUpperCase();
+    const cleanedCert = (certification || "Official Referee").trim();
+    const cleanedReason = reason?.trim() || null;
+
+    // Persist directly to referee_certifications so Admin updates are never no-ops
+    const existingCerts = await db
+      .select()
+      .from(refereeCertifications)
+      .where(eq(refereeCertifications.userId, refereeId))
+      .orderBy(desc(refereeCertifications.issuedAt));
+
+    let persistedCert: any;
+    if (existingCerts.length > 0) {
+      const target = existingCerts.find(c => c.status === "ACTIVE") || existingCerts[0];
+      const [updated] = await db
+        .update(refereeCertifications)
+        .set({
+          certificationLevel: cleanedCert,
+          status: cleanedStatus,
+          overrideNote: cleanedReason || target.overrideNote || null,
+          overrideByUserId: reviewerId,
+          revokedReason: cleanedStatus === "REVOKED" ? (cleanedReason || "Revoked by Admin") : target.revokedReason,
+          revokedAt: cleanedStatus === "REVOKED" ? now : target.revokedAt,
+          updatedAt: now,
+        })
+        .where(eq(refereeCertifications.id, target.id))
+        .returning();
+      persistedCert = updated;
+    } else {
+      const [inserted] = await db
+        .insert(refereeCertifications)
+        .values({
+          userId: refereeId,
+          issuerType: "ARMSPHERE",
+          issuingOrganizationId: null,
+          issuingTeamId: null,
+          issuedByUserId: reviewerId,
+          certificationLevel: cleanedCert,
+          legacyTierLabel: cleanedCert,
+          issuedAt: now,
+          issuingBody: "ArmSphere",
+          status: cleanedStatus,
+          overrideNote: cleanedReason,
+          overrideByUserId: reviewerId,
+          revokedReason: cleanedStatus === "REVOKED" ? (cleanedReason || "Revoked by Admin") : null,
+          revokedAt: cleanedStatus === "REVOKED" ? now : null,
+        })
+        .returning();
+      persistedCert = inserted;
+    }
+
     await db.insert(auditLogs).values({
       userId: reviewerId,
       action: "REFEREE_LICENSE_UPDATED",
-      details: { refereeId, certification, status },
+      details: { refereeId, certification: cleanedCert, status: cleanedStatus, reason: cleanedReason },
     });
 
-    return { success: true, refereeId, certification, status };
+    await auditLedgerService.logEvent({
+      actorId: reviewerId,
+      entityType: "REFEREE_CERTIFICATION",
+      entityId: persistedCert.id,
+      action: "ADMIN_REFEREE_LICENSE_UPDATED",
+      payload: { refereeId, certification: cleanedCert, status: cleanedStatus, reason: cleanedReason },
+    }).catch((err) => logger.warn({ err }, "Failed to log referee license update to audit ledger"));
+
+    return { success: true, refereeId, certification: cleanedCert, status: cleanedStatus, record: persistedCert };
   }
 
   static async handleRefereeSuspension(refereeId: string, reviewerId: string, reason: string) {

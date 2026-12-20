@@ -11,7 +11,9 @@ import env from "../config/env.js";
 
 const ApplyRoleSchema = z.object({
   role: z.nativeEnum(UserRole),
+  targetIssuerType: z.enum(["ARMSPHERE", "ORGANIZATION", "TEAM"]).optional(),
   targetOrganizationId: uuidString({ message: "Please select a valid organization." }).optional(),
+  targetTeamId: uuidString({ message: "Please select a valid team." }).optional(),
   experienceDetails: z.string().optional(),
   certificationNumber: z.string().optional(),
   documents: z.any().optional(),
@@ -718,7 +720,9 @@ export class AuthController {
         req.user.id,
         parsed.data.role,
         {
+          targetIssuerType: parsed.data.targetIssuerType,
           targetOrganizationId: parsed.data.targetOrganizationId,
+          targetTeamId: parsed.data.targetTeamId,
           experienceDetails: parsed.data.experienceDetails,
           certificationNumber: parsed.data.certificationNumber,
           documents: parsed.data.documents,

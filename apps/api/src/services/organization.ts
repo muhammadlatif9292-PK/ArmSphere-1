@@ -9,9 +9,22 @@ import {
 } from "@armsphere/db-schema";
 import { eq, isNull, inArray, desc } from "drizzle-orm";
 import { hashPassword, comparePassword, generateAccessToken } from "@armsphere/cryptography";
-import { BadRequestError, NotFoundError, UnauthorizedError } from "@armsphere/core";
+import { BadRequestError, ForbiddenError, NotFoundError, UnauthorizedError, logger } from "@armsphere/core";
+import { UserRole } from "@armsphere/types";
 import crypto from "crypto";
 import env from "../config/env.js";
+import { StorageService } from "./storage.js";
+import { UserRoleService } from "./userRole.js";
+
+const ORG_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface OrganizationActor {
+  id: string;
+  email?: string;
+  role: string;
+  orgId?: string;
+  orgName?: string;
+}
 
 export class OrganizationService {
   private static readonly ACTIVE_EVENT_STATUSES = new Set([
@@ -38,6 +51,133 @@ export class OrganizationService {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Resolves a stored logo value (B2 object key or legacy http/https URL) to a safe renderable URL.
+   */
+  static async resolveLogoUrl(rawLogo?: string | null): Promise<string | null> {
+    if (!rawLogo || typeof rawLogo !== "string") return null;
+    const trimmed = rawLogo.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) {
+      return trimmed;
+    }
+    if (/^(javascript|data):/i.test(trimmed)) {
+      return null;
+    }
+    try {
+      return await StorageService.generatePresignedDownloadUrl(
+        env.B2_BUCKET_ATHLETE_AVATARS,
+        trimmed
+      );
+    } catch (err) {
+      logger.warn(
+        { err, keyPrefix: trimmed.split("/").slice(0, 2).join("/") },
+        "Failed to generate presigned URL for organization logo"
+      );
+      return null;
+    }
+  }
+
+  /**
+   * Safely formats an organization record for API responses without ever leaking accessCodeHash.
+   */
+  static async serializeOrganization<T extends Record<string, any>>(org: T): Promise<
+    Omit<T, "accessCodeHash"> & {
+      logoUrl: string | null;
+      abbreviation: string | null;
+      shortCode: string | null;
+      bio: string | null;
+      description: string | null;
+      socialHandle: string | null;
+      onboardingCompletedAt: any;
+      isOnboarded: boolean;
+      promoterName: any;
+    }
+  > {
+    const { accessCodeHash, ...safe } = org;
+    const hydratedLogoUrl = await OrganizationService.resolveLogoUrl(safe.logoUrl);
+    const abbr =
+      typeof safe.abbreviation === "string" && safe.abbreviation.trim().length > 0
+        ? safe.abbreviation.trim().toUpperCase()
+        : null;
+    const bioText =
+      typeof safe.bio === "string" && safe.bio.trim().length > 0
+        ? safe.bio.trim()
+        : null;
+    const onboardingCompletedAt =
+      safe.onboardingCompletedAt ??
+      (safe.isOnboarded === true ? safe.updatedAt ?? safe.createdAt ?? null : null);
+
+    return {
+      ...safe,
+      logoUrl: hydratedLogoUrl,
+      abbreviation: abbr,
+      shortCode: abbr,
+      bio: bioText,
+      description: bioText,
+      socialHandle:
+        typeof safe.socialHandle === "string" && safe.socialHandle.trim().length > 0
+          ? safe.socialHandle.trim()
+          : null,
+      onboardingCompletedAt,
+      isOnboarded: safe.isOnboarded === true || onboardingCompletedAt != null,
+      promoterName: safe.presidentName || null,
+    };
+  }
+
+  /**
+   * Strictly verifies the caller is authorized to manage this organization's profile/logo:
+   * - Scoped organization session token for THIS exact orgId, OR
+   * - DB-verified SYSTEM_ADMIN / NATIONAL_DIRECTOR.
+   * Rejects athletes, referees, and cross-organization operators with 403 Forbidden.
+   */
+  static async assertCanManageOrganization(actor: OrganizationActor | undefined, organizationId: string) {
+    if (!actor || !actor.id) {
+      throw new UnauthorizedError("Authentication is required to manage this organization.");
+    }
+    if (!ORG_UUID_RE.test(organizationId)) {
+      throw new BadRequestError("Invalid organization ID format.");
+    }
+
+    const [org] = await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+
+    if (!org) {
+      throw new NotFoundError("Organization not found.");
+    }
+
+    const actorRoleUpper = (actor.role || "").toUpperCase();
+    const isAdminRole = ["SYSTEM_ADMIN", "NATIONAL_DIRECTOR"].includes(actorRoleUpper);
+
+    let isAuthorized = false;
+    if (actor.orgId && actor.orgId === organizationId) {
+      isAuthorized = true;
+    } else if (actorRoleUpper === "TOURNAMENT_OPERATOR" && actor.id === organizationId) {
+      isAuthorized = true;
+    } else if (isAdminRole) {
+      isAuthorized = await UserRoleService.hasActiveRole(
+        actor.id,
+        [UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR],
+        actor.role
+      );
+    }
+
+    if (!isAuthorized) {
+      throw new ForbiddenError(
+        "You are not authorized to modify this organization profile."
+      );
+    }
+
+    return org;
+  }
+
+  private static isTestRuntime(): boolean {
+    return process.env.NODE_ENV === "test" || process.env.VITEST === "true";
   }
 
   private static async enrichOrganizationsWithCounts<T extends Record<string, any>>(orgs: T[]) {
@@ -79,29 +219,30 @@ export class OrganizationService {
       }
     }
 
-    return orgs.map((org) => {
-      const { accessCodeHash, ...safe } = org;
-      const activeEventsCount = activeCountByOrg.get(org.id) || 0;
-      const totalEventsHosted = totalHostedByOrg.get(org.id) || 0;
-      const titleBeltsCount = allTitles.filter((t) =>
-        OrganizationService.titleBelongsToOrg(t, org)
-      ).length;
-      const foundedYear = org.foundationDate
-        ? new Date(org.foundationDate).getUTCFullYear()
-        : org.createdAt
-          ? new Date(org.createdAt).getUTCFullYear()
-          : undefined;
+    return Promise.all(
+      orgs.map(async (org) => {
+        const serialized = await OrganizationService.serializeOrganization(org);
+        const activeEventsCount = activeCountByOrg.get(org.id) || 0;
+        const totalEventsHosted = totalHostedByOrg.get(org.id) || 0;
+        const titleBeltsCount = allTitles.filter((t) =>
+          OrganizationService.titleBelongsToOrg(t, org)
+        ).length;
+        const foundedYear = org.foundationDate
+          ? new Date(org.foundationDate).getUTCFullYear()
+          : org.createdAt
+            ? new Date(org.createdAt).getUTCFullYear()
+            : undefined;
 
-      return {
-        ...safe,
-        promoterName: safe.presidentName || null,
-        foundedYear,
-        activeEventsCount,
-        totalEventsHosted,
-        sanctionedBeltsCount: titleBeltsCount,
-        titleBeltsCount,
-      };
-    });
+        return {
+          ...serialized,
+          foundedYear,
+          activeEventsCount,
+          totalEventsHosted,
+          sanctionedBeltsCount: titleBeltsCount,
+          titleBeltsCount,
+        };
+      })
+    );
   }
 
   /**
@@ -110,7 +251,7 @@ export class OrganizationService {
    */
   static async listApprovedOrganizations() {
     // For unit test runner harness only, seed canonical test fixtures
-    if (process.env.NODE_ENV === "test") {
+    if (OrganizationService.isTestRuntime()) {
       await OrganizationService.seedCanonicalOrganizationsIfEmpty();
     }
     const rows = await db
@@ -122,12 +263,20 @@ export class OrganizationService {
         city: organizations.city,
         country: organizations.country,
         logoUrl: organizations.logoUrl,
+        abbreviation: organizations.abbreviation,
+        bio: organizations.bio,
+        socialHandle: organizations.socialHandle,
+        contactEmail: organizations.contactEmail,
+        contactPhone: organizations.contactPhone,
+        websiteUrl: organizations.websiteUrl,
         sanctioningBody: organizations.sanctioningBody,
         status: organizations.status,
         isOnboarded: organizations.isOnboarded,
+        onboardingCompletedAt: organizations.onboardingCompletedAt,
         presidentName: organizations.presidentName,
         foundationDate: organizations.foundationDate,
         createdAt: organizations.createdAt,
+        updatedAt: organizations.updatedAt,
       })
       .from(organizations)
       .where(eq(organizations.status, "APPROVED"));
@@ -293,7 +442,7 @@ export class OrganizationService {
       env.JWT_ACCESS_SECRET
     );
 
-    const { accessCodeHash, ...safeOrg } = org;
+    const safeOrg = await OrganizationService.serializeOrganization(org);
     return {
       token,
       organization: safeOrg,
@@ -301,7 +450,7 @@ export class OrganizationService {
   }
 
   /**
-   * First-time onboarding completion.
+   * First-time onboarding completion (strictly scoped to this organization or admin).
    */
   static async completeOnboarding(
     organizationId: string,
@@ -310,22 +459,173 @@ export class OrganizationService {
       foundationDate: Date;
       province: string;
       city: string;
+      abbreviation?: string;
+      bio?: string;
       contactEmail?: string;
       contactPhone?: string;
-      logoUrl?: string;
-    }
+      socialHandle?: string;
+      websiteUrl?: string;
+    },
+    actor?: OrganizationActor
   ) {
+    const existing = await OrganizationService.assertCanManageOrganization(actor, organizationId);
+
+    const normalizedAbbr =
+      data.abbreviation !== undefined
+        ? data.abbreviation.trim().toUpperCase() || null
+        : existing.abbreviation ?? null;
+
+    const patch: Record<string, any> = {
+      presidentName: data.presidentName.trim(),
+      foundationDate: data.foundationDate,
+      province: data.province.trim(),
+      city: data.city.trim(),
+      abbreviation: normalizedAbbr,
+      isOnboarded: true,
+      onboardingCompletedAt: existing.onboardingCompletedAt ?? new Date(),
+      updatedAt: new Date(),
+    };
+    if (data.bio !== undefined) patch.bio = data.bio.trim() || null;
+    if (data.contactEmail !== undefined) patch.contactEmail = data.contactEmail.trim() || null;
+    if (data.contactPhone !== undefined) patch.contactPhone = data.contactPhone.trim() || null;
+    if (data.socialHandle !== undefined) patch.socialHandle = data.socialHandle.trim() || null;
+    if (data.websiteUrl !== undefined) patch.websiteUrl = data.websiteUrl.trim() || null;
+
+    const [updated] = await db
+      .update(organizations)
+      .set(patch)
+      .where(eq(organizations.id, organizationId))
+      .returning();
+
+    if (!updated) {
+      throw new NotFoundError("Organization not found.");
+    }
+
+    return OrganizationService.serializeOrganization(updated);
+  }
+
+  /**
+   * Organizer-safe profile update (strictly never touches Admin-owned fields).
+   */
+  static async updateOrganizationProfile(
+    organizationId: string,
+    data: {
+      presidentName?: string;
+      foundationDate?: Date;
+      province?: string;
+      city?: string;
+      abbreviation?: string;
+      bio?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      socialHandle?: string;
+      websiteUrl?: string;
+    },
+    actor: OrganizationActor
+  ) {
+    await OrganizationService.assertCanManageOrganization(actor, organizationId);
+
+    const patch: Record<string, any> = {
+      updatedAt: new Date(),
+    };
+    if (data.presidentName !== undefined) patch.presidentName = data.presidentName.trim() || null;
+    if (data.foundationDate !== undefined) patch.foundationDate = data.foundationDate;
+    if (data.province !== undefined) patch.province = data.province.trim();
+    if (data.city !== undefined) patch.city = data.city.trim();
+    if (data.abbreviation !== undefined) {
+      patch.abbreviation = data.abbreviation.trim().toUpperCase() || null;
+    }
+    if (data.bio !== undefined) patch.bio = data.bio.trim() || null;
+    if (data.contactEmail !== undefined) patch.contactEmail = data.contactEmail.trim() || null;
+    if (data.contactPhone !== undefined) patch.contactPhone = data.contactPhone.trim() || null;
+    if (data.socialHandle !== undefined) patch.socialHandle = data.socialHandle.trim() || null;
+    if (data.websiteUrl !== undefined) patch.websiteUrl = data.websiteUrl.trim() || null;
+
+    const [updated] = await db
+      .update(organizations)
+      .set(patch)
+      .where(eq(organizations.id, organizationId))
+      .returning();
+
+    if (!updated) {
+      throw new NotFoundError("Organization not found.");
+    }
+
+    return OrganizationService.serializeOrganization(updated);
+  }
+
+  /**
+   * Uploads and attaches a sanitized organization logo via the verified StorageService pipeline.
+   * Cleans up the newly uploaded object if the DB update fails.
+   */
+  static async uploadOrganizationLogo(
+    organizationId: string,
+    input: { fileName: string; mimeType: string; buffer: Buffer },
+    actor: OrganizationActor
+  ) {
+    const existing = await OrganizationService.assertCanManageOrganization(actor, organizationId);
+
+    const upload = await StorageService.processAndUploadDirect(
+      "AVATAR",
+      input.fileName,
+      input.mimeType,
+      input.buffer,
+      { validateMagicBytes: true }
+    );
+
+    let updated: any;
+    try {
+      const [row] = await db
+        .update(organizations)
+        .set({
+          logoUrl: upload.fileKey,
+          updatedAt: new Date(),
+        })
+        .where(eq(organizations.id, organizationId))
+        .returning();
+      updated = row;
+      if (!updated) {
+        throw new NotFoundError("Organization not found.");
+      }
+    } catch (err) {
+      // Clean up orphaned uploaded logo object when DB persistence fails
+      try {
+        await StorageService.deletePrivateObject(upload.bucketName, upload.fileKey);
+      } catch (cleanupErr) {
+        logger.warn(
+          { cleanupErr, fileKey: upload.fileKey },
+          "Failed to clean up orphaned organization logo after DB error"
+        );
+      }
+      throw err;
+    }
+
+    // Best-effort cleanup of the previous private object after replacement succeeds
+    const previousKey = typeof existing.logoUrl === "string" ? existing.logoUrl.trim() : "";
+    if (
+      previousKey &&
+      previousKey !== upload.fileKey &&
+      !/^https?:\/\//i.test(previousKey) &&
+      previousKey.startsWith("avatars/")
+    ) {
+      try {
+        await StorageService.deletePrivateObject(env.B2_BUCKET_ATHLETE_AVATARS, previousKey);
+      } catch (_) {}
+    }
+
+    return OrganizationService.serializeOrganization(updated);
+  }
+
+  /**
+   * Removes an organization logo and best-effort deletes its private object from storage.
+   */
+  static async removeOrganizationLogo(organizationId: string, actor: OrganizationActor) {
+    const existing = await OrganizationService.assertCanManageOrganization(actor, organizationId);
+
     const [updated] = await db
       .update(organizations)
       .set({
-        presidentName: data.presidentName.trim(),
-        foundationDate: data.foundationDate,
-        province: data.province.trim(),
-        city: data.city.trim(),
-        contactEmail: data.contactEmail?.trim(),
-        contactPhone: data.contactPhone?.trim(),
-        logoUrl: data.logoUrl?.trim(),
-        isOnboarded: true,
+        logoUrl: null,
         updatedAt: new Date(),
       })
       .where(eq(organizations.id, organizationId))
@@ -335,8 +635,14 @@ export class OrganizationService {
       throw new NotFoundError("Organization not found.");
     }
 
-    const { accessCodeHash, ...safeOrg } = updated;
-    return safeOrg;
+    const previousKey = typeof existing.logoUrl === "string" ? existing.logoUrl.trim() : "";
+    if (previousKey && !/^https?:\/\//i.test(previousKey) && previousKey.startsWith("avatars/")) {
+      try {
+        await StorageService.deletePrivateObject(env.B2_BUCKET_ATHLETE_AVATARS, previousKey);
+      } catch (_) {}
+    }
+
+    return OrganizationService.serializeOrganization(updated);
   }
 
   /**
@@ -344,7 +650,7 @@ export class OrganizationService {
    */
   static async getById(idOrSlug: string) {
     const trimmed = idOrSlug.trim();
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed);
+    const isUuid = ORG_UUID_RE.test(trimmed);
 
     const [org] = await db
       .select({
@@ -355,15 +661,20 @@ export class OrganizationService {
         city: organizations.city,
         country: organizations.country,
         logoUrl: organizations.logoUrl,
+        abbreviation: organizations.abbreviation,
+        bio: organizations.bio,
+        socialHandle: organizations.socialHandle,
         sanctioningBody: organizations.sanctioningBody,
         status: organizations.status,
         isOnboarded: organizations.isOnboarded,
+        onboardingCompletedAt: organizations.onboardingCompletedAt,
         presidentName: organizations.presidentName,
         foundationDate: organizations.foundationDate,
         contactEmail: organizations.contactEmail,
         contactPhone: organizations.contactPhone,
         websiteUrl: organizations.websiteUrl,
         createdAt: organizations.createdAt,
+        updatedAt: organizations.updatedAt,
       })
       .from(organizations)
       .where(
@@ -521,7 +832,7 @@ export class OrganizationService {
    * Never creates unauthorized third-party federation claims or alters real production events.
    */
   static async seedCanonicalOrganizationsIfEmpty() {
-    if (process.env.NODE_ENV !== "test") return;
+    if (!OrganizationService.isTestRuntime()) return;
     const existing = await db.select({ id: organizations.id }).from(organizations).limit(1);
     if (existing.length === 0) {
       const testFixtures = [

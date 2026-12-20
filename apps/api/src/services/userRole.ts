@@ -1,9 +1,21 @@
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, isNull } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "../config/db.js";
-import { users, userRoleGrants, roleApplications, organizations, athleteProfiles } from "@armsphere/db-schema";
-import { BadRequestError, ForbiddenError, NotFoundError, ConflictError } from "@armsphere/core";
+import {
+  users,
+  userRoleGrants,
+  roleApplications,
+  organizations,
+  teams,
+  teamMembers,
+  refereeCertifications,
+  athleteProfiles,
+} from "@armsphere/db-schema";
+import { BadRequestError, ForbiddenError, NotFoundError, ConflictError, logger } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
+import { auditLedgerService } from "./auditLedger.js";
+import { IdentityVerificationService } from "./identityVerification.js";
+import { formatIssuerBadgeLabel, normalizeIssuerType, type CertificationIssuerType } from "./certificationHelpers.js";
 
 export class UserRoleService {
   /**
@@ -308,7 +320,9 @@ export class UserRoleService {
     userId: string,
     role: string,
     details: {
+      targetIssuerType?: CertificationIssuerType;
       targetOrganizationId?: string;
+      targetTeamId?: string;
       experienceDetails?: string;
       certificationNumber?: string;
       documents?: any;
@@ -331,40 +345,83 @@ export class UserRoleService {
       );
     }
 
+    let resolvedIssuerType: CertificationIssuerType = "ARMSPHERE";
     let resolvedOrgId: string | null = null;
     let resolvedOrgName: string | null = null;
+    let resolvedOrgAbbr: string | null = null;
+    let resolvedTeamId: string | null = null;
+    let resolvedTeamName: string | null = null;
+
     if (role === UserRole.REFEREE) {
-      if (!details.targetOrganizationId) {
+      // Enforce Tier 1 + Tier 2 identity verification BEFORE submitting referee application
+      await IdentityVerificationService.assertRefereeCertificationEligibility({
+        athleteUserId: userId,
+        contextLabel: "referee certification application",
+      });
+
+      const explicitIssuer = details.targetIssuerType
+        ? normalizeIssuerType(details.targetIssuerType)
+        : null;
+
+      if (!explicitIssuer && !details.targetOrganizationId && !details.targetTeamId) {
         throw new BadRequestError(
-          "Please select a registered ArmSphere organization to apply for Referee certification."
+          "Please select a registered ArmSphere organization, an eligible team, or ArmSphere directly to apply for Referee certification."
         );
       }
-      const [org] = await db
-        .select({ id: organizations.id, name: organizations.name })
-        .from(organizations)
-        .where(eq(organizations.id, details.targetOrganizationId))
-        .limit(1);
-      if (!org) {
-        throw new NotFoundError("Selected certifying organization was not found.");
+
+      if (explicitIssuer === "TEAM" || (!explicitIssuer && details.targetTeamId)) {
+        if (!details.targetTeamId) {
+          throw new BadRequestError("Please select an eligible team to apply for Referee certification.");
+        }
+        const { TeamCertificationService } = await import("./teamCertification.js");
+        const eligibility = await TeamCertificationService.evaluateEligibility(details.targetTeamId);
+        if (!eligibility.eligible) {
+          throw new ForbiddenError(
+            eligibility.primaryReason || "This team is not yet eligible to certify referees.",
+            {
+              code: "TEAM_NOT_ELIGIBLE",
+              details: eligibility as any,
+            }
+          );
+        }
+        resolvedIssuerType = "TEAM";
+        resolvedTeamId = eligibility.teamId;
+        resolvedTeamName = eligibility.teamName;
+      } else if (explicitIssuer === "ORGANIZATION" || (!explicitIssuer && details.targetOrganizationId)) {
+        if (!details.targetOrganizationId) {
+          throw new BadRequestError("Please select a registered ArmSphere organization.");
+        }
+        const [org] = await db
+          .select({ id: organizations.id, name: organizations.name, abbreviation: organizations.abbreviation })
+          .from(organizations)
+          .where(eq(organizations.id, details.targetOrganizationId))
+          .limit(1);
+        if (!org) {
+          throw new NotFoundError("Selected certifying organization was not found.");
+        }
+        resolvedIssuerType = "ORGANIZATION";
+        resolvedOrgId = org.id;
+        resolvedOrgName = org.name;
+        resolvedOrgAbbr = org.abbreviation || null;
+      } else {
+        resolvedIssuerType = "ARMSPHERE";
       }
-      resolvedOrgId = org.id;
-      resolvedOrgName = org.name;
     } else if (details.targetOrganizationId) {
       const [org] = await db
-        .select({ id: organizations.id, name: organizations.name })
+        .select({ id: organizations.id, name: organizations.name, abbreviation: organizations.abbreviation })
         .from(organizations)
         .where(eq(organizations.id, details.targetOrganizationId))
         .limit(1);
       if (!org) {
         throw new NotFoundError("Selected organization was not found.");
       }
+      resolvedIssuerType = "ORGANIZATION";
       resolvedOrgId = org.id;
       resolvedOrgName = org.name;
+      resolvedOrgAbbr = org.abbreviation || null;
     }
 
     // For non-referee roles, prevent duplicate active grant.
-    // For REFEREE, an athlete may apply for certification with a different organization even if already a referee elsewhere,
-    // unless they already have a PENDING request for that same organization.
     if (role !== UserRole.REFEREE) {
       const existingGrants = await db
         .select()
@@ -383,14 +440,19 @@ export class UserRoleService {
       }
     }
 
-    // Check for pending application (scoped by org when applying to an organization)
+    // Prevent duplicate PENDING application to the EXACT same issuer
     const pendingConditions = [
       eq(roleApplications.userId, userId),
       eq(roleApplications.role, role),
       eq(roleApplications.status, "PENDING"),
     ];
-    if (resolvedOrgId) {
+    if (resolvedIssuerType === "ORGANIZATION" && resolvedOrgId) {
       pendingConditions.push(eq(roleApplications.targetOrganizationId, resolvedOrgId));
+    } else if (resolvedIssuerType === "TEAM" && resolvedTeamId) {
+      pendingConditions.push(eq(roleApplications.targetTeamId, resolvedTeamId));
+    } else if (role === UserRole.REFEREE && resolvedIssuerType === "ARMSPHERE") {
+      pendingConditions.push(isNull(roleApplications.targetOrganizationId));
+      pendingConditions.push(isNull(roleApplications.targetTeamId));
     }
 
     const existingApp = await db
@@ -400,9 +462,15 @@ export class UserRoleService {
       .limit(1);
 
     if (existingApp.length > 0) {
+      const label =
+        resolvedIssuerType === "ORGANIZATION"
+          ? resolvedOrgName
+          : resolvedIssuerType === "TEAM"
+          ? resolvedTeamName
+          : "ArmSphere";
       throw new ConflictError(
-        resolvedOrgName
-          ? `A referee certification request to ${resolvedOrgName} is already pending review.`
+        role === UserRole.REFEREE
+          ? `A referee certification request to ${label} is already pending review.`
           : `An application for the role of ${role} is already pending review.`
       );
     }
@@ -418,7 +486,9 @@ export class UserRoleService {
       id: uuidv4(),
       userId,
       athleteId: athleteProfile?.id || null,
+      targetIssuerType: resolvedIssuerType,
       targetOrganizationId: resolvedOrgId,
+      targetTeamId: resolvedTeamId,
       role,
       status: "PENDING",
       experienceDetails: details.experienceDetails || null,
@@ -429,14 +499,30 @@ export class UserRoleService {
     };
 
     const [inserted] = await db.insert(roleApplications).values(applicationRecord as any).returning();
+    const issuerDisplayName =
+      resolvedIssuerType === "ORGANIZATION"
+        ? resolvedOrgName || "Organization"
+        : resolvedIssuerType === "TEAM"
+        ? resolvedTeamName || "Team"
+        : "ArmSphere";
+
     return {
       ...(inserted || applicationRecord),
+      targetIssuerType: resolvedIssuerType,
       targetOrganizationName: resolvedOrgName,
+      targetOrganizationAbbreviation: resolvedOrgAbbr,
+      targetTeamName: resolvedTeamName,
+      targetIssuerDisplayName: issuerDisplayName,
+      targetIssuerBadge: formatIssuerBadgeLabel({
+        issuerType: resolvedIssuerType,
+        issuerDisplayName,
+        issuerAbbreviation: resolvedOrgAbbr,
+      }),
     };
   }
 
   /**
-   * Reviews a role application.
+   * Reviews a role application (normal admin review).
    */
   static async reviewApplication(
     applicationId: string,
@@ -476,35 +562,327 @@ export class UserRoleService {
       throw new ForbiddenError("Self-approval of role applications is strictly forbidden.");
     }
 
+    const cleanedNotes = (notes || "").trim() || null;
+
+    if (decision === "APPROVED" && app.role === UserRole.REFEREE) {
+      await IdentityVerificationService.assertRefereeCertificationEligibility({
+        athleteUserId: app.userId,
+        contextLabel: "referee certification approval",
+      });
+    }
+
+    const now = new Date();
+    const [reviewer] = await db
+      .select({ fullName: users.fullName })
+      .from(users)
+      .where(eq(users.id, reviewerId))
+      .limit(1);
+    const decidedByLabel = reviewer?.fullName ? `Admin: ${reviewer.fullName}` : `Admin (${reviewerRole})`;
+
     const [updatedApp] = await db
       .update(roleApplications)
       .set({
         status: decision,
         reviewerId,
-        reviewedAt: new Date(),
-        reviewNotes: notes || null,
-        updatedAt: new Date(),
+        reviewedAt: now,
+        reviewNotes: cleanedNotes,
+        decidedByLabel,
+        updatedAt: now,
       })
       .where(eq(roleApplications.id, applicationId))
       .returning();
 
     let grant = null;
+    let certification = null;
     if (decision === "APPROVED") {
       grant = await this.grantRole(app.userId, app.role, reviewerId, {
         certificationNumber: app.certificationNumber,
         applicationId: app.id,
-        approvedAt: new Date(),
+        approvedAt: now.toISOString(),
       });
+
+      if (app.role === UserRole.REFEREE) {
+        const issuerType: CertificationIssuerType = app.targetTeamId
+          ? "TEAM"
+          : app.targetOrganizationId
+          ? "ORGANIZATION"
+          : "ARMSPHERE";
+        let issuingBody = "ArmSphere";
+        if (issuerType === "ORGANIZATION" && app.targetOrganizationId) {
+          const [org] = await db
+            .select({ name: organizations.name })
+            .from(organizations)
+            .where(eq(organizations.id, app.targetOrganizationId))
+            .limit(1);
+          issuingBody = org?.name || "Organization";
+        } else if (issuerType === "TEAM" && app.targetTeamId) {
+          const [team] = await db
+            .select({ name: teams.name })
+            .from(teams)
+            .where(eq(teams.id, app.targetTeamId))
+            .limit(1);
+          issuingBody = team?.name || "Team";
+        }
+
+        const [insertedCert] = await db
+          .insert(refereeCertifications)
+          .values({
+            userId: app.userId,
+            athleteId: app.athleteId || null,
+            issuerType,
+            issuingOrganizationId: issuerType === "ORGANIZATION" ? app.targetOrganizationId : null,
+            issuingTeamId: issuerType === "TEAM" ? app.targetTeamId : null,
+            issuedByUserId: reviewerId,
+            certificationLevel: "Official Referee",
+            legacyTierLabel: "Official Referee",
+            issuedAt: now,
+            issuingBody,
+            status: "ACTIVE",
+            notes: cleanedNotes,
+          })
+          .returning();
+        certification = insertedCert;
+      }
     }
+
+    await auditLedgerService.logEvent({
+      actorId: reviewerId,
+      entityType: "ROLE_APPLICATION",
+      entityId: applicationId,
+      action: decision === "APPROVED" ? "ADMIN_ROLE_APP_APPROVED" : "ADMIN_ROLE_APP_REJECTED",
+      payload: {
+        targetUserId: app.userId,
+        role: app.role,
+        targetIssuerType: app.targetIssuerType,
+        notes: cleanedNotes,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log role review to audit ledger"));
 
     return {
       application: updatedApp,
       grant,
+      certification,
     };
   }
 
   /**
-   * Retrieves applications for a specific user with target organization names.
+   * System Admin Master Override for ANY referee certification application
+   * (ArmSphere, Organization, or Team): approve declined, decline/revoke approved,
+   * or decide pending. Requires a concise reason and records an immutable SHA-256
+   * audit ledger entry + notifies athlete and target issuer.
+   */
+  static async adminOverrideApplication(
+    applicationId: string,
+    adminUserId: string,
+    adminRole: string,
+    decision: "APPROVED" | "REJECTED",
+    reason: string,
+    certificationLevel?: string
+  ): Promise<any> {
+    if (![UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR].includes(adminRole as UserRole)) {
+      throw new ForbiddenError("Only System Admins or National Directors can override certification decisions.");
+    }
+    const cleanedReason = (reason || "").trim();
+    if (cleanedReason.length < 5) {
+      throw new BadRequestError("A concise override reason (at least 5 characters) is required.");
+    }
+
+    const [app] = await db
+      .select()
+      .from(roleApplications)
+      .where(eq(roleApplications.id, applicationId))
+      .limit(1);
+
+    if (!app) {
+      throw new NotFoundError("Certification application not found.");
+    }
+
+    if (decision === "APPROVED" && app.role === UserRole.REFEREE) {
+      await IdentityVerificationService.assertRefereeCertificationEligibility({
+        athleteUserId: app.userId,
+        contextLabel: "admin override referee certification",
+      });
+    }
+
+    const now = new Date();
+    const previousStatus = app.status;
+    const issuerType: CertificationIssuerType = app.targetTeamId
+      ? "TEAM"
+      : app.targetOrganizationId
+      ? "ORGANIZATION"
+      : "ARMSPHERE";
+
+    let targetName = "ArmSphere";
+    if (issuerType === "ORGANIZATION" && app.targetOrganizationId) {
+      const [org] = await db
+        .select({ name: organizations.name })
+        .from(organizations)
+        .where(eq(organizations.id, app.targetOrganizationId))
+        .limit(1);
+      targetName = org?.name || "Organization";
+    } else if (issuerType === "TEAM" && app.targetTeamId) {
+      const [team] = await db
+        .select({ name: teams.name })
+        .from(teams)
+        .where(eq(teams.id, app.targetTeamId))
+        .limit(1);
+      targetName = team?.name || "Team";
+    }
+
+    const decidedByLabel = `Admin Override (${decision === "APPROVED" ? "Approved" : "Revoked/Declined"})`;
+
+    const [updatedApp] = await db
+      .update(roleApplications)
+      .set({
+        status: decision,
+        reviewerId: adminUserId,
+        reviewedAt: now,
+        reviewNotes: cleanedReason,
+        decidedByLabel,
+        adminOverrideBy: adminUserId,
+        adminOverrideReason: cleanedReason,
+        updatedAt: now,
+      })
+      .where(eq(roleApplications.id, applicationId))
+      .returning();
+
+    let certification: any = null;
+    let roleGrant: any = null;
+
+    if (app.role === UserRole.REFEREE) {
+      if (decision === "APPROVED") {
+        const level = (certificationLevel || "Official Referee").trim();
+        const [cert] = await db
+          .insert(refereeCertifications)
+          .values({
+            userId: app.userId,
+            athleteId: app.athleteId || null,
+            issuerType,
+            issuingOrganizationId: issuerType === "ORGANIZATION" ? app.targetOrganizationId : null,
+            issuingTeamId: issuerType === "TEAM" ? app.targetTeamId : null,
+            issuedByUserId: adminUserId,
+            certificationLevel: level,
+            legacyTierLabel: level,
+            issuedAt: now,
+            issuingBody: targetName,
+            status: "ACTIVE",
+            notes: cleanedReason,
+            overrideNote: cleanedReason,
+            overrideByUserId: adminUserId,
+          })
+          .returning();
+        certification = cert;
+        roleGrant = await this.grantRole(app.userId, UserRole.REFEREE, adminUserId, {
+          issuerType,
+          issuingOrganizationId: app.targetOrganizationId || null,
+          issuingTeamId: app.targetTeamId || null,
+          applicationId: app.id,
+          adminOverride: true,
+          overrideReason: cleanedReason,
+        });
+      } else {
+        // Decline / revoke any active cert linked to this user & issuer
+        const matchConditions = [
+          eq(refereeCertifications.userId, app.userId),
+          eq(refereeCertifications.status, "ACTIVE"),
+        ];
+        if (issuerType === "ORGANIZATION" && app.targetOrganizationId) {
+          matchConditions.push(eq(refereeCertifications.issuingOrganizationId, app.targetOrganizationId));
+        } else if (issuerType === "TEAM" && app.targetTeamId) {
+          matchConditions.push(eq(refereeCertifications.issuingTeamId, app.targetTeamId));
+        } else {
+          matchConditions.push(eq(refereeCertifications.issuerType, "ARMSPHERE"));
+        }
+        await db
+          .update(refereeCertifications)
+          .set({
+            status: "REVOKED",
+            revokedReason: cleanedReason,
+            revokedAt: now,
+            overrideNote: cleanedReason,
+            overrideByUserId: adminUserId,
+            updatedAt: now,
+          })
+          .where(and(...matchConditions));
+      }
+    }
+
+    await auditLedgerService.logEvent({
+      actorId: adminUserId,
+      entityType: "ROLE_APPLICATION",
+      entityId: applicationId,
+      action: "ADMIN_CERT_APPLICATION_OVERRIDE",
+      payload: {
+        targetUserId: app.userId,
+        previousStatus,
+        newStatus: decision,
+        issuerType,
+        targetName,
+        reason: cleanedReason,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log admin override to audit ledger"));
+
+    try {
+      const { NotificationService } = await import("./notification.js");
+      await NotificationService.createNotification({
+        userId: app.userId,
+        title:
+          decision === "APPROVED"
+            ? `Referee Certification Approved (Admin Override)`
+            : `Referee Certification Update (Admin Override)`,
+        content:
+          decision === "APPROVED"
+            ? `ArmSphere Admin approved your referee certification for ${targetName}. Note: ${cleanedReason}`
+            : `ArmSphere Admin updated your referee certification for ${targetName} to ${decision}. Reason: ${cleanedReason}`,
+        priority: "HIGH",
+        category: "SYSTEM",
+        metadata: {
+          applicationId,
+          issuerType,
+          targetName,
+          adminOverride: true,
+          reason: cleanedReason,
+        },
+      });
+
+      // Notify team captain when an Admin overrides a team-scoped application
+      if (issuerType === "TEAM" && app.targetTeamId) {
+        const captains = await db
+          .select({ userId: athleteProfiles.userId })
+          .from(teamMembers)
+          .innerJoin(athleteProfiles, eq(teamMembers.athleteId, athleteProfiles.id))
+          .where(and(eq(teamMembers.teamId, app.targetTeamId), eq(teamMembers.role, "CAPTAIN")));
+        for (const cap of captains) {
+          if (cap.userId !== adminUserId) {
+            await NotificationService.createNotification({
+              userId: cap.userId,
+              title: `Admin Override on ${targetName} Referee Request`,
+              content: `ArmSphere Admin changed a referee certification application for ${targetName} from ${previousStatus} to ${decision}. Reason: ${cleanedReason}`,
+              priority: "HIGH",
+              category: "SYSTEM",
+              metadata: { applicationId, teamId: app.targetTeamId, adminOverride: true },
+            });
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, applicationId }, "Failed to send override notification");
+    }
+
+    return {
+      application: {
+        ...updatedApp,
+        targetIssuerType: issuerType,
+        targetIssuerDisplayName: targetName,
+        previousStatus,
+      },
+      certification,
+      roleGrant,
+    };
+  }
+
+  /**
+   * Retrieves applications for a specific user with exact issuer metadata.
    */
   static async getUserApplications(userId: string): Promise<any[]> {
     const rows = await db
@@ -512,8 +890,12 @@ export class UserRoleService {
         id: roleApplications.id,
         userId: roleApplications.userId,
         athleteId: roleApplications.athleteId,
+        targetIssuerType: roleApplications.targetIssuerType,
         targetOrganizationId: roleApplications.targetOrganizationId,
         targetOrganizationName: organizations.name,
+        targetOrganizationAbbreviation: organizations.abbreviation,
+        targetTeamId: roleApplications.targetTeamId,
+        targetTeamName: teams.name,
         role: roleApplications.role,
         status: roleApplications.status,
         experienceDetails: roleApplications.experienceDetails,
@@ -522,30 +904,126 @@ export class UserRoleService {
         reviewerId: roleApplications.reviewerId,
         reviewedAt: roleApplications.reviewedAt,
         reviewNotes: roleApplications.reviewNotes,
+        decidedByLabel: roleApplications.decidedByLabel,
+        adminOverrideReason: roleApplications.adminOverrideReason,
         createdAt: roleApplications.createdAt,
         updatedAt: roleApplications.updatedAt,
       })
       .from(roleApplications)
       .leftJoin(organizations, eq(roleApplications.targetOrganizationId, organizations.id))
+      .leftJoin(teams, eq(roleApplications.targetTeamId, teams.id))
       .where(eq(roleApplications.userId, userId))
       .orderBy(desc(roleApplications.createdAt));
 
-    return rows;
+    return rows.map((r) => {
+      const issuerType: CertificationIssuerType = r.targetTeamId
+        ? "TEAM"
+        : r.targetOrganizationId
+        ? "ORGANIZATION"
+        : "ARMSPHERE";
+      const displayName =
+        issuerType === "ORGANIZATION"
+          ? r.targetOrganizationName || "Organization"
+          : issuerType === "TEAM"
+          ? r.targetTeamName || "Team"
+          : "ArmSphere";
+      return {
+        ...r,
+        targetIssuerType: issuerType,
+        targetIssuerDisplayName: displayName,
+        targetIssuerBadge: formatIssuerBadgeLabel({
+          issuerType,
+          issuerDisplayName: displayName,
+          issuerAbbreviation: r.targetOrganizationAbbreviation || null,
+        }),
+      };
+    });
   }
 
   /**
-   * Retrieves pending applications for administrative review.
+   * Universal Admin Oversight list of role & certification applications across
+   * ArmSphere, Organizations, and Teams. Shows applicant, exact target issuer,
+   * current status, and who decided.
    */
-  static async getPendingApplications(roleFilter?: string): Promise<any[]> {
-    const apps = await db
-      .select()
+  static async getPendingApplications(
+    roleFilter?: string,
+    options?: { status?: string; issuerType?: string }
+  ): Promise<any[]> {
+    const rows = await db
+      .select({
+        id: roleApplications.id,
+        userId: roleApplications.userId,
+        athleteId: roleApplications.athleteId,
+        targetIssuerType: roleApplications.targetIssuerType,
+        targetOrganizationId: roleApplications.targetOrganizationId,
+        targetOrganizationName: organizations.name,
+        targetOrganizationAbbreviation: organizations.abbreviation,
+        targetTeamId: roleApplications.targetTeamId,
+        targetTeamName: teams.name,
+        role: roleApplications.role,
+        status: roleApplications.status,
+        experienceDetails: roleApplications.experienceDetails,
+        certificationNumber: roleApplications.certificationNumber,
+        reviewerId: roleApplications.reviewerId,
+        reviewedAt: roleApplications.reviewedAt,
+        reviewNotes: roleApplications.reviewNotes,
+        decidedByLabel: roleApplications.decidedByLabel,
+        adminOverrideBy: roleApplications.adminOverrideBy,
+        adminOverrideReason: roleApplications.adminOverrideReason,
+        createdAt: roleApplications.createdAt,
+        updatedAt: roleApplications.updatedAt,
+        applicantName: users.fullName,
+        applicantEmail: users.email,
+        displayName: athleteProfiles.displayName,
+        applicantCity: athleteProfiles.city,
+        applicantProvince: athleteProfiles.province,
+      })
       .from(roleApplications)
-      .where(eq(roleApplications.status, "PENDING"))
+      .leftJoin(users, eq(roleApplications.userId, users.id))
+      .leftJoin(athleteProfiles, eq(roleApplications.userId, athleteProfiles.userId))
+      .leftJoin(organizations, eq(roleApplications.targetOrganizationId, organizations.id))
+      .leftJoin(teams, eq(roleApplications.targetTeamId, teams.id))
       .orderBy(desc(roleApplications.createdAt));
 
-    if (roleFilter) {
-      return apps.filter((a) => a.role === roleFilter);
-    }
-    return apps;
+    const statusFilter = (options?.status || "ALL").toUpperCase();
+    const issuerFilter = (options?.issuerType || "ALL").toUpperCase();
+
+    return rows
+      .map((r) => {
+        const issuerType: CertificationIssuerType = r.targetTeamId
+          ? "TEAM"
+          : r.targetOrganizationId
+          ? "ORGANIZATION"
+          : normalizeIssuerType(r.targetIssuerType || "ARMSPHERE");
+        const displayName =
+          issuerType === "ORGANIZATION"
+            ? r.targetOrganizationName || "Organization"
+            : issuerType === "TEAM"
+            ? r.targetTeamName || "Team"
+            : "ArmSphere";
+        const shortLabel =
+          issuerType === "ORGANIZATION"
+            ? r.targetOrganizationAbbreviation || displayName
+            : displayName;
+        return {
+          ...r,
+          applicantName: r.displayName || r.applicantName || r.applicantEmail || "Athlete",
+          targetIssuerType: issuerType,
+          targetIssuerDisplayName: displayName,
+          targetIssuerShortLabel: shortLabel,
+          targetIssuerRouteLabel: `To: ${shortLabel}`,
+          targetIssuerBadge: formatIssuerBadgeLabel({
+            issuerType,
+            issuerDisplayName: displayName,
+            issuerAbbreviation: r.targetOrganizationAbbreviation || null,
+          }),
+        };
+      })
+      .filter((a) => {
+        if (roleFilter && a.role !== roleFilter) return false;
+        if (statusFilter !== "ALL" && String(a.status || "").toUpperCase() !== statusFilter) return false;
+        if (issuerFilter !== "ALL" && a.targetIssuerType !== issuerFilter) return false;
+        return true;
+      });
   }
 }

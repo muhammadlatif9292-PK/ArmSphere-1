@@ -1,15 +1,22 @@
 import { eq, and, desc, isNull, or, gt, lte, inArray } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { refereeCertifications, users, notifications, organizations } from "@armsphere/db-schema";
+import { refereeCertifications, users, notifications, organizations, teams } from "@armsphere/db-schema";
 import { NotFoundError, BadRequestError, ForbiddenError, logger } from "@armsphere/core";
+import { auditLedgerService } from "./auditLedger.js";
+import { IdentityVerificationService } from "./identityVerification.js";
+import { resolveCertIssuerMeta, normalizeIssuerType, type CertificationIssuerType } from "./certificationHelpers.js";
 
 export interface IssueCertificationInput {
   certificationLevel: string;
   issuedAt: string;
   expiresAt?: string;
   issuingBody: string;
+  issuerType?: CertificationIssuerType;
   issuingOrganizationId?: string;
+  issuingTeamId?: string;
   notes?: string;
+  overrideNote?: string;
+  actorUserId?: string;
 }
 
 export class RefereeCertificationService {
@@ -86,6 +93,11 @@ export class RefereeCertificationService {
       throw new NotFoundError("Target user not found");
     }
 
+    await IdentityVerificationService.assertRefereeCertificationEligibility({
+      athleteUserId: targetUserId,
+      contextLabel: "referee certification issuance",
+    });
+
     if (!input.certificationLevel || input.certificationLevel.trim().length === 0) {
       throw new BadRequestError("Certification level is required");
     }
@@ -111,37 +123,97 @@ export class RefereeCertificationService {
 
     let resolvedOrgName = input.issuingBody.trim();
     let resolvedOrgId: string | null = input.issuingOrganizationId || null;
+    let resolvedOrgAbbr: string | null = null;
+    let resolvedTeamId: string | null = input.issuingTeamId || null;
+    let resolvedTeamName: string | null = null;
+
     if (resolvedOrgId) {
       const [org] = await db
-        .select({ id: organizations.id, name: organizations.name })
+        .select({ id: organizations.id, name: organizations.name, abbreviation: organizations.abbreviation })
         .from(organizations)
         .where(eq(organizations.id, resolvedOrgId))
         .limit(1);
       if (org) {
         resolvedOrgId = org.id;
         resolvedOrgName = org.name;
+        resolvedOrgAbbr = org.abbreviation || null;
       } else {
         resolvedOrgId = null;
       }
     }
 
+    if (resolvedTeamId) {
+      const [team] = await db
+        .select({ id: teams.id, name: teams.name })
+        .from(teams)
+        .where(eq(teams.id, resolvedTeamId))
+        .limit(1);
+      if (team) {
+        resolvedTeamId = team.id;
+        resolvedTeamName = team.name;
+        resolvedOrgName = team.name;
+      } else {
+        resolvedTeamId = null;
+      }
+    }
+
+    const issuerType: CertificationIssuerType = input.issuerType
+      ? normalizeIssuerType(input.issuerType)
+      : resolvedOrgId
+      ? "ORGANIZATION"
+      : resolvedTeamId
+      ? "TEAM"
+      : "ARMSPHERE";
+
     const [certification] = await db
       .insert(refereeCertifications)
       .values({
         userId: targetUserId,
-        issuingOrganizationId: resolvedOrgId,
+        issuerType,
+        issuingOrganizationId: issuerType === "ORGANIZATION" ? resolvedOrgId : null,
+        issuingTeamId: issuerType === "TEAM" ? resolvedTeamId : null,
+        issuedByUserId: input.actorUserId || null,
         certificationLevel: input.certificationLevel.trim(),
+        legacyTierLabel: input.certificationLevel.trim(),
         issuedAt: issuedDate,
         expiresAt: expiresDate,
-        issuingBody: resolvedOrgName,
+        issuingBody: issuerType === "ARMSPHERE" ? "ArmSphere" : resolvedOrgName,
         notes: input.notes?.trim() || null,
+        overrideNote: input.overrideNote?.trim() || null,
+        overrideByUserId: input.overrideNote ? (input.actorUserId || null) : null,
         status: "ACTIVE",
       })
       .returning();
 
+    const issuerMeta = resolveCertIssuerMeta(
+      {
+        ...certification,
+        organizationName: issuerType === "ORGANIZATION" ? resolvedOrgName : null,
+        organizationAbbreviation: resolvedOrgAbbr,
+        teamName: resolvedTeamName,
+      },
+      null,
+      null
+    );
+
+    await auditLedgerService.logEvent({
+      actorId: input.actorUserId || "SYSTEM_ADMIN",
+      entityType: "REFEREE_CERTIFICATION",
+      entityId: certification.id,
+      action: input.overrideNote ? "ADMIN_REFEREE_CERT_GRANT_OVERRIDE" : "REFEREE_CERT_ISSUED",
+      payload: {
+        targetUserId,
+        issuerType: issuerMeta.issuerType,
+        issuerDisplayName: issuerMeta.issuerDisplayName,
+        certificationLevel: certification.certificationLevel,
+        overrideNote: input.overrideNote?.trim() || null,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log cert issuance to audit ledger"));
+
     return {
       ...certification,
-      issuingOrganizationName: resolvedOrgName,
+      ...issuerMeta,
+      issuingOrganizationName: issuerMeta.issuerDisplayName,
     };
   }
 
@@ -164,45 +236,67 @@ export class RefereeCertificationService {
         id: refereeCertifications.id,
         userId: refereeCertifications.userId,
         athleteId: refereeCertifications.athleteId,
+        issuerType: refereeCertifications.issuerType,
         issuingOrganizationId: refereeCertifications.issuingOrganizationId,
+        issuingTeamId: refereeCertifications.issuingTeamId,
         issuedByUserId: refereeCertifications.issuedByUserId,
         certificationLevel: refereeCertifications.certificationLevel,
+        legacyTierLabel: refereeCertifications.legacyTierLabel,
         issuedAt: refereeCertifications.issuedAt,
         expiresAt: refereeCertifications.expiresAt,
         issuingBody: refereeCertifications.issuingBody,
         status: refereeCertifications.status,
         notes: refereeCertifications.notes,
+        overrideNote: refereeCertifications.overrideNote,
+        revokedReason: refereeCertifications.revokedReason,
+        revokedAt: refereeCertifications.revokedAt,
         createdAt: refereeCertifications.createdAt,
         updatedAt: refereeCertifications.updatedAt,
         organizationName: organizations.name,
+        organizationAbbreviation: organizations.abbreviation,
+        teamName: teams.name,
       })
       .from(refereeCertifications)
       .leftJoin(organizations, eq(refereeCertifications.issuingOrganizationId, organizations.id))
+      .leftJoin(teams, eq(refereeCertifications.issuingTeamId, teams.id))
       .where(eq(refereeCertifications.userId, targetUserId))
       .orderBy(desc(refereeCertifications.issuedAt));
 
-    return rows.map((r) => ({
-      id: r.id,
-      userId: r.userId,
-      athleteId: r.athleteId,
-      issuingOrganizationId: r.issuingOrganizationId,
-      issuingOrganizationName: r.organizationName || r.issuingBody,
-      issuedByUserId: r.issuedByUserId,
-      certificationLevel: r.certificationLevel,
-      issuedAt: r.issuedAt,
-      expiresAt: r.expiresAt,
-      issuingBody: r.organizationName || r.issuingBody,
-      status: r.status,
-      notes: r.notes,
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-    }));
+    return rows.map((r) => {
+      const issuerMeta = resolveCertIssuerMeta(r);
+      return {
+        id: r.id,
+        userId: r.userId,
+        athleteId: r.athleteId,
+        ...issuerMeta,
+        issuingOrganizationId: issuerMeta.issuerOrganizationId,
+        issuingOrganizationName: issuerMeta.issuerDisplayName,
+        issuedByUserId: r.issuedByUserId,
+        certificationLevel: r.certificationLevel,
+        legacyTierLabel: r.legacyTierLabel,
+        issuedAt: r.issuedAt,
+        expiresAt: r.expiresAt,
+        issuingBody: issuerMeta.issuerDisplayName,
+        status: r.status,
+        notes: r.notes,
+        overrideNote: r.overrideNote,
+        revokedReason: r.revokedReason,
+        revokedAt: r.revokedAt,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      };
+    });
   }
 
   /**
    * Revoke a certification (admin only)
    */
-  static async revokeCertification(actorRole: string, id: string) {
+  static async revokeCertification(
+    actorRole: string,
+    id: string,
+    reason?: string,
+    actorUserId?: string
+  ) {
     const isAdmin = ["system_admin", "national_director", "provincial_director"].includes(
       actorRole.toLowerCase()
     );
@@ -221,14 +315,33 @@ export class RefereeCertificationService {
       throw new NotFoundError("Referee certification not found");
     }
 
+    const now = new Date();
+    const cleanedReason = reason?.trim() || null;
+
     const [updated] = await db
       .update(refereeCertifications)
       .set({
         status: "REVOKED",
-        updatedAt: new Date(),
+        revokedReason: cleanedReason,
+        revokedAt: now,
+        overrideNote: cleanedReason || existing.overrideNote || null,
+        overrideByUserId: actorUserId || existing.overrideByUserId || null,
+        updatedAt: now,
       })
       .where(eq(refereeCertifications.id, id))
       .returning();
+
+    await auditLedgerService.logEvent({
+      actorId: actorUserId || "SYSTEM_ADMIN",
+      entityType: "REFEREE_CERTIFICATION",
+      entityId: id,
+      action: "ADMIN_REFEREE_CERT_REVOKED",
+      payload: {
+        targetUserId: existing.userId,
+        issuerType: existing.issuerType || (existing.issuingOrganizationId ? "ORGANIZATION" : "ARMSPHERE"),
+        reason: cleanedReason,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log cert revocation to audit ledger"));
 
     return updated;
   }

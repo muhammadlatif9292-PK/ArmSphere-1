@@ -40,9 +40,8 @@ class _OrganizationCertificationsScreenState
   late final TabController _tabController;
 
   static const List<String> _certificationLevels = [
-    'Regional Official',
-    'National Official',
-    'Senior Official',
+    'Official Referee',
+    'Senior Referee',
     'Head Table Official',
   ];
 
@@ -407,8 +406,8 @@ class _OrganizationCertificationsScreenState
                 scrollPadding: const EdgeInsets.only(bottom: 140),
                 style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
-                  labelText: 'Reason / Feedback (Optional)',
-                  hintText: 'Provide helpful guidance for re-application...',
+                  labelText: 'Reason / Feedback *',
+                  hintText: 'Provide concise guidance for re-application (min 3 chars)...',
                   tokens: mTokens,
                 ),
               ),
@@ -425,6 +424,16 @@ class _OrganizationCertificationsScreenState
                 onPressed: isSubmitting
                     ? null
                     : () async {
+                        final reason = reasonCtrl.text.trim();
+                        if (reason.length < 3) {
+                          if (mounted) {
+                            CrystalToast.error(
+                              context,
+                              'Please provide a concise decline reason (at least 3 characters).',
+                            );
+                          }
+                          return;
+                        }
                         setSheetState(() => isSubmitting = true);
                         try {
                           final repo = ref.read(organizationRepositoryProvider);
@@ -432,7 +441,7 @@ class _OrganizationCertificationsScreenState
                             _orgId(),
                             requestId,
                             decision: 'REJECT',
-                            reviewNotes: reasonCtrl.text.trim(),
+                            reviewNotes: reason,
                             token: _orgToken(),
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop(true);
@@ -653,8 +662,8 @@ class _OrganizationCertificationsScreenState
                 scrollPadding: const EdgeInsets.only(bottom: 140),
                 style: TextStyle(color: mTokens.textPure, fontSize: 13.5),
                 decoration: CrystalModalSheet.inputDecoration(
-                  labelText: 'Revocation Reason (Optional)',
-                  hintText: 'State reason for revoking this official certification...',
+                  labelText: 'Revocation Reason *',
+                  hintText: 'State concise reason for revoking (min 3 chars)...',
                   tokens: mTokens,
                 ),
               ),
@@ -671,13 +680,23 @@ class _OrganizationCertificationsScreenState
                 onPressed: isSubmitting
                     ? null
                     : () async {
+                        final reason = reasonCtrl.text.trim();
+                        if (reason.length < 3) {
+                          if (mounted) {
+                            CrystalToast.error(
+                              context,
+                              'Please provide a concise revocation reason (at least 3 characters).',
+                            );
+                          }
+                          return;
+                        }
                         setSheetState(() => isSubmitting = true);
                         try {
                           final repo = ref.read(organizationRepositoryProvider);
                           await repo.revokeOrganizationCertification(
                             _orgId(),
                             certId,
-                            reason: reasonCtrl.text.trim(),
+                            reason: reason,
                             token: _orgToken(),
                           );
                           if (ctx.mounted) Navigator.of(ctx).pop(true);
@@ -1117,6 +1136,14 @@ class _OrganizationCertificationsScreenState
                               final activeLevel =
                                   athlete['activeCertificationLevel']
                                       ?.toString();
+                              final hasVerificationFlag =
+                                  athlete.containsKey('isVerified');
+                              final isVerified =
+                                  athlete['isVerified'] == true;
+                              final eligibilityReason =
+                                  (athlete['eligibilityReason'] ?? '')
+                                      .toString()
+                                      .trim();
 
                               return ElevatedActionCard(
                                 padding: const EdgeInsets.all(14),
@@ -1176,6 +1203,11 @@ class _OrganizationCertificationsScreenState
                                             ],
                                           ),
                                         ),
+                                        if (hasVerificationFlag)
+                                          _buildStatusPill(
+                                            tokens,
+                                            isVerified ? 'VERIFIED' : 'UNVERIFIED',
+                                          ),
                                       ],
                                     ),
                                     const SizedBox(height: 12),
@@ -1215,6 +1247,46 @@ class _OrganizationCertificationsScreenState
                                                   fontWeight: FontWeight.w800,
                                                   fontSize: 12,
                                                   color: tokens.semanticEmerald,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      )
+                                    else if (hasVerificationFlag && !isVerified)
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: tokens.combatCrimson
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: tokens.combatCrimson
+                                                .withValues(alpha: 0.45),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.shield_outlined,
+                                              size: 16,
+                                              color: tokens.combatCrimson,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                eligibilityReason.isNotEmpty
+                                                    ? eligibilityReason
+                                                    : 'Tier 1 (Phone) & Tier 2 (Identity) verification required before Referee certification.',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: tokens.textPrimary,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                             ),
@@ -1307,9 +1379,13 @@ class _OrganizationCertificationsScreenState
           final isActive = status == 'ACTIVE';
           final issuedDate = _formatDate(cert['issuedAt']);
           final issuer = ArmSphereFormatters.formatOrganizationName(
-            (cert['issuingOrganizationName'] ?? cert['issuingBody'] ?? _orgName())
+            (cert['issuerDisplayName'] ??
+                    cert['issuingOrganizationName'] ??
+                    cert['issuingBody'] ??
+                    _orgName())
                 .toString(),
           );
+          final badgeLabel = (cert['badgeLabel'] ?? '').toString().trim();
           final city = ArmSphereFormatters.formatCleanAddress([
             cert['city']?.toString(),
             cert['province']?.toString(),
@@ -1378,7 +1454,7 @@ class _OrganizationCertificationsScreenState
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Issued by: $issuer',
+                  badgeLabel.isNotEmpty ? badgeLabel : 'Certified by $issuer',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,

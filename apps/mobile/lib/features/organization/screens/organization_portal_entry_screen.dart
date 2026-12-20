@@ -13,6 +13,7 @@ import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 
 class OrganizationPortalEntryScreen extends ConsumerStatefulWidget {
   const OrganizationPortalEntryScreen({super.key});
@@ -255,28 +256,15 @@ class _OrganizationPortalEntryScreenState
                             },
                             child: Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(9),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? sheetTokens.primaryAccent
-                                            .withValues(alpha: 0.14)
-                                        : sheetTokens.recessedSurface,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? sheetTokens.primaryAccent
-                                              .withValues(alpha: 0.55)
-                                          : sheetTokens.cardBorder,
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    Icons.shield_outlined,
-                                    size: 19,
-                                    color: isSelected
-                                        ? sheetTokens.primaryAccent
-                                        : sheetTokens.textSecondary,
-                                  ),
+                                OrganizationCrestAvatar(
+                                  logoUrl: org['logoUrl']?.toString(),
+                                  organizationName: name,
+                                  abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
+                                  size: 38,
+                                  borderColor: isSelected
+                                      ? sheetTokens.primaryAccent
+                                      : sheetTokens.cardBorder,
+                                  borderWidth: isSelected ? 1.5 : 1.1,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -375,7 +363,7 @@ class _OrganizationPortalEntryScreenState
       if (!mounted) return;
       final sessionState = ref.read(organizationSessionProvider);
       HapticFeedback.selectionClick();
-      if (!sessionState.isOnboarded) {
+      if (sessionState.needsOnboarding) {
         context.go('/organization/onboarding');
       } else {
         context.go('/organization/deck');
@@ -561,22 +549,15 @@ class _OrganizationPortalEntryScreenState
                                 : _openOrganizationPickerSheet,
                             child: Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: tokens.primaryAccent
-                                        .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: tokens.primaryAccent
-                                          .withValues(alpha: 0.5),
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    Icons.verified_user_outlined,
-                                    color: accentTitle,
-                                    size: 22,
-                                  ),
+                                OrganizationCrestAvatar(
+                                  logoUrl: _selectedOrganization?['logoUrl']?.toString(),
+                                  organizationName: _selectedOrganization?['name']?.toString(),
+                                  abbreviation: (_selectedOrganization?['abbreviation'] ??
+                                          _selectedOrganization?['shortCode'])
+                                      ?.toString(),
+                                  size: 44,
+                                  borderColor: tokens.primaryAccent.withValues(alpha: 0.65),
+                                  borderWidth: 1.4,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(

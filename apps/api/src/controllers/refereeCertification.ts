@@ -25,7 +25,10 @@ export class RefereeCertificationController {
       const certification = await RefereeCertificationService.issueCertification(
         actorRole,
         userId,
-        validated as any
+        {
+          ...(validated as any),
+          actorUserId: req.user!.id,
+        }
       );
 
       res.status(201).json({
@@ -69,9 +72,12 @@ export class RefereeCertificationController {
       const { id } = req.params;
       const actorRole = req.user!.role;
 
+      const reason = typeof req.body?.reason === "string" ? req.body.reason : undefined;
       const certification = await RefereeCertificationService.revokeCertification(
         actorRole,
-        id
+        id,
+        reason,
+        req.user!.id
       );
 
       res.status(200).json({

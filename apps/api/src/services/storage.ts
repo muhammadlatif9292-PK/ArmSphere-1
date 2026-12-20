@@ -4,7 +4,7 @@ import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sd
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import env from "../config/env.js";
-import { BadRequestError, logger } from "@armsphere/core";
+import { BadRequestError, CustomError, logger } from "@armsphere/core";
 
 /**
  * In-memory tracker populated ONLY in test runs (NODE_ENV=test / VITEST) so
@@ -20,8 +20,8 @@ export const testStorageTracker = {
   },
 };
 
-function matchesImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
-  const lower = mimeType.toLowerCase();
+export function matchesImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  const lower = mimeType.trim().toLowerCase();
   if (lower === "image/jpeg" || lower === "image/jpg") {
     return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
   }
@@ -38,7 +38,24 @@ function matchesImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
       buffer[7] === 0x0a
     );
   }
+  if (lower === "image/webp") {
+    return (
+      buffer.length >= 12 &&
+      buffer.toString("ascii", 0, 4) === "RIFF" &&
+      buffer.toString("ascii", 8, 12) === "WEBP"
+    );
+  }
   return false;
+}
+
+function safeExtensionForMime(mimeType: string, fallbackFileName: string): string {
+  const lower = mimeType.trim().toLowerCase();
+  if (lower === "image/jpeg" || lower === "image/jpg") return "jpg";
+  if (lower === "image/png") return "png";
+  if (lower === "image/webp") return "webp";
+  if (lower === "application/pdf") return "pdf";
+  const rawExt = (fallbackFileName.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return rawExt || "bin";
 }
 
 export function stripExif(buffer: Buffer): Buffer {
@@ -306,7 +323,7 @@ export class StorageService {
   private static readonly RULES: Record<"AVATAR" | "DOCUMENT", { maxSize: number; allowedMime: string[]; bucket: string }> = {
     AVATAR: {
       maxSize: 2 * 1024 * 1024, // 2MB
-      allowedMime: ["image/jpeg", "image/jpg", "image/png"],
+      allowedMime: ["image/jpeg", "image/jpg", "image/png", "image/webp"],
       get bucket() {
         return env.B2_BUCKET_ATHLETE_AVATARS;
       },
@@ -334,9 +351,11 @@ export class StorageService {
     fileType: "AVATAR" | "DOCUMENT",
     fileName: string,
     mimeType: string,
-    rawBuffer: Buffer
+    rawBuffer: Buffer,
+    options?: { validateMagicBytes?: boolean }
   ) {
-    if (mimeType.toLowerCase().startsWith("video/")) {
+    const normalizedMime = mimeType.trim().toLowerCase();
+    if (normalizedMime.startsWith("video/")) {
       throw new BadRequestError("ArmSphere does not host video files. Video must be provided via URL reference.");
     }
 
@@ -345,23 +364,44 @@ export class StorageService {
       throw new BadRequestError("Unsupported upload categorization.");
     }
 
+    // 0. Non-empty check
+    if (!rawBuffer || rawBuffer.length === 0) {
+      throw new BadRequestError("Uploaded file payload is empty.", {
+        code: "EMPTY_UPLOAD_PAYLOAD",
+      });
+    }
+
     // 1. Size Validation
     if (rawBuffer.length > rules.maxSize) {
-      throw new BadRequestError(`File exceeds maximum size threshold of ${rules.maxSize / (1024 * 1024)}MB.`);
+      throw new BadRequestError(`File exceeds maximum size threshold of ${rules.maxSize / (1024 * 1024)}MB.`, {
+        code: "UPLOAD_TOO_LARGE",
+      });
     }
 
     // 2. MIME Type Verification
-    if (!rules.allowedMime.includes(mimeType.toLowerCase())) {
-      throw new BadRequestError(`MIME type '${mimeType}' is restricted. Allowed options: ${rules.allowedMime.join(", ")}`);
+    if (!rules.allowedMime.includes(normalizedMime)) {
+      throw new BadRequestError(
+        `MIME type '${mimeType}' is restricted. Allowed options: ${rules.allowedMime.join(", ")}`,
+        { code: "UNSUPPORTED_UPLOAD_MIME" }
+      );
+    }
+
+    // 2b. Optional magic-byte verification for real HTTP image uploads
+    if (options?.validateMagicBytes && normalizedMime.startsWith("image/")) {
+      if (!matchesImageMagicBytes(rawBuffer, normalizedMime)) {
+        throw new BadRequestError(
+          "Uploaded image content does not match its declared JPEG, PNG, or WebP format.",
+          { code: "INVALID_IMAGE_SIGNATURE" }
+        );
+      }
     }
 
     // 3. EXIF Stripping / Image Sanitization
     let processedBuffer = rawBuffer;
-    const lowerMime = mimeType.toLowerCase();
-    if (lowerMime === "image/jpeg" || lowerMime === "image/jpg") {
+    if (normalizedMime === "image/jpeg" || normalizedMime === "image/jpg") {
       logger.info({ fileName }, "Sanitizing image and stripping GPS/Camera EXIF metadata");
       processedBuffer = stripExif(rawBuffer);
-    } else if (lowerMime === "image/png") {
+    } else if (normalizedMime === "image/png") {
       logger.info({ fileName }, "Sanitizing PNG image and stripping embedded metadata chunks (tEXt/iTXt/zTXt/eXIf)");
       processedBuffer = stripPngMetadata(rawBuffer);
     }
@@ -369,13 +409,40 @@ export class StorageService {
     // 4. Compute SHA-256 Integrity Hash
     const sha256Hash = crypto.createHash("sha256").update(processedBuffer).digest("hex");
 
-    // 5. Build unique path-safe file key
-    const extension = fileName.split(".").pop() || "bin";
+    // 5. Build unique path-safe file key using normalized allowlisted extension
+    const extension = safeExtensionForMime(normalizedMime, fileName);
     const fileKey = `${fileType.toLowerCase()}s/${crypto.randomUUID()}.${extension}`;
 
-    // 6. Upload directly via B2 provider
+    // 6. Upload directly via B2 provider with structured error mapping & cleanup
     const provider = this.getProvider();
-    await provider.putObject(rules.bucket, fileKey, processedBuffer, mimeType, sha256Hash);
+    try {
+      await provider.putObject(rules.bucket, fileKey, processedBuffer, normalizedMime, sha256Hash);
+    } catch (err: any) {
+      // Best-effort cleanup in case provider partially committed before throwing
+      try {
+        await provider.deleteObject(rules.bucket, fileKey);
+      } catch (_) {}
+
+      if (err instanceof CustomError) {
+        throw err;
+      }
+
+      logger.error(
+        {
+          bucket: rules.bucket,
+          fileType,
+          errorName: err?.name,
+          errorCode: err?.Code || err?.code || err?.$metadata?.httpStatusCode,
+          provider: env.STORAGE_PROVIDER,
+        },
+        "Direct storage upload failed"
+      );
+      throw new CustomError(
+        "Unable to store the uploaded image right now. Please try again in a moment.",
+        502,
+        { code: "STORAGE_UPLOAD_FAILED" }
+      );
+    }
 
     logger.info({ fileKey, bucket: rules.bucket, sha256Hash, provider: env.STORAGE_PROVIDER }, "Uploaded sanitized file successfully");
 
@@ -383,7 +450,7 @@ export class StorageService {
       fileKey,
       bucketName: rules.bucket,
       sha256Hash,
-      mimeType,
+      mimeType: normalizedMime,
       size: processedBuffer.length,
     };
   }

@@ -350,6 +350,7 @@ class ArmSphereMapConfig {
     final canonical = normalizeProvince(rawProvince);
     if (canonical == 'Khyber Pakhtunkhwa') return 'KPK';
     if (canonical == 'Islamabad Capital Territory') return 'Islamabad';
+    if (canonical == 'Azad Kashmir') return 'AJK';
     return canonical;
   }
 

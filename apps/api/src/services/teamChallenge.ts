@@ -606,8 +606,22 @@ export class TeamChallengeService {
       const org = bestCert?.issuingOrganizationId
         ? allOrgs.find((o: any) => o.id === bestCert.issuingOrganizationId)
         : null;
+      const issuerType = bestCert?.issuerType
+        ? String(bestCert.issuerType).toUpperCase()
+        : bestCert?.issuingOrganizationId
+        ? "ORGANIZATION"
+        : bestCert?.issuingTeamId
+        ? "TEAM"
+        : "ARMSPHERE";
       const issuingOrganizationName =
-        org?.name || bestCert?.issuingBody || "Official Federation";
+        org?.name ||
+        bestCert?.issuingBody ||
+        (issuerType === "ARMSPHERE" ? "ArmSphere" : "Certified Issuer");
+      const issuerAbbreviation = org?.abbreviation || null;
+      const badgeLabel =
+        issuerType === "ARMSPHERE"
+          ? "Certified by ArmSphere"
+          : `Certified by ${issuerAbbreviation || issuingOrganizationName}`;
 
       refereeDto = {
         userId: challengeRecord.refereeUserId,
@@ -620,9 +634,13 @@ export class TeamChallengeService {
         fullName: refUser?.fullName || refProfile?.displayName || "Certified Referee",
         username: refUser?.username || null,
         avatarUrl: refProfile?.profilePhoto || null,
-        certificationLevel: bestCert?.certificationLevel || "NATIONAL",
+        certificationLevel: bestCert?.certificationLevel || "Certified Referee",
+        issuerType,
         issuingOrganizationId: bestCert?.issuingOrganizationId || null,
         issuingOrganizationName,
+        issuerDisplayName: issuingOrganizationName,
+        issuerAbbreviation,
+        badgeLabel,
         status: challengeRecord.refereeStatus || "NONE",
       };
     }

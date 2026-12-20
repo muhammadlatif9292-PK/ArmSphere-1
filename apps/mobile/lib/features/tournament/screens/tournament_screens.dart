@@ -20,6 +20,7 @@ import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
@@ -994,6 +995,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
             '')
         .toString()
         .trim();
+    final sanctioningOrgLogoUrl = (event['organizationLogoUrl'] ??
+            rawOrgMap?['logoUrl'] ??
+            '')
+        .toString()
+        .trim();
     final sanctioningOrgLabel =
         (rawOrgName.isNotEmpty || rawOrgAbbr.isNotEmpty)
             ? ArmSphereFormatters.formatOrganizationAbbreviation(
@@ -1479,7 +1485,13 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                       icon: Icons.verified_outlined,
                                       label: 'Sanctioning',
                                       value: sanctioningOrgLabel,
-                                      badgeAsset: ArmSphereAssets.sealFed,
+                                      orgLogoUrl: sanctioningOrgLogoUrl.isNotEmpty
+                                          ? sanctioningOrgLogoUrl
+                                          : null,
+                                      orgName: rawOrgName.isNotEmpty ? rawOrgName : null,
+                                      orgAbbreviation: rawOrgAbbr.isNotEmpty
+                                          ? rawOrgAbbr
+                                          : sanctioningOrgLabel,
                                     ),
                                   ),
                                 ],
@@ -2645,6 +2657,9 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     required String value,
     bool isHighlighted = false,
     String? badgeAsset,
+    String? orgLogoUrl,
+    String? orgName,
+    String? orgAbbreviation,
   }) {
     final tokens = ArmSphereThemeTokens.of(context);
     return Padding(
@@ -2654,7 +2669,16 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
         children: [
           Row(
             children: [
-              if (badgeAsset != null) ...[
+              if (orgLogoUrl != null || orgName != null) ...[
+                OrganizationCrestAvatar(
+                  logoUrl: orgLogoUrl,
+                  organizationName: orgName,
+                  abbreviation: orgAbbreviation,
+                  size: 16,
+                  borderWidth: 0.9,
+                ),
+                const SizedBox(width: 5),
+              ] else if (badgeAsset != null) ...[
                 ArmSphereImage(
                   assetPath: badgeAsset,
                   width: 14,

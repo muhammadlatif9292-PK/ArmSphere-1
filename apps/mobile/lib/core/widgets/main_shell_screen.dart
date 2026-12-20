@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../constants/asset_paths.dart';
+import '../providers/community_provider.dart';
 import '../security/admin_permissions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ambient_particle_background.dart';
@@ -74,7 +75,9 @@ class MainShellScope extends InheritedWidget {
 
   final double dockHeight;
   final double dockBottomMargin;
+  final double systemBottomInset;
   final bool isRootTab;
+  final bool isDockVisible;
   final int activeTabIndex;
   final bool canStepBackTab;
   final int discoverResetEpoch;
@@ -86,7 +89,9 @@ class MainShellScope extends InheritedWidget {
     super.key,
     this.dockHeight = kFloatingDockHeight,
     this.dockBottomMargin = kFloatingDockBottomMargin,
+    this.systemBottomInset = 0.0,
     this.isRootTab = true,
+    this.isDockVisible = true,
     this.activeTabIndex = 0,
     this.canStepBackTab = false,
     this.discoverResetEpoch = 0,
@@ -156,49 +161,55 @@ class MainShellScope extends InheritedWidget {
 
   /// Calculates dynamic bottom clearance for scrollable views.
   ///
-  /// - If inside [MainShellScreen] on a root tab: returns `dockHeight + dockBottomMargin + safeArea.bottom + additionalPadding`.
-  /// - If outside the shell or on a non-root route: returns `safeArea.bottom + additionalPadding`.
+  /// Uses the outer [systemBottomInset] / [MediaQuery.viewPaddingOf] so it never
+  /// double-counts the dock height injected into `MediaQuery.padding.bottom` by
+  /// `Scaffold(extendBody: true)`.
   static double bottomClearance(
     BuildContext context, {
-    double additionalPadding = 44.0,
+    double additionalPadding = 16.0,
   }) {
     final scope = maybeOf(context);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    if (scope != null && scope.isRootTab) {
+    final double rawBottom = scope != null
+        ? scope.systemBottomInset
+        : MediaQuery.viewPaddingOf(context).bottom;
+    if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
-          bottomInset +
+          rawBottom +
           additionalPadding;
     }
-    return bottomInset + additionalPadding;
+    return rawBottom + additionalPadding;
   }
 
-  /// Exact distance from the screen bottom to the top rim of the floating
-  /// bottom navigation dock (`dockHeight + dockBottomMargin + 4.0 + safeBottom`,
-  /// or `0.0` outside the root shell). Pass to [CrystalVaporDissolve.bottomMargin]
-  /// so scrolled content clips & fades cleanly above the dock with zero bleed.
+  /// Exact distance from the physical screen bottom to the top border of the
+  /// floating bottom navigation dock (`dockHeight + dockBottomMargin + safeBottom`,
+  /// or `0.0` outside the root shell / when the dock is hidden for fullscreen Reels).
+  ///
+  /// Uses `systemBottomInset` (outer `viewPadding.bottom`) instead of inner
+  /// `MediaQuery.paddingOf(context).bottom` because `Scaffold(extendBody: true)`
+  /// already adds the bottomNavigationBar height to `padding.bottom`.
   static double dockTopBoundary(BuildContext context) {
     final scope = maybeOf(context);
-    if (scope != null && scope.isRootTab) {
+    if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
-          4.0 +
-          MediaQuery.paddingOf(context).bottom;
+          scope.systemBottomInset;
     }
     return 0.0;
   }
 
   /// Natural resting bottom padding inside a scrollable already clipped at
-  /// [dockTopBoundary]. Keeps the final card resting `20dp` above the dock's
-  /// top rim with zero awkward empty gap.
+  /// [dockTopBoundary]. Keeps the final card resting `16dp` above the dock's
+  /// top border with zero awkward empty gap.
   static double dockedScrollBottomPadding(
     BuildContext context, {
-    double restingGap = 20.0,
+    double restingGap = 16.0,
   }) {
-    if (isInsideShell(context)) {
+    final scope = maybeOf(context);
+    if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return restingGap;
     }
-    return MediaQuery.paddingOf(context).bottom + restingGap;
+    return MediaQuery.viewPaddingOf(context).bottom + restingGap;
   }
 
   /// Returns a [FloatingActionButtonLocation] that lifts the button above the floating dock
@@ -220,7 +231,9 @@ class MainShellScope extends InheritedWidget {
   bool updateShouldNotify(MainShellScope oldWidget) =>
       dockHeight != oldWidget.dockHeight ||
       dockBottomMargin != oldWidget.dockBottomMargin ||
+      systemBottomInset != oldWidget.systemBottomInset ||
       isRootTab != oldWidget.isRootTab ||
+      isDockVisible != oldWidget.isDockVisible ||
       activeTabIndex != oldWidget.activeTabIndex ||
       canStepBackTab != oldWidget.canStepBackTab ||
       discoverResetEpoch != oldWidget.discoverResetEpoch;
@@ -833,7 +846,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
       _resetScrollPositionsToTop(activeTabOnly: false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _popAllImperativeRoutes(GoRouter.maybeOf(context));
         _resetAllBranchNavigators();
         _tabHistory.clear();
         _lastRecordedTabIndex = widget.navigationShell.currentIndex;
@@ -845,12 +857,19 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
     final bool isRootTab = _isRootTabRoute(context);
     final int effectiveTabIndex = _resolveEffectiveTabIndex(context);
-    final bool showDock = isRootTab;
+    final bool isCommunityReelsFullscreen = isRootTab &&
+        !isAdminMode &&
+        effectiveTabIndex == 3 &&
+        ref.watch(communityReelsModeProvider);
+    final bool showDock = isRootTab && !isCommunityReelsFullscreen;
+    final double systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final bool canInterceptBack =
         _tabHistory.isNotEmpty || widget.navigationShell.currentIndex != 0;
 
     return MainShellScope(
+      systemBottomInset: systemBottomInset,
       isRootTab: isRootTab,
+      isDockVisible: showDock,
       activeTabIndex: effectiveTabIndex,
       canStepBackTab: canInterceptBack,
       discoverResetEpoch: _discoverResetEpoch,
@@ -905,7 +924,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                     ],
                   ),
                 ),
-                bottomNavigationBar: !isRootTab
+                bottomNavigationBar: !showDock
                     ? null
                     : IgnorePointer(
                         ignoring: !showDock,
@@ -924,11 +943,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  stops: const [0.0, 0.45, 1.0],
+                                  stops: const [0.0, 0.35, 1.0],
                                   colors: [
                                     shellTokens.scrimBase.withValues(alpha: 0.0),
                                     shellTokens.scrimBase
-                                        .withValues(alpha: isLight ? 0.65 : 0.52),
+                                        .withValues(alpha: isLight ? 0.62 : 0.48),
                                     shellTokens.scrimBase
                                         .withValues(alpha: isLight ? 0.90 : 0.80),
                                   ],
@@ -939,7 +958,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                                 child: Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     18,
-                                    4,
+                                    0,
                                     18,
                                     kFloatingDockBottomMargin,
                                   ),

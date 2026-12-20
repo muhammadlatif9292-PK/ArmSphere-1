@@ -516,24 +516,55 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                   }
                   return;
                 }
+                final String targetRoute = (appItem['targetIssuerRouteLabel'] ??
+                        'To: ${appItem['targetIssuerShortLabel'] ?? appItem['targetIssuerDisplayName'] ?? 'ArmSphere'}')
+                    .toString();
+                final bool isOverride = currentStatus != 'PENDING';
+                final String enteredNote = notesCtrl.text.trim();
+                if ((isOverride || decision == 'REJECTED') && enteredNote.length < 5) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      CrystalSnackBar(
+                        content: const Text(
+                          'Please provide a concise reason (at least 5 characters).',
+                        ),
+                        backgroundColor: tokens.combatCrimson,
+                      ),
+                    );
+                  }
+                  return;
+                }
                 setSheetState(() => isSubmitting = true);
                 try {
-                  await ref
-                      .read(adminRepositoryProvider)
-                      .reviewRoleApplication(
-                        applicationId: appId,
-                        status: decision,
-                        reviewNotes: notesCtrl.text.trim(),
-                      );
+                  if (isOverride) {
+                    await ref
+                        .read(adminRepositoryProvider)
+                        .overrideRoleApplication(
+                          applicationId: appId,
+                          decision: decision,
+                          reason: enteredNote,
+                        );
+                  } else {
+                    await ref
+                        .read(adminRepositoryProvider)
+                        .reviewRoleApplication(
+                          applicationId: appId,
+                          status: decision,
+                          reviewNotes: enteredNote,
+                        );
+                  }
                   ref.invalidate(adminRoleApplicationsProvider);
                   ref.invalidate(adminDashboardStatsProvider);
+                  ref.invalidate(adminRefereesProvider);
                   await AdminCrossAppSync.syncRoleMutations(ref);
                   if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       CrystalSnackBar(
                         content: Text(
-                          'Application for $applicantName marked $decision',
+                          isOverride
+                              ? 'Override applied: $applicantName ($targetRoute) → $decision'
+                              : 'Application for $applicantName marked $decision',
                         ),
                         backgroundColor: decision == 'APPROVED'
                             ? tokens.semanticEmerald
@@ -564,23 +595,56 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              AdminPermissions.formatRoleName(targetRole),
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: tokens.primaryAccent,
+                            Expanded(
+                              child: Text(
+                                AdminPermissions.formatRoleName(targetRole),
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: tokens.primaryAccent,
+                                ),
                               ),
                             ),
                             if (currentStatus == 'APPROVED')
-                              const StatusChip.success(label: 'APPROVED ✓')
+                              const StatusChip.success(label: 'APPROVED')
                             else if (currentStatus == 'REJECTED')
                               const StatusChip.error(label: 'REJECTED')
                             else
                               const StatusChip.warning(label: 'PENDING'),
                           ],
                         ),
+                        const SizedBox(height: 6),
+                        Text(
+                          (appItem['targetIssuerRouteLabel'] ??
+                                  'To: ${appItem['targetIssuerShortLabel'] ?? appItem['targetIssuerDisplayName'] ?? 'ArmSphere'}')
+                              .toString(),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.primaryAccent,
+                          ),
+                        ),
+                        if ((appItem['decidedByLabel'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            'Decided by: ${appItem['decidedByLabel']}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ],
+                        if ((appItem['adminOverrideReason'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            'Override note: ${appItem['adminOverrideReason']}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: tokens.semanticAmber,
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 8),
                         Text(
                           'Credential / Cert ID: $certNumber',
@@ -1110,7 +1174,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      if (pendingRoleApps.isEmpty)
+                      if (roleApps.isEmpty)
                         ElevatedActionCard(
                           padding: const EdgeInsets.all(16),
                           watermark: ForgedWatermarkType.adminOctagonShield,
@@ -1138,7 +1202,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'All Role Applications Cleared',
+                                      'No Certification Applications Yet',
                                       style: TextStyle(
                                         fontFamily: AppTheme.fontDisplay,
                                         fontSize: 14,
@@ -1148,7 +1212,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'No pending Referee, Operator, or Director applications in queue. Use Grant Role to issue credentials directly.',
+                                      'Applications to ArmSphere, Organizations, and eligible Teams will appear here for oversight and override.',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: tokens.textSecondary,
@@ -1161,7 +1225,7 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                           ),
                         )
                       else
-                        ...pendingRoleApps.take(5).map((appItem) {
+                        ...roleApps.take(8).map((appItem) {
                           final applicant = appItem['applicantName']?.toString() ??
                               appItem['displayName']?.toString() ??
                               appItem['email']?.toString() ??
@@ -1169,9 +1233,17 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                               'Applicant';
                           final reqRole =
                               appItem['role']?.toString() ?? 'REFEREE';
-                          final cert =
-                              appItem['certificationNumber']?.toString() ??
-                                  'Standard Review';
+                          final appStatus =
+                              (appItem['status'] ?? 'PENDING').toString().toUpperCase();
+                          final routeLabel = (appItem['targetIssuerRouteLabel'] ??
+                                  'To: ${appItem['targetIssuerShortLabel'] ?? appItem['targetIssuerDisplayName'] ?? 'ArmSphere'}')
+                              .toString();
+                          final decidedBy = (appItem['decidedByLabel'] ?? '').toString().trim();
+                          final Widget chip = appStatus == 'APPROVED'
+                              ? const StatusChip.success(label: 'APPROVED')
+                              : appStatus == 'REJECTED'
+                                  ? const StatusChip.error(label: 'REJECTED')
+                                  : const StatusChip.warning(label: 'REVIEW');
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: ElevatedActionCard(
@@ -1212,16 +1284,27 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                         ),
                                         const SizedBox(height: 3),
                                         Text(
-                                          '${AdminPermissions.formatRoleName(reqRole)} • Cert: $cert',
+                                          '$routeLabel • ${AdminPermissions.formatRoleName(reqRole)}',
                                           style: TextStyle(
                                             fontSize: 12,
-                                            color: tokens.textSecondary,
+                                            fontWeight: FontWeight.w600,
+                                            color: tokens.primaryAccent,
                                           ),
                                         ),
+                                        if (decidedBy.isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            decidedBy,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: tokens.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),
-                                  const StatusChip.warning(label: 'REVIEW'),
+                                  chip,
                                 ],
                               ),
                             ),

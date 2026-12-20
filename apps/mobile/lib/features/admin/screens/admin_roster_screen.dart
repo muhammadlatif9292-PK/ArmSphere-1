@@ -122,7 +122,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
     final certAuthorityCtrl = TextEditingController();
     final certExpiryCtrl = TextEditingController(text: '2027-12-31');
     final certNotesCtrl = TextEditingController();
-    String selectedCertLevel = 'PROVINCIAL';
+    String selectedCertLevel = 'Official Referee';
 
     int activeActionTab = 0; // 0: Review, 1: Override, 2: Certs, 3: Discipline
     bool isSubmitting = false;
@@ -1006,17 +1006,23 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           ...certs.map((c) {
                             final certId = c['id']?.toString() ?? '';
                             final level =
-                                c['certificationLevel']?.toString() ??
-                                    c['level']?.toString() ??
-                                    'PROVINCIAL';
-                            final rawAuthority = (c['issuingOrganizationName'] ??
+                                (c['certificationLevel'] ??
+                                        c['level'] ??
+                                        'Official Referee')
+                                    .toString();
+                            final rawBadge = (c['badgeLabel'] ?? '').toString().trim();
+                            final rawAuthority = (c['issuerDisplayName'] ??
+                                    c['issuingOrganizationName'] ??
                                     c['issuingAuthority'] ??
                                     c['issuingBody'])
                                 ?.toString();
                             final authority = ArmSphereFormatters.formatOrganizationName(
                               rawAuthority,
-                              fallback: 'ArmSphere Verified Organization',
+                              fallback: 'ArmSphere',
                             );
+                            final issuerLine = rawBadge.isNotEmpty
+                                ? rawBadge
+                                : 'Certified by $authority';
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: ElevatedActionCard(
@@ -1044,7 +1050,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                                             ),
                                           ),
                                           Text(
-                                            'Issued by: $authority',
+                                            issuerLine,
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               color: tokens.primaryAccent,
@@ -1102,16 +1108,16 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                             ),
                             items: const [
                               DropdownMenuItem(
-                                value: 'PROVINCIAL',
-                                child: Text('Provincial Referee (Grade C)'),
+                                value: 'Official Referee',
+                                child: Text('Official Referee'),
                               ),
                               DropdownMenuItem(
-                                value: 'NATIONAL',
-                                child: Text('National Referee (Grade B)'),
+                                value: 'Senior Referee',
+                                child: Text('Senior Referee'),
                               ),
                               DropdownMenuItem(
-                                value: 'INTERNATIONAL',
-                                child: Text('International Master Referee (Grade A)'),
+                                value: 'Head Table Official',
+                                child: Text('Head Table Official'),
                               ),
                             ],
                             onChanged: (v) {
@@ -1342,14 +1348,15 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             referee['name'] ??
             'Certified Official')
         .toString();
-    final String primaryTier = resolveRefereePrimaryTier(referee);
-    final String tierSummaryLabel = primaryTier == 'NONE'
+    final String primaryIssuer = resolveRefereePrimaryTier(referee);
+    final String issuerBadge = resolveRefereeIssuerBadge(referee);
+    final String tierSummaryLabel = primaryIssuer == 'NONE'
         ? 'Uncertified'
-        : '$primaryTier Certified';
-    String selectedLevel = primaryTier;
-    if (!const {'REGIONAL', 'PROVINCIAL', 'NATIONAL', 'INTERNATIONAL'}
+        : (primaryIssuer == 'REVOKED' ? 'Revoked' : issuerBadge);
+    String selectedLevel = (referee['licenseClass'] ?? 'Official Referee').toString().trim();
+    if (!const {'Official Referee', 'Senior Referee', 'Head Table Official'}
         .contains(selectedLevel)) {
-      selectedLevel = 'PROVINCIAL';
+      selectedLevel = 'Official Referee';
     }
     final regionCtrl = TextEditingController(
       text: resolveRefereeCoverage(
@@ -1372,12 +1379,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
           builder: (ctx, setSheetState) {
             final tokens = ArmSphereThemeTokens.of(ctx);
             return CrystalModalSheet(
-              title: 'REFEREE LICENSE & JURISDICTION',
-              subtitle: issuingOrg.isNotEmpty
-                  ? '$name • $tierSummaryLabel • Issued by: $issuingOrg'
-                  : '$name • $tierSummaryLabel',
+              title: 'REFEREE CREDENTIAL & JURISDICTION',
+              subtitle: '$name • $tierSummaryLabel',
               headerIcon: Icons.sports_rounded,
-              primaryActionLabel: 'Save License & Region',
+              primaryActionLabel: 'Save Credential & Region',
               primaryActionIcon: Icons.verified_rounded,
               isPrimaryLoading: isSubmitting,
               secondaryActionLabel: 'Cancel',
@@ -1423,6 +1428,18 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (issuingOrg.isNotEmpty) ...[
+                    Text(
+                      issuerBadge,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.primaryAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   DropdownButtonFormField<String>(
                     initialValue: selectedLevel,
                     dropdownColor: tokens.modalSurface,
@@ -1431,25 +1448,21 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                       fontSize: 13.5,
                     ),
                     decoration: CrystalModalSheet.inputDecoration(
-                      labelText: 'Officiating License Grade',
+                      labelText: 'Officiating Credential Role',
                       tokens: tokens,
                     ),
                     items: const [
                       DropdownMenuItem(
-                        value: 'REGIONAL',
-                        child: Text('REGIONAL LICENSE'),
+                        value: 'Official Referee',
+                        child: Text('Official Referee'),
                       ),
                       DropdownMenuItem(
-                        value: 'PROVINCIAL',
-                        child: Text('PROVINCIAL LICENSE'),
+                        value: 'Senior Referee',
+                        child: Text('Senior Referee'),
                       ),
                       DropdownMenuItem(
-                        value: 'NATIONAL',
-                        child: Text('NATIONAL LICENSE'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'INTERNATIONAL',
-                        child: Text('INTERNATIONAL MASTER LICENSE'),
+                        value: 'Head Table Official',
+                        child: Text('Head Table Official'),
                       ),
                     ],
                     onChanged: (v) {
@@ -1829,14 +1842,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
           .toLowerCase();
       final region = resolveRefereeCoverage(r, fallback: '').toLowerCase();
       final issuingOrg = resolveRefereeIssuingOrg(r).toLowerCase();
-      final tiers = extractRefereeCertificationTiers(r);
       final q = _refereeSearch.trim().toLowerCase();
       final matchesSearch = q.isEmpty ||
           name.contains(q) ||
           region.contains(q) ||
           issuingOrg.contains(q);
       final matchesLevel =
-          _refereeLicenseFilter.isEmpty || tiers.contains(_refereeLicenseFilter);
+          matchesRefereeIssuerFilter(r, _refereeLicenseFilter);
       return matchesSearch && matchesLevel;
     }).toList();
 
@@ -1845,13 +1857,13 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
       children: [
         AdminCrystalSearchBar(
           controller: _refereeSearchCtrl,
-          hintText: 'Search referees by name, org, or coverage...',
+          hintText: 'Search referees by name, issuer, or coverage...',
           onChanged: (v) => setState(() => _refereeSearch = v),
           onClear: () {
             _refereeSearchCtrl.clear();
             setState(() => _refereeSearch = '');
           },
-          filterOptions: kAdminRefereeTierFilters,
+          filterOptions: kAdminRefereeIssuerFilters,
           selectedFilter: _refereeLicenseFilter,
           filterLabelBuilder: formatRefereeFilterLabel,
           onFilterSelected: (f) => setState(() => _refereeLicenseFilter = f),
@@ -1862,7 +1874,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
             icon: Icons.sports_rounded,
             title: 'No Certified Referees Found',
             description:
-                'No referees match this certification filter or search query.',
+                'No referees match this issuer filter or search query.',
           )
         else
           ...filtered.map((referee) {
@@ -1871,16 +1883,18 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                     referee['name'] ??
                     'Certified Official')
                 .toString();
-            final primaryTier = resolveRefereePrimaryTier(referee);
+            final primaryIssuer = resolveRefereePrimaryTier(referee);
             final region =
                 resolveRefereeCoverage(referee, fallback: 'Unassigned');
-            final issuingOrg = resolveRefereeIssuingOrg(referee);
+            final issuerBadge = resolveRefereeIssuerBadge(referee);
 
-            final Widget tierBadge = primaryTier == 'NONE'
-                ? const StatusChip.warning(label: 'UNCERTIFIED')
-                : (primaryTier == 'INTERNATIONAL' || primaryTier == 'NATIONAL'
-                    ? StatusChip.success(label: primaryTier)
-                    : StatusChip.info(label: primaryTier));
+            final Widget tierBadge = primaryIssuer == 'REVOKED'
+                ? const StatusChip.error(label: 'REVOKED')
+                : primaryIssuer == 'NONE'
+                    ? const StatusChip.warning(label: 'UNCERTIFIED')
+                    : primaryIssuer == 'ARMSPHERE'
+                        ? const StatusChip.success(label: 'ARMSPHERE')
+                        : StatusChip.info(label: primaryIssuer);
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1925,15 +1939,17 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            issuingOrg.isNotEmpty
-                                ? 'Issued by: $issuingOrg'
-                                : 'No organization certification issued',
+                            primaryIssuer == 'NONE'
+                                ? 'No active certification issued'
+                                : issuerBadge,
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w600,
-                              color: issuingOrg.isNotEmpty
-                                  ? tokens.primaryAccent
-                                  : tokens.textMuted,
+                              color: primaryIssuer == 'REVOKED'
+                                  ? tokens.combatCrimson
+                                  : primaryIssuer != 'NONE'
+                                      ? tokens.primaryAccent
+                                      : tokens.textMuted,
                             ),
                           ),
                           const SizedBox(height: 2),

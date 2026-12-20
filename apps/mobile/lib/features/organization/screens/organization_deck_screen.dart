@@ -9,6 +9,7 @@ import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../tournament/screens/tournament_operator_dashboard_screen.dart';
 
 /// Standalone Autonomous Dockless Organization Deck Screen
@@ -28,6 +29,16 @@ class OrganizationDeckScreen extends ConsumerStatefulWidget {
 class _OrganizationDeckScreenState
     extends ConsumerState<OrganizationDeckScreen> {
   bool _isSubViewActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
+      }
+    });
+  }
 
   Future<void> _confirmExitWorkstation(BuildContext context) async {
     HapticFeedback.mediumImpact();
@@ -201,23 +212,15 @@ class _OrganizationDeckScreenState
       ),
       child: Row(
         children: [
-          // Compact Organization Emblem (32x32)
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: tokens.denseCardSurface,
-              border: Border.all(
-                color: tokens.primaryAccent.withValues(alpha: 0.75),
-                width: 1.2,
-              ),
-            ),
-            child: Icon(
-              Icons.account_balance_rounded,
-              color: tokens.primaryAccent,
-              size: 16,
-            ),
+          // Compact Organization Crest Emblem (34x34)
+          OrganizationCrestAvatar(
+            key: const ValueKey('org_deck_header_crest'),
+            logoUrl: session.logoUrl,
+            organizationName: orgName,
+            abbreviation: session.abbreviation,
+            size: 34,
+            borderColor: tokens.primaryAccent.withValues(alpha: 0.75),
+            borderWidth: 1.25,
           ),
           const SizedBox(width: 10),
 
@@ -229,18 +232,18 @@ class _OrganizationDeckScreenState
               children: [
                 Text(
                   orgName,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontDisplay,
-                    fontSize: 14,
+                    fontSize: 13.5,
                     height: 1.15,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.2,
                     color: tokens.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Row(
                   children: [
                     Icon(
@@ -253,7 +256,9 @@ class _OrganizationDeckScreenState
                       child: Text(
                         jurisdiction.isNotEmpty
                             ? '$jurisdiction • Sanctioning Org'
-                            : 'Verified Sanctioning Org',
+                            : (session.abbreviation?.isNotEmpty == true
+                                ? '${session.abbreviation} • Verified Org'
+                                : 'Verified Sanctioning Org'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -270,6 +275,35 @@ class _OrganizationDeckScreenState
             ),
           ),
           const SizedBox(width: 6),
+
+          // Edit Organization Profile Entry (Logo, Short Code, Bio, Contact)
+          IconButton(
+            key: const ValueKey('org_deck_edit_profile_button'),
+            tooltip: 'Edit Profile',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            style: IconButton.styleFrom(
+              backgroundColor: tokens.denseCardSurface,
+              side: BorderSide(
+                color: tokens.primaryAccent.withValues(alpha: 0.45),
+                width: 0.9,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () {
+              HapticFeedback.selectionClick();
+              context.push('/organization/edit');
+            },
+            icon: Icon(
+              Icons.edit_outlined,
+              color: tokens.primaryAccent,
+              size: 16,
+            ),
+          ),
+          const SizedBox(width: 5),
 
           // First-Class Organization Referee Certifications Entry
           IconButton(
@@ -322,6 +356,12 @@ class _OrganizationDeckScreenState
               try {
                 ref.read(offlineSyncManagerProvider).syncQueue();
               } catch (_) {}
+              ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
+              ref.invalidate(organizationsProvider);
+              ref.invalidate(allOrganizationsProvider);
+              if (orgId.isNotEmpty) {
+                ref.invalidate(organizationDetailProvider(orgId));
+              }
               ref.invalidate(tournamentProvider);
               CrystalToast.info(
                 context,

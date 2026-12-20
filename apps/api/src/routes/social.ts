@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { SocialController } from "../controllers/social.js";
 import { TeamChallengeController } from "../controllers/teamChallenge.js";
+import { TeamCertificationController } from "../controllers/teamCertification.js";
 import { authenticate } from "../middlewares/auth.js";
 
 export const socialRouter = Router();
@@ -22,8 +23,15 @@ socialRouter.get("/blocked", authenticate, SocialController.getBlocked);
 // Team actions (requires authentication)
 socialRouter.get("/teams", authenticate, SocialController.listTeams);
 socialRouter.get("/teams/explore", authenticate, SocialController.exploreTeams);
+socialRouter.get("/teams/eligible-issuers", authenticate, TeamCertificationController.listEligibleTeams);
 socialRouter.post("/teams", authenticate, SocialController.createTeam);
 socialRouter.get("/teams/:teamId/challenges", authenticate, TeamChallengeController.listTeamChallenges);
+socialRouter.get("/teams/:teamId/certification-eligibility", authenticate, TeamCertificationController.getEligibility);
+socialRouter.get("/teams/:teamId/certifications/requests", authenticate, TeamCertificationController.listRequests);
+socialRouter.post("/teams/:teamId/certifications/requests/:requestId/review", authenticate, TeamCertificationController.reviewRequest);
+socialRouter.get("/teams/:teamId/certifications", authenticate, TeamCertificationController.listCertifications);
+socialRouter.post("/teams/:teamId/certifications/grant", authenticate, TeamCertificationController.grantCertification);
+socialRouter.patch("/teams/:teamId/certifications/:certId/revoke", authenticate, TeamCertificationController.revokeCertification);
 socialRouter.get("/teams/:teamId", authenticate, SocialController.getTeam);
 socialRouter.patch("/teams/:teamId", authenticate, SocialController.updateTeam);
 socialRouter.delete("/teams/:teamId", authenticate, SocialController.deleteTeam);

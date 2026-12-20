@@ -155,15 +155,17 @@ class AdminRepository extends BaseRepository {
 
   Future<List<Map<String, dynamic>>> getRoleApplications({
     String? status,
+    String? issuerType,
     CancelToken? cancelToken,
   }) {
     return executeRequest(
-      cacheKey: 'admin_role_applications_${status ?? "all"}',
+      cacheKey: 'admin_role_applications_${status ?? "all"}_${issuerType ?? "all"}',
       cancelToken: cancelToken,
       request: (token) => dioClient.dio.get(
         '/admin/roles/applications',
         queryParameters: {
           if (status != null && status.isNotEmpty) 'status': status,
+          if (issuerType != null && issuerType.isNotEmpty) 'issuerType': issuerType,
         },
         cancelToken: token,
       ),
@@ -186,6 +188,60 @@ class AdminRepository extends BaseRepository {
           'decision': status,
           if (reviewNotes != null && reviewNotes.trim().isNotEmpty)
             'notes': reviewNotes.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> overrideRoleApplication({
+    required String applicationId,
+    required String decision, // 'APPROVED' | 'REJECTED'
+    required String reason,
+    String? certificationLevel,
+  }) {
+    return executeRequest(
+      cacheKey:
+          'admin_override_role_app_${applicationId}_${DateTime.now().millisecondsSinceEpoch}',
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/admin/roles/applications/$applicationId/override',
+        data: {
+          'decision': decision,
+          'reason': reason.trim(),
+          if (certificationLevel != null && certificationLevel.trim().isNotEmpty)
+            'certificationLevel': certificationLevel.trim(),
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  Future<Map<String, dynamic>> adminGrantCertification({
+    required String userId,
+    String issuerType = 'ARMSPHERE',
+    String? issuingOrganizationId,
+    String? issuingTeamId,
+    String certificationLevel = 'Official Referee',
+    String? reason,
+  }) {
+    return executeRequest(
+      cacheKey:
+          'admin_grant_cert_${userId}_${DateTime.now().millisecondsSinceEpoch}',
+      isMutation: true,
+      request: (token) => dioClient.dio.post(
+        '/admin/certifications/grant',
+        data: {
+          'userId': userId,
+          'issuerType': issuerType,
+          if (issuingOrganizationId != null && issuingOrganizationId.isNotEmpty)
+            'issuingOrganizationId': issuingOrganizationId,
+          if (issuingTeamId != null && issuingTeamId.isNotEmpty)
+            'issuingTeamId': issuingTeamId,
+          'certificationLevel': certificationLevel.trim(),
+          if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
         },
         cancelToken: token,
       ),

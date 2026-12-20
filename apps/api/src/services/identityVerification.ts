@@ -2077,4 +2077,134 @@ export class IdentityVerificationService {
       identityVerificationStatus: identityStatus,
     };
   }
+
+  /**
+   * Read-only Tier 1 + Tier 2 verification eligibility check for Referee
+   * certification applications, grants, and officiating gates.
+   *
+   * NOTE: Team/Club Wars and Peer 1v1 casual matches remain 100% open to
+   * unverified athletes — never call this helper on those flows.
+   */
+  static async checkRefereeCertificationEligibility(
+    athleteUserId: string,
+    tx?: any
+  ): Promise<{
+    eligible: boolean;
+    specificCode: string | null;
+    message: string | null;
+    requiredStep: string | null;
+    phoneVerificationStatus: PhoneVerificationStatus;
+    identityVerificationStatus: IdentityVerificationStatus;
+  }> {
+    const queryDb = tx || db;
+
+    const [user] = await queryDb
+      .select()
+      .from(users)
+      .where(eq(users.id, athleteUserId))
+      .limit(1);
+
+    if (!user) {
+      throw new NotFoundError("Athlete user account not found.");
+    }
+
+    const [verification] = await queryDb
+      .select()
+      .from(athleteVerifications)
+      .where(eq(athleteVerifications.athleteId, athleteUserId))
+      .limit(1);
+
+    const phoneStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
+    const identityStatus = normalizeIdentityStatus(verification?.status);
+
+    if (phoneStatus !== PhoneVerificationStatus.VERIFIED) {
+      return {
+        eligible: false,
+        specificCode: "PHONE_VERIFICATION_REQUIRED",
+        message: "Complete phone verification (Tier 1) before applying for Referee certification or officiating.",
+        requiredStep: "VERIFY_PHONE",
+        phoneVerificationStatus: phoneStatus,
+        identityVerificationStatus: identityStatus,
+      };
+    }
+
+    if (identityStatus !== IdentityVerificationStatus.VERIFIED) {
+      const codeMap: Record<IdentityVerificationStatus, string> = {
+        [IdentityVerificationStatus.UNVERIFIED]: "IDENTITY_VERIFICATION_REQUIRED",
+        [IdentityVerificationStatus.PENDING_REVIEW]: "IDENTITY_PENDING_REVIEW",
+        [IdentityVerificationStatus.REJECTED]: "IDENTITY_REJECTED",
+        [IdentityVerificationStatus.NEEDS_RESUBMISSION]: "IDENTITY_NEEDS_RESUBMISSION",
+        [IdentityVerificationStatus.VERIFIED]: "VERIFIED",
+      };
+      const messageMap: Record<IdentityVerificationStatus, string> = {
+        [IdentityVerificationStatus.UNVERIFIED]:
+          "Complete CNIC & live selfie identity verification (Tier 2) before applying for Referee certification or officiating.",
+        [IdentityVerificationStatus.PENDING_REVIEW]:
+          "Your identity verification is currently under Admin review. You can become a certified referee once approved.",
+        [IdentityVerificationStatus.REJECTED]:
+          `Your identity verification was rejected${verification?.rejectionReason ? `: ${verification.rejectionReason}` : ""}. Please resubmit to qualify for Referee certification.`,
+        [IdentityVerificationStatus.NEEDS_RESUBMISSION]:
+          `Identity resubmission is required${verification?.rejectionReason ? `: ${verification.rejectionReason}` : ""}. Please resubmit to qualify for Referee certification.`,
+        [IdentityVerificationStatus.VERIFIED]: "",
+      };
+      const requiredStep =
+        identityStatus === IdentityVerificationStatus.PENDING_REVIEW
+          ? "WAIT_ADMIN_REVIEW"
+          : identityStatus === IdentityVerificationStatus.UNVERIFIED
+          ? "SUBMIT_IDENTITY"
+          : "RESUBMIT_IDENTITY";
+
+      return {
+        eligible: false,
+        specificCode: codeMap[identityStatus],
+        message: messageMap[identityStatus],
+        requiredStep,
+        phoneVerificationStatus: phoneStatus,
+        identityVerificationStatus: identityStatus,
+      };
+    }
+
+    return {
+      eligible: true,
+      specificCode: null,
+      message: null,
+      requiredStep: null,
+      phoneVerificationStatus: phoneStatus,
+      identityVerificationStatus: identityStatus,
+    };
+  }
+
+  /**
+   * Authoritative backend gate for Referee certification applications, grants,
+   * and official refereeing actions. Throws ForbiddenError with code
+   * `VERIFICATION_REQUIRED` and `details.requiredStep`.
+   */
+  static async assertRefereeCertificationEligibility(params: {
+    tx?: any;
+    athleteUserId: string;
+    contextLabel?: string;
+  }) {
+    const check = await this.checkRefereeCertificationEligibility(
+      params.athleteUserId,
+      params.tx
+    );
+    if (!check.eligible) {
+      throw new ForbiddenError(
+        check.message ||
+          `Identity verification is required for ${params.contextLabel || "referee certification"}.`,
+        {
+          code: "VERIFICATION_REQUIRED",
+          details: {
+            gate: "VERIFICATION_REQUIRED",
+            specificCode: check.specificCode,
+            requiredStep: check.requiredStep,
+            phoneVerificationStatus: check.phoneVerificationStatus,
+            identityVerificationStatus: check.identityVerificationStatus,
+            context: params.contextLabel ?? "referee_certification",
+          },
+        }
+      );
+    }
+    return check;
+  }
 }

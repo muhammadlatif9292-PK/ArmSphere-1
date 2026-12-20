@@ -192,7 +192,8 @@ class _ArmSphereQrScannerScreenState<T>
 
     if (state == AppLifecycleState.resumed) {
       if (_permissionState == _CameraPermissionState.permanentlyDenied ||
-          _permissionState == _CameraPermissionState.denied) {
+          _permissionState == _CameraPermissionState.denied ||
+          _permissionState == _CameraPermissionState.unavailable) {
         unawaited(_recheckPermissionAfterSettings());
       } else if (_permissionState == _CameraPermissionState.granted) {
         unawaited(_safeStartCamera());
@@ -218,7 +219,7 @@ class _ArmSphereQrScannerScreenState<T>
     );
   }
 
-  Future<void> _initCameraAndPermissions() async {
+  Future<void> _initCameraAndPermissions({bool forceRequest = false}) async {
     if (kIsWeb) {
       if (!mounted) return;
       setState(() {
@@ -230,9 +231,19 @@ class _ArmSphereQrScannerScreenState<T>
 
     _armCameraWatchdog();
     try {
-      PermissionStatus status = await Permission.camera.status
-          .timeout(_cameraStatusTimeout);
-      if (!status.isGranted && !status.isPermanentlyDenied && !status.isRestricted) {
+      PermissionStatus status = forceRequest
+          ? PermissionStatus.denied
+          : await Permission.camera.status.timeout(_cameraStatusTimeout);
+
+      // Cancel watchdog BEFORE presenting the interactive Android/iOS OS dialog
+      // so taking >5 seconds to tap Allow never kills the viewfinder.
+      _cameraWatchdogTimer?.cancel();
+
+      if (forceRequest ||
+          (!status.isGranted &&
+              !status.isLimited &&
+              !status.isPermanentlyDenied &&
+              !status.isRestricted)) {
         status = await Permission.camera.request();
       }
       if (!mounted) return;
@@ -240,36 +251,36 @@ class _ArmSphereQrScannerScreenState<T>
       if (status.isGranted || status.isLimited) {
         setState(() {
           _permissionState = _CameraPermissionState.granted;
+          _showManualEntry = false;
+          _statusError = null;
         });
         await _safeStartCamera();
       } else if (status.isPermanentlyDenied || status.isRestricted) {
         setState(() {
           _permissionState = _CameraPermissionState.permanentlyDenied;
-          _showManualEntry = true;
         });
       } else {
         setState(() {
           _permissionState = _CameraPermissionState.denied;
-          _showManualEntry = true;
         });
       }
     } on MissingPluginException {
+      _cameraWatchdogTimer?.cancel();
       if (!mounted) return;
       setState(() {
         _permissionState = _CameraPermissionState.unavailable;
-        _showManualEntry = true;
       });
     } on PlatformException {
+      _cameraWatchdogTimer?.cancel();
       if (!mounted) return;
       setState(() {
         _permissionState = _CameraPermissionState.unavailable;
-        _showManualEntry = true;
       });
     } catch (_) {
+      _cameraWatchdogTimer?.cancel();
       if (!mounted) return;
       setState(() {
         _permissionState = _CameraPermissionState.unavailable;
-        _showManualEntry = true;
       });
     }
   }
@@ -277,7 +288,8 @@ class _ArmSphereQrScannerScreenState<T>
   Future<void> _recheckPermissionAfterSettings() async {
     if (kIsWeb || _isDisposed) return;
     try {
-      final status = await Permission.camera.status;
+      final status =
+          await Permission.camera.status.timeout(_cameraStatusTimeout);
       if (!mounted) return;
       if (status.isGranted || status.isLimited) {
         setState(() {
@@ -286,6 +298,10 @@ class _ArmSphereQrScannerScreenState<T>
           _statusError = null;
         });
         await _safeStartCamera();
+      } else if (status.isPermanentlyDenied || status.isRestricted) {
+        setState(() {
+          _permissionState = _CameraPermissionState.permanentlyDenied;
+        });
       }
     } catch (_) {}
   }
@@ -299,8 +315,50 @@ class _ArmSphereQrScannerScreenState<T>
     if (!mounted) return;
     setState(() {
       _permissionState = _CameraPermissionState.checking;
+      _statusError = null;
     });
-    await _initCameraAndPermissions();
+    if (kIsWeb) {
+      await _initCameraAndPermissions(forceRequest: true);
+      return;
+    }
+    try {
+      // Directly invoke the OS prompt on user tap; never let the watchdog
+      // interrupt the user reading the Android permission dialog.
+      _cameraWatchdogTimer?.cancel();
+      final status = await Permission.camera.request();
+      if (!mounted) return;
+      if (status.isGranted || status.isLimited) {
+        setState(() {
+          _permissionState = _CameraPermissionState.granted;
+          _showManualEntry = false;
+          _statusError = null;
+        });
+        await _safeStartCamera();
+      } else if (status.isPermanentlyDenied || status.isRestricted) {
+        setState(() {
+          _permissionState = _CameraPermissionState.permanentlyDenied;
+        });
+      } else {
+        setState(() {
+          _permissionState = _CameraPermissionState.denied;
+        });
+      }
+    } on MissingPluginException {
+      if (!mounted) return;
+      setState(() {
+        _permissionState = _CameraPermissionState.unavailable;
+      });
+    } on PlatformException {
+      if (!mounted) return;
+      setState(() {
+        _permissionState = _CameraPermissionState.unavailable;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _permissionState = _CameraPermissionState.denied;
+      });
+    }
   }
 
   Future<void> _safeStartCamera() async {
@@ -317,7 +375,6 @@ class _ArmSphereQrScannerScreenState<T>
       if (mounted) {
         setState(() {
           _permissionState = _CameraPermissionState.unavailable;
-          _showManualEntry = true;
         });
       }
     } catch (_) {
@@ -426,98 +483,57 @@ class _ArmSphereQrScannerScreenState<T>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Clean Obsidian Header Bar
+                // 1. Minimal Camera-First Header (Title + Close X)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppTheme.obsidianGlassHeader,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppTheme.goldOutline,
-                        width: 1.0,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        color: AppTheme.goldPrimary,
+                        size: 20,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppTheme.goldSubtleFill,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: AppTheme.goldOutline,
-                              width: 1.0,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPure,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          key: const ValueKey('armsphere_qr_close_btn'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: _closeScanner,
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: AppTheme.obsidianGlassWell,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppTheme.obsidianGlassBorder,
+                              ),
                             ),
-                          ),
-                          child: const Icon(
-                            Icons.qr_code_scanner_rounded,
-                            color: AppTheme.goldPrimary,
-                            size: 21,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppTheme.textPure,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.subtitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppTheme.textSecondary,
-                                  height: 1.3,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: _closeScanner,
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: AppTheme.obsidianGlassWell,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: AppTheme.obsidianGlassBorder,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.close_rounded,
-                                color: AppTheme.textPure,
-                                size: 20,
-                              ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              color: AppTheme.textPure,
+                              size: 20,
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -624,12 +640,15 @@ class _ArmSphereQrScannerScreenState<T>
                         const SizedBox(height: 10),
                       ],
 
-                      // Manual Entry / Quick Picker Accordion Card
+                      // Slim Single Collapsed Bottom Bar (Manual Entry / Search ^)
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: _showManualEntry ? 12 : 10,
+                        ),
                         decoration: BoxDecoration(
                           color: AppTheme.obsidianGlassCard,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: _showManualEntry
                                 ? AppTheme.goldOutline
@@ -641,6 +660,7 @@ class _ArmSphereQrScannerScreenState<T>
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             InkWell(
+                              key: const ValueKey('armsphere_qr_manual_toggle'),
                               borderRadius: BorderRadius.circular(10),
                               onTap: () {
                                 HapticFeedback.selectionClick();
@@ -654,16 +674,14 @@ class _ArmSphereQrScannerScreenState<T>
                                   children: [
                                     const Icon(
                                       Icons.keyboard_alt_outlined,
-                                      size: 18,
+                                      size: 17,
                                       color: AppTheme.goldPrimary,
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
+                                    const SizedBox(width: 9),
+                                    const Expanded(
                                       child: Text(
-                                        widget.searchableAthletes.isNotEmpty
-                                            ? 'Enter QR / Athlete Search'
-                                            : 'Enter Profile QR or Athlete ID Manually',
-                                        style: const TextStyle(
+                                        'Manual Entry / Search',
+                                        style: TextStyle(
                                           fontFamily: AppTheme.fontDisplay,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
@@ -676,6 +694,7 @@ class _ArmSphereQrScannerScreenState<T>
                                           ? Icons.keyboard_arrow_down_rounded
                                           : Icons.keyboard_arrow_up_rounded,
                                       color: AppTheme.textSecondary,
+                                      size: 20,
                                     ),
                                   ],
                                 ),
@@ -1225,13 +1244,71 @@ class _ArmSphereQrScannerScreenState<T>
               ),
               const SizedBox(height: 6),
               const Text(
-                'No active camera feed was detected on this device. Use manual Profile QR entry below.',
+                'No active camera feed was detected on this device. Retry camera access or open Manual Entry / Search below.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12.5,
                   color: AppTheme.textSecondary,
                   height: 1.45,
                 ),
+              ),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('armsphere_qr_retry_camera_btn'),
+                    onPressed: _requestPermissionAgain,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: AppTheme.goldActionFill,
+                      foregroundColor: AppTheme.textPure,
+                      side: const BorderSide(
+                        color: AppTheme.goldPrimary,
+                        width: 1.2,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 11,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      size: 17,
+                      color: AppTheme.goldPrimary,
+                    ),
+                    label: const Text(
+                      'Grant Camera Permission',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const ValueKey('armsphere_qr_open_settings_btn'),
+                    onPressed: () => openAppSettings(),
+                    icon: const Icon(
+                      Icons.settings_rounded,
+                      size: 16,
+                      color: AppTheme.textSecondary,
+                    ),
+                    label: const Text(
+                      'Open App Settings',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
         ),

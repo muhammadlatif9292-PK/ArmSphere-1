@@ -369,18 +369,27 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
     final normalizedMime = mimeType.trim().toLowerCase();
     if (normalizedMime != 'image/jpeg' &&
         normalizedMime != 'image/jpg' &&
-        normalizedMime != 'image/png') {
+        normalizedMime != 'image/png' &&
+        normalizedMime != 'image/webp') {
       return const AvatarUploadResult(
         success: false,
-        message: 'Please choose a JPEG or PNG photo.',
+        message: 'Please choose a JPEG, PNG, or WebP photo.',
       );
     }
+
+    final canonicalMime =
+        normalizedMime == 'image/jpg' ? 'image/jpeg' : normalizedMime;
+    final defaultExt = canonicalMime == 'image/png'
+        ? 'png'
+        : (canonicalMime == 'image/webp' ? 'webp' : 'jpg');
 
     try {
       final repo = ref.read(athleteRepositoryProvider);
       final uploaded = await repo.uploadAvatarDirect(
-        fileName: fileName.trim().isEmpty ? 'avatar.jpg' : fileName.trim(),
-        mimeType: normalizedMime == 'image/jpg' ? 'image/jpeg' : normalizedMime,
+        fileName: fileName.trim().isEmpty
+            ? 'avatar.$defaultExt'
+            : fileName.trim(),
+        mimeType: canonicalMime,
         base64Data: base64Encode(bytes),
       );
       final fileKey = uploaded['fileKey']?.toString().trim() ?? '';

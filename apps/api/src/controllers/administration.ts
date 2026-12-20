@@ -378,7 +378,12 @@ export class AdministrationController {
   static async getRoleApplications(req: any, res: any, next: NextFunction) {
     try {
       const roleFilter = req.query.role as string | undefined;
-      const applications = await UserRoleService.getPendingApplications(roleFilter);
+      const statusFilter = req.query.status as string | undefined;
+      const issuerTypeFilter = req.query.issuerType as string | undefined;
+      const applications = await UserRoleService.getPendingApplications(roleFilter, {
+        status: statusFilter,
+        issuerType: issuerTypeFilter,
+      });
       res.status(200).json({ success: true, data: applications });
     } catch (err) {
       next(err);
@@ -393,6 +398,98 @@ export class AdministrationController {
         req.user.id,
         req.user.role,
         validated.decision,
+        validated.notes
+      );
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async overrideRoleApplication(req: any, res: any, next: NextFunction) {
+    try {
+      const schema = z.object({
+        decision: z.enum(["APPROVED", "REJECTED"]),
+        reason: z.string().trim().min(5, "A concise override reason (at least 5 characters) is required.").max(1000),
+        certificationLevel: z.string().trim().min(2).max(100).optional(),
+      });
+      const validated = schema.parse(req.body);
+      const result = await UserRoleService.adminOverrideApplication(
+        req.params.id,
+        req.user.id,
+        req.user.role,
+        validated.decision,
+        validated.reason,
+        validated.certificationLevel
+      );
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async adminGrantCertification(req: any, res: any, next: NextFunction) {
+    try {
+      const schema = z.object({
+        userId: uuidString("Invalid user ID"),
+        issuerType: z.enum(["ARMSPHERE", "ORGANIZATION", "TEAM"]).default("ARMSPHERE"),
+        issuingOrganizationId: uuidString().optional(),
+        issuingTeamId: uuidString().optional(),
+        certificationLevel: z.string().trim().min(2).max(100).default("Official Referee"),
+        reason: z.string().trim().min(3).max(1000).optional(),
+      });
+      const validated = schema.parse(req.body);
+      const { RefereeCertificationService } = await import("../services/refereeCertification.js");
+      const cert = await RefereeCertificationService.issueCertification(
+        req.user.role,
+        validated.userId,
+        {
+          certificationLevel: validated.certificationLevel,
+          issuedAt: new Date().toISOString(),
+          issuingBody: validated.issuerType === "ARMSPHERE" ? "ArmSphere" : validated.issuerType,
+          issuerType: validated.issuerType,
+          issuingOrganizationId: validated.issuingOrganizationId,
+          issuingTeamId: validated.issuingTeamId,
+          notes: validated.reason,
+          overrideNote: validated.reason,
+          actorUserId: req.user.id,
+        }
+      );
+      await UserRoleService.grantRole(validated.userId, UserRole.REFEREE, req.user.id, {
+        issuerType: validated.issuerType,
+        certificationId: cert.id,
+        adminDirectGrant: true,
+      });
+      res.status(201).json({ success: true, data: cert });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async adminOverrideCertification(req: any, res: any, next: NextFunction) {
+    try {
+      const schema = z.object({
+        status: z.enum(["ACTIVE", "REVOKED", "SUSPENDED"]),
+        reason: z.string().trim().min(5, "A concise reason (at least 5 characters) is required.").max(1000),
+      });
+      const validated = schema.parse(req.body);
+      const { RefereeCertificationService } = await import("../services/refereeCertification.js");
+      if (validated.status === "REVOKED" || validated.status === "SUSPENDED") {
+        const updated = await RefereeCertificationService.revokeCertification(
+          req.user.role,
+          req.params.id,
+          validated.reason,
+          req.user.id
+        );
+        res.status(200).json({ success: true, data: updated });
+        return;
+      }
+      const result = await AdministrationService.updateRefereeLicense(
+        req.body.refereeId || req.params.id,
+        req.body.certificationLevel || "Official Referee",
+        validated.status,
+        req.user.id,
+        validated.reason
       );
       res.status(200).json({ success: true, data: result });
     } catch (err) {

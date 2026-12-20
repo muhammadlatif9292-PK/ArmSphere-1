@@ -15,6 +15,15 @@ describe("Multi-Role Account Architecture & Authoritative Authorization", () => 
     testDbStore.roleApplications = [];
     testDbStore.userSessions = [];
     testDbStore.auditLogs = [];
+    testDbStore.athleteVerifications = [
+      {
+        id: "ver-multi-role-athlete-1",
+        athleteId: "user-athlete-uuid-1",
+        status: "VERIFIED",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ];
   });
 
   const athleteUser = {
@@ -24,6 +33,7 @@ describe("Multi-Role Account Architecture & Authoritative Authorization", () => 
     fullName: "Athlete Champ",
     role: UserRole.ATHLETE,
     isActive: true,
+    phoneVerificationStatus: "VERIFIED",
     createdAt: new Date(),
     updatedAt: new Date(),
   };

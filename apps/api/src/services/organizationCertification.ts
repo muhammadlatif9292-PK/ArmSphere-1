@@ -5,6 +5,7 @@ import {
   refereeCertifications,
   roleApplications,
   athleteProfiles,
+  athleteVerifications,
   users,
   auditLogs,
 } from "@armsphere/db-schema";
@@ -17,6 +18,9 @@ import {
 } from "@armsphere/core";
 import { UserRole } from "@armsphere/types";
 import { UserRoleService } from "./userRole.js";
+import { auditLedgerService } from "./auditLedger.js";
+import { IdentityVerificationService } from "./identityVerification.js";
+import { formatIssuerBadgeLabel } from "./certificationHelpers.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -221,6 +225,17 @@ export class OrganizationCertificationService {
     const nextStatus = isApprove ? "APPROVED" : "REJECTED";
     const reviewNotes = (input.reviewNotes || input.notes || "").trim() || null;
 
+    if (!isApprove && (!reviewNotes || reviewNotes.length < 3)) {
+      throw new BadRequestError("A concise reason is required when declining a referee certification request.");
+    }
+
+    if (isApprove) {
+      await IdentityVerificationService.assertRefereeCertificationEligibility({
+        athleteUserId: request.userId,
+        contextLabel: "organization referee certification",
+      });
+    }
+
     const [updatedRequest] = await db
       .update(roleApplications)
       .set({
@@ -228,6 +243,7 @@ export class OrganizationCertificationService {
         reviewerId: issuedByUserId,
         reviewedAt: now,
         reviewNotes,
+        decidedByLabel: org.abbreviation ? `${org.abbreviation} (${org.name})` : org.name,
         updatedAt: now,
       })
       .where(eq(roleApplications.id, requestId))
@@ -237,7 +253,7 @@ export class OrganizationCertificationService {
     let roleGrant: any = null;
 
     if (isApprove) {
-      const level = (input.certificationLevel || "Regional Official").trim();
+      const level = (input.certificationLevel || "Official Referee").trim();
       let expiresDate: Date | null = null;
       if (input.expiresAt) {
         expiresDate = new Date(input.expiresAt);
@@ -274,6 +290,7 @@ export class OrganizationCertificationService {
         const [updatedCert] = await db
           .update(refereeCertifications)
           .set({
+            issuerType: "ORGANIZATION",
             certificationLevel: level,
             issuingBody: org.name,
             issuedByUserId,
@@ -291,9 +308,12 @@ export class OrganizationCertificationService {
           .values({
             userId: request.userId,
             athleteId,
+            issuerType: "ORGANIZATION",
             issuingOrganizationId: org.id,
+            issuingTeamId: null,
             issuedByUserId,
             certificationLevel: level,
+            legacyTierLabel: level,
             issuedAt: now,
             expiresAt: expiresDate,
             issuingBody: org.name,
@@ -309,6 +329,7 @@ export class OrganizationCertificationService {
         UserRole.REFEREE,
         issuedByUserId || undefined,
         {
+          issuerType: "ORGANIZATION",
           issuingOrganizationId: org.id,
           issuingOrganizationName: org.name,
           certificationId: certification.id,
@@ -333,6 +354,20 @@ export class OrganizationCertificationService {
         }).catch(() => {});
       }
 
+      await auditLedgerService.logEvent({
+        actorId: issuedByUserId || org.id,
+        entityType: "ROLE_APPLICATION",
+        entityId: request.id,
+        action: "ORG_REFEREE_CERT_APPROVED",
+        payload: {
+          orgId: org.id,
+          orgName: org.name,
+          targetUserId: request.userId,
+          certificationId: certification.id,
+          certificationLevel: level,
+        },
+      }).catch((err) => logger.warn({ err }, "Failed to log org approval to audit ledger"));
+
       try {
         const { NotificationService } = await import("./notification.js");
         await NotificationService.createNotification({
@@ -352,6 +387,19 @@ export class OrganizationCertificationService {
         logger.warn({ err, requestId }, "Failed to send approval notification");
       }
     } else {
+      await auditLedgerService.logEvent({
+        actorId: issuedByUserId || org.id,
+        entityType: "ROLE_APPLICATION",
+        entityId: request.id,
+        action: "ORG_REFEREE_CERT_DECLINED",
+        payload: {
+          orgId: org.id,
+          orgName: org.name,
+          targetUserId: request.userId,
+          reason: reviewNotes,
+        },
+      }).catch((err) => logger.warn({ err }, "Failed to log org decline to audit ledger"));
+
       try {
         const { NotificationService } = await import("./notification.js");
         await NotificationService.createNotification({
@@ -425,6 +473,7 @@ export class OrganizationCertificationService {
         rightArmElo: athleteProfiles.rightArmElo,
         leftArmElo: athleteProfiles.leftArmElo,
         profilePhoto: athleteProfiles.profilePhoto,
+        phoneVerificationStatus: users.phoneVerificationStatus,
       })
       .from(athleteProfiles)
       .innerJoin(users, eq(athleteProfiles.userId, users.id))
@@ -453,10 +502,27 @@ export class OrganizationCertificationService {
         )
       );
 
+    const verRows = await db
+      .select({
+        athleteId: athleteVerifications.athleteId,
+        status: athleteVerifications.status,
+      })
+      .from(athleteVerifications)
+      .where(inArray(athleteVerifications.athleteId, userIds));
+
     const certByUser = new Map(existingOrgCerts.map((c) => [c.userId, c]));
+    const verByUser = new Map(verRows.map((v) => [v.athleteId, String(v.status || "UNVERIFIED").toUpperCase()]));
 
     return rows.map((r) => {
       const activeCert = certByUser.get(r.userId) || null;
+      const phoneVerified = String(r.phoneVerificationStatus || "").toUpperCase() === "VERIFIED";
+      const identityStatus = verByUser.get(r.userId) || "UNVERIFIED";
+      const isVerified = phoneVerified && identityStatus === "VERIFIED";
+      const eligibilityReason = !phoneVerified
+        ? "Tier 1 phone verification required"
+        : identityStatus !== "VERIFIED"
+        ? `Tier 2 identity verification required (${identityStatus})`
+        : null;
       return {
         athleteId: r.athleteId,
         userId: r.userId,
@@ -468,6 +534,10 @@ export class OrganizationCertificationService {
         rightArmElo: r.rightArmElo ?? 1200,
         leftArmElo: r.leftArmElo ?? 1200,
         profilePhoto: r.profilePhoto || null,
+        isVerified,
+        phoneVerified,
+        identityVerificationStatus: identityStatus,
+        eligibilityReason,
         alreadyCertifiedByOrg: !!activeCert,
         activeCertificationId: activeCert?.id ?? null,
         activeCertificationLevel: activeCert?.certificationLevel ?? null,
@@ -539,6 +609,11 @@ export class OrganizationCertificationService {
       throw new NotFoundError("Target user not found.");
     }
 
+    await IdentityVerificationService.assertRefereeCertificationEligibility({
+      athleteUserId: targetUserId,
+      contextLabel: "direct organization referee certification grant",
+    });
+
     if (!targetAthleteId) {
       const [profile] = await db
         .select({ id: athleteProfiles.id })
@@ -582,9 +657,12 @@ export class OrganizationCertificationService {
       .values({
         userId: targetUserId,
         athleteId: targetAthleteId,
+        issuerType: "ORGANIZATION",
         issuingOrganizationId: org.id,
+        issuingTeamId: null,
         issuedByUserId,
         certificationLevel: level,
+        legacyTierLabel: level,
         issuedAt: now,
         expiresAt: expiresDate,
         issuingBody: org.name,
@@ -601,6 +679,7 @@ export class OrganizationCertificationService {
         reviewerId: issuedByUserId,
         reviewedAt: now,
         reviewNotes: notes || `Directly certified as ${level} by ${org.name}`,
+        decidedByLabel: org.abbreviation ? `${org.abbreviation} (${org.name})` : org.name,
         updatedAt: now,
       })
       .where(
@@ -617,6 +696,7 @@ export class OrganizationCertificationService {
       UserRole.REFEREE,
       issuedByUserId || undefined,
       {
+        issuerType: "ORGANIZATION",
         issuingOrganizationId: org.id,
         issuingOrganizationName: org.name,
         certificationId: certification.id,
@@ -640,6 +720,20 @@ export class OrganizationCertificationService {
         },
       }).catch(() => {});
     }
+
+    await auditLedgerService.logEvent({
+      actorId: issuedByUserId || org.id,
+      entityType: "REFEREE_CERTIFICATION",
+      entityId: certification.id,
+      action: "ORG_REFEREE_CERT_GRANTED",
+      payload: {
+        orgId: org.id,
+        orgName: org.name,
+        targetUserId,
+        targetAthleteId,
+        certificationLevel: level,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log direct org cert grant to audit ledger"));
 
     try {
       const { NotificationService } = await import("./notification.js");
@@ -714,8 +808,16 @@ export class OrganizationCertificationService {
       id: r.id,
       userId: r.userId,
       athleteId: r.athleteId || r.profileId || null,
-      issuingOrganizationId: r.issuingOrganizationId,
+      issuerType: "ORGANIZATION",
+      issuerOrganizationId: r.issuingOrganizationId,
       issuingOrganizationName: org.name,
+      issuerDisplayName: org.name,
+      issuerAbbreviation: org.abbreviation || null,
+      badgeLabel: formatIssuerBadgeLabel({
+        issuerType: "ORGANIZATION",
+        issuerDisplayName: org.name,
+        issuerAbbreviation: org.abbreviation || null,
+      }),
       issuingBody: org.name,
       certificationLevel: r.certificationLevel,
       issuedAt: r.issuedAt,
@@ -775,17 +877,20 @@ export class OrganizationCertificationService {
 
     const now = new Date();
     const cleanedReason = reason?.trim() || null;
-    const updatedNotes = cleanedReason
-      ? existing.notes
-        ? `${existing.notes}\nRevoked: ${cleanedReason}`
-        : `Revoked: ${cleanedReason}`
-      : existing.notes;
+    if (!cleanedReason || cleanedReason.length < 3) {
+      throw new BadRequestError("A concise reason is required to revoke a certification.");
+    }
+    const updatedNotes = existing.notes
+      ? `${existing.notes}\nRevoked: ${cleanedReason}`
+      : `Revoked: ${cleanedReason}`;
 
     const [updated] = await db
       .update(refereeCertifications)
       .set({
         status: "REVOKED",
         notes: updatedNotes,
+        revokedReason: cleanedReason,
+        revokedAt: now,
         updatedAt: now,
       })
       .where(
@@ -809,6 +914,19 @@ export class OrganizationCertificationService {
         },
       }).catch(() => {});
     }
+
+    await auditLedgerService.logEvent({
+      actorId: issuedByUserId || org.id,
+      entityType: "REFEREE_CERTIFICATION",
+      entityId: certId,
+      action: "ORG_REFEREE_CERT_REVOKED",
+      payload: {
+        orgId: org.id,
+        orgName: org.name,
+        targetUserId: existing.userId,
+        reason: cleanedReason,
+      },
+    }).catch((err) => logger.warn({ err }, "Failed to log org cert revocation to audit ledger"));
 
     try {
       const { NotificationService } = await import("./notification.js");
@@ -891,8 +1009,16 @@ export class OrganizationCertificationService {
       id: r.id,
       userId: r.userId,
       athleteId: r.athleteId || r.profileId || null,
-      issuingOrganizationId: r.issuingOrganizationId,
+      issuerType: "ORGANIZATION",
+      issuerOrganizationId: r.issuingOrganizationId,
       issuingOrganizationName: org.name,
+      issuerDisplayName: org.name,
+      issuerAbbreviation: org.abbreviation || null,
+      badgeLabel: formatIssuerBadgeLabel({
+        issuerType: "ORGANIZATION",
+        issuerDisplayName: org.name,
+        issuerAbbreviation: org.abbreviation || null,
+      }),
       certificationLevel: r.certificationLevel,
       issuedAt: r.issuedAt,
       status: r.status,

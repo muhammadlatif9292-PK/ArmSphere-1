@@ -278,6 +278,36 @@ adminRouter.post(
 );
 
 adminRouter.post(
+  "/roles/applications/:id/override",
+  authenticate,
+  requireRole(
+    UserRole.SYSTEM_ADMIN,
+    UserRole.NATIONAL_DIRECTOR
+  ),
+  AdministrationController.overrideRoleApplication
+);
+
+adminRouter.post(
+  "/certifications/grant",
+  authenticate,
+  requireRole(
+    UserRole.SYSTEM_ADMIN,
+    UserRole.NATIONAL_DIRECTOR
+  ),
+  AdministrationController.adminGrantCertification
+);
+
+adminRouter.post(
+  "/certifications/:id/override",
+  authenticate,
+  requireRole(
+    UserRole.SYSTEM_ADMIN,
+    UserRole.NATIONAL_DIRECTOR
+  ),
+  AdministrationController.adminOverrideCertification
+);
+
+adminRouter.post(
   "/roles/grant",
   authenticate,
   requireRole(

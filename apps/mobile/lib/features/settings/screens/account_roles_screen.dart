@@ -135,14 +135,6 @@ class _AccountRolesScreenState extends ConsumerState<AccountRolesScreen> {
       await ref.read(authProvider.notifier).switchActiveRole(targetRole);
       if (mounted || router != null) {
         if (router != null) {
-          int safety = 0;
-          try {
-            while (router.canPop() && safety < 24) {
-              router.pop();
-              safety++;
-            }
-          } catch (_) {}
-          resetAllShellBranchStacks();
           router.go(isTargetReferee ? '/referee/dashboard' : '/home');
         }
         // No success toast here: the route change itself is the confirmation,

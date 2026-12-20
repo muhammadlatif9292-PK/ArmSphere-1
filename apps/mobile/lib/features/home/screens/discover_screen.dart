@@ -25,6 +25,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
+import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -1508,23 +1509,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: tokens.canvas,
-                            border: Border.all(
-                              color:
-                                  tokens.primaryAccent.withValues(alpha: 0.65),
-                            ),
-                          ),
-                          child: const ArmSphereImage(
-                            assetPath: ArmSphereAssets.sealFed,
-                            fit: BoxFit.contain,
-                            semanticLabel: 'Organization Crest',
-                          ),
+                        OrganizationCrestAvatar(
+                          logoUrl: org['logoUrl']?.toString(),
+                          organizationName: name,
+                          abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
+                          size: 36,
+                          borderColor: tokens.primaryAccent.withValues(alpha: 0.65),
+                          borderWidth: 1.25,
                         ),
                         const SizedBox(width: 10),
                         Expanded(

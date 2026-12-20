@@ -310,15 +310,30 @@ export class AthleteController {
   static async directUpload(req: Request, res: Response, next: NextFunction) {
     try {
       const validated = directUploadSchema.parse(req.body);
-      
+
+      const rawBase64 = validated.base64Data
+        .replace(/^data:[^;]+;base64,/i, "")
+        .replace(/\s+/g, "");
+      if (!rawBase64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(rawBase64)) {
+        throw new BadRequestError("Invalid base64 image payload.", {
+          code: "INVALID_BASE64_PAYLOAD",
+        });
+      }
+
       // Convert base64 back to raw buffer
-      const buffer = Buffer.from(validated.base64Data, "base64");
+      const buffer = Buffer.from(rawBase64, "base64");
+      if (buffer.length === 0) {
+        throw new BadRequestError("Uploaded image payload is empty.", {
+          code: "EMPTY_UPLOAD_PAYLOAD",
+        });
+      }
 
       const result = await StorageService.processAndUploadDirect(
         validated.fileType,
         validated.fileName,
         validated.mimeType,
-        buffer
+        buffer,
+        { validateMagicBytes: validated.fileType === "AVATAR" }
       );
 
       res.status(200).json({

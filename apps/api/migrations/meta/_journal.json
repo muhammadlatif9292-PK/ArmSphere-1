@@ -274,6 +274,20 @@
       "when": 1787432519287,
       "tag": "0038_launch_hub_waitlist_and_entitlements",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1787432519288,
+      "tag": "0039_organization_profile_and_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1787432519289,
+      "tag": "0040_issuer_based_certifications",
+      "breakpoints": true
     }
   ]
 }

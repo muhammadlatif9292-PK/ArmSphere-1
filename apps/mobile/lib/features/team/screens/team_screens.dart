@@ -1277,6 +1277,18 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
     );
   }
 
+  void _openRefereeRequestsSheet(Map<String, dynamic> team) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: AppTheme.overlayG6Barrier,
+      builder: (_) => _TeamRefereeRequestsSheet(team: team),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final teamAsync = ref.watch(teamProvider(widget.teamId));
@@ -1311,12 +1323,13 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!mounted) return;
                     if (val == 'edit') _openEditTeamSheet(team);
+                    if (val == 'referee_requests') _openRefereeRequestsSheet(team);
                     if (val == 'leave') _confirmLeaveTeam(team);
                     if (val == 'delete') _confirmDeleteTeam(team);
                   });
                 },
                 itemBuilder: (context) => [
-                  if (canManage)
+                  if (canManage) ...[
                     const PopupMenuItem<String>(
                       value: 'edit',
                       child: Row(
@@ -1335,6 +1348,26 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                         ],
                       ),
                     ),
+                    const PopupMenuDivider(height: 1),
+                    const PopupMenuItem<String>(
+                      value: 'referee_requests',
+                      child: Row(
+                        children: [
+                          Icon(Icons.verified_user_outlined, size: 18, color: AppTheme.goldPrimary),
+                          SizedBox(width: 10),
+                          Text(
+                            'Referee Requests',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (canManage && isMember)
                     const PopupMenuDivider(height: 1),
                   if (isMember)
@@ -3761,6 +3794,432 @@ class _CreateTeamScreenState extends ConsumerState<CreateTeamScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TeamRefereeRequestsSheet extends ConsumerStatefulWidget {
+  final Map<String, dynamic> team;
+  const _TeamRefereeRequestsSheet({required this.team});
+
+  @override
+  ConsumerState<_TeamRefereeRequestsSheet> createState() =>
+      _TeamRefereeRequestsSheetState();
+}
+
+class _TeamRefereeRequestsSheetState
+    extends ConsumerState<_TeamRefereeRequestsSheet> {
+  bool _loading = true;
+  String? _error;
+  Map<String, dynamic>? _eligibility;
+  List<Map<String, dynamic>> _requests = const [];
+  List<Map<String, dynamic>> _certifications = const [];
+  String? _busyId;
+
+  String get _teamId => (widget.team['id'] ?? '').toString();
+  String get _teamName => (widget.team['name'] ?? 'Team').toString();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final repo = ref.read(socialRepositoryProvider);
+      final eligibility = await repo.getTeamCertificationEligibility(_teamId);
+      final results = await Future.wait([
+        repo.getTeamCertificationRequests(_teamId),
+        repo.getTeamCertifications(_teamId),
+      ]);
+      if (mounted) {
+        setState(() {
+          _eligibility = eligibility;
+          _requests = results[0];
+          _certifications = results[1];
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = AppErrorFormatter.format(e);
+        });
+      }
+    }
+  }
+
+  Future<String?> _promptReason({
+    required String title,
+    required String hint,
+  }) async {
+    final ctrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: AppTheme.overlayG6Surface,
+        title: Text(title, style: const TextStyle(color: AppTheme.textPrimary)),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 3,
+          style: const TextStyle(color: AppTheme.textPrimary),
+          decoration: InputDecoration(hintText: hint),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.crimson),
+            onPressed: () {
+              final text = ctrl.text.trim();
+              if (text.length < 3) {
+                CrystalToast.error(
+                  context,
+                  'Please provide a concise reason (at least 3 characters).',
+                );
+                return;
+              }
+              Navigator.of(dialogCtx).pop(text);
+            },
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    return result;
+  }
+
+  Future<void> _reviewRequest(Map<String, dynamic> req, String decision) async {
+    final reqId = (req['id'] ?? '').toString();
+    String? notes;
+    if (decision == 'REJECT') {
+      notes = await _promptReason(
+        title: 'Decline Referee Request',
+        hint: 'Provide a concise reason (min 3 characters)...',
+      );
+      if (notes == null) return;
+    }
+
+    setState(() => _busyId = reqId);
+    try {
+      await ref.read(socialRepositoryProvider).reviewTeamCertificationRequest(
+            _teamId,
+            reqId,
+            decision: decision,
+            reviewNotes: notes,
+          );
+      if (mounted) {
+        CrystalToast.success(
+          context,
+          decision == 'APPROVE'
+              ? 'Referee certification approved under $_teamName.'
+              : 'Request declined.',
+        );
+      }
+      await _loadData();
+    } catch (e) {
+      if (mounted) {
+        CrystalToast.error(context, AppErrorFormatter.format(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _revokeCert(Map<String, dynamic> cert) async {
+    final certId = (cert['id'] ?? '').toString();
+    final reason = await _promptReason(
+      title: 'Revoke Certification',
+      hint: 'State concise reason for revoking (min 3 characters)...',
+    );
+    if (reason == null) return;
+
+    setState(() => _busyId = certId);
+    try {
+      await ref.read(socialRepositoryProvider).revokeTeamCertification(
+            _teamId,
+            certId,
+            reason: reason,
+          );
+      if (mounted) {
+        CrystalToast.info(context, 'Team certification revoked.');
+      }
+      await _loadData();
+    } catch (e) {
+      if (mounted) {
+        CrystalToast.error(context, AppErrorFormatter.format(e));
+      }
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final eligible = _eligibility?['eligible'] == true;
+    final reasons = (_eligibility?['reasons'] as List?)
+            ?.map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
+            .toList() ??
+        const <String>[];
+
+    return CrystalModalSheet(
+      title: 'REFEREE CERTIFICATION',
+      subtitle: '$_teamName • Team-Issued Credentials',
+      headerIcon: Icons.verified_user_outlined,
+      secondaryActionLabel: 'Close',
+      child: _loading
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: CircularProgressIndicator(color: AppTheme.goldPrimary),
+              ),
+            )
+          : _error != null
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppTheme.crimson, fontSize: 13),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: _loadData,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: eligible
+                            ? AppTheme.success.withValues(alpha: 0.12)
+                            : AppTheme.crimson.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: eligible
+                              ? AppTheme.success.withValues(alpha: 0.45)
+                              : AppTheme.crimson.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            eligible
+                                ? 'Eligible to Certify Referees'
+                                : 'Not Yet Eligible to Certify Referees',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              color: eligible ? AppTheme.success : AppTheme.crimson,
+                            ),
+                          ),
+                          if (!eligible && reasons.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            ...reasons.map(
+                              (r) => Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  '• $r',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'INCOMING REQUESTS',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_requests.isEmpty)
+                      const Text(
+                        'No referee requests for this team yet.',
+                        style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                      )
+                    else
+                      ..._requests.map((req) {
+                        final reqId = (req['id'] ?? '').toString();
+                        final name = (req['applicantName'] ??
+                                req['fullName'] ??
+                                req['displayName'] ??
+                                'Athlete')
+                            .toString();
+                        final status = (req['status'] ?? 'PENDING').toString().toUpperCase();
+                        final isBusy = _busyId == reqId;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _kTeamCardObsidianScrim,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: _kTeamSubtleBorder),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    status,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.goldPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (status == 'PENDING') ...[
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: isBusy
+                                            ? null
+                                            : () => _reviewRequest(req, 'REJECT'),
+                                        child: const Text('Decline'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed: (isBusy || !eligible)
+                                            ? null
+                                            : () => _reviewRequest(req, 'APPROVE'),
+                                        child: const Text('Approve'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      }),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'TEAM-CERTIFIED REFEREES',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.9,
+                        color: AppTheme.goldPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_certifications.isEmpty)
+                      const Text(
+                        'No active team-issued referee certifications yet.',
+                        style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                      )
+                    else
+                      ..._certifications.map((cert) {
+                        final certId = (cert['id'] ?? '').toString();
+                        final name = (cert['fullName'] ??
+                                cert['displayName'] ??
+                                'Referee')
+                            .toString();
+                        final status = (cert['status'] ?? 'ACTIVE').toString().toUpperCase();
+                        final isActive = status == 'ACTIVE';
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _kTeamCardObsidianScrim,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: _kTeamSubtleBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      (cert['badgeLabel'] ?? 'Certified by $_teamName').toString(),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppTheme.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isActive)
+                                TextButton(
+                                  onPressed: _busyId == certId
+                                      ? null
+                                      : () => _revokeCert(cert),
+                                  child: const Text(
+                                    'Revoke',
+                                    style: TextStyle(color: AppTheme.crimson),
+                                  ),
+                                )
+                              else
+                                Text(
+                                  status,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppTheme.crimson,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
     );
   }
 }
