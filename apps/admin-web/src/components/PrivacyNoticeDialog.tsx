@@ -12,6 +12,7 @@ interface PrivacyNoticeDialogProps {
  */
 export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -22,6 +23,27 @@ export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps)
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (active === first || !dialogRef.current.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !dialogRef.current.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -35,7 +57,7 @@ export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#070504]/85 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#070504]/85 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="privacy-dialog-title"
@@ -43,7 +65,10 @@ export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps)
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg rounded-2xl border border-[#D4AF5A]/30 bg-[#140E0A] p-6 text-left shadow-2xl sm:p-8">
+      <div
+        ref={dialogRef}
+        className="relative my-auto max-h-[calc(100svh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#D4AF5A]/30 bg-[#140E0A] p-6 text-left shadow-2xl sm:p-8"
+      >
         <button
           ref={closeRef}
           type="button"

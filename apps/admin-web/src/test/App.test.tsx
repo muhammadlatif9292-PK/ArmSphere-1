@@ -82,7 +82,12 @@ describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
     expect(screen.getByTestId('chapter-reveal')).toBeTruthy();
   });
 
-  it('opens and closes the accessible Privacy Notice dialog and supports direct /privacy entry', () => {
+  it('opens and closes the accessible Privacy Notice dialog, traps focus, and supports direct /privacy entry', () => {
+    const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.history.replaceState({}, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /^privacy$/i }));
@@ -91,16 +96,42 @@ describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
     ).toBeTruthy();
     expect(window.location.pathname).toBe('/privacy');
 
+    // Shift+Tab from first close button wraps to the bottom Close button
+    const topClose = screen.getByRole('button', { name: /close privacy notice/i });
+    const bottomClose = screen.getByRole('button', { name: /^close$/i });
+    expect(document.activeElement).toBe(topClose);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(bottomClose);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(topClose);
+
+    // Escape closes in-page open via history.back() (no extra history entry)
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(backSpy).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/');
+    backSpy.mockRestore();
 
-    // Direct /privacy load
+    // Direct /privacy load replaces entry with /
     cleanup();
     window.history.replaceState({}, '', '/privacy');
     render(<App />);
     expect(
       screen.getByRole('dialog', { name: /founding list privacy notice/i })
     ).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('respects reduced motion and moves focus when jumping to Founding List', () => {
+    mockReducedMotion(true);
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    render(<App />);
+
+    const headerButtons = screen.getAllByRole('button', { name: /founding list/i });
+    fireEvent.click(headerButtons[0]);
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
+    expect(document.activeElement?.id).toBe('invitation-heading');
+    scrollSpy.mockRestore();
   });
 });

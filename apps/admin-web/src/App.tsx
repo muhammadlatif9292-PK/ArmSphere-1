@@ -35,15 +35,27 @@ export default function App() {
   const handleClosePrivacy = useCallback(() => {
     setPrivacyOpen(false);
     if (window.location.pathname.replace(/\/+$/, '') === '/privacy') {
-      window.history.pushState({}, '', '/');
+      if (window.history.state?.privacy === true) {
+        window.history.back();
+      } else {
+        window.history.replaceState({}, '', '/');
+      }
     }
   }, []);
 
   const handleJumpToJoin = useCallback(() => {
     const target = document.getElementById('join');
+    const heading = document.getElementById('invitation-heading');
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
     }
+    heading?.focus({ preventScroll: true });
   }, []);
 
   return (

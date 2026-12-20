@@ -69,7 +69,8 @@ export function InvitationPanel({ mode, onOpenPrivacy }: InvitationPanelProps) {
 
         <h2
           id="invitation-heading"
-          className="text-forged-gold font-display text-4xl font-bold uppercase tracking-[0.06em] sm:text-6xl"
+          tabIndex={-1}
+          className="text-forged-gold font-display text-4xl font-bold uppercase tracking-[0.06em] outline-none sm:text-6xl"
         >
           The First 50.
         </h2>
