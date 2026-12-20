@@ -65,7 +65,7 @@ Future<GoRouter> _pumpShell(
     ProviderScope(
       overrides: [
         // These tests cover the dock, not the Reels-default community view.
-        communityReelsModeProvider.overrideWithValue(false),
+        communityReelsModeProvider.overrideWith((ref) => false),
       ],
       child: MaterialApp.router(
         routerConfig: router,

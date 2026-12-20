@@ -248,7 +248,7 @@ class MainShellScope extends InheritedWidget {
 /// - Auto-highlights the corresponding tab whenever any main screen is opened from anywhere.
 /// - Tracks chronological tab visit history so pressing Back steps backward one screen at a time.
 /// - Resets scroll position to the top (`0.0`) whenever shifting tabs or opening a screen.
-class MainShellScreen extends StatefulWidget {
+class MainShellScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   final bool? isAdminModeOverride;
   final String? activeRole;
@@ -331,7 +331,7 @@ class MainShellScreen extends StatefulWidget {
   });
 
   @override
-  State<MainShellScreen> createState() => _MainShellScreenState();
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
 class _MainShellScreenState extends ConsumerState<MainShellScreen> {
