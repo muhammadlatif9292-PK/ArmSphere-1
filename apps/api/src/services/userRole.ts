@@ -1,4 +1,4 @@
-import { eq, and, desc, isNull } from "drizzle-orm";
+import { eq, and, desc, isNull, inArray } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import { db } from "../config/db.js";
 import {
@@ -167,10 +167,81 @@ export class UserRoleService {
       .where(and(eq(roleApplications.userId, userId), eq(roleApplications.status, "PENDING")))
       .orderBy(desc(roleApplications.createdAt));
 
+    const orgIds = Array.from(
+      new Set(pending.map((p: any) => p.targetOrganizationId).filter(Boolean))
+    ) as string[];
+    const teamIds = Array.from(
+      new Set(pending.map((p: any) => p.targetTeamId).filter(Boolean))
+    ) as string[];
+
+    const orgMap = new Map<string, { name: string; abbreviation?: string | null }>();
+    const teamMap = new Map<string, { name: string }>();
+
+    if (orgIds.length > 0 || teamIds.length > 0) {
+      const [orgRows, teamRows] = await Promise.all([
+        orgIds.length > 0
+          ? Promise.resolve(
+              db
+                .select({
+                  id: organizations.id,
+                  name: organizations.name,
+                  abbreviation: organizations.abbreviation,
+                })
+                .from(organizations)
+                .where(inArray(organizations.id, orgIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+        teamIds.length > 0
+          ? Promise.resolve(
+              db
+                .select({
+                  id: teams.id,
+                  name: teams.name,
+                })
+                .from(teams)
+                .where(inArray(teams.id, teamIds))
+            ).catch(() => [] as any[])
+          : Promise.resolve([] as any[]),
+      ]);
+      for (const o of orgRows as any[]) {
+        if (o?.id) orgMap.set(o.id, { name: o.name, abbreviation: o.abbreviation });
+      }
+      for (const t of teamRows as any[]) {
+        if (t?.id) teamMap.set(t.id, { name: t.name });
+      }
+    }
+
+    const enrichedPending = pending.map((p: any) => {
+      const issuerType = normalizeIssuerType(
+        p.targetIssuerType ||
+          (p.targetOrganizationId ? "ORGANIZATION" : p.targetTeamId ? "TEAM" : "ARMSPHERE")
+      );
+      const org = p.targetOrganizationId ? orgMap.get(p.targetOrganizationId) : undefined;
+      const team = p.targetTeamId ? teamMap.get(p.targetTeamId) : undefined;
+      const targetIssuerDisplayName =
+        issuerType === "ORGANIZATION"
+          ? org?.name || "Organization"
+          : issuerType === "TEAM"
+          ? team?.name || "Eligible Team"
+          : "ArmSphere";
+      const targetIssuerShortLabel =
+        issuerType === "ORGANIZATION"
+          ? org?.abbreviation?.trim() || org?.name || "Organization"
+          : issuerType === "TEAM"
+          ? team?.name || "Team"
+          : "ArmSphere";
+      return {
+        ...p,
+        targetIssuerType: issuerType,
+        targetIssuerDisplayName,
+        targetIssuerShortLabel,
+      };
+    });
+
     return {
       verifiedRoles,
       roleGrants: grants,
-      pendingApplications: pending,
+      pendingApplications: enrichedPending,
     };
   }
 

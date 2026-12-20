@@ -254,6 +254,7 @@ export class RefereeCertificationService {
         updatedAt: refereeCertifications.updatedAt,
         organizationName: organizations.name,
         organizationAbbreviation: organizations.abbreviation,
+        organizationLogoUrl: organizations.logoUrl,
         teamName: teams.name,
       })
       .from(refereeCertifications)
@@ -262,30 +263,48 @@ export class RefereeCertificationService {
       .where(eq(refereeCertifications.userId, targetUserId))
       .orderBy(desc(refereeCertifications.issuedAt));
 
-    return rows.map((r) => {
-      const issuerMeta = resolveCertIssuerMeta(r);
-      return {
-        id: r.id,
-        userId: r.userId,
-        athleteId: r.athleteId,
-        ...issuerMeta,
-        issuingOrganizationId: issuerMeta.issuerOrganizationId,
-        issuingOrganizationName: issuerMeta.issuerDisplayName,
-        issuedByUserId: r.issuedByUserId,
-        certificationLevel: r.certificationLevel,
-        legacyTierLabel: r.legacyTierLabel,
-        issuedAt: r.issuedAt,
-        expiresAt: r.expiresAt,
-        issuingBody: issuerMeta.issuerDisplayName,
-        status: r.status,
-        notes: r.notes,
-        overrideNote: r.overrideNote,
-        revokedReason: r.revokedReason,
-        revokedAt: r.revokedAt,
-        createdAt: r.createdAt,
-        updatedAt: r.updatedAt,
-      };
-    });
+    let resolveLogoUrlFn: ((raw?: string | null) => Promise<string | null>) | null = null;
+    if (rows.some((r) => Boolean(r.organizationLogoUrl))) {
+      try {
+        const { OrganizationService } = await import("./organization.js");
+        resolveLogoUrlFn = OrganizationService.resolveLogoUrl.bind(OrganizationService);
+      } catch (_) {}
+    }
+
+    return Promise.all(
+      rows.map(async (r) => {
+        const issuerMeta = resolveCertIssuerMeta(r);
+        const hydratedLogoUrl =
+          resolveLogoUrlFn && r.organizationLogoUrl
+            ? await resolveLogoUrlFn(r.organizationLogoUrl).catch(() => null)
+            : null;
+        return {
+          id: r.id,
+          userId: r.userId,
+          athleteId: r.athleteId,
+          ...issuerMeta,
+          issuingOrganizationId: issuerMeta.issuerOrganizationId,
+          issuingOrganizationName: issuerMeta.issuerDisplayName,
+          issuingOrganizationAbbreviation: issuerMeta.issuerAbbreviation,
+          issuingOrganizationLogoUrl: hydratedLogoUrl,
+          organizationLogoUrl: hydratedLogoUrl,
+          issuingTeamName: r.teamName ?? null,
+          issuedByUserId: r.issuedByUserId,
+          certificationLevel: r.certificationLevel,
+          legacyTierLabel: r.legacyTierLabel,
+          issuedAt: r.issuedAt,
+          expiresAt: r.expiresAt,
+          issuingBody: issuerMeta.issuerDisplayName,
+          status: r.status,
+          notes: r.notes,
+          overrideNote: r.overrideNote,
+          revokedReason: r.revokedReason,
+          revokedAt: r.revokedAt,
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+        };
+      })
+    );
   }
 
   /**

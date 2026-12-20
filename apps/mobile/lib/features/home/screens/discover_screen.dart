@@ -23,6 +23,7 @@ import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/organization_crest_avatar.dart';
@@ -1067,24 +1068,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: tokens.canvas,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isVerified
-                    ? tokens.semanticEmerald.withValues(alpha: 0.6)
-                    : tokens.cardBorder,
-                width: 1.0,
-              ),
+          MythicFighterAvatar(
+            imageUrl: (athlete['avatarUrl'] ??
+                    athlete['profilePhoto'] ??
+                    athlete['profileImageUrl'] ??
+                    athlete['photoUrl'])
+                ?.toString(),
+            initial: name.toString(),
+            size: 38,
+            ringState: resolveAvatarRingState(
+              profileMap: athlete,
+              isVerifiedAthlete: isVerified ? true : null,
             ),
-            child: Icon(
-              isVerified ? Icons.verified_user_outlined : Icons.person,
-              color: isVerified ? tokens.semanticEmerald : tokens.textSecondary,
-              size: 18,
-            ),
+            semanticLabel: 'Avatar for $name',
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2433,6 +2429,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 fontSize: 11,
               ),
             ),
+          ),
+          const SizedBox(width: 8),
+          MythicFighterAvatar(
+            imageUrl: (athlete['avatarUrl'] ??
+                    athlete['profilePhoto'] ??
+                    athlete['profileImageUrl'])
+                ?.toString(),
+            initial: name.toString(),
+            size: 34,
+            ringState: resolveAvatarRingState(profileMap: athlete),
+            semanticLabel: 'Rank $rank avatar for $name',
           ),
           const SizedBox(width: 8),
           Expanded(

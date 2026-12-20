@@ -217,8 +217,9 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                 imageUrl: avatarUrl,
                 initial: name,
                 size: isFirst ? 44 : 36,
-                borderColor: color,
-                borderWidth: isFirst ? 1.8 : 1.4,
+                ringState: athlete != null
+                    ? resolveAvatarRingState(profileMap: athlete)
+                    : ArmSphereAvatarRingState.unverifiedAthlete,
                 semanticLabel: 'Podium #$podiumSlot Avatar for $name',
               ),
               const SizedBox(height: 6),
@@ -1053,10 +1054,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                   size: 38,
                                   cacheWidth: 80,
                                   cacheHeight: 80,
-                                  borderColor: rank <= 3
-                                      ? color
-                                      : tokens.cardBorder,
-                                  borderWidth: rank <= 3 ? 1.5 : 1.0,
+                                  ringState:
+                                      resolveAvatarRingState(profileMap: athlete),
                                   semanticLabel: 'Athlete Avatar for $name',
                                 ),
                                 const SizedBox(width: 10),

@@ -21,6 +21,7 @@ import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
+import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -882,7 +883,27 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
           const SizedBox(height: 20),
 
           // Red Corner vs Scoreboard vs Blue Corner
-          Row(
+          Builder(
+            builder: (context) {
+              final ringA = resolveAvatarRingState(
+                isVerifiedAthlete: data['athleteAIsVerified'] == true ||
+                    data['challengerIsVerified'] == true,
+                isCertifiedReferee: data['athleteAIsCertifiedReferee'] == true ||
+                    data['challengerIsCertifiedReferee'] == true,
+                isRefereeOnlyOfficial:
+                    data['athleteAIsRefereeOnlyOfficial'] == true ||
+                        data['challengerIsRefereeOnlyOfficial'] == true,
+              );
+              final ringB = resolveAvatarRingState(
+                isVerifiedAthlete: data['athleteBIsVerified'] == true ||
+                    data['opponentIsVerified'] == true,
+                isCertifiedReferee: data['athleteBIsCertifiedReferee'] == true ||
+                    data['opponentIsCertifiedReferee'] == true,
+                isRefereeOnlyOfficial:
+                    data['athleteBIsRefereeOnlyOfficial'] == true ||
+                        data['opponentIsRefereeOnlyOfficial'] == true,
+              );
+              return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
@@ -899,6 +920,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   elo: eloA,
                   eloDelta: deltaA,
                   animateEloReveal: animateEloReveal,
+                  ringState: ringA,
                 ),
               ),
               // Scoreboard yields to the corner columns under tight widths /
@@ -1032,9 +1054,12 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                   elo: eloB,
                   eloDelta: deltaB,
                   animateEloReveal: animateEloReveal,
+                  ringState: ringB,
                 ),
               ),
             ],
+          );
+            },
           ),
 
           if (presentation.showWinnerBanner) ...[
@@ -1100,6 +1125,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     required dynamic elo,
     required num? eloDelta,
     required bool animateEloReveal,
+    required ArmSphereAvatarRingState ringState,
   }) {
     final hasTeam = teamName != null && teamName.isNotEmpty;
     final affiliationText = hasTeam
@@ -1119,10 +1145,6 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
 
     final trimmedUrl = avatarUrl?.trim();
     final hasRemoteAvatar = trimmedUrl != null && trimmedUrl.isNotEmpty;
-    final defaultSlotAvatar = ArmSphereAssetResolver.resolve(
-      ArmSphereVisualSlot.defaultFighterAvatar,
-      tokens.visualTheme,
-    );
 
     return GestureDetector(
       onTap:
@@ -1152,41 +1174,21 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: isWinner
-                        ? <Color>[
-                            tokens.primaryAccentLight,
-                            tokens.primaryAccentDeep,
-                          ]
-                        : <Color>[
-                            cornerColor.withValues(alpha: 0.65),
-                            tokens.cardBorder,
-                          ],
-                  ),
-                  boxShadow: isWinner
-                      ? [
-                          BoxShadow(
-                            color: tokens.primaryAccent.withValues(alpha: 0.32),
-                            blurRadius: 14,
-                            spreadRadius: 1,
-                          ),
-                        ]
-                      : null,
-                ),
-                padding: const EdgeInsets.all(2),
-                child: ArmSphereImage.avatar(
-                  imageUrl: hasRemoteAvatar ? trimmedUrl : null,
-                  assetPath: hasRemoteAvatar ? null : defaultSlotAvatar,
-                  size: 64,
-                  fallbackAsset: ArmSphereAssets.defaultAvatar,
-                  initial: initials,
-                  semanticLabel: '$cornerLabel athlete avatar for $name',
-                ),
+              MythicFighterAvatar(
+                imageUrl: hasRemoteAvatar ? trimmedUrl : null,
+                initial: initials,
+                size: 62,
+                ringState: ringState,
+                boxShadow: isWinner
+                    ? [
+                        BoxShadow(
+                          color: tokens.primaryAccent.withValues(alpha: 0.30),
+                          blurRadius: 14,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+                semanticLabel: '$cornerLabel athlete avatar for $name',
               ),
               if (isWinner)
                 Positioned(

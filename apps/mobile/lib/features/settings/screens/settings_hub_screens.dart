@@ -18,8 +18,11 @@ import '../../../core/widgets/profile_qr_matrix_view.dart';
 import '../widgets/arena_theme_switcher_card.dart';
 import '../widgets/biometric_settings_tile.dart';
 import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/referee_provider.dart';
+import '../../../core/widgets/certification_issuer_card.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
+import '../../verification/providers/verification_provider.dart';
 
 /// Account & Settings hub (spec §36). Every section maps to a real surface.
 class SettingsHubScreen extends ConsumerWidget {
@@ -67,6 +70,8 @@ class SettingsHubScreen extends ConsumerWidget {
             MainShellScope.dockedScrollBottomPadding(context),
           ),
             children: [
+              const _SettingsTopRoleActionCard(),
+              const SizedBox(height: AppTheme.space14),
               _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
               GestureDetector(
                 onTap: () {
@@ -1222,6 +1227,367 @@ class _RadarLocationPrivacyCardState
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Top-of-Settings Role Switch / Certification Application state.
+enum SettingsRoleEntryKind {
+  switchToReferee,
+  switchToAthlete,
+  refereePending,
+  applyEligible,
+  applyNeedsVerification,
+}
+
+class SettingsRoleEntrySpec {
+  final SettingsRoleEntryKind kind;
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final String? issuerBadge;
+
+  const SettingsRoleEntrySpec({
+    required this.kind,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.issuerBadge,
+  });
+}
+
+/// Pure resolver deciding what the top-of-Settings Role Action Card shows.
+SettingsRoleEntrySpec resolveSettingsRoleEntry({
+  required String? activeRole,
+  required List<String> verifiedRoles,
+  required List<Map<String, dynamic>> certifications,
+  required List<Map<String, dynamic>> pendingApplications,
+  required bool isVerifiedAthlete,
+}) {
+  final currentRole = (activeRole ?? 'ATHLETE').trim().toUpperCase();
+  final hasRefereeRole =
+      verifiedRoles.any((r) => r.trim().toUpperCase() == 'REFEREE');
+
+  Map<String, dynamic>? activeCert;
+  final now = DateTime.now();
+  for (final cert in certifications) {
+    final status = (cert['status'] ?? 'ACTIVE').toString().trim().toUpperCase();
+    if (status != 'ACTIVE') continue;
+    final exp = cert['expiresAt']?.toString();
+    if (exp != null && exp.isNotEmpty && exp != 'null') {
+      final parsed = DateTime.tryParse(exp);
+      if (parsed != null && !parsed.isAfter(now)) continue;
+    }
+    activeCert = cert;
+    break;
+  }
+
+  if (hasRefereeRole || activeCert != null) {
+    final issuerInfo =
+        activeCert != null ? resolveCertificationIssuerInfo(activeCert) : null;
+    final issuerText = issuerInfo != null
+        ? issuerInfo.badgeLabel
+        : 'Official Table Scoring & Verification';
+
+    if (currentRole == 'REFEREE') {
+      return SettingsRoleEntrySpec(
+        kind: SettingsRoleEntryKind.switchToAthlete,
+        title: 'Referee Mode Active',
+        subtitle: '$issuerText • Tap to return to Athlete mode',
+        actionLabel: 'Switch to Athlete',
+        issuerBadge: issuerInfo?.badgeLabel,
+      );
+    }
+    return SettingsRoleEntrySpec(
+      kind: SettingsRoleEntryKind.switchToReferee,
+      title: 'Referee Console',
+      subtitle: issuerText,
+      actionLabel: 'Switch',
+      issuerBadge: issuerInfo?.badgeLabel,
+    );
+  }
+
+  Map<String, dynamic>? pendingRefApp;
+  for (final app in pendingApplications) {
+    final requested = (app['requestedRole'] ?? '').toString().trim().toUpperCase();
+    final status = (app['status'] ?? 'PENDING').toString().trim().toUpperCase();
+    if (requested == 'REFEREE' && (status == 'PENDING' || status.isEmpty)) {
+      pendingRefApp = app;
+      break;
+    }
+  }
+
+  if (pendingRefApp != null) {
+    final rawTargetIssuer = (pendingRefApp['targetIssuerShortLabel'] ??
+            pendingRefApp['targetIssuerDisplayName'] ??
+            pendingRefApp['organizationAbbreviation'] ??
+            pendingRefApp['organizationName'] ??
+            pendingRefApp['teamName'] ??
+            '')
+        .toString()
+        .trim();
+    final targetIssuer = rawTargetIssuer.isNotEmpty
+        ? rawTargetIssuer
+        : ((pendingRefApp['targetIssuerType'] ?? '').toString().toUpperCase() ==
+                'ORGANIZATION'
+            ? 'Organization'
+            : ((pendingRefApp['targetIssuerType'] ?? '')
+                        .toString()
+                        .toUpperCase() ==
+                    'TEAM'
+                ? 'Eligible Team'
+                : 'ArmSphere'));
+    return SettingsRoleEntrySpec(
+      kind: SettingsRoleEntryKind.refereePending,
+      title: 'Referee Certification Pending',
+      subtitle: 'Certification Pending • Sent to $targetIssuer',
+    );
+  }
+
+  if (isVerifiedAthlete) {
+    return const SettingsRoleEntrySpec(
+      kind: SettingsRoleEntryKind.applyEligible,
+      title: 'Referee Certification',
+      subtitle: 'Apply through ArmSphere, an Organization, or Eligible Team',
+      actionLabel: 'Apply for Certification',
+    );
+  }
+
+  return const SettingsRoleEntrySpec(
+    kind: SettingsRoleEntryKind.applyNeedsVerification,
+    title: 'Referee Certification',
+    subtitle: 'Verify your identity to apply for Referee certification',
+    actionLabel: 'Verify Identity',
+  );
+}
+
+class _SettingsTopRoleActionCard extends ConsumerStatefulWidget {
+  const _SettingsTopRoleActionCard();
+
+  @override
+  ConsumerState<_SettingsTopRoleActionCard> createState() =>
+      _SettingsTopRoleActionCardState();
+}
+
+class _SettingsTopRoleActionCardState
+    extends ConsumerState<_SettingsTopRoleActionCard> {
+  bool _switching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final auth = ref.read(authProvider);
+      if (auth.status == AuthStatus.authenticated) {
+        ref.read(authProvider.notifier).refreshUserRoles();
+      }
+    });
+  }
+
+  Future<void> _handleRoleSwitch(String targetRole) async {
+    if (_switching) return;
+    HapticFeedback.selectionClick();
+    final tokens = ArmSphereThemeTokens.of(context);
+    final router = GoRouter.maybeOf(context);
+    setState(() => _switching = true);
+    try {
+      final upper = targetRole.toUpperCase();
+      if (upper == 'REFEREE' &&
+          !ref.read(authProvider).verifiedRoles.contains('REFEREE')) {
+        await ref.read(authProvider.notifier).refreshUserRoles();
+      }
+      await ref.read(authProvider.notifier).switchActiveRole(upper);
+      if (!mounted) return;
+      if (router != null) {
+        router.go(upper == 'REFEREE' ? '/referee/dashboard' : '/home');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        CrystalSnackBar(
+          content: Text('Could not switch mode: $e'),
+          backgroundColor: tokens.combatCrimson,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final auth = ref.watch(authProvider);
+    final profile = auth.userProfile;
+    final certs = ref.watch(refereeCertificationsProvider).valueOrNull ??
+        const <Map<String, dynamic>>[];
+    final verification = ref.watch(verificationStatusProvider).valueOrNull;
+
+    final phoneVerified = (profile?['phoneVerificationStatus'] ?? '')
+            .toString()
+            .toUpperCase() ==
+        'VERIFIED';
+    final idVerified = ((profile?['identityVerificationStatus'] ??
+                    profile?['verificationStatus'] ??
+                    '')
+                .toString()
+                .toUpperCase() ==
+            'VERIFIED') ||
+        (profile?['officialEventEligible'] == true) ||
+        (profile?['isVerifiedAthlete'] == true);
+
+    final bool isVerifiedAthlete = verification != null
+        ? verification.officialEventEligible
+        : ((phoneVerified && idVerified) ||
+            (profile?['officialEventEligible'] == true) ||
+            (profile?['isVerifiedAthlete'] == true));
+
+    final spec = resolveSettingsRoleEntry(
+      activeRole: auth.activeRole ?? profile?['role']?.toString(),
+      verifiedRoles: auth.verifiedRoles,
+      certifications: certs,
+      pendingApplications: auth.pendingRoleApplications,
+      isVerifiedAthlete: isVerifiedAthlete,
+    );
+
+    final bool isSwitchAction =
+        spec.kind == SettingsRoleEntryKind.switchToReferee ||
+            spec.kind == SettingsRoleEntryKind.switchToAthlete;
+    final Color accentColor = spec.kind == SettingsRoleEntryKind.switchToAthlete
+        ? tokens.semanticEmerald
+        : tokens.primaryAccent;
+
+    return ElevatedActionCard(
+      key: const ValueKey<String>('settings_top_role_action_card'),
+      borderColor: accentColor.withValues(alpha: 0.52),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accentColor.withValues(alpha: 0.14),
+              border: Border.all(
+                color: accentColor.withValues(alpha: 0.55),
+                width: 1.2,
+              ),
+            ),
+            child: Icon(
+              isSwitchAction
+                  ? Icons.gavel_rounded
+                  : (spec.kind == SettingsRoleEntryKind.refereePending
+                      ? Icons.hourglass_top_rounded
+                      : Icons.verified_user_outlined),
+              size: 19,
+              color: accentColor,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  spec.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  spec.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.3,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (spec.kind == SettingsRoleEntryKind.refereePending)
+            const StatusChip(
+              label: 'PENDING',
+              type: StatusType.warning,
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 36),
+              child: ElevatedButton(
+                key: const ValueKey<String>('settings_top_role_action_btn'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accentColor,
+                  foregroundColor: tokens.isLight
+                      ? Colors.white
+                      : const Color(0xFF0A0806),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: _switching
+                    ? null
+                    : () {
+                        switch (spec.kind) {
+                          case SettingsRoleEntryKind.switchToReferee:
+                            _handleRoleSwitch('REFEREE');
+                            break;
+                          case SettingsRoleEntryKind.switchToAthlete:
+                            _handleRoleSwitch('ATHLETE');
+                            break;
+                          case SettingsRoleEntryKind.applyEligible:
+                            HapticFeedback.selectionClick();
+                            context.push('/settings/roles/apply');
+                            break;
+                          case SettingsRoleEntryKind.applyNeedsVerification:
+                            HapticFeedback.selectionClick();
+                            context.push('/verification');
+                            break;
+                          case SettingsRoleEntryKind.refereePending:
+                            break;
+                        }
+                      },
+                child: _switching
+                    ? SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: tokens.isLight
+                              ? Colors.white
+                              : const Color(0xFF0A0806),
+                        ),
+                      )
+                    : Text(
+                        spec.actionLabel ?? 'Action',
+                        style: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+              ),
+            ),
+        ],
       ),
     );
   }

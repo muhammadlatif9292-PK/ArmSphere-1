@@ -16,7 +16,10 @@ import {
   auditLogs,
   notifications,
   teamChallenges,
-  teamChallengeBouts
+  teamChallengeBouts,
+  athleteVerifications,
+  refereeCertifications,
+  userRoleGrants
 } from "@armsphere/db-schema";
 import { 
   NotFoundError, 
@@ -1723,6 +1726,105 @@ export class MatchService {
       if (om?.id) overrideMatchById.set(om.id, om);
     }
 
+    // Batch competitor verification & referee certification flags (fail-open for mocked tests)
+    const competitorUserIds = Array.from(
+      new Set(
+        scopedProfiles
+          .map((p: any) => p?.userId)
+          .filter((id: any) => typeof id === "string" && id.length > 0)
+      )
+    ) as string[];
+    const compUserMap = new Map<string, { role?: string | null; phoneStatus?: string | null }>();
+    const compIdentityMap = new Map<string, string>();
+    const compActiveRefSet = new Set<string>();
+    const compGrantRolesMap = new Map<string, Set<string>>();
+
+    if (competitorUserIds.length > 0) {
+      try {
+        const [cuRows, cvRows, ccRows, cgRows] = await Promise.all([
+          Promise.resolve(
+            db
+              .select({
+                id: users.id,
+                role: users.role,
+                phoneVerificationStatus: users.phoneVerificationStatus,
+              })
+              .from(users)
+              .where(inArray(users.id, competitorUserIds))
+          ).catch(() => [] as any[]),
+          Promise.resolve(
+            db
+              .select({
+                athleteId: athleteVerifications.athleteId,
+                status: athleteVerifications.status,
+              })
+              .from(athleteVerifications)
+              .where(inArray(athleteVerifications.athleteId, competitorUserIds))
+          ).catch(() => [] as any[]),
+          Promise.resolve(
+            db
+              .select({
+                userId: refereeCertifications.userId,
+                status: refereeCertifications.status,
+                expiresAt: refereeCertifications.expiresAt,
+              })
+              .from(refereeCertifications)
+              .where(inArray(refereeCertifications.userId, competitorUserIds))
+          ).catch(() => [] as any[]),
+          Promise.resolve(
+            db
+              .select({
+                userId: userRoleGrants.userId,
+                role: userRoleGrants.role,
+                status: userRoleGrants.status,
+              })
+              .from(userRoleGrants)
+              .where(inArray(userRoleGrants.userId, competitorUserIds))
+          ).catch(() => [] as any[]),
+        ]);
+        for (const u of cuRows as any[]) {
+          if (u?.id) compUserMap.set(u.id, { role: u.role, phoneStatus: u.phoneVerificationStatus });
+        }
+        for (const v of cvRows as any[]) {
+          if (v?.athleteId && v?.status) compIdentityMap.set(v.athleteId, String(v.status).toUpperCase());
+        }
+        const now = new Date();
+        for (const c of ccRows as any[]) {
+          if (c?.userId && String(c.status || "").toUpperCase() === "ACTIVE" && (!c.expiresAt || new Date(c.expiresAt) > now)) {
+            compActiveRefSet.add(c.userId);
+          }
+        }
+        for (const g of cgRows as any[]) {
+          if (g?.userId && String(g.status || "").toUpperCase() === "ACTIVE" && g.role) {
+            const set = compGrantRolesMap.get(g.userId) ?? new Set<string>();
+            set.add(String(g.role).toUpperCase());
+            compGrantRolesMap.set(g.userId, set);
+          }
+        }
+      } catch (_) {}
+    }
+
+    const resolveCompFlags = (profile: any) => {
+      const uid = profile?.userId as string | undefined;
+      if (!uid) {
+        return { isVerified: false, isCertifiedReferee: false, isRefereeOnlyOfficial: false };
+      }
+      const uInfo = compUserMap.get(uid);
+      const isVerified =
+        String(uInfo?.phoneStatus || "").toUpperCase() === "VERIFIED" &&
+        compIdentityMap.get(uid) === "VERIFIED";
+      const roles = compGrantRolesMap.get(uid) ?? new Set<string>();
+      const baseRole = String(uInfo?.role || "ATHLETE").toUpperCase();
+      const isCertifiedReferee =
+        compActiveRefSet.has(uid) || roles.has("REFEREE") || baseRole === "REFEREE";
+      const isRefereeOnlyOfficial =
+        isCertifiedReferee &&
+        baseRole === "REFEREE" &&
+        !roles.has("ATHLETE") &&
+        !isVerified;
+      return { isVerified, isCertifiedReferee, isRefereeOnlyOfficial };
+    };
+
     const resolveAffiliation = (profile: any, fallbackAthleteId?: string): string | null => {
       const pid = profile?.id ?? fallbackAthleteId;
       if (pid) {
@@ -1860,6 +1962,9 @@ export class MatchService {
 
       const { _recordSource, ...cleanRow } = r;
 
+      const challengerFlags = resolveCompFlags(challenger);
+      const opponentFlags = resolveCompFlags(opponent);
+
       return {
         ...cleanRow,
         challengerName,
@@ -1872,6 +1977,18 @@ export class MatchService {
         opponentAvatar: opponent?.profilePhoto ?? null,
         athleteAAvatar: challenger?.profilePhoto ?? null,
         athleteBAvatar: opponent?.profilePhoto ?? null,
+        challengerIsVerified: challengerFlags.isVerified,
+        opponentIsVerified: opponentFlags.isVerified,
+        challengerIsCertifiedReferee: challengerFlags.isCertifiedReferee,
+        opponentIsCertifiedReferee: opponentFlags.isCertifiedReferee,
+        challengerIsRefereeOnlyOfficial: challengerFlags.isRefereeOnlyOfficial,
+        opponentIsRefereeOnlyOfficial: opponentFlags.isRefereeOnlyOfficial,
+        athleteAIsVerified: challengerFlags.isVerified,
+        athleteBIsVerified: opponentFlags.isVerified,
+        athleteAIsCertifiedReferee: challengerFlags.isCertifiedReferee,
+        athleteBIsCertifiedReferee: opponentFlags.isCertifiedReferee,
+        athleteAIsRefereeOnlyOfficial: challengerFlags.isRefereeOnlyOfficial,
+        athleteBIsRefereeOnlyOfficial: opponentFlags.isRefereeOnlyOfficial,
         challengerWeightClass: challenger?.weightClass ?? null,
         opponentWeightClass: opponent?.weightClass ?? null,
         athleteAWeightClass: challenger?.weightClass ?? null,

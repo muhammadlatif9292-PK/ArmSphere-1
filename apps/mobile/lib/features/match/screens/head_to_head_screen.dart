@@ -375,6 +375,17 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       'biometricsVerified': bioRecord.isOfficiallyVerified,
       'biometricsVerificationStatus': bioRecord.verificationStatus.apiValue,
       'latestOfficialWeighIn': latestWeighIn,
+      'isVerifiedAthlete': a['isVerifiedAthlete'],
+      'isVerified': a['isVerified'],
+      'officialEventEligible': a['officialEventEligible'],
+      'phoneVerificationStatus': a['phoneVerificationStatus'],
+      'identityVerificationStatus': a['identityVerificationStatus'],
+      'verificationStatus': a['verificationStatus'],
+      'isCertifiedReferee': a['isCertifiedReferee'],
+      'isRefereeOnlyOfficial': a['isRefereeOnlyOfficial'],
+      'verifiedRoles': a['verifiedRoles'],
+      'userRole': a['userRole'] ?? a['role'],
+      'refereeCertifications': a['refereeCertifications'],
       'pullStyle': dominant == 'LEFT'
           ? 'OUTSIDE TOP-ROLL (LEFT)'
           : (dominant == 'AMBIDEXTROUS'
@@ -1226,8 +1237,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                             ? red['name'].toString()[0]
                                             : 'R'),
                                     size: 56,
-                                    borderColor: tokens.combatCrimson,
-                                    borderWidth: 2.0,
+                                    ringState:
+                                        resolveAvatarRingState(profileMap: red),
                                     semanticLabel:
                                         'Red corner competitor avatar for ${red['name']}',
                                   ),
@@ -1338,8 +1349,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                             ? blue['name'].toString()[0]
                                             : 'B'),
                                     size: 56,
-                                    borderColor: tokens.combatSteelBlue,
-                                    borderWidth: 2.0,
+                                    ringState:
+                                        resolveAvatarRingState(profileMap: blue),
                                     semanticLabel:
                                         'Blue corner competitor avatar for ${blue['name']}',
                                   ),

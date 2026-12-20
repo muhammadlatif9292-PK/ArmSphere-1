@@ -121,17 +121,18 @@ export async function seedStaging() {
       });
     }
 
-    // Provision active national referee certification for the referee
+    // Provision active ArmSphere official referee certification for the referee
     await db.insert(refereeCertifications).values({
       id: "00000000-0000-4000-f000-000000000001",
       userId: refereeId,
-      certificationLevel: "NATIONAL",
+      issuerType: "ARMSPHERE",
+      certificationLevel: "OFFICIAL REFEREE",
       status: "ACTIVE",
       issuedAt: new Date(Date.now() - 86400000 * 30),
       expiresAt: new Date(Date.now() + 86400000 * 365),
-      issuingBody: "ArmSphere Staging Organization",
+      issuingBody: "ArmSphere Administration",
     }).onConflictDoNothing();
-    console.log("  ✓ Provisioned active National Referee Certification for referee.");
+    console.log("  ✓ Provisioned active ArmSphere Official Referee Certification for referee.");
 
     console.log("\n[STEP 2] Provisioning Athlete Profiles & Staging Baseline Stats...");
     const profile1Id = "00000000-0000-4000-9000-000000000001";

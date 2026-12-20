@@ -12,6 +12,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/widgets/armsphere_qr_scanner_modal.dart';
+import '../../../core/widgets/certification_issuer_card.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/elevated_action_card.dart';
@@ -3896,7 +3897,9 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: AppTheme.space16),
+                    const SizedBox(height: AppTheme.space8),
+                    const AvatarRingLegendButton(label: 'Badge & Ring Key'),
+                    const SizedBox(height: AppTheme.space12),
                     ElevatedActionCard(
                       slashVariant: const CrystalSlashVariant.crossedCard(),
                       padding: const EdgeInsets.all(AppTheme.space24),
@@ -3973,145 +3976,44 @@ class RefereeCertificationsScreen extends ConsumerWidget {
                 ),
               );
             }
-            return ListView.separated(
-              padding: EdgeInsets.fromLTRB(
-                AppTheme.space16,
-                12,
-                AppTheme.space16,
-                MediaQuery.paddingOf(context).bottom + 36,
-              ),
-              itemCount: certs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppTheme.space12),
-              itemBuilder: (context, index) {
-                final c = certs[index];
-                final status = c['status']?.toString() ?? 'ACTIVE';
-                final issuedAt = c['issuedAt']?.toString();
-                final expires = c['expiresAt']?.toString();
-                final issuerType =
-                    (c['issuerType'] ?? '').toString().trim().toUpperCase();
-                final rawIssuer = (c['issuerDisplayName'] ??
-                        c['issuingOrganizationName'] ??
-                        c['issuingTeamName'] ??
-                        c['issuingBody'] ??
-                        '')
-                    .toString()
-                    .trim();
-                final badgeLabel = (c['badgeLabel'] ?? '').toString().trim();
-                final issuerName = issuerType == 'ARMSPHERE'
-                    ? 'ArmSphere'
-                    : ArmSphereFormatters.formatOrganizationName(
-                        rawIssuer,
-                        fallback: 'ArmSphere',
-                      );
-                final displayIssuerBadge = badgeLabel.isNotEmpty
-                    ? badgeLabel
-                    : 'Certified by $issuerName';
-                final issuedLabel = (issuedAt != null &&
-                        issuedAt.isNotEmpty &&
-                        issuedAt != 'null')
-                    ? 'Issued ${issuedAt.split('T').first}'
-                    : null;
-                final expiryLabel = (expires == null ||
-                        expires.isEmpty ||
-                        expires == 'null')
-                    ? 'Active Credential'
-                    : 'Expires ${expires.split('T').first}';
-                return RepaintBoundary(
-                  child: ElevatedActionCard(
-                    slashVariant: index == 0
-                        ? const CrystalSlashVariant.crossedCard()
-                        : CrystalSlashVariant.sequentialRow(index),
-                    padding: const EdgeInsets.all(AppTheme.space16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(AppTheme.space10),
-                          decoration: BoxDecoration(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: tokens.primaryAccent.withValues(alpha: 0.5),
-                              width: 1.0,
-                            ),
-                          ),
-                          child: Icon(Icons.verified, size: 24, color: tokens.primaryAccent),
-                        ),
-                        const SizedBox(width: AppTheme.space14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                c['certificationLevel']?.toString() ?? 'Official Referee',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                  color: tokens.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: AppTheme.space4),
-                              Text(
-                                displayIssuerBadge,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.primaryAccent,
-                                ),
-                              ),
-                                    const SizedBox(height: AppTheme.space8),
-                                    Wrap(
-                                      spacing: 10,
-                                      runSpacing: 4,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      children: [
-                                        if (issuedLabel != null)
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const Icon(Icons.calendar_today_outlined, size: 12, color: AppTheme.textMuted),
-                                              const SizedBox(width: AppTheme.space4),
-                                              Text(
-                                                issuedLabel,
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  color: AppTheme.textSecondary,
-                                                  fontFeatures: [FontFeature.tabularFigures()],
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(Icons.event_outlined, size: 13, color: AppTheme.textMuted),
-                                            const SizedBox(width: AppTheme.space4),
-                                            Text(
-                                              expiryLabel,
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: AppTheme.textMuted,
-                                                fontFeatures: [FontFeature.tabularFigures()],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              StatusChip(
-                                label: status.toUpperCase(),
-                                type: _resolveCertStatusType(status),
-                              ),
-                            ],
-                          ),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppTheme.space16,
+                    10,
+                    AppTheme.space16,
+                    2,
+                  ),
+                  child: AvatarRingLegendButton(label: 'Badge & Ring Key'),
+                ),
+                Expanded(
+                  child: ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      AppTheme.space16,
+                      8,
+                      AppTheme.space16,
+                      MediaQuery.paddingOf(context).bottom + 36,
+                    ),
+                    itemCount: certs.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: AppTheme.space12),
+                    itemBuilder: (context, index) {
+                      final c = certs[index];
+                      return RepaintBoundary(
+                        child: RefereeCertificationListCard(
+                          cert: c,
+                          slashVariant: index == 0
+                              ? const CrystalSlashVariant.crossedCard()
+                              : CrystalSlashVariant.sequentialRow(index),
                         ),
                       );
                     },
-                  );
+                  ),
+                ),
+              ],
+            );
                 },
         ),
       ),
@@ -6217,7 +6119,9 @@ class _AthleteSearchSheetState extends ConsumerState<_AthleteSearchSheet> {
                                             .toUpperCase()
                                         : 'A',
                                     size: 40,
-                                    borderColor: tokens.primaryAccent,
+                                    ringState: resolveAvatarRingState(
+                                      profileMap: item,
+                                    ),
                                   ),
                                   const SizedBox(width: AppTheme.space12),
                                   Expanded(
@@ -6355,9 +6259,10 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                         ? displayName.substring(0, 1).toUpperCase()
                         : 'A',
                     size: 52,
-                    borderColor: isVerified
-                        ? tokens.semanticEmerald
-                        : tokens.primaryAccent,
+                    ringState: resolveAvatarRingState(
+                      profileMap: item,
+                      isVerifiedAthlete: isVerified ? true : null,
+                    ),
                   ),
                   const SizedBox(width: AppTheme.space12),
                   Expanded(
@@ -6567,10 +6472,11 @@ class _AthleteSearchScreenState extends ConsumerState<AthleteSearchScreen> {
                                           ? displayName.substring(0, 1).toUpperCase()
                                           : 'A',
                                       size: 42,
-                                      borderColor: isVerified
-                                          ? tokens.semanticEmerald.withValues(alpha: 0.75)
-                                          : tokens.primaryAccent.withValues(alpha: 0.55),
-                                      borderWidth: 1.2,
+                                      ringState: resolveAvatarRingState(
+                                        profileMap: item,
+                                        isVerifiedAthlete:
+                                            isVerified ? true : null,
+                                      ),
                                     ),
                                     const SizedBox(width: AppTheme.space14),
                                     Expanded(

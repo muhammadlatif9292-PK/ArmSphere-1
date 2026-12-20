@@ -19,6 +19,8 @@ import {
   championshipTitles,
   refereeCertifications,
   organizations,
+  teams,
+  userRoleGrants,
   officialWeighins,
   eventRegistrations,
   events
@@ -53,6 +55,7 @@ import {
   normalizeIdentityStatus,
   normalizePhoneStatus,
 } from "./identityVerification.js";
+import { resolveCertIssuerMeta } from "./certificationHelpers.js";
 
 export const PHYSICAL_BIOMETRIC_FIELDS = [
   "forearmCircumference",
@@ -333,12 +336,14 @@ export class AthleteService {
       completedTourneyMatches,
       activeTitles,
       certRows,
+      roleGrantRows,
     ] = await Promise.all([
       Promise.resolve(
         db
           .select({
             profileQrCode: users.profileQrCode,
             fullName: users.fullName,
+            role: users.role,
             phoneVerificationStatus: users.phoneVerificationStatus,
             phoneNumberE164: users.phoneNumberE164,
           })
@@ -422,18 +427,32 @@ export class AthleteService {
           .select({
             id: refereeCertifications.id,
             userId: refereeCertifications.userId,
+            issuerType: refereeCertifications.issuerType,
             issuingOrganizationId: refereeCertifications.issuingOrganizationId,
+            issuingTeamId: refereeCertifications.issuingTeamId,
             certificationLevel: refereeCertifications.certificationLevel,
+            legacyTierLabel: refereeCertifications.legacyTierLabel,
             issuedAt: refereeCertifications.issuedAt,
             expiresAt: refereeCertifications.expiresAt,
             issuingBody: refereeCertifications.issuingBody,
             status: refereeCertifications.status,
-            organizationName: organizations.name,
+            notes: refereeCertifications.notes,
+            overrideNote: refereeCertifications.overrideNote,
+            revokedReason: refereeCertifications.revokedReason,
+            revokedAt: refereeCertifications.revokedAt,
           })
           .from(refereeCertifications)
-          .leftJoin(organizations, eq(refereeCertifications.issuingOrganizationId, organizations.id))
           .where(eq(refereeCertifications.userId, ownerUserId))
           .orderBy(desc(refereeCertifications.issuedAt))
+      ).catch(() => []),
+      Promise.resolve(
+        db
+          .select({
+            role: userRoleGrants.role,
+            status: userRoleGrants.status,
+          })
+          .from(userRoleGrants)
+          .where(and(eq(userRoleGrants.userId, ownerUserId), eq(userRoleGrants.status, "ACTIVE")))
       ).catch(() => []),
     ]);
 
@@ -540,17 +559,100 @@ export class AthleteService {
       }
     } catch (_) {}
 
-    const formattedCertifications = (certRows as any[]).map((c) => ({
-      id: c.id,
-      userId: c.userId,
-      issuingOrganizationId: c.issuingOrganizationId,
-      issuingOrganizationName: c.organizationName || c.issuingBody,
-      issuingBody: c.organizationName || c.issuingBody,
-      certificationLevel: c.certificationLevel,
-      issuedAt: c.issuedAt,
-      expiresAt: c.expiresAt,
-      status: c.status,
-    }));
+    const certOrgIds = Array.from(
+      new Set((certRows as any[]).map((c) => c.issuingOrganizationId).filter(Boolean))
+    ) as string[];
+    const certTeamIds = Array.from(
+      new Set((certRows as any[]).map((c) => c.issuingTeamId).filter(Boolean))
+    ) as string[];
+
+    const [certOrgRows, certTeamRows] = await Promise.all([
+      certOrgIds.length > 0
+        ? Promise.resolve(
+            db
+              .select({
+                id: organizations.id,
+                name: organizations.name,
+                abbreviation: organizations.abbreviation,
+                logoUrl: organizations.logoUrl,
+              })
+              .from(organizations)
+              .where(inArray(organizations.id, certOrgIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+      certTeamIds.length > 0
+        ? Promise.resolve(
+            db
+              .select({
+                id: teams.id,
+                name: teams.name,
+              })
+              .from(teams)
+              .where(inArray(teams.id, certTeamIds))
+          ).catch(() => [] as any[])
+        : Promise.resolve([] as any[]),
+    ]);
+
+    const certOrgById = new Map<string, any>(
+      (certOrgRows as any[]).map((o) => [o.id, o])
+    );
+    const certTeamById = new Map<string, any>(
+      (certTeamRows as any[]).map((t) => [t.id, t])
+    );
+
+    let resolveLogoUrlFn: ((raw?: string | null) => Promise<string | null>) | null = null;
+    if ((certOrgRows as any[]).some((o) => Boolean(o?.logoUrl))) {
+      try {
+        const { OrganizationService } = await import("./organization.js");
+        resolveLogoUrlFn = OrganizationService.resolveLogoUrl.bind(OrganizationService);
+      } catch (_) {}
+    }
+
+    const formattedCertifications = await Promise.all(
+      (certRows as any[]).map(async (c) => {
+        const orgRow = c.issuingOrganizationId
+          ? certOrgById.get(c.issuingOrganizationId)
+          : null;
+        const teamRow = c.issuingTeamId ? certTeamById.get(c.issuingTeamId) : null;
+        const issuerMeta = resolveCertIssuerMeta(
+          {
+            ...c,
+            organizationName: orgRow?.name ?? null,
+            organizationAbbreviation: orgRow?.abbreviation ?? null,
+            teamName: teamRow?.name ?? null,
+          },
+          orgRow,
+          teamRow
+        );
+        const rawLogoUrl = orgRow?.logoUrl ?? null;
+        const hydratedLogoUrl =
+          resolveLogoUrlFn && rawLogoUrl
+            ? await resolveLogoUrlFn(rawLogoUrl).catch(() => null)
+            : null;
+        return {
+          id: c.id,
+          userId: c.userId,
+          ...issuerMeta,
+          issuingOrganizationId: issuerMeta.issuerOrganizationId,
+          issuingOrganizationName: issuerMeta.issuerDisplayName,
+          issuingOrganizationAbbreviation: issuerMeta.issuerAbbreviation,
+          issuingOrganizationLogoUrl: hydratedLogoUrl,
+          organizationLogoUrl: hydratedLogoUrl,
+          issuingTeamId: issuerMeta.issuerTeamId,
+          issuingTeamName: teamRow?.name ?? null,
+          issuingBody: issuerMeta.issuerDisplayName,
+          certificationLevel: c.certificationLevel,
+          legacyTierLabel: c.legacyTierLabel ?? null,
+          issuedAt: c.issuedAt,
+          expiresAt: c.expiresAt,
+          status: c.status,
+          notes: c.notes ?? null,
+          overrideNote: c.overrideNote ?? null,
+          revokedReason: c.revokedReason ?? null,
+          revokedAt: c.revokedAt ?? null,
+        };
+      })
+    );
 
     const tourneyBracketIds = Array.from(
       new Set((completedTourneyMatches as any[]).map((tm) => tm?.bracketId).filter(Boolean))
@@ -609,9 +711,33 @@ export class AthleteService {
       phoneVerificationStatus === PhoneVerificationStatus.VERIFIED &&
       identityVerificationStatus === IdentityVerificationStatus.VERIFIED;
 
+    const activeRoles = Array.from(
+      new Set([
+        ...((roleGrantRows as any[]).map((g) => String(g.role || "").toUpperCase()).filter(Boolean)),
+        ...((userRows[0] as any)?.role ? [String((userRows[0] as any).role).toUpperCase()] : []),
+      ])
+    );
+    const hasActiveRefereeCert = formattedCertifications.some(
+      (c) =>
+        String(c.status || "").toUpperCase() === "ACTIVE" &&
+        (!c.expiresAt || new Date(c.expiresAt) > new Date())
+    );
+    const isCertifiedReferee =
+      hasActiveRefereeCert || activeRoles.includes(UserRole.REFEREE);
+    const isRefereeOnlyOfficial =
+      isCertifiedReferee &&
+      String((userRows[0] as any)?.role || "").toUpperCase() === UserRole.REFEREE &&
+      !activeRoles.includes(UserRole.ATHLETE) &&
+      !officialEventEligible;
+
     return {
       ...safeProfile,
       profileQrCode: canonicalQr,
+      userRole: (userRows[0] as any)?.role || "ATHLETE",
+      verifiedRoles: activeRoles,
+      isCertifiedReferee,
+      isVerifiedAthlete: officialEventEligible,
+      isRefereeOnlyOfficial,
       wins,
       losses,
       rightArmWins,
@@ -949,6 +1075,8 @@ export class AthleteService {
         locationVisibility: athleteProfiles.locationVisibility,
         locationFuzzSeed: athleteProfiles.locationFuzzSeed,
         verificationStatus: athleteVerifications.status,
+        phoneVerificationStatus: users.phoneVerificationStatus,
+        userRole: users.role,
         profileQrCode: sql<string>`COALESCE(${users.profileQrCode}, ${athleteProfiles.profileQrCode}, 'ARMSPHERE-ATHLETE-QR:' || ${athleteProfiles.userId}::text)`,
       })
       .from(athleteProfiles)
@@ -962,7 +1090,86 @@ export class AthleteService {
       .offset(offset)
       .orderBy(desc(athleteProfiles.createdAt));
 
-    return results.map((r) => sanitizeAthleteLocationForViewer(r, filters.viewerUserId));
+    const searchUserIds = Array.from(
+      new Set(results.map((r) => r.userId).filter(Boolean))
+    );
+    const activeRefUserIds = new Set<string>();
+    const rolesByUserId = new Map<string, Set<string>>();
+
+    if (searchUserIds.length > 0) {
+      const [certRows, grantRows] = await Promise.all([
+        Promise.resolve(
+          db
+            .select({
+              userId: refereeCertifications.userId,
+              status: refereeCertifications.status,
+              expiresAt: refereeCertifications.expiresAt,
+            })
+            .from(refereeCertifications)
+            .where(inArray(refereeCertifications.userId, searchUserIds))
+        ).catch(() => [] as any[]),
+        Promise.resolve(
+          db
+            .select({
+              userId: userRoleGrants.userId,
+              role: userRoleGrants.role,
+              status: userRoleGrants.status,
+            })
+            .from(userRoleGrants)
+            .where(inArray(userRoleGrants.userId, searchUserIds))
+        ).catch(() => [] as any[]),
+      ]);
+
+      const now = new Date();
+      for (const c of certRows as any[]) {
+        if (
+          c?.userId &&
+          String(c.status || "").toUpperCase() === "ACTIVE" &&
+          (!c.expiresAt || new Date(c.expiresAt) > now)
+        ) {
+          activeRefUserIds.add(c.userId);
+        }
+      }
+      for (const g of grantRows as any[]) {
+        if (g?.userId && String(g.status || "").toUpperCase() === "ACTIVE" && g.role) {
+          const set = rolesByUserId.get(g.userId) ?? new Set<string>();
+          set.add(String(g.role).toUpperCase());
+          rolesByUserId.set(g.userId, set);
+        }
+      }
+    }
+
+    return results.map((r) => {
+      const uid = r.userId;
+      const phoneVerified =
+        normalizePhoneStatus((r as any).phoneVerificationStatus) === PhoneVerificationStatus.VERIFIED;
+      const idVerified =
+        normalizeIdentityStatus((r as any).verificationStatus) === IdentityVerificationStatus.VERIFIED;
+      const officialEventEligible = phoneVerified && idVerified;
+      const userRoles = rolesByUserId.get(uid) ?? new Set<string>();
+      const baseRole = String((r as any).userRole || "ATHLETE").toUpperCase();
+      const isCertifiedReferee =
+        activeRefUserIds.has(uid) ||
+        userRoles.has(UserRole.REFEREE) ||
+        baseRole === UserRole.REFEREE;
+      const isRefereeOnlyOfficial =
+        isCertifiedReferee &&
+        baseRole === UserRole.REFEREE &&
+        !userRoles.has(UserRole.ATHLETE) &&
+        !officialEventEligible;
+      return sanitizeAthleteLocationForViewer(
+        {
+          ...r,
+          phoneVerificationStatus: normalizePhoneStatus((r as any).phoneVerificationStatus),
+          identityVerificationStatus: normalizeIdentityStatus((r as any).verificationStatus),
+          officialEventEligible,
+          isVerified: officialEventEligible,
+          isCertifiedReferee,
+          isRefereeOnlyOfficial,
+        },
+        filters.viewerUserId
+      );
+    });
   }
 
   /**

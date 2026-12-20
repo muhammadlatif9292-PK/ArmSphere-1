@@ -15,6 +15,7 @@ import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
+import '../../../core/widgets/certification_issuer_card.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/forged_surface_card.dart';
 import '../../../core/widgets/mythic_asset_image.dart';
@@ -418,7 +419,16 @@ class _AthleteDashboardScreenState
                                         verificationStatus: ref
                                             .watch(verificationStatusProvider)
                                             .valueOrNull,
-                                        profileMap: p.isNotEmpty ? p : profile,
+                                        profileMap: <String, dynamic>{
+                                          ...(p.isNotEmpty ? p : profile),
+                                          'verifiedRoles':
+                                              authState.verifiedRoles,
+                                          'userRole': authState.activeRole ??
+                                              (p.isNotEmpty ? p : profile)[
+                                                  'userRole'] ??
+                                              (p.isNotEmpty ? p : profile)[
+                                                  'role'],
+                                        },
                                         onVerificationTap: () {
                                           HapticFeedback.selectionClick();
                                           context.push('/verification');
@@ -1382,6 +1392,15 @@ class _AthleteDashboardScreenState
                     summary.divisionLabel ??
                     '--';
 
+                final arenaRingState = resolveAvatarRingState(
+                  profileMap: profileMap,
+                  isVerifiedAthlete:
+                      (verificationStatus != null &&
+                              verificationStatus.officialEventEligible)
+                          ? true
+                          : null,
+                );
+
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -1399,7 +1418,20 @@ class _AthleteDashboardScreenState
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const SizedBox(height: 52),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: MythicFighterAvatar(
+                                    key: const ValueKey<String>(
+                                        'arena_hero_ring_avatar'),
+                                    imageUrl: summary.avatarUrl,
+                                    initial: summary.initials,
+                                    size: 40,
+                                    ringState: arenaRingState,
+                                    semanticLabel:
+                                        'Arena avatar for ${summary.displayName}',
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
                                 dossierColumn,
                               ],
                             )
@@ -1411,6 +1443,22 @@ class _AthleteDashboardScreenState
                                   SizedBox(
                                     width: leftVisualStageWidth,
                                     height: 138,
+                                    child: Align(
+                                      alignment: Alignment.bottomLeft,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(bottom: 4),
+                                        child: MythicFighterAvatar(
+                                          key: const ValueKey<String>(
+                                              'arena_hero_ring_avatar'),
+                                          imageUrl: summary.avatarUrl,
+                                          initial: summary.initials,
+                                          size: 40,
+                                          ringState: arenaRingState,
+                                          semanticLabel:
+                                              'Arena avatar for ${summary.displayName}',
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(child: dossierColumn),
@@ -3661,27 +3709,46 @@ class AthleteProfileScreen extends ConsumerWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      MythicFighterAvatar(
-                        key: const ValueKey<String>('passport_halo_avatar'),
-                        imageUrl: activeAvatarUrl,
-                        initial: displayName,
-                        size: 112,
-                        padding: const EdgeInsets.all(2),
-                        borderColor: tokens.primaryAccent,
-                        borderWidth: 1.5,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.65),
-                            blurRadius: 20,
-                            spreadRadius: 2,
-                          ),
-                          BoxShadow(
-                            color: tokens.primaryAccent.withValues(alpha: 0.18),
-                            blurRadius: 18,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                        semanticLabel: 'Athlete Avatar for $displayName',
+                      Builder(
+                        builder: (context) {
+                          final passportVerif =
+                              ref.watch(verificationStatusProvider).valueOrNull;
+                          final passportRingState = resolveAvatarRingState(
+                            profileMap: <String, dynamic>{
+                              ...mergedProfile,
+                              'verifiedRoles': authState.verifiedRoles,
+                              'userRole': authState.activeRole ??
+                                  mergedProfile['userRole'] ??
+                                  mergedProfile['role'],
+                            },
+                            isVerifiedAthlete:
+                                (passportVerif != null &&
+                                        passportVerif.officialEventEligible)
+                                    ? true
+                                    : null,
+                          );
+                          return MythicFighterAvatar(
+                            key: const ValueKey<String>('passport_halo_avatar'),
+                            imageUrl: activeAvatarUrl,
+                            initial: displayName,
+                            size: 112,
+                            ringState: passportRingState,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.65),
+                                blurRadius: 20,
+                                spreadRadius: 2,
+                              ),
+                              BoxShadow(
+                                color: tokens.primaryAccent
+                                    .withValues(alpha: 0.18),
+                                blurRadius: 18,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                            semanticLabel: 'Athlete Avatar for $displayName',
+                          );
+                        },
                       ),
                       if (myProfileId != null && myProfileId.isNotEmpty)
                         Positioned(
@@ -3983,7 +4050,7 @@ class AthleteProfileScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 22),
 
-            // 4b. Organization-Issued Referee Certifications (only real DB records)
+            // 4b. Organization / ArmSphere / Team-Issued Referee Certifications
             if (mergedProfile['refereeCertifications'] is List &&
                 (mergedProfile['refereeCertifications'] as List).isNotEmpty) ...[
               Text(
@@ -4001,77 +4068,15 @@ class AthleteProfileScreen extends ConsumerWidget {
                   .whereType<Map>()
                   .map((raw) {
                 final cert = Map<String, dynamic>.from(raw);
-                final level = (cert['certificationLevel'] ?? 'CERTIFIED OFFICIAL')
-                    .toString();
-                final issuer = (cert['issuingOrganizationName'] ??
-                        cert['issuingBody'] ??
-                        'ArmSphere Verified Organization')
-                    .toString();
-                final status = (cert['status'] ?? 'ACTIVE').toString().toUpperCase();
-                final issuedAt = cert['issuedAt']?.toString();
-                final issuedDate = (issuedAt != null && issuedAt.isNotEmpty && issuedAt != 'null')
-                    ? issuedAt.split('T').first
-                    : null;
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: ElevatedActionCard(
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.verified_rounded,
-                          color: tokens.primaryAccent,
-                          size: 22,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                level,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
-                                  color: tokens.textPure,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Issued by: $issuer',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.primaryAccent,
-                                ),
-                              ),
-                              if (issuedDate != null) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Issued $issuedDate',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: tokens.textMuted,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        StatusChip(
-                          label: status,
-                          color: status == 'ACTIVE'
-                              ? tokens.semanticEmerald
-                              : tokens.combatCrimson,
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: RefereeCertificationListCard(cert: cert),
                 );
               }),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
             ],
+            const AvatarRingLegendButton(label: 'Badge & Ring Key'),
+            const SizedBox(height: 14),
 
             // 5. Account & Federation Workspaces
             Text(
