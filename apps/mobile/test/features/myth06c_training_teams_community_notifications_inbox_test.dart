@@ -310,6 +310,8 @@ Widget _wrapWithThemeAndRouter({
 }) {
   return ProviderScope(
     overrides: <Override>[
+      // These legacy workflow tests exercise the classic card feed.
+      communityReelsModeProvider.overrideWith((ref) => false),
       visualThemeStoreProvider.overrideWithValue(
         MemoryVisualThemeStore(initial: visualTheme),
       ),

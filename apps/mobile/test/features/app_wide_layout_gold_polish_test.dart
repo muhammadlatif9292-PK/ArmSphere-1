@@ -135,6 +135,7 @@ void main() {
           home: MediaQuery(
             data: const MediaQueryData(
               padding: EdgeInsets.only(top: 28.0, bottom: 16.0),
+              viewPadding: EdgeInsets.only(bottom: 16.0),
             ),
             child: Column(
               children: [
@@ -172,9 +173,9 @@ void main() {
 
       expect(
         measuredDockBoundary,
-        equals(kFloatingDockHeight + kFloatingDockBottomMargin + 4.0 + 16.0),
+        equals(kFloatingDockHeight + kFloatingDockBottomMargin + 16.0),
       );
-      expect(measuredBottomPadding, equals(20.0));
+      expect(measuredBottomPadding, equals(16.0));
       expect(outsideDockBoundary, equals(0.0));
 
       final shaderMask = tester.widget<ShaderMask>(find.byType(ShaderMask));

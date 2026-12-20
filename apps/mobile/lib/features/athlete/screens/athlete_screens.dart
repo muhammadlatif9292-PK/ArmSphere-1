@@ -5547,7 +5547,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'JPEG or PNG • up to 2 MB',
+                                    'JPEG, PNG, or WebP • up to 2 MB',
                                     style: TextStyle(
                                       fontSize: 11.5,
                                       color: sheetTokens.textMuted,

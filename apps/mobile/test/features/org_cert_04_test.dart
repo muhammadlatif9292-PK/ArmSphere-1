@@ -423,6 +423,10 @@ void main() {
           child: MaterialApp.router(
             theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
             routerConfig: router,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
           ),
         ),
       );

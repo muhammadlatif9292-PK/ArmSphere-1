@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
+import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
@@ -34,6 +35,14 @@ import 'package:mocktail/mocktail.dart';
 class _TestAuthNotifier extends StateNotifier<AuthState>
     implements AuthNotifier {
   _TestAuthNotifier(super.state);
+
+  @override
+  Future<void> refreshUserRoles() async {}
+
+  @override
+  Future<void> switchActiveRole(String newRole) async {
+    state = state.copyWith(activeRole: newRole.trim().toUpperCase());
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -286,6 +295,8 @@ void main() {
               dioClientProvider.overrideWithValue(dio),
               communityRepositoryProvider.overrideWithValue(communityRepo),
               messagingRepositoryProvider.overrideWithValue(messagingRepo),
+              // This test covers the classic card feed, not default Reels.
+              communityReelsModeProvider.overrideWith((ref) => false),
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
                   AuthState(

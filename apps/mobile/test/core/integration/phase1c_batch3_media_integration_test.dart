@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
 import 'package:mobile/core/widgets/armsphere_image.dart';
+import 'package:mobile/core/widgets/organization_crest_avatar.dart';
 import 'package:mobile/features/tournament/screens/tournament_screens.dart';
 import 'package:mobile/features/match/screens/head_to_head_screen.dart';
 import 'package:mobile/core/providers/tournament_provider.dart';
@@ -81,14 +82,13 @@ void main() {
       );
       expect(heroImageFinder, findsOneWidget);
 
-      // 2. Verify Sanctioning metric renders ArmSphereImage with sealFed
+      // 2. Verify Sanctioning metric uses the organization crest fallback.
       final sanctioningSealFinder = find.byWidgetPredicate(
         (widget) =>
-            widget is ArmSphereImage &&
-            widget.assetPath == ArmSphereAssets.sealFed &&
-            widget.width == 14 &&
-            widget.height == 14 &&
-            widget.semanticLabel == 'Sanctioning official seal',
+            widget is OrganizationCrestAvatar &&
+            widget.organizationName == 'ArmSphere Verified' &&
+            widget.abbreviation == 'ASV' &&
+            widget.size == 16,
       );
       expect(sanctioningSealFinder, findsOneWidget);
 

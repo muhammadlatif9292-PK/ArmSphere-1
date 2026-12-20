@@ -73,7 +73,7 @@ void main() {
       // 2. Outside shell, 34px inset (gesture navigation)
       await tester.pumpWidget(
         MediaQuery(
-          data: const MediaQueryData(padding: EdgeInsets.only(bottom: 34.0)),
+          data: const MediaQueryData(viewPadding: EdgeInsets.only(bottom: 34.0)),
           child: MaterialApp(
             home: Builder(
               builder: (context) {
@@ -111,7 +111,7 @@ void main() {
       // 4. Inside shell, 34px inset (gesture navigation)
       await tester.pumpWidget(
         MediaQuery(
-          data: const MediaQueryData(padding: EdgeInsets.only(bottom: 34.0)),
+          data: const MediaQueryData(viewPadding: EdgeInsets.only(bottom: 34.0)),
           child: MaterialApp(
             home: MainShellScope(
               child: Builder(

@@ -76,6 +76,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
 
       expect(find.byKey(const ValueKey('armsphere_qr_manual_toggle')), findsOneWidget);
       expect(find.text('Manual Entry / Search'), findsOneWidget);

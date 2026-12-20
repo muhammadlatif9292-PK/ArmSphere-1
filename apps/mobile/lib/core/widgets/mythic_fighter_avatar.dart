@@ -255,8 +255,11 @@ class MythicFighterAvatar extends StatelessWidget {
       cacheWidth: cacheWidth,
       cacheHeight: cacheHeight,
       fallbackAsset: ArmSphereAssets.avatarNeutralDark,
-      semanticLabel: combinedSemanticLabel,
-      excludeFromSemantics: excludeFromSemantics,
+      // Preserve the established image label; the outer semantics below
+      // carries the ring status without duplicate accessibility nodes.
+      semanticLabel:
+          ringSpec == null ? combinedSemanticLabel : semanticLabel,
+      excludeFromSemantics: excludeFromSemantics || ringSpec != null,
       showLoadingIndicator: showLoadingIndicator,
     );
 

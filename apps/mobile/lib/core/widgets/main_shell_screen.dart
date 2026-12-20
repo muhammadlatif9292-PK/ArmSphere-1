@@ -75,7 +75,7 @@ class MainShellScope extends InheritedWidget {
 
   final double dockHeight;
   final double dockBottomMargin;
-  final double systemBottomInset;
+  final double? systemBottomInset;
   final bool isRootTab;
   final bool isDockVisible;
   final int activeTabIndex;
@@ -89,7 +89,7 @@ class MainShellScope extends InheritedWidget {
     super.key,
     this.dockHeight = kFloatingDockHeight,
     this.dockBottomMargin = kFloatingDockBottomMargin,
-    this.systemBottomInset = 0.0,
+    this.systemBottomInset,
     this.isRootTab = true,
     this.isDockVisible = true,
     this.activeTabIndex = 0,
@@ -169,9 +169,8 @@ class MainShellScope extends InheritedWidget {
     double additionalPadding = 16.0,
   }) {
     final scope = maybeOf(context);
-    final double rawBottom = scope != null
-        ? scope.systemBottomInset
-        : MediaQuery.viewPaddingOf(context).bottom;
+    final double rawBottom = scope?.systemBottomInset ??
+        MediaQuery.viewPaddingOf(context).bottom;
     if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
@@ -193,7 +192,8 @@ class MainShellScope extends InheritedWidget {
     if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
-          scope.systemBottomInset;
+          (scope.systemBottomInset ??
+              MediaQuery.viewPaddingOf(context).bottom);
     }
     return 0.0;
   }
