@@ -10,11 +10,11 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 
 | Layer | Path | Stack |
 |---|---|---|
-| Public website (currently a stub) | `apps/admin-web/` + root `index.html` | React 19 + Vite + Tailwind, built by root `vite build` |
+| Public website (cinematic Launch Hub) | `apps/admin-web/` + root `index.html` | React 19 + Vite + Tailwind, built by root `vite build` (`publicDir: false` — excludes `public/assets/aistudio/`). Single-page scroll-driven brand film, NOT an app-feature showcase |
 | API (bundled for serverless) | `apps/api/` → `api/index.js` | Express + TypeScript, esbuild bundle (`npm run build:api:bundle`) |
 | Database schema | `packages/db-schema/index.ts` | Drizzle ORM, single file, ~60 `pgTable`s, Neon Postgres via `DATABASE_URL` (`.env.neon`) |
 | Mobile app | `apps/mobile/` | Flutter + Riverpod. **Only 2 themes**: `classicArena` ("Original Titanium Luxe", standard) and `forgedMythic` ("Warm Mythic Edition" / marketed "Forged Mythic", premium) |
-| Flutter Web shell | `apps/mobile/web/` | exists, not yet deployed |
+| Flutter Web workflow | `apps/mobile/web/` + `.github/workflows/flutter-web-preview.yml` | Separate GitHub Pages build/deploy on push to `main`. Untouched and separate from the public Launch Hub |
 | Email | `apps/api/src/services/emailDelivery.ts` | Resend (`RESEND_API_KEY`) or SendGrid; fails closed in prod; has test-capture hook |
 | Storage | `apps/api/src/config/b2.ts`, `services/storage.ts` | Backblaze B2 (media only) |
 | Admin | `apps/api/src/routes/admin.ts` + `apps/mobile/lib/features/admin/` | in-app admin console + admin API. **No separate admin web app** |
@@ -36,10 +36,14 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 
 ## Current state
 
-- `main` HEAD: `5428fab` (PR #115 merged — peer-match feature + all CI repairs).
-- **Active project: Launch Hub** — see `docs/launch-hub-plan-v0.4.md` (controlling brief). Public waitlist + early-member theme entitlements + Launch Hub website + `/preview` Flutter Web + `/download` APK centre.
-- Locked decisions: launch = "Coming soon" (`launch_at_utc` NULL); Founder cap **50**; Launch Wave = first 30 days post-launch, permanent `forged_mythic`; existing accounts are owner test accounts only (no grandfathering — grant via `admin_grant`); `/preview` same domain; APK via GitHub Releases; email = Resend (key NOT yet configured — waitlist stays disabled until it is).
-- Waitlist/theme-entitlement backend does NOT exist yet — that's Phase A.
+- `main` base HEAD: `8ba2cad` (PR #116 Phase A waitlist backend merged `6a64116`, PR #117 Phase B Flutter theme entitlements merged `8c01dc0`, plus subsequent owner API/mobile pushes).
+- **Active project: Launch Hub** —
+  - `docs/launch-hub-plan-v0.4.md` remains authoritative for backend, waitlist, cohort, theme-entitlement, security, and release invariants.
+  - `docs/launch-hub-addendum-v0.5.md` supersedes public website presentation/scope: one dark-mythic, scroll-controlled **React/Vite cinematic brand film** ending in the Founding List (pre-launch) or approved signed APK download (post-launch). **Not** a Flutter Web preview, app-feature showcase, web login, or web admin panel.
+- **Current branch:** `feat/launch-hub-phase-c1-cinematic` (local, uncommitted C1 cinematic shell with original placeholder concept stills — awaiting owner visual & commit approval).
+- **Locked decisions:** launch = "Coming soon" (`launch_at_utc` NULL, no countdown); Founder cap **50**; Launch Wave = first 30 days post-launch, permanent `forged_mythic`; existing accounts are owner test accounts only (no grandfathering — grant via `admin_grant`); APK via GitHub Releases; email = Resend (key NOT yet configured — waitlist stays disabled until it is).
+- **Flutter Web separation:** `.github/workflows/flutter-web-preview.yml` (GitHub Pages) remains untouched and separate from the Launch Hub. Any `/preview` URL decision is deferred.
+- **Media hygiene:** root `vite.config.ts` sets `publicDir: false` so `public/assets/aistudio/` (119.94 MB internal working artifacts) is never copied into `dist/`, without deleting or modifying those files.
 
 ## Hard rules
 
@@ -68,7 +72,7 @@ Read .entire/agent-guide.md for this repository's workflow, source inspection, a
 ## Multi-Agent Shared Memory & Entry Points
 
 - **Shared memory:** If `entire` is on `PATH`, run `entire brain brief "<task>" --json` and `entire brain recall "<topic>" --json` before starting, and save durable decisions/gotchas with `entire brain remember "<fact>" --path <category.sub.type> --json` (never secrets or tokens).
-- **Cloud / no-Entire fallback** (e.g., Devin, AI Studio, Copilot cloud): orient from `git log -n 10 --oneline`, this `AGENTS.md`, and `docs/launch-hub-plan-v0.4.md`.
+- **Cloud / no-Entire fallback** (e.g., Devin, AI Studio, Copilot cloud): orient from `git log -n 10 --oneline`, this `AGENTS.md`, `docs/launch-hub-plan-v0.4.md`, and `docs/launch-hub-addendum-v0.5.md`.
 - **Public-repo safety:** `ArmSphere-1` is **PUBLIC**. Keep `push_sessions: false` and `telemetry: false` in `.entire/settings.json` — never auto-push raw agent transcripts to GitHub.
 - **Agent wiring** (all pointers defer to this file + `.entire/agent-guide.md`):
   - **Antigravity:** `AGENTS.md` + `.agents/hooks.json`

@@ -1,17 +1,125 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@700;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap');
 @import "tailwindcss" source("../");
 @source "../../../index.html";
 
 @theme {
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Forged Mythic tokens synced with apps/mobile/lib/core/theme/armsphere_theme_tokens.dart */
+  --color-obsidian: #090705;
+  --color-scrim: #070504;
+  --color-surface: #140e0a;
+  --color-surface-dense: #16100c;
+  --color-ember: #2a180d;
+  --color-gold: #d4af5a;
+  --color-gold-light: #f2ce7e;
+  --color-gold-deep: #9e7424;
+  --color-crimson: #dc2626;
+  --color-ink-pure: #ffffff;
+  --color-ink-primary: #f7f2ea;
+  --color-ink-secondary: #d0c5b6;
+  --color-ink-muted: #a99d8e;
 }
 
-html,
-body,
-#root {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  height: 100%;
-  background-color: #070a11;
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    min-height: 100%;
+    background-color: var(--color-obsidian);
+    color: var(--color-ink-primary);
+    font-family: var(--font-body);
+    overflow-x: clip;
+  }
+
+  /* Accessible keyboard focus ring — never suppress outlines without replacement */
+  :focus-visible {
+    outline: 2px solid var(--color-gold-light);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: rgba(212, 175, 90, 0.3);
+    color: var(--color-ink-pure);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+/* Subtle metallic headline fill used sparingly for the primary wordmark */
+.text-forged-gold {
+  background-image: linear-gradient(
+    180deg,
+    #fff4cf 0%,
+    #f2ce7e 38%,
+    #d4af5a 72%,
+    #9e7424 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Button sheen strictly for the primary invitation action */
+.btn-forged-gold {
+  background-image: linear-gradient(135deg, #f2ce7e 0%, #d4af5a 58%, #b3852d 100%);
+  color: #090705;
+  box-shadow: 0 12px 36px rgba(212, 175, 90, 0.16);
+}
+
+.btn-forged-gold:hover:not(:disabled) {
+  background-image: linear-gradient(135deg, #fff1c2 0%, #e6be66 58%, #c49435 100%);
+  box-shadow: 0 16px 44px rgba(242, 206, 126, 0.24);
+}
+
+/* Restrained cinema edge vignette + gentle film grain without heavy SVG filters */
+.cinema-vignette {
+  background:
+    radial-gradient(
+      ellipse 78% 70% at 50% 48%,
+      rgba(9, 7, 5, 0) 22%,
+      rgba(9, 7, 5, 0.42) 68%,
+      rgba(7, 5, 4, 0.94) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(7, 5, 4, 0.72) 0%,
+      rgba(9, 7, 5, 0) 18%,
+      rgba(9, 7, 5, 0) 58%,
+      rgba(7, 5, 4, 0.88) 88%,
+      #090705 100%
+    );
+}
+
+.cinema-scroll-cue {
+  animation: cue-drift 2.4s ease-in-out infinite;
+}
+
+@keyframes cue-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.48;
+  }
+  50% {
+    transform: translate3d(0, 7px, 0);
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cinema-scroll-cue {
+    animation: none;
+    opacity: 0.7;
+  }
 }
