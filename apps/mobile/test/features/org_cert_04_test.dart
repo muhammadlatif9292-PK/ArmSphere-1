@@ -391,6 +391,9 @@ void main() {
       required VerificationStatusSummary verification,
       Size viewportSize = const Size(412, 915),
     }) async {
+      // A fresh tree prevents Riverpod from reusing the prior auth overrides
+      // and GoRouter when this helper is called for another state.
+      await tester.pumpWidget(const SizedBox.shrink());
       tester.view.physicalSize = viewportSize;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
