@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/crystal_glass_nav_controls.dart';
 import 'package:mobile/core/widgets/crystal_modal_sheet.dart';
@@ -60,16 +62,22 @@ Future<GoRouter> _pumpShell(
   addTearDown(router.dispose);
 
   await tester.pumpWidget(
-    MaterialApp.router(
-      routerConfig: router,
-      // Pump the app's real Forged Mythic (dark) theme: the dock resolves
-      // colors from ArmSphereThemeTokens via ambient brightness, and a bare
-      // MaterialApp falls back to the Light Arena preset.
-      theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
+    ProviderScope(
+      overrides: [
+        // These tests cover the dock, not the Reels-default community view.
+        communityReelsModeProvider.overrideWithValue(false),
+      ],
+      child: MaterialApp.router(
+        routerConfig: router,
+        // Pump the app's real Forged Mythic (dark) theme: the dock resolves
+        // colors from ArmSphereThemeTokens via ambient brightness, and a bare
+        // MaterialApp falls back to the Light Arena preset.
+        theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
       ),
     ),
   );

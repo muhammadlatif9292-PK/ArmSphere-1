@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/providers/athlete_provider.dart';
+import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/referee_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/storage/hive_storage.dart';

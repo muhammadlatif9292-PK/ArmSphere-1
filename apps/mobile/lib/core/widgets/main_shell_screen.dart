@@ -334,7 +334,7 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   bool _isDockVisible = true;
   double _scrollDeltaAccumulator = 0.0;
   RouteInformationProvider? _routeInfoProvider;
