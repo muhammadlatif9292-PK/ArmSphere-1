@@ -182,7 +182,10 @@ void main() {
 
       await tester.pumpWidget(
         MediaQuery(
-          data: const MediaQueryData(padding: EdgeInsets.only(bottom: 16)),
+          data: const MediaQueryData(
+            padding: EdgeInsets.only(bottom: 16),
+            viewPadding: EdgeInsets.only(bottom: 16),
+          ),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Column(
@@ -210,11 +213,11 @@ void main() {
         ),
       );
 
-      // 64 dockHeight + 12 dockBottomMargin + 4 gap + 16 safeBottom = 96.0
-      expect(insideBoundary, 96.0);
-      expect(insidePadding, 20.0);
+      // 64 dockHeight + 12 dockBottomMargin + 16 safeBottom = 92.0
+      expect(insideBoundary, 92.0);
+      expect(insidePadding, 16.0);
       expect(outsideBoundary, 0.0);
-      expect(outsidePadding, 36.0);
+      expect(outsidePadding, 32.0);
     });
   });
 
@@ -254,7 +257,7 @@ void main() {
         bytes: Uint8List.fromList(<int>[1, 2, 3, 4]),
       );
       expect(badMime.success, isFalse);
-      expect(badMime.message, contains('JPEG or PNG'));
+      expect(badMime.message, contains('JPEG, PNG, or WebP'));
       expect(fakeRepo.uploadCallCount, 0);
     });
 

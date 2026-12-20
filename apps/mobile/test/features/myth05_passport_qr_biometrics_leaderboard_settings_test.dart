@@ -38,6 +38,14 @@ class _TestAuthNotifier extends StateNotifier<AuthState>
   _TestAuthNotifier(super.state);
 
   @override
+  Future<void> refreshUserRoles() async {}
+
+  @override
+  Future<void> switchActiveRole(String newRole) async {
+    state = state.copyWith(activeRole: newRole.trim().toUpperCase());
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

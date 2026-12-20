@@ -345,7 +345,7 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
     }
   }
 
-  /// Validates (<= 2MB, JPEG/PNG), uploads via `POST /athletes/upload`, persists
+  /// Validates (<= 2MB, JPEG/PNG/WebP), uploads via `POST /athletes/upload`, persists
   /// `profilePhoto` via `PATCH /athletes/:id`, and refreshes the athlete profile state.
   Future<AvatarUploadResult> uploadAndSaveProfilePhoto({
     required String athleteId,

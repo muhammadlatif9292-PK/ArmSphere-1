@@ -102,6 +102,14 @@ class _FakeAuthNotifier extends StateNotifier<AuthState>
   Future<void> checkInitialSession() async {}
 
   @override
+  Future<void> refreshUserRoles() async {}
+
+  @override
+  Future<void> switchActiveRole(String newRole) async {
+    state = state.copyWith(activeRole: newRole.trim().toUpperCase());
+  }
+
+  @override
   Future<void> logout() async {
     logoutCalls++;
     state = AuthState(status: AuthStatus.unauthenticated);

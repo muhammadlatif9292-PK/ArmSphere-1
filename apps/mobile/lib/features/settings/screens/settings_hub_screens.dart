@@ -1464,9 +1464,9 @@ class _SettingsTopRoleActionCardState
       key: const ValueKey<String>('settings_top_role_action_card'),
       borderColor: accentColor.withValues(alpha: 0.52),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: Row(
-        children: [
-          Container(
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final icon = Container(
             width: 38,
             height: 38,
             decoration: BoxDecoration(
@@ -1486,108 +1486,143 @@ class _SettingsTopRoleActionCardState
               size: 19,
               color: accentColor,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  spec.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                    color: tokens.textPrimary,
-                  ),
+          );
+          final textContent = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                spec.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: tokens.textPrimary,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  spec.subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.3,
-                    color: tokens.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          if (spec.kind == SettingsRoleEntryKind.refereePending)
-            const StatusChip(
-              label: 'PENDING',
-              type: StatusType.warning,
-            )
-          else
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
-              child: ElevatedButton(
-                key: const ValueKey<String>('settings_top_role_action_btn'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: accentColor,
-                  foregroundColor: tokens.isLight
-                      ? Colors.white
-                      : const Color(0xFF0A0806),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: _switching
-                    ? null
-                    : () {
-                        switch (spec.kind) {
-                          case SettingsRoleEntryKind.switchToReferee:
-                            _handleRoleSwitch('REFEREE');
-                            break;
-                          case SettingsRoleEntryKind.switchToAthlete:
-                            _handleRoleSwitch('ATHLETE');
-                            break;
-                          case SettingsRoleEntryKind.applyEligible:
-                            HapticFeedback.selectionClick();
-                            context.push('/settings/roles/apply');
-                            break;
-                          case SettingsRoleEntryKind.applyNeedsVerification:
-                            HapticFeedback.selectionClick();
-                            context.push('/verification');
-                            break;
-                          case SettingsRoleEntryKind.refereePending:
-                            break;
-                        }
-                      },
-                child: _switching
-                    ? SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: tokens.isLight
-                              ? Colors.white
-                              : const Color(0xFF0A0806),
-                        ),
-                      )
-                    : Text(
-                        spec.actionLabel ?? 'Action',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 12,
-                        ),
-                      ),
               ),
-            ),
-        ],
+              const SizedBox(height: 2),
+              Text(
+                spec.subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  height: 1.3,
+                  color: tokens.textSecondary,
+                ),
+              ),
+            ],
+          );
+          final isPending =
+              spec.kind == SettingsRoleEntryKind.refereePending;
+          final Widget action = isPending
+              ? const StatusChip(
+                  label: 'PENDING',
+                  type: StatusType.warning,
+                )
+              : ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: ElevatedButton(
+                    key: const ValueKey<String>('settings_top_role_action_btn'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: tokens.isLight
+                          ? Colors.white
+                          : const Color(0xFF0A0806),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: _switching
+                        ? null
+                        : () {
+                            switch (spec.kind) {
+                              case SettingsRoleEntryKind.switchToReferee:
+                                _handleRoleSwitch('REFEREE');
+                                break;
+                              case SettingsRoleEntryKind.switchToAthlete:
+                                _handleRoleSwitch('ATHLETE');
+                                break;
+                              case SettingsRoleEntryKind.applyEligible:
+                                HapticFeedback.selectionClick();
+                                context.push('/settings/roles/apply');
+                                break;
+                              case SettingsRoleEntryKind.applyNeedsVerification:
+                                HapticFeedback.selectionClick();
+                                context.push('/verification');
+                                break;
+                              case SettingsRoleEntryKind.refereePending:
+                                break;
+                            }
+                          },
+                    child: _switching
+                        ? SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: tokens.isLight
+                                  ? Colors.white
+                                  : const Color(0xFF0A0806),
+                            ),
+                          )
+                        : Text(
+                            spec.actionLabel ?? 'Action',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                  ),
+                );
+
+          if (constraints.maxWidth < 420) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: textContent),
+                    if (isPending) ...[
+                      const SizedBox(width: 10),
+                      action,
+                    ],
+                  ],
+                ),
+                if (!isPending) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: constraints.maxWidth,
+                    child: action,
+                  ),
+                ],
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              icon,
+              const SizedBox(width: 12),
+              Expanded(child: textContent),
+              const SizedBox(width: 10),
+              action,
+            ],
+          );
+        },
       ),
     );
   }

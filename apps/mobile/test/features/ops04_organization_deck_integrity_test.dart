@@ -396,9 +396,10 @@ void main() {
           ),
         );
         await tester.pump();
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
 
         // Expand Manual QR / Registered Athlete Search accordion
-        await tester.tap(find.text('Enter QR / Athlete Search'));
+        await tester.tap(find.byKey(const ValueKey('armsphere_qr_manual_toggle')));
         await tester.pumpAndSettle();
 
         final searchField =

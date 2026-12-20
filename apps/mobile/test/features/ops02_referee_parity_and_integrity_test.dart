@@ -583,6 +583,7 @@ void main() {
 
         await tester.pumpWidget(buildRefereeTestApp(events: [mockEvent]));
         await tester.pumpAndSettle();
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
 
         // Enter assigned table console
         await tester.tap(find.text('Pakistan Open'));
@@ -591,6 +592,9 @@ void main() {
         expect(find.text('SCAN 1ST ATHLETE QR CODE'), findsOneWidget);
         await tester.tap(find.text('SCAN 1ST ATHLETE QR CODE'));
         await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('armsphere_qr_manual_toggle')));
+        await tester.pump();
 
         // Pick Ali Raza in Slot 1
         final slot1Chip = find.widgetWithText(ActionChip, 'Ali Raza');
@@ -603,6 +607,9 @@ void main() {
         await tester.tap(find.text('SCAN 2ND ATHLETE QR CODE'));
         await tester.pumpAndSettle();
 
+        await tester.tap(find.byKey(const ValueKey('armsphere_qr_manual_toggle')));
+        await tester.pump();
+
         // Slot 1 athlete chip must be disabled & clearly labeled
         final lockedChipFinder =
             find.widgetWithText(ActionChip, 'Ali Raza (1st Slot)');
@@ -613,10 +620,10 @@ void main() {
 
         // Entering Slot 1 QR payload manually in Slot 2 must be rejected
         await tester.enterText(
-          find.byType(TextField),
+          find.byKey(const ValueKey('armsphere_qr_manual_input')),
           'ARMSPHERE-ATHLETE-QR:user_1',
         );
-        await tester.tap(find.text('Verify Athlete QR'));
+        await tester.tap(find.byKey(const ValueKey('armsphere_qr_manual_submit')));
         await tester.pumpAndSettle();
 
         expect(

@@ -9,6 +9,7 @@ import 'package:mobile/features/community/screens/community_feed_screen.dart';
 import 'package:mobile/features/community/screens/post_comments_screen.dart';
 import 'package:mobile/features/community/screens/create_post_screen.dart';
 import 'package:mobile/core/providers/state_providers.dart';
+import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
@@ -76,6 +77,8 @@ void main() {
             communityRepositoryProvider.overrideWithValue(
               _MockCommunityRepository(feed: mockFeedData),
             ),
+            // Verify the classic feed cards, not the Reels-default viewport.
+            communityReelsModeProvider.overrideWith((ref) => false),
           ],
           child: const MaterialApp(
             home: CommunityFeedScreen(),

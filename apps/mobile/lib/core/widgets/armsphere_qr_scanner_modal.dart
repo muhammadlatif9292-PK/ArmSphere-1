@@ -233,7 +233,7 @@ class _ArmSphereQrScannerScreenState<T>
     try {
       PermissionStatus status = forceRequest
           ? PermissionStatus.denied
-          : await Permission.camera.status.timeout(_cameraStatusTimeout);
+          : await Permission.camera.status;
 
       // Cancel watchdog BEFORE presenting the interactive Android/iOS OS dialog
       // so taking >5 seconds to tap Allow never kills the viewfinder.
@@ -287,9 +287,9 @@ class _ArmSphereQrScannerScreenState<T>
 
   Future<void> _recheckPermissionAfterSettings() async {
     if (kIsWeb || _isDisposed) return;
+    _armCameraWatchdog();
     try {
-      final status =
-          await Permission.camera.status.timeout(_cameraStatusTimeout);
+      final status = await Permission.camera.status;
       if (!mounted) return;
       if (status.isGranted || status.isLimited) {
         setState(() {

@@ -51,6 +51,9 @@ class _FakeOrganizationSessionNotifier
   _FakeOrganizationSessionNotifier(super.state);
 
   @override
+  Future<void> refreshSessionFromServer() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

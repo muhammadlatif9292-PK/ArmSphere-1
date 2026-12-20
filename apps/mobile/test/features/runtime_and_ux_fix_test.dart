@@ -65,6 +65,9 @@ void main() {
           theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
           home: ArmSphereQrScannerScreen<String>(
             title: 'Scan QR',
+            subtitle: "Align the athlete's permanent Profile QR inside the frame",
+            manualHint: 'Paste ARMSPHERE-ATHLETE-QR or User ID',
+            manualButtonLabel: 'Verify Code',
             onValidate: (raw) async => QrScanValidationResult.valid(raw),
             searchableAthletes: const [
               {'id': 'u-1', 'displayName': 'Hamad Latif', 'weightClass': '75kg'},
@@ -73,6 +76,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 200));
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
 
       expect(find.byKey(const ValueKey('armsphere_qr_manual_toggle')), findsOneWidget);
       expect(find.text('Manual Entry / Search'), findsOneWidget);

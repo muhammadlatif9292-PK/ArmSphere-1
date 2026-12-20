@@ -75,7 +75,7 @@ class MainShellScope extends InheritedWidget {
 
   final double dockHeight;
   final double dockBottomMargin;
-  final double systemBottomInset;
+  final double? systemBottomInset;
   final bool isRootTab;
   final bool isDockVisible;
   final int activeTabIndex;
@@ -89,7 +89,7 @@ class MainShellScope extends InheritedWidget {
     super.key,
     this.dockHeight = kFloatingDockHeight,
     this.dockBottomMargin = kFloatingDockBottomMargin,
-    this.systemBottomInset = 0.0,
+    this.systemBottomInset,
     this.isRootTab = true,
     this.isDockVisible = true,
     this.activeTabIndex = 0,
@@ -169,9 +169,8 @@ class MainShellScope extends InheritedWidget {
     double additionalPadding = 16.0,
   }) {
     final scope = maybeOf(context);
-    final double rawBottom = scope != null
-        ? scope.systemBottomInset
-        : MediaQuery.viewPaddingOf(context).bottom;
+    final double rawBottom = scope?.systemBottomInset ??
+        MediaQuery.viewPaddingOf(context).bottom;
     if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
@@ -193,7 +192,8 @@ class MainShellScope extends InheritedWidget {
     if (scope != null && scope.isRootTab && scope.isDockVisible) {
       return scope.dockHeight +
           scope.dockBottomMargin +
-          scope.systemBottomInset;
+          (scope.systemBottomInset ??
+              MediaQuery.viewPaddingOf(context).bottom);
     }
     return 0.0;
   }
@@ -248,7 +248,7 @@ class MainShellScope extends InheritedWidget {
 /// - Auto-highlights the corresponding tab whenever any main screen is opened from anywhere.
 /// - Tracks chronological tab visit history so pressing Back steps backward one screen at a time.
 /// - Resets scroll position to the top (`0.0`) whenever shifting tabs or opening a screen.
-class MainShellScreen extends StatefulWidget {
+class MainShellScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   final bool? isAdminModeOverride;
   final String? activeRole;
@@ -331,10 +331,10 @@ class MainShellScreen extends StatefulWidget {
   });
 
   @override
-  State<MainShellScreen> createState() => _MainShellScreenState();
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   bool _isDockVisible = true;
   double _scrollDeltaAccumulator = 0.0;
   RouteInformationProvider? _routeInfoProvider;

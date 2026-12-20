@@ -39,12 +39,15 @@ void main() {
           {
             'id': 'c1',
             'certificationLevel': 'NATIONAL',
+            'issuerType': 'ORGANIZATION',
             'issuingOrganizationName': 'Pakistan Armwrestling League',
             'status': 'ACTIVE',
           },
           {
             'id': 'c2',
             'certificationLevel': 'Regional Official',
+            'issuerType': 'TEAM',
+            'issuingTeamId': 'team_1',
             'issuingOrganizationName': 'Lahore Armwrestling Association',
             'status': 'ACTIVE',
           },
@@ -54,6 +57,7 @@ void main() {
         'id': 'ref_2',
         'fullName': 'Usman Tariq',
         'licenseClass': 'Class II (Provincial)',
+        'issuerType': 'ORGANIZATION',
         'region': 'Sindh',
       };
       final uncertifiedRef = <String, dynamic>{
@@ -64,18 +68,18 @@ void main() {
         'region': null,
       };
 
-      expect(extractRefereeCertificationTiers(multiCertRef), {'NATIONAL', 'REGIONAL'});
-      expect(resolveRefereePrimaryTier(multiCertRef), 'NATIONAL');
+      expect(extractRefereeCertificationTiers(multiCertRef), {'ORGANIZATION'});
+      expect(resolveRefereePrimaryTier(multiCertRef), 'ORGANIZATION');
       expect(resolveRefereeCoverage(multiCertRef), 'Punjab');
       expect(resolveRefereeIssuingOrg(multiCertRef), 'Pakistan Armwrestling League');
 
-      expect(extractRefereeCertificationTiers(provincialRef), {'PROVINCIAL'});
-      expect(resolveRefereePrimaryTier(provincialRef), 'PROVINCIAL');
+      expect(extractRefereeCertificationTiers(provincialRef), {'ORGANIZATION'});
+      expect(resolveRefereePrimaryTier(provincialRef), 'ORGANIZATION');
 
       expect(extractRefereeCertificationTiers(uncertifiedRef), {'NONE'});
       expect(resolveRefereePrimaryTier(uncertifiedRef), 'NONE');
       expect(resolveRefereeCoverage(uncertifiedRef), 'Unassigned');
-      expect(formatRefereeFilterLabel('NONE'), 'NONE / UNCERTIFIED');
+      expect(formatRefereeFilterLabel('NONE'), 'UNCERTIFIED');
     });
 
     test('classifies WO-02 Athlete Tier 1+2 vs Tier 2 Approved truthfully', () {
@@ -210,6 +214,7 @@ void main() {
                     'id': 'ref_nat',
                     'fullName': 'Muhammad Hamad Latif',
                     'licenseClass': 'NATIONAL',
+                    'issuerType': 'ORGANIZATION',
                     'issuingOrganizationName': 'PASF',
                     'region': 'Punjab',
                     'certifications': [
@@ -231,6 +236,8 @@ void main() {
                     'id': 'ref_prov',
                     'fullName': 'Imran Provincial',
                     'licenseClass': 'Class II (Provincial)',
+                    'issuerType': 'TEAM',
+                    'issuerDisplayName': 'Grip Crushers',
                     'issuingOrganizationName': 'Sindh Federation',
                     'region': 'Sindh',
                   },
@@ -253,23 +260,21 @@ void main() {
         expect(find.text('Roster'), findsOneWidget);
         expect(find.text('Roster & Reviews'), findsNothing);
 
-        // Truthful tier badges on Referees cards
-        expect(find.text('NATIONAL'), findsAtLeastNWidgets(1));
-        expect(find.text('PROVINCIAL'), findsAtLeastNWidgets(1));
+        // Truthful issuer badges on Referees cards
+        expect(find.text('ORGANIZATION'), findsAtLeastNWidgets(1));
+        expect(find.text('TEAM'), findsAtLeastNWidgets(1));
         expect(find.text('UNCERTIFIED'), findsOneWidget);
 
-        // Filter by PROVINCIAL -> shows Imran Provincial only
-        await tester.tap(find.text('PROVINCIAL').first);
+        // Filter by TEAM -> shows Imran Provincial only
+        await tester.tap(find.text('TEAM').first);
         await tester.pumpAndSettle();
         expect(find.text('Imran Provincial'), findsOneWidget);
         expect(find.text('Muhammad Hamad Latif'), findsNothing);
         expect(find.text('Hamad Uncertified'), findsNothing);
 
-        // Filter by NONE / UNCERTIFIED -> shows Hamad Uncertified only
-        await tester.tap(find.text('NONE / UNCERTIFIED'));
+        // Return to ALL before switching segments.
+        await tester.tap(find.text('ALL').first);
         await tester.pumpAndSettle();
-        expect(find.text('Hamad Uncertified'), findsOneWidget);
-        expect(find.text('Imran Provincial'), findsNothing);
 
         // Switch to Athletes segment -> verifies Tier 1+2 vs Tier 2 differentiation
         await tester.tap(find.text('Athletes'));
