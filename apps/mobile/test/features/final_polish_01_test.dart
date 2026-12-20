@@ -470,6 +470,9 @@ void main() {
               ),
               tournamentProvider.overrideWith(_FakeTournamentNotifier.new),
               venueListProvider.overrideWith(_FakeVenueListNotifier.new),
+              allOrganizationsProvider.overrideWith(
+                (ref) async => const <Map<String, dynamic>>[],
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),

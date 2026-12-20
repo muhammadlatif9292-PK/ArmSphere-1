@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/providers/athlete_provider.dart';
+import 'package:mobile/core/providers/biometric_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/referee_provider.dart';
 import 'package:mobile/core/providers/state_providers.dart';
+import 'package:mobile/core/providers/tournament_provider.dart';
+import 'package:mobile/core/providers/visual_theme_provider.dart';
 import 'package:mobile/core/storage/hive_storage.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/certification_issuer_card.dart';
@@ -37,6 +40,16 @@ class _SpyAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier 
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeAthleteProfileNotifier extends AthleteProfileNotifier {
+  @override
+  Future<Map<String, dynamic>> build() async => const <String, dynamic>{'id': 'u-1'};
+}
+
+class _FakeTournamentNotifier extends TournamentNotifier {
+  @override
+  Future<List<Map<String, dynamic>>> build() async => const [];
 }
 
 class _FakeHiveStorage extends HiveStorage {
@@ -415,7 +428,18 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            visualThemeStoreProvider.overrideWithValue(
+              MemoryVisualThemeStore(initial: ArmSphereVisualTheme.forgedMythic),
+            ),
+            biometricCapabilityProvider.overrideWith(
+              (_) async => BiometricCapability.unsupported,
+            ),
             authProvider.overrideWith((_) => authNotifier),
+            athleteProfileProvider.overrideWith(
+              () => _FakeAthleteProfileNotifier(),
+            ),
+            myRegistrationsProvider.overrideWith((_) async => const []),
+            tournamentProvider.overrideWith(() => _FakeTournamentNotifier()),
             hiveStorageProvider.overrideWithValue(_FakeHiveStorage()),
             refereeCertificationsProvider.overrideWith((_) async => certs),
             verificationStatusProvider.overrideWith((_) async => verification),

@@ -96,7 +96,8 @@ void main() {
       expect(find.text('National Armwrestling Championship 2026'), findsWidgets);
       // Sanctioning org names now render as federation abbreviations
       // ('ArmSphere Verified' -> 'ASV').
-      expect(find.text('ASV'), findsOneWidget);
+      // The crest monogram and the metric label can both legitimately show ASV.
+      expect(find.text('ASV'), findsAtLeastNWidgets(1));
       expect(find.text('84 / 128 Athletes'), findsOneWidget);
       expect(find.text(formatEventFee(mockTournament['registrationFeeCents'])), findsOneWidget);
       expect(find.text('Liaquat Gymnasium, Islamabad, Federal Capital'), findsWidgets);
