@@ -5,6 +5,9 @@ import { fileURLToPath, URL } from 'node:url';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Root public/ contains 119.94 MB of unreferenced AI Studio working artifacts;
+  // all website assets are ES-imported from apps/admin-web/src/assets/.
+  publicDir: false,
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./apps/admin-web/src', import.meta.url)),

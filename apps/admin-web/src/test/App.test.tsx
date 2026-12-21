@@ -1,0 +1,137 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '@/App';
+
+function mockReducedMotion(matches: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? matches : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/');
+    mockReducedMotion(false);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('renders the cinematic opening, all 6 semantic chapters, and honest coming-soon waitlist shell', () => {
+    render(<App />);
+
+    expect(screen.getByTestId('cinematic-film-track')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /the table is set\./i })).toBeTruthy();
+
+    // All 6 chapters present in the semantic screen-reader outline
+    expect(screen.getByText(/EVERY MATCH STARTS WITH CONTROL\./i)).toBeTruthy();
+    expect(screen.getByText(/READY… GO\./i)).toBeTruthy();
+    expect(screen.getByText(/STRENGTH\. TECHNIQUE\. RESPECT\./i)).toBeTruthy();
+    expect(screen.getByText(/EARNED AT THE PAD\./i)).toBeTruthy();
+    expect(screen.getByText(/A SPORT\. A COMMUNITY\. A NEW HOME\./i)).toBeTruthy();
+
+    // Muted by default + honest audio note when clicked before final film exists
+    const soundBtn = screen.getByRole('button', { name: /sound muted/i });
+    expect(soundBtn.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(soundBtn);
+    expect(screen.getByText(/audio arrives with the final film/i)).toBeTruthy();
+
+    // Honest disabled pre-launch waitlist shell (no fake success, no countdown, no fake counts)
+    const emailInput = screen.getByLabelText(/email address/i) as HTMLInputElement;
+    const submitBtn = screen.getByRole('button', {
+      name: /join the founding list/i,
+    }) as HTMLButtonElement;
+    expect(emailInput.disabled).toBe(true);
+    expect(submitBtn.disabled).toBe(true);
+    expect(screen.getByText(/opening soon/i)).toBeTruthy();
+    expect(screen.getByText(/no countdown/i)).toBeTruthy();
+
+    // Accurate Founder 50 + Launch Wave + theme naming
+    expect(screen.getByText(/001 — 050/i)).toBeTruthy();
+    expect(screen.getAllByText(/30 Days/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Classic Arena \(Original Titanium Luxe\)/i)).toBeTruthy();
+    expect(screen.getAllByText(/Warm Mythic Edition/i).length).toBeGreaterThanOrEqual(1);
+
+    // Scope guardrails: no web login, no /preview route, honest concept imagery note
+    expect(screen.queryByRole('link', { name: /preview/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /sign in|log in/i })).toBeNull();
+    expect(screen.getByText(/concept imagery shown/i)).toBeTruthy();
+  });
+
+  it('falls back to a stacked static storyboard when prefers-reduced-motion is enabled', () => {
+    mockReducedMotion(true);
+    render(<App />);
+
+    expect(screen.queryByTestId('cinematic-film-track')).toBeNull();
+    expect(screen.getByTestId('chapter-table')).toBeTruthy();
+    expect(screen.getByTestId('chapter-grip')).toBeTruthy();
+    expect(screen.getByTestId('chapter-call')).toBeTruthy();
+    expect(screen.getByTestId('chapter-battle')).toBeTruthy();
+    expect(screen.getByTestId('chapter-aftermath')).toBeTruthy();
+    expect(screen.getByTestId('chapter-reveal')).toBeTruthy();
+  });
+
+  it('opens and closes the accessible Privacy Notice dialog, traps focus, and supports direct /privacy entry', () => {
+    const backSpy = vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.history.replaceState({}, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^privacy$/i }));
+    expect(
+      screen.getByRole('dialog', { name: /founding list privacy notice/i })
+    ).toBeTruthy();
+    expect(window.location.pathname).toBe('/privacy');
+
+    // Shift+Tab from first close button wraps to the bottom Close button
+    const topClose = screen.getByRole('button', { name: /close privacy notice/i });
+    const bottomClose = screen.getByRole('button', { name: /^close$/i });
+    expect(document.activeElement).toBe(topClose);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(bottomClose);
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(topClose);
+
+    // Escape closes in-page open via history.back() (no extra history entry)
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/');
+    backSpy.mockRestore();
+
+    // Direct /privacy load replaces entry with /
+    cleanup();
+    window.history.replaceState({}, '', '/privacy');
+    render(<App />);
+    expect(
+      screen.getByRole('dialog', { name: /founding list privacy notice/i })
+    ).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('respects reduced motion and moves focus when jumping to Founding List', () => {
+    mockReducedMotion(true);
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    render(<App />);
+
+    const headerButtons = screen.getAllByRole('button', { name: /founding list/i });
+    fireEvent.click(headerButtons[0]);
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
+    expect(document.activeElement?.id).toBe('invitation-heading');
+    scrollSpy.mockRestore();
+  });
+});
