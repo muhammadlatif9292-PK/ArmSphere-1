@@ -73,6 +73,8 @@ import '../../features/tournament/screens/my_competitions_screen.dart';
 import '../../features/radar/screens/radar_screen.dart';
 import '../../features/verification/screens/phone_verification_screen.dart';
 import '../../features/verification/screens/identity_verification_screen.dart';
+import '../../features/dev_motion_lab/motion_lab_models.dart';
+import '../../features/dev_motion_lab/motion_lab_screen.dart';
 import '../providers/organization_session_provider.dart';
 import '../security/admin_permissions.dart';
 import '../widgets/main_shell_screen.dart';
@@ -367,6 +369,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             return '/home';
           }
           if (location.startsWith('/governance') && !hasGovernanceAccess) {
+            return '/home';
+          }
+          if (path == '/dev/motion-lab' && !MotionLabAccess.canAccess()) {
             return '/home';
           }
 
@@ -1447,6 +1452,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => AppTransitionPage(
           key: state.pageKey,
           child: const PrivacyPolicyScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/dev/motion-lab',
+        name: 'dev_motion_lab',
+        pageBuilder: (context, state) => AppTransitionPage(
+          key: state.pageKey,
+          child: const MotionLabScreen(),
         ),
       ),
       GoRoute(

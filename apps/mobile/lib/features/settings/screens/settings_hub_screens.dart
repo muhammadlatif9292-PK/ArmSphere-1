@@ -23,6 +23,7 @@ import '../../../core/widgets/certification_issuer_card.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
 import '../../verification/providers/verification_provider.dart';
+import '../../dev_motion_lab/motion_lab_models.dart';
 
 /// Account & Settings hub (spec §36). Every section maps to a real surface.
 class SettingsHubScreen extends ConsumerWidget {
@@ -300,6 +301,29 @@ class SettingsHubScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: AppTheme.space20),
+
+                  if (MotionLabAccess.canAccess()) ...[
+                    _sectionHeader(context, 'DEVELOPER'),
+                    ElevatedActionCard(
+                      padding: EdgeInsets.zero,
+                      enableSlashes: false,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(17),
+                        child: KeyedSubtree(
+                          key: const ValueKey('settings_motion_lab_dev_tile'),
+                          child: _SettingsTile(
+                            rowIndex: 10,
+                            icon: Icons.science_outlined,
+                            title: 'Motion Lab (Dev)',
+                            subtitle:
+                                'Isolated table physics & theme preview sandbox',
+                            onTap: () => context.push('/dev/motion-lab'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.space20),
+                  ],
 
                   _sectionHeader(context, 'DANGER ZONE'),
                   ElevatedActionCard(
