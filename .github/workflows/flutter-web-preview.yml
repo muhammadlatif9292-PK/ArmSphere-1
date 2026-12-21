@@ -42,7 +42,7 @@ jobs:
         run: |
           repository_name="${GITHUB_REPOSITORY#*/}"
           set +e
-          flutter build web --release --base-href "/${repository_name}/" 2>&1 | tee "$RUNNER_TEMP/flutter-web-build.log"
+          flutter build web --release --base-href "/${repository_name}/" --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev 2>&1 | tee "$RUNNER_TEMP/flutter-web-build.log"
           status=${PIPESTATUS[0]}
           {
             echo '## Flutter Web release build output'
