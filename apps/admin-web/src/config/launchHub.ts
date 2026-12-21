@@ -62,7 +62,12 @@ export const MEDIA_SLOT: MediaSlotConfig = {
   posterSrc: stage01Table,
 };
 
-export const INITIAL_LAUNCH_MODE: LaunchHubMode = 'coming_soon';
+/**
+ * Defaults strictly to `'coming_soon'` (fail-closed) until production Resend
+ * delivery and campaign settings are enabled by the owner.
+ */
+export const INITIAL_LAUNCH_MODE: LaunchHubMode =
+  import.meta.env.VITE_WAITLIST_FORM_ENABLED === 'true' ? 'open' : 'coming_soon';
 
 export const FILM_CHAPTERS: readonly FilmChapter[] = [
   {

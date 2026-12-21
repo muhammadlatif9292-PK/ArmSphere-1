@@ -235,14 +235,18 @@ class _StatsMotionExperimentState extends State<StatsMotionExperiment>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _isTie ? 'TALE OF THE TAPE • EQUAL / TIE' : 'TALE OF THE TAPE',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10,
-                      letterSpacing: 1.0,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.textMuted,
+                  Expanded(
+                    child: Text(
+                      _isTie ? 'TALE OF THE TAPE • EQUAL / TIE' : 'TALE OF THE TAPE',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ),
                   MotionLabPill(
@@ -307,20 +311,25 @@ class _StatsMotionExperimentState extends State<StatsMotionExperiment>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TabularMetricText(
-                    _isTie ? '50%' : '64% • 84kg Curl',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontBody,
-                      fontSize: 10.5,
-                      color: tokens.primaryAccentLight,
+                  Expanded(
+                    child: TabularMetricText(
+                      _isTie ? '50%' : '64% • 84kg Curl',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontBody,
+                        fontSize: 10.5,
+                        color: tokens.primaryAccentLight,
+                      ),
                     ),
                   ),
-                  TabularMetricText(
-                    _isTie ? '50%' : '36% • 74kg Curl',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontBody,
-                      fontSize: 10.5,
-                      color: tokens.combatSteelBlue,
+                  Expanded(
+                    child: TabularMetricText(
+                      _isTie ? '50%' : '36% • 74kg Curl',
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontBody,
+                        fontSize: 10.5,
+                        color: tokens.combatSteelBlue,
+                      ),
                     ),
                   ),
                 ],
@@ -340,14 +349,18 @@ class _StatsMotionExperimentState extends State<StatsMotionExperiment>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'TRAINING PR SPARKLINE (380ms)',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10,
-                      letterSpacing: 1.0,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.textMuted,
+                  Expanded(
+                    child: Text(
+                      'TRAINING PR SPARKLINE (380ms)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10,
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.w700,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ),
                   TabularMetricText(
