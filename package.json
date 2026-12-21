@@ -21,20 +21,20 @@
     "lint": "npm run lint --workspace=@armsphere/api && npm run lint --workspace=@armsphere/admin-web"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query": "^5.108.8",
     "axios": "^1.20.0",
     "esbuild": "^0.28.2",
     "lucide-react": "^0.577.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.5",
+    "react-router-dom": "^7.18.8",
     "recharts": "^3.11.3",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
