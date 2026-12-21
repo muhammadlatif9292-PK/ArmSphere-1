@@ -190,58 +190,67 @@ class _SignaturesMotionExperimentState extends State<SignaturesMotionExperiment>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Transform.translate(
-                    offset: Offset(-offsetX, 0),
-                    child: Opacity(
-                      opacity: t.clamp(0.0, 1.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const MythicFighterAvatar(
-                            initial: 'H',
-                            size: 56,
-                            useDefaultSilhouetteWhenEmpty: true,
-                            ringState: ArmSphereAvatarRingState.verifiedAthlete,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Ember Corner',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.combatCrimson,
+                  Expanded(
+                    child: Transform.translate(
+                      offset: Offset(-offsetX, 0),
+                      child: Opacity(
+                        opacity: t.clamp(0.0, 1.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const MythicFighterAvatar(
+                              initial: 'H',
+                              size: 56,
+                              useDefaultSilhouetteWhenEmpty: true,
+                              ringState:
+                                  ArmSphereAvatarRingState.verifiedAthlete,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            Text(
+                              'Ember Corner',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.combatCrimson,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  Transform.translate(
-                    offset: Offset(offsetX, 0),
-                    child: Opacity(
-                      opacity: t.clamp(0.0, 1.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const MythicFighterAvatar(
-                            initial: 'B',
-                            size: 56,
-                            useDefaultSilhouetteWhenEmpty: true,
-                            ringState:
-                                ArmSphereAvatarRingState.verifiedAthleteAndReferee,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Glacial Corner',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: tokens.combatSteelBlue,
+                  Expanded(
+                    child: Transform.translate(
+                      offset: Offset(offsetX, 0),
+                      child: Opacity(
+                        opacity: t.clamp(0.0, 1.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const MythicFighterAvatar(
+                              initial: 'B',
+                              size: 56,
+                              useDefaultSilhouetteWhenEmpty: true,
+                              ringState: ArmSphereAvatarRingState
+                                  .verifiedAthleteAndReferee,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            Text(
+                              'Glacial Corner',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: tokens.combatSteelBlue,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

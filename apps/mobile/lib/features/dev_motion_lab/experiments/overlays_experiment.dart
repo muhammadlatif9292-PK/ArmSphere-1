@@ -353,29 +353,34 @@ class _OverlaysMotionExperimentState extends State<OverlaysMotionExperiment>
               child: ForgedSurfaceCard(
                 dense: true,
                 padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Underlying Screen Surface',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.textPure,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Underlying Screen Surface',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.textPure,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Watch background scale recede subtly to 0.985× when Variant B sheet rises.',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontBody,
-                        fontSize: 11,
-                        color: tokens.textSecondary,
+                      const SizedBox(height: 4),
+                      Text(
+                        'Watch background scale recede subtly to 0.985× when Variant B sheet rises.',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontBody,
+                          fontSize: 11,
+                          color: tokens.textSecondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
