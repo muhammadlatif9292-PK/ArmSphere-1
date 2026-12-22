@@ -390,8 +390,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Organization'), findsOneWidget);
-      expect(find.text('Sanctioned Events & Archive'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('org_compact_identity_bar')),
+        findsOneWidget,
+      );
+      expect(find.text('Pakistan Armwrestling Federation'), findsOneWidget);
       expect(find.text('Organization Dossier'), findsNothing);
     });
   });

@@ -785,7 +785,7 @@ void main() {
 
             // Zero layout overflow errors at 360dp / 412dp + 1.35x text scale
             expect(tester.takeException(), isNull);
-            expect(find.text('PRESIDENT: UMAR FAROOQ'), findsOneWidget);
+            expect(find.textContaining('President: Umar Farooq'), findsOneWidget);
             expect(find.text('1/64 Pullers'), findsOneWidget);
             expect(find.text('Details'), findsOneWidget);
             expect(find.text('Manage Entry'), findsOneWidget);

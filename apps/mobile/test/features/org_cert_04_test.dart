@@ -416,6 +416,11 @@ void main() {
                 const Scaffold(body: Text('Athlete Arena Route')),
           ),
           GoRoute(
+            path: '/settings/roles',
+            builder: (_, __) =>
+                const Scaffold(body: Text('Account Roles Route')),
+          ),
+          GoRoute(
             path: '/settings/roles/apply',
             builder: (_, __) =>
                 const Scaffold(body: Text('Role Apply Route')),
@@ -500,12 +505,19 @@ void main() {
 
       expect(
         find.byKey(const ValueKey('settings_top_role_action_card')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('Certified by PAL'), findsOneWidget);
-      expect(find.text('Switch'), findsOneWidget);
+      final roleTile =
+          find.byKey(const ValueKey('settings_smart_account_roles_tile'));
+      await tester.ensureVisible(roleTile);
+      expect(roleTile, findsOneWidget);
+      expect(find.text('Switch to Referee Role'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('settings_top_role_action_btn')));
+      await tester.tap(roleTile);
+      await tester.pumpAndSettle();
+      expect(find.text('Switch to Referee Role?'), findsOneWidget);
+
+      await tester.tap(find.text('Switch to Referee'));
       await tester.pumpAndSettle();
 
       expect(spyAuth.switchedRoles, equals(['REFEREE']));
@@ -548,8 +560,16 @@ void main() {
         ),
       );
 
-      expect(find.text('Switch to Athlete'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('settings_top_role_action_btn')));
+      final roleTile =
+          find.byKey(const ValueKey('settings_smart_account_roles_tile'));
+      await tester.ensureVisible(roleTile);
+      expect(find.text('Switch to Athlete Role'), findsOneWidget);
+
+      await tester.tap(roleTile);
+      await tester.pumpAndSettle();
+      expect(find.text('Switch to Athlete Role?'), findsOneWidget);
+
+      await tester.tap(find.text('Switch to Athlete'));
       await tester.pumpAndSettle();
 
       expect(spyAuth.switchedRoles, equals(['ATHLETE']));
@@ -586,13 +606,22 @@ void main() {
           officialEventEligible: true,
         ),
       );
-      expect(find.text('Certification Pending • Sent to PAL'), findsOneWidget);
+      // 1. Athlete-only (pending referee app) -> giant top card removed; standard Account Roles row opens /settings/roles
       expect(
-        find.byKey(const ValueKey('settings_top_role_action_btn')),
+        find.byKey(const ValueKey('settings_top_role_action_card')),
         findsNothing,
       );
+      final pendingTile =
+          find.byKey(const ValueKey('settings_smart_account_roles_tile'));
+      await tester.ensureVisible(pendingTile);
+      expect(pendingTile, findsOneWidget);
+      expect(find.text('Account Roles'), findsOneWidget);
+      await tester.tap(pendingTile);
+      await tester.pumpAndSettle();
+      expect(find.text('Account Roles Route'), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
-      // 2. Verified uncertified athlete -> Apply for Certification opens role application route
+      // 2. Verified uncertified athlete -> standard Account Roles row opens /settings/roles
       await pumpSettingsScreen(
         tester,
         authNotifier: _SpyAuthNotifier(
@@ -616,13 +645,16 @@ void main() {
         ),
         viewportSize: const Size(412, 915),
       );
-      expect(find.text('Apply for Certification'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('settings_top_role_action_btn')));
+      final verifiedTile =
+          find.byKey(const ValueKey('settings_smart_account_roles_tile'));
+      await tester.ensureVisible(verifiedTile);
+      expect(find.text('Account Roles'), findsOneWidget);
+      await tester.tap(verifiedTile);
       await tester.pumpAndSettle();
-      expect(find.text('Role Apply Route'), findsOneWidget);
+      expect(find.text('Account Roles Route'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // 3. Unverified -> direct verification prompt
+      // 3. Unverified athlete -> standard Account Roles row opens /settings/roles
       await pumpSettingsScreen(
         tester,
         authNotifier: _SpyAuthNotifier(
@@ -636,13 +668,13 @@ void main() {
         certs: const [],
         verification: VerificationStatusSummary.unverified(),
       );
-      expect(
-        find.text('Verify your identity to apply for Referee certification'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const ValueKey('settings_top_role_action_btn')));
+      final unverifiedTile =
+          find.byKey(const ValueKey('settings_smart_account_roles_tile'));
+      await tester.ensureVisible(unverifiedTile);
+      expect(find.text('Account Roles'), findsOneWidget);
+      await tester.tap(unverifiedTile);
       await tester.pumpAndSettle();
-      expect(find.text('Verification Route'), findsOneWidget);
+      expect(find.text('Account Roles Route'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
