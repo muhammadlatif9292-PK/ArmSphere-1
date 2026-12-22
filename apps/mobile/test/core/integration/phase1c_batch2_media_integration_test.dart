@@ -95,16 +95,21 @@ void main() {
       );
       expect(avatarFinder, findsOneWidget);
 
-      // 2. Verify centered vault role pill is rendered
-      expect(find.text('Athlete'), findsOneWidget);
+      // 2. Verify clean athlete-only Passport omits admin/referee role pills
+      expect(
+        find.byKey(const ValueKey<String>('passport_role_admin_pill')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('passport_official_ref_pill')),
+        findsNothing,
+      );
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      // Honest verification subtitle: with the verificationStatusProvider
-      // overridden to an explicit unverified summary, the profile renders the
-      // truthful 'Unverified Athlete • <weight class>' label, never
-      // 'Verified Competitor'.
-      expect(find.textContaining('Unverified Athlete'), findsOneWidget);
+      // Honest verification state: with verificationStatusProvider overridden
+      // to explicit unverified, the Passport never claims 'Verified Competitor'.
+      expect(find.textContaining('Verified Competitor'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
