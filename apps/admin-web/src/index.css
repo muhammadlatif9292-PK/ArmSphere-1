@@ -105,6 +105,20 @@
   animation: cue-drift 2.4s ease-in-out infinite;
 }
 
+.cinema-spotlight-breath {
+  animation: spotlight-breath 7.5s ease-in-out infinite;
+}
+
+@keyframes spotlight-breath {
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 @keyframes cue-drift {
   0%,
   100% {
@@ -121,5 +135,10 @@
   .cinema-scroll-cue {
     animation: none;
     opacity: 0.7;
+  }
+
+  .cinema-spotlight-breath {
+    animation: none;
+    opacity: 0.92;
   }
 }
