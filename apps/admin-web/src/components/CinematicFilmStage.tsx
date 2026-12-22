@@ -18,17 +18,17 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 function chapterOpacity(chapter: FilmChapter, progress: number): number {
-  const fade = 0.055;
+  const fade = 0.068;
   if (chapter.start === 0) {
     if (progress <= chapter.end - fade) return 1;
-    return 1 - smoothstep(chapter.end - fade, chapter.end + 0.01, progress);
+    return 1 - smoothstep(chapter.end - fade, chapter.end + 0.015, progress);
   }
   if (chapter.end >= 1) {
     if (progress >= chapter.start + fade) return 1;
-    return smoothstep(chapter.start - 0.01, chapter.start + fade, progress);
+    return smoothstep(chapter.start - 0.015, chapter.start + fade, progress);
   }
-  const fadeIn = smoothstep(chapter.start - 0.01, chapter.start + fade, progress);
-  const fadeOut = 1 - smoothstep(chapter.end - fade, chapter.end + 0.01, progress);
+  const fadeIn = smoothstep(chapter.start - 0.015, chapter.start + fade, progress);
+  const fadeOut = 1 - smoothstep(chapter.end - fade, chapter.end + 0.015, progress);
   return fadeIn * fadeOut;
 }
 
@@ -93,6 +93,12 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
 
   const crimsonLevel = FILM_CHAPTERS.reduce((acc, chapter) => {
     const w = chapterOpacity(chapter, progress);
+    if (chapter.id === 'call') {
+      const t = localProgress(chapter, progress);
+      // Swell deep-crimson tension sharply right as READY pauses into GO.
+      const beatSwell = 0.35 + 0.65 * smoothstep(0.36, 0.72, t);
+      return Math.max(acc, w * chapter.crimsonIntensity * beatSwell);
+    }
     return Math.max(acc, w * chapter.crimsonIntensity);
   }, 0);
 
@@ -116,16 +122,26 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
           <article
             key={chapter.id}
             data-testid={`chapter-${chapter.id}`}
-            className="relative flex min-h-[78svh] w-full flex-col justify-end overflow-hidden border-b border-[#D4AF5A]/12 bg-[#090705]"
+            className={`relative flex min-h-[78svh] w-full flex-col overflow-hidden border-b border-[#D4AF5A]/12 bg-[#090705] ${
+              chapter.textPosition === 'top' ? 'justify-start' : 'justify-end'
+            }`}
           >
             <img
               src={chapter.imageSrc}
               alt={chapter.imageAlt}
-              className="absolute inset-0 h-full w-full object-cover opacity-80"
+              className={
+                chapter.id === 'table'
+                  ? 'absolute left-1/2 top-[42%] h-auto w-[250vw] max-w-none -translate-x-1/2 -translate-y-1/2 opacity-80 [mask-image:linear-gradient(180deg,transparent_0%,black_20%,black_88%,transparent_100%)] [-webkit-mask-image:linear-gradient(180deg,transparent_0%,black_20%,black_88%,transparent_100%)] sm:inset-0 sm:h-full sm:w-full sm:max-w-full sm:translate-x-0 sm:translate-y-0 sm:object-cover sm:[mask-image:none] sm:[-webkit-mask-image:none]'
+                  : 'absolute inset-0 h-full w-full object-cover opacity-80'
+              }
               style={{ objectPosition: chapter.objectPosition }}
             />
             <div className="cinema-vignette pointer-events-none absolute inset-0" />
-            <div className="relative z-10 mx-auto w-full max-w-4xl px-6 pb-16 pt-28 text-center">
+            <div
+              className={`relative z-10 mx-auto w-full max-w-4xl px-6 text-center ${
+                chapter.textPosition === 'top' ? 'pb-16 pt-28' : 'pb-14 pt-28'
+              }`}
+            >
               {chapter.showEmblemReveal ? (
                 <img
                   src={BRAND_EMBLEM_SRC}
@@ -224,20 +240,24 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   alt=""
                   loading={idx === 0 ? 'eager' : 'lazy'}
                   decoding="async"
-                  className="h-full w-full object-cover"
+                  className={
+                    chapter.id === 'table'
+                      ? 'absolute left-1/2 top-[42%] h-auto w-[250vw] max-w-none -translate-x-1/2 -translate-y-1/2 [mask-image:linear-gradient(180deg,transparent_0%,black_20%,black_88%,transparent_100%)] [-webkit-mask-image:linear-gradient(180deg,transparent_0%,black_20%,black_88%,transparent_100%)] sm:inset-0 sm:h-full sm:w-full sm:max-w-full sm:translate-x-0 sm:translate-y-0 sm:object-cover sm:[mask-image:none] sm:[-webkit-mask-image:none]'
+                      : 'h-full w-full object-cover'
+                  }
                   style={{ objectPosition: chapter.objectPosition }}
                 />
               </div>
             );
           })}
 
-        {/* Restrained warm ember glow anchored overhead */}
+        {/* Restrained warm ember glow anchored overhead with subtle breathing */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="cinema-spotlight-breath pointer-events-none absolute inset-0 will-change-[opacity]"
           style={{
             background:
-              'radial-gradient(ellipse 46% 40% at 50% 10%, rgba(242, 206, 126, 0.11) 0%, rgba(42, 24, 13, 0.18) 38%, rgba(9, 7, 5, 0) 76%)',
+              'radial-gradient(ellipse 46% 40% at 50% 10%, rgba(242, 206, 126, 0.12) 0%, rgba(42, 24, 13, 0.18) 38%, rgba(9, 7, 5, 0) 76%)',
           }}
         />
 
@@ -259,14 +279,15 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
         <div className="cinema-vignette pointer-events-none absolute inset-0" />
 
         {/* Editorial typography layer — strictly one brief beat at a time */}
-        <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-end px-6 pb-16 sm:px-12 sm:pb-20">
+        <div className="pointer-events-none relative z-10 flex h-full w-full flex-col justify-end px-6 pb-10 sm:px-12 sm:pb-12 lg:pb-16 [@media(max-height:700px)]:pb-5">
           {FILM_CHAPTERS.map((chapter) => {
             const opacity = chapterOpacity(chapter, progress);
             if (opacity <= 0.01) return null;
             const t = localProgress(chapter, progress);
-            const driftY = (0.5 - t) * 18;
+            const driftY = (0.5 - t) * 14;
 
             if (chapter.showEmblemReveal) {
+              const emblemScale = 0.92 + smoothstep(0.0, 0.55, t) * 0.08;
               return (
                 <div
                   key={chapter.id}
@@ -275,10 +296,15 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center will-change-[opacity,transform]"
                   style={{
                     opacity: Number(opacity.toFixed(3)),
-                    transform: `translate3d(0, ${(driftY * 0.6).toFixed(1)}px, 0)`,
+                    transform: `translate3d(0, ${(driftY * 0.5).toFixed(1)}px, 0)`,
                   }}
                 >
-                  <div className="mb-6 rounded-full p-1 ring-1 ring-[#D4AF5A]/40 shadow-[0_0_64px_rgba(212,175,90,0.2)]">
+                  <div
+                    className="mb-6 rounded-full p-1 ring-1 ring-[#D4AF5A]/45 shadow-[0_0_68px_rgba(212,175,90,0.24)] will-change-transform"
+                    style={{
+                      transform: `scale3d(${emblemScale.toFixed(3)}, ${emblemScale.toFixed(3)}, 1)`,
+                    }}
+                  >
                     <img
                       src={BRAND_EMBLEM_SRC}
                       alt="ArmSphere emblem"
@@ -298,27 +324,27 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
             }
 
             if (chapter.splitBeat) {
-              const readyOpacity = smoothstep(0.05, 0.32, t);
-              const goOpacity = smoothstep(0.42, 0.68, t);
-              const readyScale = 1 - goOpacity * 0.06;
-              const goScale = 0.94 + goOpacity * 0.08;
+              const readyOpacity = smoothstep(0.04, 0.28, t);
+              const goOpacity = smoothstep(0.46, 0.68, t);
+              const readyScale = 1 - goOpacity * 0.05;
+              const goScale = 0.93 + goOpacity * 0.09;
 
               return (
                 <div
                   key={chapter.id}
                   data-testid={`chapter-${chapter.id}`}
                   aria-hidden={opacity < 0.35}
-                  className="absolute inset-x-0 top-[14%] flex flex-col items-center px-6 text-center sm:top-[16%] will-change-[opacity]"
+                  className="absolute inset-x-0 top-[11%] flex flex-col items-center px-6 text-center sm:top-[12%] [@media(max-height:700px)]:top-[13.5%] will-change-[opacity]"
                   style={{ opacity: Number(opacity.toFixed(3)) }}
                 >
-                  <p className="mb-5 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A]">
+                  <p className="mb-4 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A] sm:mb-5">
                     {chapter.label} — {chapter.eyebrow}
                   </p>
                   <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-2">
                     <span
                       className="font-display text-4xl font-bold uppercase tracking-[0.14em] text-[#F7F2EA] sm:text-6xl md:text-7xl will-change-[opacity,transform]"
                       style={{
-                        opacity: Number((readyOpacity * (1 - goOpacity * 0.42)).toFixed(3)),
+                        opacity: Number((readyOpacity * (1 - goOpacity * 0.45)).toFixed(3)),
                         transform: `scale3d(${readyScale.toFixed(3)}, ${readyScale.toFixed(3)}, 1)`,
                       }}
                     >
@@ -348,7 +374,7 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                 aria-hidden={opacity < 0.35}
                 className={
                   isTopText
-                    ? 'absolute inset-x-0 top-[14%] mx-auto flex w-full max-w-4xl flex-col items-center px-6 text-center sm:top-[16%] will-change-[opacity,transform]'
+                    ? 'absolute inset-x-0 top-[11%] mx-auto flex w-full max-w-4xl flex-col items-center px-6 text-center sm:top-[12%] [@media(max-height:700px)]:top-[13.5%] will-change-[opacity,transform]'
                     : 'mx-auto flex w-full max-w-4xl flex-col items-center text-center will-change-[opacity,transform]'
                 }
                 style={{
@@ -356,20 +382,20 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   transform: `translate3d(0, ${driftY.toFixed(1)}px, 0)`,
                 }}
               >
-                <p className="mb-3 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A] drop-shadow-[0_2px_10px_rgba(7,5,4,0.95)]">
+                <p className="mb-2.5 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A] drop-shadow-[0_2px_10px_rgba(7,5,4,0.95)] sm:mb-3">
                   {chapter.label} — {chapter.eyebrow}
                 </p>
                 {isOpening ? (
-                  <h1 className="text-forged-gold font-display text-4xl font-bold uppercase leading-[1.06] tracking-[0.07em] sm:text-6xl md:text-7xl">
+                  <h1 className="text-forged-gold font-display text-4xl font-bold uppercase leading-[1.06] tracking-[0.07em] sm:text-6xl md:text-7xl [@media(max-height:700px)]:text-5xl">
                     {chapter.headline}
                   </h1>
                 ) : (
-                  <h2 className="font-display text-3xl font-bold uppercase leading-[1.08] tracking-[0.06em] text-[#F7F2EA] drop-shadow-[0_4px_24px_rgba(7,5,4,0.95)] sm:text-5xl">
+                  <h2 className="font-display text-3xl font-bold uppercase leading-[1.08] tracking-[0.06em] text-[#F7F2EA] drop-shadow-[0_4px_24px_rgba(7,5,4,0.95)] sm:text-5xl [@media(max-height:700px)]:text-4xl">
                     {chapter.headline}
                   </h2>
                 )}
                 {chapter.caption ? (
-                  <p className="mt-4 max-w-md text-xs uppercase tracking-[0.22em] text-[#D0C5B6]/90 sm:text-sm">
+                  <p className="mt-3 max-w-md text-xs uppercase tracking-[0.22em] text-[#D0C5B6]/90 sm:mt-4 sm:text-sm">
                     {chapter.caption}
                   </p>
                 ) : null}
@@ -380,7 +406,7 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
           {/* Opening scroll invitation cue — fades cleanly as soon as scrolling begins */}
           <div
             aria-hidden={progress > 0.05}
-            className="mt-8 flex flex-col items-center gap-1.5"
+            className="mt-5 flex flex-col items-center gap-1.5 sm:mt-7 [@media(max-height:700px)]:mt-3"
             style={{ opacity: Number(Math.max(0, 1 - progress * 20).toFixed(3)) }}
           >
             <span className="font-display text-[10px] uppercase tracking-[0.32em] text-[#A99D8E]">
