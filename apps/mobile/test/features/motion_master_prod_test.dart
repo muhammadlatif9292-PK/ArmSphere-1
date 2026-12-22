@@ -11,8 +11,11 @@ Widget _wrapWithTheme(
   bool forgedMythic = true,
   bool disableAnimations = false,
 }) {
-  final ThemeData base =
-      forgedMythic ? AppTheme.forgedMythicTheme : AppTheme.classicArenaTheme;
+  final ThemeData base = AppTheme.themeFor(
+    forgedMythic
+        ? ArmSphereVisualTheme.forgedMythic
+        : ArmSphereVisualTheme.classicArena,
+  );
   return MaterialApp(
     theme: base,
     home: MediaQuery(
@@ -40,10 +43,10 @@ void main() {
     });
 
     test('Classic Arena and Forged Mythic resolve distinct motion materials', () {
-      final classicTokens =
-          AppTheme.classicArenaTheme.extension<ArmSphereThemeTokens>()!;
-      final mythicTokens =
-          AppTheme.forgedMythicTheme.extension<ArmSphereThemeTokens>()!;
+      final classicTokens = AppTheme.themeFor(ArmSphereVisualTheme.classicArena)
+          .extension<ArmSphereThemeTokens>()!;
+      final mythicTokens = AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic)
+          .extension<ArmSphereThemeTokens>()!;
 
       final classic = ArmSphereMotionMaterial.fromTokens(classicTokens);
       final mythic = ArmSphereMotionMaterial.fromTokens(mythicTokens);
