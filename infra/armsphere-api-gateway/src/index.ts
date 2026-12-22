@@ -46,31 +46,54 @@ export default {
 
     // Forward to Cloud Upstream or VPC Tunnel
     let upstreamRes: Response;
-    if (env.UPSTREAM_URL) {
-      const base = env.UPSTREAM_URL.replace(/\/$/, "");
-      const targetUrl = base + url.pathname + url.search;
-      upstreamRes = await fetch(targetUrl, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        // @ts-ignore
-        duplex: "half",
-      });
-    } else if (env.ARMSPHERE_API_PRIVATE) {
-      const targetUrl = "http://127.0.0.1:4000" + url.pathname + url.search;
-      const proxyReq = new Request(targetUrl, {
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        // @ts-ignore
-        duplex: "half",
-      });
-      upstreamRes = await env.ARMSPHERE_API_PRIVATE.fetch(proxyReq);
-    } else {
-      return new Response(JSON.stringify({ error: "No upstream configured" }), {
-        status: 502,
-        headers: { "Content-Type": "application/json" },
-      });
+    try {
+      if (env.UPSTREAM_URL) {
+        const base = env.UPSTREAM_URL.replace(/\/$/, "");
+        const targetUrl = base + url.pathname + url.search;
+        upstreamRes = await fetch(targetUrl, {
+          method: request.method,
+          headers: request.headers,
+          body: request.body,
+          // @ts-ignore
+          duplex: "half",
+        });
+      } else if (env.ARMSPHERE_API_PRIVATE) {
+        const targetUrl = "http://127.0.0.1:4000" + url.pathname + url.search;
+        const proxyReq = new Request(targetUrl, {
+          method: request.method,
+          headers: request.headers,
+          body: request.body,
+          // @ts-ignore
+          duplex: "half",
+        });
+        upstreamRes = await env.ARMSPHERE_API_PRIVATE.fetch(proxyReq);
+      } else {
+        return new Response(
+          JSON.stringify({
+            error: "UPSTREAM_UNAVAILABLE",
+            code: "UPSTREAM_UNAVAILABLE",
+            title: "Service Temporarily Unavailable",
+            message: "No upstream server is configured.",
+          }),
+          {
+            status: 502,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+      }
+    } catch (_err) {
+      return new Response(
+        JSON.stringify({
+          error: "UPSTREAM_UNAVAILABLE",
+          code: "UPSTREAM_UNAVAILABLE",
+          title: "Service Temporarily Unavailable",
+          message: "Server is temporarily unavailable. Please try again.",
+        }),
+        {
+          status: 502,
+          headers: { "Content-Type": "application/json" },
+        }
+      );
     }
 
     // If cacheable and returned 200 OK, store in Cloudflare Edge Cache

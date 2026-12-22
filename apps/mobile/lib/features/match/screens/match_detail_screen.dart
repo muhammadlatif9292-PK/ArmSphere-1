@@ -20,6 +20,7 @@ import '../../../core/utils/match_result_semantics.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
+import '../../../core/widgets/hold_to_peek_text.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
@@ -522,12 +523,13 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
+                  HoldToPeekText(
                     isEventMatch
                         ? ((eventName != null && eventName.isNotEmpty)
                             ? eventName
                             : 'Official Tournament Event')
                         : 'Sanctioned Open / Independent Match',
+                    label: 'Event',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1247,8 +1249,9 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                 ),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text(
+                  child: HoldToPeekText(
                     affiliationText,
+                    label: 'Club / Affiliation',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

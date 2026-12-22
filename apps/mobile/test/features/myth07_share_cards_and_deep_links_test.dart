@@ -447,7 +447,7 @@ void main() {
       );
       expect(qrWidget.publicUrl, 'https://app.armsphere.com/athlete/ath_long_77');
       expect(qrWidget.publicUrl.contains('ARMSPHERE-ATHLETE-QR:'), isFalse);
-      expect(find.text('TIER 2 VERIFIED'), findsOneWidget);
+      expect(find.text('TIER 2 VERIFIED'), findsNothing);
       expect(find.text('#3'), findsOneWidget);
     });
   });

@@ -16,6 +16,7 @@ import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/hold_to_peek_text.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_typography.dart';
@@ -499,7 +500,7 @@ class _OrganizationProfileScreenState
   int _selectedTab = 0;
 
   static const List<String> _tabs = [
-    'Upcoming & Live',
+    'Events',
     'Hall of Fame',
     'Title Belts',
     'Referees',
@@ -523,252 +524,317 @@ class _OrganizationProfileScreenState
         ? MainShellScope.dockedScrollBottomPadding(context, restingGap: 20.0)
         : (MediaQuery.paddingOf(context).bottom + 24.0);
 
+    final loadedOrg = orgAsync.valueOrNull;
+    final headerOrgName = loadedOrg != null
+        ? ArmSphereFormatters.formatOrganizationName(
+            loadedOrg['name']?.toString(),
+            fallback: 'Sanctioning Organization',
+          )
+        : 'Organization';
+    final headerCity = (loadedOrg?['city'] ?? '').toString().trim();
+    final headerCountry = (loadedOrg?['country'] ?? '').toString().trim();
+    final headerSanctioning = loadedOrg != null
+        ? ArmSphereFormatters.formatOrganizationName(
+            loadedOrg['sanctioningBody']?.toString(),
+            fallback: 'Sanctioning Body',
+          )
+        : '';
+    final headerFoundedParsed = loadedOrg?['foundationDate'] != null
+        ? DateTime.tryParse(loadedOrg!['foundationDate'].toString())?.year
+        : null;
+    final headerFoundedYear = (loadedOrg?['foundedYear']?.toString() ??
+            headerFoundedParsed?.toString() ??
+            '')
+        .trim();
+    final headerStatus =
+        (loadedOrg?['status'] ?? 'VERIFIED').toString().toUpperCase();
+    final headerIsVerified =
+        loadedOrg != null && (headerStatus == 'VERIFIED' || headerStatus == 'APPROVED');
+    final headerSubtitleParts = <String>[
+      if (headerCity.isNotEmpty || headerCountry.isNotEmpty)
+        [if (headerCity.isNotEmpty) headerCity, if (headerCountry.isNotEmpty) headerCountry]
+            .join(', '),
+      if (headerSanctioning.isNotEmpty) headerSanctioning,
+      if (headerFoundedYear.isNotEmpty) 'Est. $headerFoundedYear',
+    ];
+
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.championshipBelt,
       enableEmberVignette: true,
       extendBodyBehindAppBar: false,
       safeAreaTop: true,
       safeAreaBottom: false,
-      appBar: MythicAppBar(
-        title: 'Organization',
-        subtitle: 'Sanctioned Events & Archive',
-        leading: const CrystalBackButton(),
-        actions: [
-          IconButton(
-            tooltip: 'Register Organization',
-            icon: Icon(
-              Icons.add_circle_outline_rounded,
-              color: tokens.primaryAccent,
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              context.push('/organizations/create');
-            },
-          ),
-          const CrystalHomeButton(),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: CrystalVaporDissolve(
-        bottomMargin: bottomDockGap,
-        child: orgAsync.when(
-          loading: () => Center(
-            child: CircularProgressIndicator(color: tokens.primaryAccent),
-          ),
-          error: (err, _) => Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Could not load organization dossier: $err',
-                style: TextStyle(color: tokens.textSecondary),
+      body: Column(
+        children: [
+          // Sleek compact Organization Identity Top Bar (reclaims ~35% hero height)
+          Container(
+            key: const ValueKey<String>('org_compact_identity_bar'),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+            decoration: BoxDecoration(
+              color: tokens.modalSurface.withValues(alpha: 0.72),
+              border: Border(
+                bottom: BorderSide(color: tokens.cardBorder, width: 1.0),
               ),
             ),
-          ),
-          data: (org) {
-            final name = ArmSphereFormatters.formatOrganizationName(
-              org['name']?.toString(),
-              fallback: 'Sanctioning Organization',
-            );
-            final presidentName = (org['presidentName'] ??
-                    org['promoterName'] ??
-                    'Sanctioning Official')
-                .toString();
-            final sanctioningBody = ArmSphereFormatters.formatOrganizationName(
-              org['sanctioningBody']?.toString(),
-              fallback: 'Official Sanctioning Authority',
-            );
-            final city = (org['city'] ?? '').toString();
-            final country = (org['country'] ?? '').toString();
-            final description = (org['bio'] ?? org['description'] ?? '').toString().trim();
-            final socialHandle = (org['socialHandle'] ?? '').toString().trim();
-            final status = (org['status'] ?? 'VERIFIED').toString().toUpperCase();
-            final isVerified = status == 'VERIFIED' || status == 'APPROVED';
-            final foundationParsed = org['foundationDate'] != null
-                ? DateTime.tryParse(org['foundationDate'].toString())?.year
-                : null;
-            final foundedYear = org['foundedYear']?.toString() ??
-                foundationParsed?.toString() ??
-                '';
-
-            return ListView(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, listBottomPadding),
+            child: Row(
               children: [
-              // 1. Stage Hero Header
-              ForgedSurfaceCard(
-                padding: const EdgeInsets.all(20),
-                borderRadius: 20,
-                borderColor: tokens.primaryAccent.withValues(alpha: 0.45),
-                child: Column(
-                  children: [
-                    OrganizationCrestAvatar(
-                      key: const ValueKey('org_dossier_hero_crest'),
-                      logoUrl: org['logoUrl']?.toString(),
-                      organizationName: name,
-                      abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
-                      size: 84,
-                      borderColor: tokens.primaryAccent,
-                      borderWidth: 1.8,
-                      showGlow: true,
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: StaticSafeNameText(
-                            name,
-                            maxLines: 2,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 20,
-                              color: tokens.textPure,
+                const CrystalBackButton(),
+                const SizedBox(width: 6),
+                if (loadedOrg != null) ...[
+                  OrganizationCrestAvatar(
+                    key: const ValueKey('org_dossier_hero_crest'),
+                    logoUrl: loadedOrg['logoUrl']?.toString(),
+                    organizationName: headerOrgName,
+                    abbreviation:
+                        (loadedOrg['abbreviation'] ?? loadedOrg['shortCode'])
+                            ?.toString(),
+                    size: 40,
+                    borderColor: tokens.primaryAccent,
+                    borderWidth: 1.4,
+                    showGlow: false,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: HoldToPeekText(
+                              headerOrgName,
+                              label: 'Organization',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 16,
+                                color: tokens.textPure,
+                              ),
                             ),
                           ),
-                        ),
-                        if (isVerified) ...[
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.verified_rounded,
-                            color: tokens.primaryAccent,
-                            size: 20,
-                          ),
+                          if (headerIsVerified) ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              Icons.verified_rounded,
+                              color: tokens.primaryAccent,
+                              size: 16,
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      sanctioningBody,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.primaryAccent,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        StatusChip(
-                          label: isVerified
-                              ? 'VERIFIED AUTHORITY'
-                              : 'PENDING VERIFICATION',
-                          color: isVerified
-                              ? tokens.primaryAccent
-                              : tokens.combatSteelBlue,
-                          icon: Icons.verified_user_rounded,
-                        ),
-                        StatusChip(
-                          label: [
-                            if (city.isNotEmpty) city,
-                            if (country.isNotEmpty) country,
-                            if (foundedYear.isNotEmpty) 'EST. $foundedYear',
-                          ].join(' • '),
-                          color: tokens.textSecondary,
-                          icon: Icons.public_rounded,
-                        ),
-                        StatusChip(
-                          label: 'PRESIDENT: ${presidentName.toUpperCase()}',
-                          color: tokens.semanticEmerald,
-                          icon: Icons.person_outline_rounded,
-                        ),
-                        if (socialHandle.isNotEmpty)
-                          StatusChip(
-                            label: socialHandle,
-                            color: tokens.primaryAccent,
-                            icon: Icons.alternate_email_rounded,
+                      if (headerSubtitleParts.isNotEmpty) ...[
+                        const SizedBox(height: 1.5),
+                        HoldToPeekText(
+                          headerSubtitleParts.join(' • '),
+                          label: 'Sanctioning Details',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: tokens.textSecondary,
                           ),
-                      ],
-                    ),
-                    if (description.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        description,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: tokens.textSecondary,
-                          height: 1.4,
                         ),
-                      ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
+                IconButton(
+                  tooltip: 'Register Organization',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: tokens.primaryAccent,
+                    size: 21,
+                  ),
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    context.push('/organizations/create');
+                  },
+                ),
+                const CrystalHomeButton(),
+              ],
+            ),
+          ),
+          Expanded(
+            child: CrystalVaporDissolve(
+              bottomMargin: bottomDockGap,
+              child: orgAsync.when(
+                loading: () => Center(
+                  child: CircularProgressIndicator(color: tokens.primaryAccent),
+                ),
+                error: (err, _) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Could not load organization dossier: $err',
+                      style: TextStyle(color: tokens.textSecondary),
+                    ),
+                  ),
+                ),
+                data: (org) {
+                  final presidentName = (org['presidentName'] ??
+                          org['promoterName'] ??
+                          'Sanctioning Official')
+                      .toString();
+                  final description =
+                      (org['bio'] ?? org['description'] ?? '').toString().trim();
+                  final socialHandle =
+                      (org['socialHandle'] ?? '').toString().trim();
+                  final status =
+                      (org['status'] ?? 'VERIFIED').toString().toUpperCase();
+                  final isVerified =
+                      status == 'VERIFIED' || status == 'APPROVED';
 
-              // 2. 4-Tab Selector
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: List.generate(_tabs.length, (idx) {
-                    final active = _selectedTab == idx;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _selectedTab = idx);
-                        },
-                        child: AnimatedContainer(
-                          duration: ReducedMotion.duration(
-                            context,
-                            const Duration(milliseconds: 180),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? tokens.primaryAccent.withValues(alpha: 0.16)
-                                : tokens.cardSurface,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: active
-                                  ? tokens.primaryAccent
-                                  : tokens.cardBorder,
-                              width: active ? 1.4 : 1.0,
-                            ),
-                          ),
-                          child: Text(
-                            _tabs[idx].toUpperCase(),
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.6,
-                              color: active
-                                  ? tokens.primaryAccentLight
-                                  : tokens.textSecondary,
-                            ),
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(16, 10, 16, listBottomPadding),
+                    children: [
+                      // 1. Sleek Single Metadata Line
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.recessedSurface.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: tokens.cardBorder,
+                            width: 1.0,
                           ),
                         ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.verified_user_rounded,
+                                  size: 13.5,
+                                  color: isVerified
+                                      ? tokens.primaryAccent
+                                      : tokens.combatSteelBlue,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: HoldToPeekText(
+                                    [
+                                      'President: $presidentName',
+                                      isVerified
+                                          ? 'Verified Authority'
+                                          : 'Pending Verification',
+                                      if (socialHandle.isNotEmpty) socialHandle,
+                                    ].join(' • '),
+                                    label: 'Leadership',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (description.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                description,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: tokens.textMuted,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    );
-                  }),
-                ),
-              ),
-              const SizedBox(height: 16),
+                      const SizedBox(height: 12),
 
-              // 3. Tab Content
-              if (_selectedTab == 0)
-                _buildUpcomingEventsTab(context, eventsAsync, org)
-              else if (_selectedTab == 1)
-                _buildArchivesTab(context, eventsAsync)
-              else if (_selectedTab == 2)
-                _buildChampionshipBeltsTab(context, championsAsync)
-              else
-                _buildRefereesTab(context, refereesAsync, org),
-              ],
-            );
-          },
-        ),
+                      // 2. Unclipped 4-Tab Selector
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: List.generate(_tabs.length, (idx) {
+                            final active = _selectedTab == idx;
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                right: idx == _tabs.length - 1 ? 0 : 8,
+                              ),
+                              child: GestureDetector(
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _selectedTab = idx);
+                                },
+                                child: AnimatedContainer(
+                                  duration: ReducedMotion.duration(
+                                    context,
+                                    const Duration(milliseconds: 180),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? tokens.primaryAccent
+                                            .withValues(alpha: 0.16)
+                                        : tokens.cardSurface,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: active
+                                          ? tokens.primaryAccent
+                                          : tokens.cardBorder,
+                                      width: active ? 1.3 : 1.0,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _tabs[idx],
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.25,
+                                      color: active
+                                          ? tokens.primaryAccentLight
+                                          : tokens.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // 3. Tab Content
+                      if (_selectedTab == 0)
+                        _buildUpcomingEventsTab(context, eventsAsync, org)
+                      else if (_selectedTab == 1)
+                        _buildArchivesTab(context, eventsAsync)
+                      else if (_selectedTab == 2)
+                        _buildChampionshipBeltsTab(context, championsAsync)
+                      else
+                        _buildRefereesTab(context, refereesAsync, org),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

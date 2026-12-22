@@ -903,7 +903,7 @@ export class WaitlistService {
    * Non-entitled accounts always resolve strictly to `classic_arena`.
    */
   static async getThemeEntitlements(userId: string) {
-    const [activeEntitlements, claimRows, campaign] = await Promise.all([
+    const [activeEntitlements, claimRows, campaign, userRows] = await Promise.all([
       db
         .select()
         .from(themeEntitlements)
@@ -919,10 +919,18 @@ export class WaitlistService {
         .where(eq(waitlistClaims.userId, userId))
         .limit(1),
       this.getDefaultCampaign(),
+      db
+        .select({ role: users.role })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1),
     ]);
 
+    const normalizedRole = (userRows[0]?.role ?? "").trim().toUpperCase();
+    const isAdminUser = normalizedRole === "SYSTEM_ADMIN" || normalizedRole === "ADMIN";
+
     const forgedEntitlement = activeEntitlements.find((e) => e.themeId === PREMIUM_THEME_ID) ?? null;
-    const hasForgedMythic = forgedEntitlement !== null;
+    const hasForgedMythic = forgedEntitlement !== null || isAdminUser;
     const entitledThemes = hasForgedMythic
       ? [STANDARD_THEME_ID, PREMIUM_THEME_ID]
       : [STANDARD_THEME_ID];
@@ -939,6 +947,8 @@ export class WaitlistService {
       } else {
         cohort = "admin_grant";
       }
+    } else if (isAdminUser) {
+      cohort = "admin_grant";
     }
 
     let waitlist: {

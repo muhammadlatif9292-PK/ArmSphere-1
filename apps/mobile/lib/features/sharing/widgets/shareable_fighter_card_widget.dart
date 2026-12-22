@@ -191,58 +191,6 @@ class ShareableFighterCardWidget extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (data.verificationTierLabel != null)
-                              Container(
-                                key: const ValueKey<String>(
-                                  'fighter_card_verification_badge',
-                                ),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 8 * scale,
-                                  vertical: 4 * scale,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: surfaceFill.withValues(alpha: 0.88),
-                                  borderRadius:
-                                      BorderRadius.circular(8 * scale),
-                                  border: Border.all(
-                                    color: data.isTier2Verified
-                                        ? (isNoir
-                                            ? Colors.white
-                                                .withValues(alpha: 0.35)
-                                            : mythicTokens.semanticEmerald
-                                                .withValues(alpha: 0.65))
-                                        : borderAccent,
-                                    width: 1.0,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      data.isTier2Verified
-                                          ? Icons.verified_rounded
-                                          : Icons.shield_outlined,
-                                      size: 11 * scale,
-                                      color: data.isTier2Verified
-                                          ? (isNoir
-                                              ? textPrimary
-                                              : mythicTokens.semanticEmerald)
-                                          : textSecondary,
-                                    ),
-                                    SizedBox(width: 4 * scale),
-                                    Text(
-                                      data.verificationTierLabel!,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 8.5 * scale,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.6,
-                                        color: textPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
                           ],
                         ),
 

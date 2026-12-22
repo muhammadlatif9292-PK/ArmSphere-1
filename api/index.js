@@ -48577,9 +48577,9 @@ var require_buffer_equal_constant_time = __commonJS({
   }
 });
 
-// node_modules/.bun/jwa@2.0.1/node_modules/jwa/index.js
+// node_modules/.bun/jwa@2.0.2/node_modules/jwa/index.js
 var require_jwa = __commonJS({
-  "node_modules/.bun/jwa@2.0.1/node_modules/jwa/index.js"(exports, module) {
+  "node_modules/.bun/jwa@2.0.2/node_modules/jwa/index.js"(exports, module) {
     var Buffer2 = require_safe_buffer().Buffer;
     var crypto20 = __require("crypto");
     var formatEcdsa = require_ecdsa_sig_formatter();
@@ -48589,6 +48589,7 @@ var require_jwa = __commonJS({
     var MSG_INVALID_VERIFIER_KEY = "key must be a string or a buffer";
     var MSG_INVALID_SIGNER_KEY = "key must be a string, a buffer or an object";
     var supportsKeyObjects = typeof crypto20.createPublicKey === "function";
+    var supportsOneShotSign = typeof crypto20.sign === "function";
     if (supportsKeyObjects) {
       MSG_INVALID_VERIFIER_KEY += " or a KeyObject";
       MSG_INVALID_SECRET += "or a KeyObject";
@@ -48720,16 +48721,23 @@ var require_jwa = __commonJS({
         return verifier.verify(publicKey, signature, "base64");
       };
     }
+    function isKeyOptions(key) {
+      return typeof key === "object" && key !== null && "key" in key;
+    }
     function createPSSKeySigner(bits) {
       return function sign4(thing, privateKey) {
         checkIsPrivateKey(privateKey);
         thing = normalizeInput(thing);
-        var signer = crypto20.createSign("RSA-SHA" + bits);
-        var sig = (signer.update(thing), signer.sign({
-          key: privateKey,
-          padding: crypto20.constants.RSA_PKCS1_PSS_PADDING,
-          saltLength: crypto20.constants.RSA_PSS_SALTLEN_DIGEST
-        }, "base64"));
+        var options = isKeyOptions(privateKey) ? Object.assign({}, privateKey) : { key: privateKey };
+        options.padding = crypto20.constants.RSA_PKCS1_PSS_PADDING;
+        options.saltLength = crypto20.constants.RSA_PSS_SALTLEN_DIGEST;
+        var sig;
+        if (supportsOneShotSign) {
+          sig = crypto20.sign("sha" + bits, Buffer2.from(thing), options).toString("base64");
+        } else {
+          var signer = crypto20.createSign("RSA-SHA" + bits);
+          sig = (signer.update(thing), signer.sign(options, "base64"));
+        }
         return fromBase642(sig);
       };
     }
@@ -94502,9 +94510,9 @@ var init_sso_oidc = __esm({
   }
 });
 
-// node_modules/.bun/@aws-sdk+token-providers@3.1194.0/node_modules/@aws-sdk/token-providers/dist-cjs/index.js
+// node_modules/.bun/@aws-sdk+token-providers@3.1195.0/node_modules/@aws-sdk/token-providers/dist-cjs/index.js
 var require_dist_cjs9 = __commonJS({
-  "node_modules/.bun/@aws-sdk+token-providers@3.1194.0/node_modules/@aws-sdk/token-providers/dist-cjs/index.js"(exports) {
+  "node_modules/.bun/@aws-sdk+token-providers@3.1195.0/node_modules/@aws-sdk/token-providers/dist-cjs/index.js"(exports) {
     var { setTokenFeature: setTokenFeature2 } = (init_client3(), __toCommonJS(client_exports2));
     var { getBearerTokenEnvKey: getBearerTokenEnvKey2 } = (init_httpAuthSchemes2(), __toCommonJS(httpAuthSchemes_exports));
     var { TokenProviderError: TokenProviderError2, getSSOTokenFilepath: getSSOTokenFilepath2, parseKnownFiles: parseKnownFiles2, getProfileName: getProfileName2, loadSsoSessionData: loadSsoSessionData2, getSSOTokenFromFile: getSSOTokenFromFile2, memoize: memoize2, chain: chain2 } = (init_config2(), __toCommonJS(config_exports));
@@ -99726,9 +99734,9 @@ var init_sha = __esm({
   }
 });
 
-// node_modules/.bun/@aws-sdk+client-s3@3.1194.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js
+// node_modules/.bun/@aws-sdk+client-s3@3.1195.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js
 var require_dist_cjs16 = __commonJS({
-  "node_modules/.bun/@aws-sdk+client-s3@3.1194.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js"(exports) {
+  "node_modules/.bun/@aws-sdk+client-s3@3.1195.0/node_modules/@aws-sdk/client-s3/dist-cjs/index.js"(exports) {
     var { getFlexibleChecksumsPlugin: getFlexibleChecksumsPlugin2, NODE_RESPONSE_CHECKSUM_VALIDATION_CONFIG_OPTIONS: NODE_RESPONSE_CHECKSUM_VALIDATION_CONFIG_OPTIONS2, NODE_REQUEST_CHECKSUM_CALCULATION_CONFIG_OPTIONS: NODE_REQUEST_CHECKSUM_CALCULATION_CONFIG_OPTIONS2, resolveFlexibleChecksumsConfig: resolveFlexibleChecksumsConfig2 } = (init_flexible_checksums(), __toCommonJS(flexible_checksums_exports));
     var { awsEndpointFunctions: awsEndpointFunctions2, emitWarningIfUnsupportedVersion: emitWarningIfUnsupportedVersion$1, createDefaultUserAgentProvider: createDefaultUserAgentProvider2, NODE_APP_ID_CONFIG_OPTIONS: NODE_APP_ID_CONFIG_OPTIONS2, getAwsRegionExtensionConfiguration: getAwsRegionExtensionConfiguration2, resolveAwsRegionExtensionConfiguration: resolveAwsRegionExtensionConfiguration2, resolveUserAgentConfig: resolveUserAgentConfig2, resolveHostHeaderConfig: resolveHostHeaderConfig2, getUserAgentPlugin: getUserAgentPlugin2, getHostHeaderPlugin: getHostHeaderPlugin2, getLoggerPlugin: getLoggerPlugin2, getRecursionDetectionPlugin: getRecursionDetectionPlugin2 } = (init_client3(), __toCommonJS(client_exports2));
     var { getThrow200ExceptionsPlugin: getThrow200ExceptionsPlugin2, getSsecPlugin: getSsecPlugin2, getLocationConstraintPlugin: getLocationConstraintPlugin2, getS3ExpiresMiddlewarePlugin: getS3ExpiresMiddlewarePlugin2, getCheckContentLengthHeaderPlugin: getCheckContentLengthHeaderPlugin2, S3RestXmlProtocol: S3RestXmlProtocol2, NODE_USE_ARN_REGION_CONFIG_OPTIONS: NODE_USE_ARN_REGION_CONFIG_OPTIONS2, NODE_DISABLE_S3_EXPRESS_SESSION_AUTH_OPTIONS: NODE_DISABLE_S3_EXPRESS_SESSION_AUTH_OPTIONS2, resolveS3Config: resolveS3Config2, getValidateBucketNamePlugin: getValidateBucketNamePlugin2, getAddExpectContinuePlugin: getAddExpectContinuePlugin2, getRegionRedirectMiddlewarePlugin: getRegionRedirectMiddlewarePlugin2, getS3ExpressPlugin: getS3ExpressPlugin2, getS3ExpressHttpSigningPlugin: getS3ExpressHttpSigningPlugin2 } = (init_s32(), __toCommonJS(s3_exports));
@@ -107869,7 +107877,7 @@ var require_dist_cjs16 = __commonJS({
     ];
     var CreateSessionCommand = class extends command5(_ep4, _mw05, "CreateSession", CreateSession$) {
     };
-    var version3 = "3.1193.0";
+    var version3 = "3.1194.0";
     var packageInfo = {
       version: version3
     };
@@ -109724,9 +109732,9 @@ var init_b2 = __esm({
   }
 });
 
-// node_modules/.bun/@aws-sdk+s3-request-presigner@3.1194.0/node_modules/@aws-sdk/s3-request-presigner/dist-cjs/index.js
+// node_modules/.bun/@aws-sdk+s3-request-presigner@3.1195.0/node_modules/@aws-sdk/s3-request-presigner/dist-cjs/index.js
 var require_dist_cjs17 = __commonJS({
-  "node_modules/.bun/@aws-sdk+s3-request-presigner@3.1194.0/node_modules/@aws-sdk/s3-request-presigner/dist-cjs/index.js"(exports) {
+  "node_modules/.bun/@aws-sdk+s3-request-presigner@3.1195.0/node_modules/@aws-sdk/s3-request-presigner/dist-cjs/index.js"(exports) {
     var { formatUrl: formatUrl2 } = (init_util3(), __toCommonJS(util_exports2));
     var { getEndpointFromInstructions: getEndpointFromInstructions2 } = (init_endpoints(), __toCommonJS(endpoints_exports));
     var { HttpRequest: HttpRequest2 } = (init_protocols(), __toCommonJS(protocols_exports));
@@ -109850,9 +109858,9 @@ var require_dist_cjs17 = __commonJS({
   }
 });
 
-// node_modules/.bun/@aws-sdk+s3-presigned-post@3.1194.0/node_modules/@aws-sdk/s3-presigned-post/dist-cjs/index.js
+// node_modules/.bun/@aws-sdk+s3-presigned-post@3.1195.0/node_modules/@aws-sdk/s3-presigned-post/dist-cjs/index.js
 var require_dist_cjs18 = __commonJS({
-  "node_modules/.bun/@aws-sdk+s3-presigned-post@3.1194.0/node_modules/@aws-sdk/s3-presigned-post/dist-cjs/index.js"(exports) {
+  "node_modules/.bun/@aws-sdk+s3-presigned-post@3.1195.0/node_modules/@aws-sdk/s3-presigned-post/dist-cjs/index.js"(exports) {
     var { PutObjectCommand: PutObjectCommand3 } = require_dist_cjs16();
     var { formatUrl: formatUrl2 } = (init_util3(), __toCommonJS(util_exports2));
     var { toEndpointV1: toEndpointV13, getEndpointFromInstructions: getEndpointFromInstructions2 } = (init_endpoints(), __toCommonJS(endpoints_exports));
@@ -109955,40 +109963,57 @@ function stripExif(buffer) {
   if (buffer.length < 4 || buffer[0] !== 255 || buffer[1] !== 216) {
     return buffer;
   }
+  const chunks = [buffer.subarray(0, 2)];
   let i5 = 2;
-  const result = [255, 216];
   while (i5 < buffer.length) {
-    if (buffer[i5] === 255) {
-      if (i5 + 1 >= buffer.length) break;
-      const marker = buffer[i5 + 1];
-      if (marker === 217) {
-        result.push(255, 217);
-        break;
-      }
-      if (marker === 225) {
-        if (i5 + 3 >= buffer.length) break;
-        const length2 = (buffer[i5 + 2] << 8) + buffer[i5 + 3];
-        i5 += 2 + length2;
-        continue;
-      }
-      if (i5 + 3 >= buffer.length) {
-        result.push(buffer[i5]);
-        i5++;
-        continue;
-      }
-      const length = (buffer[i5 + 2] << 8) + buffer[i5 + 3];
-      for (let j5 = 0; j5 < 2 + length; j5++) {
-        if (i5 + j5 < buffer.length) {
-          result.push(buffer[i5 + j5]);
-        }
-      }
-      i5 += 2 + length;
-    } else {
-      result.push(buffer[i5]);
+    if (buffer[i5] !== 255) {
+      chunks.push(buffer.subarray(i5));
+      break;
+    }
+    const ffStart = i5;
+    while (i5 < buffer.length && buffer[i5] === 255) {
       i5++;
     }
+    if (i5 >= buffer.length) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+    const marker = buffer[i5];
+    i5++;
+    if (marker === 0) {
+      chunks.push(Buffer.from([255, 0]));
+      continue;
+    }
+    if (marker === 217) {
+      chunks.push(Buffer.from([255, 217]));
+      break;
+    }
+    if (marker === 1 || marker >= 208 && marker <= 215) {
+      chunks.push(Buffer.from([255, marker]));
+      continue;
+    }
+    if (marker === 218) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+    if (i5 + 2 > buffer.length) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+    const length = buffer.readUInt16BE(i5);
+    if (length < 2 || i5 + length > buffer.length) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+    const segmentEnd = i5 + length;
+    if (marker === 225) {
+      i5 = segmentEnd;
+      continue;
+    }
+    chunks.push(buffer.subarray(ffStart, segmentEnd));
+    i5 = segmentEnd;
   }
-  return Buffer.from(result);
+  return Buffer.concat(chunks);
 }
 function stripPngMetadata(buffer) {
   if (buffer.length < 8) {
@@ -203125,9 +203150,9 @@ var require_commonjs3 = __commonJS({
   }
 });
 
-// node_modules/.bun/lru-cache@11.6.3/node_modules/lru-cache/dist/commonjs/node/index.min.js
+// node_modules/.bun/lru-cache@11.6.4/node_modules/lru-cache/dist/commonjs/node/index.min.js
 var require_index_min = __commonJS({
-  "node_modules/.bun/lru-cache@11.6.3/node_modules/lru-cache/dist/commonjs/node/index.min.js"(exports) {
+  "node_modules/.bun/lru-cache@11.6.4/node_modules/lru-cache/dist/commonjs/node/index.min.js"(exports) {
     "use strict";
     var e5 = (e6, t8) => () => (t8 || (e6((t8 = { exports: {} }).exports, t8, t8.exports), e6 = null), t8.exports);
     var t = /* @__PURE__ */ e5(((e6) => {
@@ -210271,7 +210296,7 @@ var WaitlistService = class {
    * Non-entitled accounts always resolve strictly to `classic_arena`.
    */
   static async getThemeEntitlements(userId) {
-    const [activeEntitlements, claimRows, campaign] = await Promise.all([
+    const [activeEntitlements, claimRows, campaign, userRows] = await Promise.all([
       db.select().from(themeEntitlements).where(
         and(
           eq(themeEntitlements.userId, userId),
@@ -210279,10 +210304,13 @@ var WaitlistService = class {
         )
       ),
       db.select().from(waitlistClaims).where(eq(waitlistClaims.userId, userId)).limit(1),
-      this.getDefaultCampaign()
+      this.getDefaultCampaign(),
+      db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
     ]);
+    const normalizedRole = (userRows[0]?.role ?? "").trim().toUpperCase();
+    const isAdminUser = normalizedRole === "SYSTEM_ADMIN" || normalizedRole === "ADMIN";
     const forgedEntitlement = activeEntitlements.find((e5) => e5.themeId === PREMIUM_THEME_ID) ?? null;
-    const hasForgedMythic = forgedEntitlement !== null;
+    const hasForgedMythic = forgedEntitlement !== null || isAdminUser;
     const entitledThemes = hasForgedMythic ? [STANDARD_THEME_ID, PREMIUM_THEME_ID] : [STANDARD_THEME_ID];
     let cohort = "standard";
     let founderNumber = null;
@@ -210295,6 +210323,8 @@ var WaitlistService = class {
       } else {
         cohort = "admin_grant";
       }
+    } else if (isAdminUser) {
+      cohort = "admin_grant";
     }
     let waitlist = null;
     const claim2 = claimRows[0];

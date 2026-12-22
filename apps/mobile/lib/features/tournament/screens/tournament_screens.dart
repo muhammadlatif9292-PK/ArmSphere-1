@@ -15,6 +15,7 @@ import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/hold_to_peek_text.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
@@ -694,8 +695,9 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
               ),
               const SizedBox(width: 4),
               Expanded(
-                child: Text(
+                child: HoldToPeekText(
                   location,
+                  label: 'Venue',
                   style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

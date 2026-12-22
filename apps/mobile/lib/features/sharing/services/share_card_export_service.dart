@@ -146,7 +146,7 @@ class _MethodChannelShareCardDelegate implements ShareCardPlatformDelegate {
       if (ok == true) {
         return const ShareCardPlatformActionResult(
           success: true,
-          message: 'Saved card image to Pictures/ArmSphere',
+          message: 'Saved to Gallery • Pictures/ArmSphere',
         );
       }
       return const ShareCardPlatformActionResult(

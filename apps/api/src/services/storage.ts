@@ -59,55 +59,85 @@ function safeExtensionForMime(mimeType: string, fallbackFileName: string): strin
 }
 
 export function stripExif(buffer: Buffer): Buffer {
-  // Safe JPEG EXIF stripper
+  // Safe, spec-compliant JPEG EXIF stripper.
+  // Stops parsing markers at Start Of Scan (SOS, 0xFF 0xDA) and copies the
+  // compressed entropy-coded image stream verbatim so scan bytes containing
+  // 0xFF are never misinterpreted as segment headers.
   if (buffer.length < 4 || buffer[0] !== 0xFF || buffer[1] !== 0xD8) {
-    // If not JPEG, return as-is (PNG/WebP have different or no embedded camera/GPS EXIF payloads)
     return buffer;
   }
-  
+
+  const chunks: Buffer[] = [buffer.subarray(0, 2)];
   let i = 2;
-  const result: number[] = [0xFF, 0xD8];
-  
+
   while (i < buffer.length) {
-    if (buffer[i] === 0xFF) {
-      if (i + 1 >= buffer.length) break;
-      const marker = buffer[i + 1];
-      
-      // End of image
-      if (marker === 0xD9) {
-        result.push(0xFF, 0xD9);
-        break;
-      }
-      
-      // APP1 marker (contains EXIF, typically starting with FFE1)
-      if (marker === 0xE1) {
-        // Skip APP1 marker length + payload
-        if (i + 3 >= buffer.length) break;
-        const length = (buffer[i + 2] << 8) + buffer[i + 3];
-        i += 2 + length;
-        continue;
-      }
-      
-      // Other markers - copy them
-      if (i + 3 >= buffer.length) {
-        result.push(buffer[i]);
-        i++;
-        continue;
-      }
-      const length = (buffer[i + 2] << 8) + buffer[i + 3];
-      for (let j = 0; j < 2 + length; j++) {
-        if (i + j < buffer.length) {
-          result.push(buffer[i + j]);
-        }
-      }
-      i += 2 + length;
-    } else {
-      result.push(buffer[i]);
+    // Non-marker byte before SOS: preserve safely and advance.
+    if (buffer[i] !== 0xFF) {
+      chunks.push(buffer.subarray(i));
+      break;
+    }
+
+    // Consume fill 0xFF bytes (JPEG spec allows repeated 0xFF prefix bytes).
+    const ffStart = i;
+    while (i < buffer.length && buffer[i] === 0xFF) {
       i++;
     }
+    if (i >= buffer.length) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+
+    const marker = buffer[i];
+    i++;
+
+    // Byte-stuffed literal 0xFF (0xFF 0x00) — no length field.
+    if (marker === 0x00) {
+      chunks.push(Buffer.from([0xFF, 0x00]));
+      continue;
+    }
+
+    // End Of Image (EOI).
+    if (marker === 0xD9) {
+      chunks.push(Buffer.from([0xFF, 0xD9]));
+      break;
+    }
+
+    // Standalone markers without payload length: TEM (0x01) and RST0-RST7 (0xD0-0xD7).
+    if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+      chunks.push(Buffer.from([0xFF, marker]));
+      continue;
+    }
+
+    // Start Of Scan (SOS, 0xDA): copy SOS + entire compressed image stream + EOI verbatim.
+    if (marker === 0xDA) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+
+    // Remaining markers carry a 2-byte big-endian length (inclusive of the 2 length bytes).
+    if (i + 2 > buffer.length) {
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+    const length = buffer.readUInt16BE(i);
+    if (length < 2 || i + length > buffer.length) {
+      // Malformed segment length: copy remainder untouched rather than corrupting the image.
+      chunks.push(buffer.subarray(ffStart));
+      break;
+    }
+
+    const segmentEnd = i + length;
+    // Strip APP1 (0xE1), which carries EXIF / XMP camera and GPS metadata.
+    if (marker === 0xE1) {
+      i = segmentEnd;
+      continue;
+    }
+
+    chunks.push(buffer.subarray(ffStart, segmentEnd));
+    i = segmentEnd;
   }
-  
-  return Buffer.from(result);
+
+  return Buffer.concat(chunks);
 }
 
 export function stripPngMetadata(buffer: Buffer): Buffer {

@@ -85,11 +85,30 @@ class ApiException implements Exception {
         rawData: mapData,
       );
     }
+    final statusCode = response.statusCode ?? 500;
+    final rawText = data?.toString().trim() ?? '';
+    final isGatewayOrUnavailable =
+        statusCode == 502 || statusCode == 503 || statusCode == 504;
+    if (isGatewayOrUnavailable) {
+      return ApiException(
+        type: 'about:blank',
+        title: statusCode == 504 ? 'Gateway Timeout' : 'Service Temporarily Unavailable',
+        status: statusCode,
+        detail: statusCode == 504
+            ? 'The server took too long to respond. Please try again in a moment.'
+            : 'Our server is temporarily unavailable. Please try again in a moment.',
+        code: 'UPSTREAM_UNAVAILABLE',
+      );
+    }
+    final sanitizedPreview =
+        rawText.length > 140 ? '${rawText.substring(0, 140)}...' : rawText;
     return ApiException(
       type: 'about:blank',
-      title: 'Server Error',
-      status: response.statusCode ?? 500,
-      detail: 'Unexpected response format: ${response.data}',
+      title: statusCode >= 500 ? 'Server Error' : 'Request Failed',
+      status: statusCode,
+      detail: sanitizedPreview.isEmpty || sanitizedPreview.startsWith('<')
+          ? 'The server returned an unexpected error (HTTP $statusCode). Please try again.'
+          : 'Server returned an unexpected response ($statusCode): $sanitizedPreview',
     );
   }
 

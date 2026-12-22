@@ -421,16 +421,45 @@ final themeEntitlementsProvider =
   },
 );
 
+/// Returns true when the signed-in user holds an authorized System Administrator role.
+bool isSystemAdminAuth(AuthState authState) {
+  if (authState.status != AuthStatus.authenticated) return false;
+  final active = (authState.activeRole ?? '').trim().toUpperCase();
+  final profileRole =
+      (authState.userProfile?['role'] ?? authState.userProfile?['userRole'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
+  if (active == 'SYSTEM_ADMIN' ||
+      active == 'ADMIN' ||
+      profileRole == 'SYSTEM_ADMIN' ||
+      profileRole == 'ADMIN') {
+    return true;
+  }
+  return authState.verifiedRoles.any((r) {
+    final upper = r.trim().toUpperCase();
+    return upper == 'SYSTEM_ADMIN' || upper == 'ADMIN';
+  });
+}
+
+/// True when the active signed-in account can render and select `Forged Mythic`
+/// (either via server-granted entitlement OR authorized System Administrator role).
+final canRenderForgedMythicProvider = Provider<bool>((ref) {
+  final entitlements = ref.watch(themeEntitlementsProvider);
+  final auth = ref.watch(authProvider);
+  return entitlements.canRenderForgedMythic || isSystemAdminAuth(auth);
+});
+
 /// Entitlement-enforced active theme used by `MaterialApp.router` and the picker.
 ///
 /// Guarantees `classicArena` is always rendered while unauthenticated, while
-/// entitlements are loading, or when the signed-in account lacks `forged_mythic`.
+/// entitlements are loading, or when the signed-in account lacks `forged_mythic`
+/// (unless the user holds an authorized `SYSTEM_ADMIN` / `ADMIN` role).
 final effectiveVisualThemeProvider = Provider<ArmSphereVisualTheme>((ref) {
   final preferred = ref.watch(visualThemeProvider);
-  final entitlements = ref.watch(themeEntitlementsProvider);
+  final unlocked = ref.watch(canRenderForgedMythicProvider);
 
-  if (preferred == ArmSphereVisualTheme.forgedMythic &&
-      !entitlements.canRenderForgedMythic) {
+  if (preferred == ArmSphereVisualTheme.forgedMythic && !unlocked) {
     return ArmSphereVisualTheme.classicArena;
   }
   return preferred;

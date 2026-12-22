@@ -51,7 +51,8 @@ class StickyBottomActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
-    final effectiveBgColor = backgroundColor ?? tokens.actionBarSurface;
+    final effectiveBgColor =
+        backgroundColor ?? tokens.modalSurface.withValues(alpha: 0.96);
     final effectiveBorderColor = borderColor ?? tokens.cardBorder;
 
     final Widget content = child ?? _buildDefaultContent(context, tokens);
@@ -106,14 +107,12 @@ class StickyBottomActionBar extends StatelessWidget {
     final bool isEnabled = !isLoading && onPrimaryAction != null;
     final bool isInteractive = onPrimaryAction != null;
 
-    // Grounded prestige fill for active CTA; calm recessed well when disabled.
+    // Crisp Champagne Gold metallic CTA for active state; recessed well when disabled.
     final Color ctaFill = isInteractive
-        ? tokens.primaryAccent
+        ? const Color(0xFFC99D42)
         : tokens.recessedSurface;
     final Color ctaForeground = isInteractive
-        ? (ctaFill.computeLuminance() > 0.34
-            ? const Color(0xFF140E08)
-            : const Color(0xFFFFFFFF))
+        ? const Color(0xFF0E0A06)
         : tokens.textMuted;
 
     return Column(
@@ -157,35 +156,52 @@ class StickyBottomActionBar extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isInteractive ? null : ctaFill,
                     gradient: isInteractive
-                        ? LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
                             colors: [
-                              tokens.primaryAccentLight,
-                              tokens.primaryAccent,
+                              Color(0xFFE8C46A),
+                              Color(0xFFC99D42),
                             ],
                           )
                         : null,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isInteractive
-                          ? tokens.primaryAccentLight.withValues(alpha: 0.72)
+                          ? const Color(0x8CF5DC93)
                           : tokens.cardBorder,
-                      width: isInteractive ? 1.2 : 1.0,
+                      width: 1.0,
                     ),
                     boxShadow: isInteractive
                         ? [
                             BoxShadow(
-                              color: tokens.primaryAccent
-                                  .withValues(alpha: tokens.isLight ? 0.24 : 0.22),
-                              blurRadius: 12,
+                              color: Colors.black.withValues(alpha: 0.32),
+                              blurRadius: 10,
                               offset: const Offset(0, 3),
                             ),
                           ]
                         : const [],
                   ),
-                  alignment: Alignment.center,
-                  child: isLoading
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (isInteractive)
+                        const Positioned(
+                          top: 0,
+                          left: 12,
+                          right: 12,
+                          child: SizedBox(
+                            height: 1,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Color(0x8CF5DC93),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: isLoading
                       ? SizedBox(
                           width: 20,
                           height: 20,
@@ -222,6 +238,9 @@ class StickyBottomActionBar extends StatelessWidget {
                             ),
                           ],
                         ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

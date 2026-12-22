@@ -20,6 +20,7 @@ import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/hold_to_peek_text.dart';
 import '../../../core/widgets/event_status_badge.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
@@ -2446,9 +2447,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                StaticSafeNameText(
+                HoldToPeekText(
                   name.toString(),
+                  label: 'Athlete',
                   maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontFamily: AppTheme.fontBody,
                     color: tokens.textPrimary,

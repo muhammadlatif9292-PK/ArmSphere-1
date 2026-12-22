@@ -1392,15 +1392,6 @@ class _AthleteDashboardScreenState
                     summary.divisionLabel ??
                     '--';
 
-                final arenaRingState = resolveAvatarRingState(
-                  profileMap: profileMap,
-                  isVerifiedAthlete:
-                      (verificationStatus != null &&
-                              verificationStatus.officialEventEligible)
-                          ? true
-                          : null,
-                );
-
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -1418,20 +1409,7 @@ class _AthleteDashboardScreenState
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: MythicFighterAvatar(
-                                    key: const ValueKey<String>(
-                                        'arena_hero_ring_avatar'),
-                                    imageUrl: summary.avatarUrl,
-                                    initial: summary.initials,
-                                    size: 40,
-                                    ringState: arenaRingState,
-                                    semanticLabel:
-                                        'Arena avatar for ${summary.displayName}',
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
+                                if (onQrTap != null) const SizedBox(height: 28),
                                 dossierColumn,
                               ],
                             )
@@ -1443,22 +1421,6 @@ class _AthleteDashboardScreenState
                                   SizedBox(
                                     width: leftVisualStageWidth,
                                     height: 138,
-                                    child: Align(
-                                      alignment: Alignment.bottomLeft,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(bottom: 4),
-                                        child: MythicFighterAvatar(
-                                          key: const ValueKey<String>(
-                                              'arena_hero_ring_avatar'),
-                                          imageUrl: summary.avatarUrl,
-                                          initial: summary.initials,
-                                          size: 40,
-                                          ringState: arenaRingState,
-                                          semanticLabel:
-                                              'Arena avatar for ${summary.displayName}',
-                                        ),
-                                      ),
-                                    ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(child: dossierColumn),
@@ -3610,22 +3572,11 @@ class AthleteProfileScreen extends ConsumerWidget {
             tooltip: 'Share Fighter Card',
             onPressed: () {
               HapticFeedback.selectionClick();
-              final verif = ref.read(verificationStatusProvider).valueOrNull;
-              final bool isTier2 = verif?.isTier2Verified ?? false;
-              final String? tierOverride = verif == null
-                  ? null
-                  : (verif.isTier2Verified
-                      ? 'TIER 2 VERIFIED'
-                      : (verif.isTier2Pending
-                          ? 'TIER 2 PENDING'
-                          : (verif.isTier1Verified ? 'TIER 1 VERIFIED' : null)));
               final cardData = ShareableFighterCardData.fromProfile(
                 mergedProfile,
                 activeTeamName:
                     primaryTeamName.isNotEmpty ? primaryTeamName : null,
                 customPhotoUrl: visualPrefs.customPortraitImage,
-                verificationTierOverride: tierOverride,
-                isTier2VerifiedOverride: verif != null ? isTier2 : null,
               );
               final publicUrl = PublicShareLinkConfig.active
                   .buildAthleteProfileUrl(cardData.publicAthleteId);
@@ -3790,147 +3741,223 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                // Athlete full name in 22sp bold white (maxLines: 2, centered, never truncated)
-                StaticSafeNameText(
-                  displayName,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 22,
-                    color: tokens.textPure,
-                    height: 1.15,
-                    shadows: tokens.adaptiveTextShadows,
+                const SizedBox(height: 12),
+                // Calibrated dark vignette backdrop behind identity text & pills (zero BackdropFilter)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    gradient: tokens.isClassicArena
+                        ? LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.0),
+                              Colors.black.withValues(alpha: 0.56),
+                              Colors.black.withValues(alpha: 0.42),
+                            ],
+                            stops: const [0.0, 0.35, 1.0],
+                          )
+                        : null,
                   ),
-                ),
-                const SizedBox(height: 8),
-                // Role & location subtitle + compact SYSTEM ADMIN / CERTIFIED OFFICIAL pill badge
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Text(
-                      [
-                        if (clubName != null && clubName.isNotEmpty) clubName,
-                        if (location.isNotEmpty) location,
-                        if ((clubName == null || clubName.isEmpty) &&
-                            location.isEmpty)
-                          (email.isEmpty ? 'Federation Member' : email),
-                      ].join(' • '),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: tokens.recessedSurface,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: (isOfficial
-                                  ? tokens.combatCrimson
-                                  : tokens.primaryAccent)
-                              .withValues(alpha: 0.5),
-                          width: 1.0,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // 1. Athlete Full Name (22sp bold, centered)
+                      StaticSafeNameText(
+                        displayName,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 22,
+                          color: tokens.textPure,
+                          height: 1.15,
+                          shadows: tokens.adaptiveTextShadows,
                         ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isOfficial
-                                  ? Icons.verified_user_rounded
-                                  : Icons.workspace_premium_rounded,
-                              size: 12,
-                              color: isOfficial
-                                  ? tokens.combatCrimson
-                                  : tokens.primaryAccent,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              ArmSphereFormatters.formatRoleLabel(role),
+                      const SizedBox(height: 6),
+                      // 2. Compact 1-line subtitle: City, Province • Team (team tappable -> /teams)
+                      Builder(
+                        builder: (context) {
+                          final String teamOrClub = primaryTeamName.isNotEmpty
+                              ? primaryTeamName
+                              : (clubName?.trim() ?? '');
+                          final bool hasLocation = location.isNotEmpty;
+                          final bool hasTeam = teamOrClub.isNotEmpty;
+                          final String fallbackText =
+                              email.isEmpty ? 'Federation Member' : email;
+
+                          if (!hasLocation && !hasTeam) {
+                            return Text(
+                              fallbackText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.4,
-                                color: isOfficial
-                                    ? tokens.combatCrimson
-                                    : tokens.primaryAccent,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                color: tokens.textSecondary,
+                                shadows: tokens.adaptiveTextShadows,
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _buildRadarPrivacyBadge(context, mergedProfile),
-                      if (primaryTeamName.isNotEmpty)
-                        GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            context.push('/teams');
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tokens.combatSteelBlue.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: tokens.combatSteelBlue.withValues(alpha: 0.5),
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.groups_rounded,
-                                  size: 12,
-                                  color: tokens.combatSteelBlue,
-                                ),
-                                const SizedBox(width: 5),
+                            );
+                          }
+
+                          return Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 0,
+                            runSpacing: 2,
+                            children: [
+                              if (hasLocation)
                                 Text(
-                                  primaryTeamName,
+                                  location,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: tokens.combatSteelBlue,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: tokens.textSecondary,
+                                    shadows: tokens.adaptiveTextShadows,
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                        ),
+                              if (hasLocation && hasTeam)
+                                Text(
+                                  '  •  ',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: tokens.textMuted,
+                                  ),
+                                ),
+                              if (hasTeam)
+                                GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.selectionClick();
+                                    context.push('/teams');
+                                  },
+                                  child: Text(
+                                    teamOrClub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: tokens.primaryAccentLight,
+                                      shadows: tokens.adaptiveTextShadows,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      // 3. Compact single-row subtle glass pills (harmonized muted palette)
+                      Builder(
+                        builder: (context) {
+                          final bool isAdminRole = role == 'SYSTEM_ADMIN' ||
+                              role == 'ADMIN' ||
+                              authState.verifiedRoles.any((r) =>
+                                  r.trim().toUpperCase() == 'SYSTEM_ADMIN' ||
+                                  r.trim().toUpperCase() == 'ADMIN');
+                          final bool hasRefereeRole = role == 'REFEREE' ||
+                              authState.verifiedRoles.any(
+                                  (r) => r.trim().toUpperCase() == 'REFEREE');
+                          final Color mutedGlassBg =
+                              tokens.recessedSurface.withValues(alpha: 0.72);
+
+                          return Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              if (isAdminRole)
+                                Container(
+                                  key: const ValueKey<String>(
+                                      'passport_role_admin_pill'),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 9, vertical: 3.5),
+                                  decoration: BoxDecoration(
+                                    color: mutedGlassBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: tokens.primaryAccent
+                                          .withValues(alpha: 0.42),
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.shield_rounded,
+                                        size: 11.5,
+                                        color: tokens.primaryAccentLight,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'System Admin',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.25,
+                                          color: tokens.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              _buildRadarPrivacyBadge(context, mergedProfile),
+                              if (hasRefereeRole)
+                                Container(
+                                  key: const ValueKey<String>(
+                                      'passport_official_ref_pill'),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 9, vertical: 3.5),
+                                  decoration: BoxDecoration(
+                                    color: mutedGlassBg,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: tokens.semanticEmerald
+                                          .withValues(alpha: 0.42),
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_rounded,
+                                        size: 11.5,
+                                        color: tokens.semanticEmerald,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Official Ref',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.25,
+                                          color: tokens.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    formatHonestAthleteVerificationLabel(
-                      isOfficial: isOfficial,
-                      verificationStatus:
-                          ref.watch(verificationStatusProvider).valueOrNull,
-                      weightClass: mergedProfile['weightClass']?.toString(),
-                    ),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: tokens.primaryAccent,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
             const SizedBox(height: 14),
             if (!isOfficial) ...[
               const AthletePassportVerificationCard(),
@@ -4288,6 +4315,7 @@ class AthleteProfileScreen extends ConsumerWidget {
     BuildContext context,
     Map<String, dynamic> profile,
   ) {
+    final tokens = ArmSphereThemeTokens.of(context);
     final mode =
         (profile['locationVisibility']?.toString() ?? 'AREA').toUpperCase();
     final IconData icon;
@@ -4295,16 +4323,16 @@ class AthleteProfileScreen extends ConsumerWidget {
     final Color accent;
     if (mode == 'GHOST') {
       icon = Icons.visibility_off_rounded;
-      label = 'GHOST MODE';
-      accent = AppTheme.textMuted;
+      label = 'Ghost Mode';
+      accent = tokens.textMuted;
     } else if (mode == 'TRAVEL_ONLY') {
       icon = Icons.flight_takeoff_rounded;
-      label = 'TRAVEL ONLY';
-      accent = AppTheme.goldPrimary;
+      label = 'Travel Only';
+      accent = tokens.primaryAccentLight;
     } else {
       icon = Icons.radar_rounded;
-      label = 'AREA RADAR';
-      accent = AppTheme.cyan;
+      label = 'Area Radar';
+      accent = tokens.combatSteelBlue;
     }
 
     return GestureDetector(
@@ -4316,26 +4344,26 @@ class AthleteProfileScreen extends ConsumerWidget {
         key: const ValueKey('profile_radar_privacy_badge'),
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
         decoration: BoxDecoration(
-          color: Colors.transparent,
+          color: tokens.recessedSurface.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: accent.withValues(alpha: 0.48),
-            width: 1.0,
+            color: accent.withValues(alpha: 0.38),
+            width: 0.9,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 12, color: accent),
-            const SizedBox(width: 5),
+            Icon(icon, size: 11.5, color: accent),
+            const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
                 fontFamily: AppTheme.fontDisplay,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.65,
-                color: accent,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.25,
+                color: tokens.textPrimary,
               ),
             ),
           ],
@@ -4366,57 +4394,18 @@ class AthleteProfileScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Responsive Wrap keeps METRIC/IMPERIAL and TAPE HISTORY clean on all
-        // phone widths without squeezing TAPE HISTORY into micro-text.
         LayoutBuilder(
           builder: (context, constraints) {
-            final tokens = ArmSphereThemeTokens.of(context);
-            return Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: _buildUnitToggleChip(context, ref, unitSystem),
-                  ),
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: _buildUnitToggleChip(context, ref, unitSystem),
                 ),
-                if (athleteId.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      _showBiometricsHistorySheet(context, ref, athleteId);
-                    },
-                    icon: Icon(
-                      Icons.history_rounded,
-                      size: 14,
-                      color: tokens.primaryAccent,
-                    ),
-                    label: Text(
-                      'TAPE HISTORY',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.7,
-                        color: tokens.primaryAccent,
-                      ),
-                    ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                  ),
-              ],
+              ),
             );
           },
         ),

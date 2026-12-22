@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { B2Provider, StorageService, matchesImageMagicBytes, testStorageTracker } from "../services/storage.js";
+import { B2Provider, StorageService, matchesImageMagicBytes, stripExif, testStorageTracker } from "../services/storage.js";
 import { AthleteController } from "../controllers/athlete.js";
 import { getB2Client } from "../config/b2.js";
 import env from "../config/env.js";
@@ -208,5 +208,25 @@ describe("RUNTIME-AND-UX-FIX — Profile Photo Direct Upload & Error Handling", 
       (env as any).B2_ACCESS_KEY_ID = prevKey;
       (env as any).B2_SECRET_ACCESS_KEY = prevSecret;
     }
+  });
+
+  it("strips APP1 EXIF while preserving SOS entropy-coded JPEG scan data and stuffed bytes verbatim", () => {
+    const start = Buffer.from([0xff, 0xd8]);
+    const app1Payload = Buffer.from("Exif\0\0SecretGPS:34.14,71.74");
+    const app1Len = Buffer.alloc(2);
+    app1Len.writeUInt16BE(app1Payload.length + 2, 0);
+    const app1 = Buffer.concat([Buffer.from([0xff, 0xe1]), app1Len, app1Payload]);
+
+    const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x06, 0x4a, 0x46, 0x49, 0x46]);
+    const scanStream = Buffer.from([
+      0xff, 0xda, 0x00, 0x04, 0x01, 0x00, // SOS header
+      0x12, 0xff, 0x00, 0x34, 0xff, 0xe2, 0x99, 0xaa, // Compressed bytes with stuffed 0xFF and fake marker
+      0xff, 0xd9, // EOI
+    ]);
+    const fullJpeg = Buffer.concat([start, app0, app1, scanStream]);
+    const stripped = stripExif(fullJpeg);
+
+    expect(stripped.includes(Buffer.from("SecretGPS"))).toBe(false);
+    expect(stripped.equals(Buffer.concat([start, app0, scanStream]))).toBe(true);
   });
 });

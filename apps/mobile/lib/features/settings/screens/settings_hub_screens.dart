@@ -71,8 +71,6 @@ class SettingsHubScreen extends ConsumerWidget {
             MainShellScope.dockedScrollBottomPadding(context),
           ),
             children: [
-              const _SettingsTopRoleActionCard(),
-              const SizedBox(height: AppTheme.space14),
               _sectionHeader(context, 'ATHLETE & OFFICIAL QR IDENTITY'),
               GestureDetector(
                 onTap: () {
@@ -168,12 +166,7 @@ class SettingsHubScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(17),
                       child: Column(
                         children: [
-                          _SettingsTile(
-                            rowIndex: 0,
-                            icon: Icons.badge_outlined,
-                            title: 'Account Roles',
-                            onTap: () => context.push('/settings/roles'),
-                          ),
+                          const _SmartAccountRolesSettingsTile(rowIndex: 0),
                           const Divider(
                             height: 1,
                             thickness: 1,
@@ -1386,34 +1379,167 @@ SettingsRoleEntrySpec resolveSettingsRoleEntry({
   );
 }
 
-class _SettingsTopRoleActionCard extends ConsumerStatefulWidget {
-  const _SettingsTopRoleActionCard();
-
-  @override
-  ConsumerState<_SettingsTopRoleActionCard> createState() =>
-      _SettingsTopRoleActionCardState();
+enum SmartAccountRolesTileMode {
+  standard,
+  directSwitchToReferee,
+  directSwitchToAthlete,
+  multiRolePicker,
 }
 
-class _SettingsTopRoleActionCardState
-    extends ConsumerState<_SettingsTopRoleActionCard> {
-  bool _switching = false;
+@immutable
+class SmartAccountRolesTileSpec {
+  final SmartAccountRolesTileMode mode;
+  final String title;
+  final String? subtitle;
+  final String? badgeCountLabel;
+  final String? targetRole;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final auth = ref.read(authProvider);
-      if (auth.status == AuthStatus.authenticated) {
-        ref.read(authProvider.notifier).refreshUserRoles();
-      }
-    });
+  const SmartAccountRolesTileSpec({
+    required this.mode,
+    required this.title,
+    this.subtitle,
+    this.badgeCountLabel,
+    this.targetRole,
+  });
+}
+
+/// Resolves the smart `Account Roles` row inside Settings -> `ACCOUNT`:
+/// - Athlete-only: normal role discovery/certification flow.
+/// - Dual-role (Athlete + Certified Referee ONLY, no Admin): direct switch confirmation.
+/// - Admin / 3+ authorized roles: `Switch Role` with role count badge opening `/settings/roles`.
+SmartAccountRolesTileSpec resolveSmartAccountRolesTile({
+  required String? activeRole,
+  required List<String> verifiedRoles,
+  required List<Map<String, dynamic>> certifications,
+}) {
+  final current = (activeRole ?? 'ATHLETE').trim().toUpperCase();
+  final authorized = <String>{'ATHLETE'};
+  for (final r in verifiedRoles) {
+    final upper = r.trim().toUpperCase();
+    if (upper.isNotEmpty) authorized.add(upper);
+  }
+  if (current.isNotEmpty) {
+    authorized.add(current);
   }
 
-  Future<void> _handleRoleSwitch(String targetRole) async {
+  final now = DateTime.now();
+  for (final cert in certifications) {
+    final status = (cert['status'] ?? 'ACTIVE').toString().trim().toUpperCase();
+    if (status != 'ACTIVE') continue;
+    final exp = cert['expiresAt']?.toString();
+    if (exp != null && exp.isNotEmpty && exp != 'null') {
+      final parsed = DateTime.tryParse(exp);
+      if (parsed != null && !parsed.isAfter(now)) continue;
+    }
+    authorized.add('REFEREE');
+    break;
+  }
+
+  final bool isAdmin =
+      authorized.contains('SYSTEM_ADMIN') || authorized.contains('ADMIN');
+  final bool hasReferee = authorized.contains('REFEREE');
+
+  if (isAdmin || authorized.length >= 3) {
+    return SmartAccountRolesTileSpec(
+      mode: SmartAccountRolesTileMode.multiRolePicker,
+      title: 'Switch Role',
+      subtitle: '${authorized.length} authorized roles',
+      badgeCountLabel: '${authorized.length}',
+    );
+  }
+
+  if (hasReferee && authorized.length == 2) {
+    if (current == 'REFEREE') {
+      return const SmartAccountRolesTileSpec(
+        mode: SmartAccountRolesTileMode.directSwitchToAthlete,
+        title: 'Switch to Athlete Role',
+        subtitle: 'Currently active in Referee mode',
+        targetRole: 'ATHLETE',
+      );
+    }
+    return const SmartAccountRolesTileSpec(
+      mode: SmartAccountRolesTileMode.directSwitchToReferee,
+      title: 'Switch to Referee Role',
+      subtitle: 'Certified Referee • Tap to switch',
+      targetRole: 'REFEREE',
+    );
+  }
+
+  return const SmartAccountRolesTileSpec(
+    mode: SmartAccountRolesTileMode.standard,
+    title: 'Account Roles',
+    subtitle: 'Referee certification & role access',
+  );
+}
+
+class _SmartAccountRolesSettingsTile extends ConsumerStatefulWidget {
+  final int rowIndex;
+
+  const _SmartAccountRolesSettingsTile({required this.rowIndex});
+
+  @override
+  ConsumerState<_SmartAccountRolesSettingsTile> createState() =>
+      _SmartAccountRolesSettingsTileState();
+}
+
+class _SmartAccountRolesSettingsTileState
+    extends ConsumerState<_SmartAccountRolesSettingsTile> {
+  bool _switching = false;
+
+  Future<void> _confirmAndSwitch(String targetRole) async {
     if (_switching) return;
-    HapticFeedback.selectionClick();
     final tokens = ArmSphereThemeTokens.of(context);
+    final isToReferee = targetRole.toUpperCase() == 'REFEREE';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: tokens.modalSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: tokens.cardBorder),
+        ),
+        title: Text(
+          isToReferee ? 'Switch to Referee Role?' : 'Switch to Athlete Role?',
+          style: TextStyle(
+            fontFamily: AppTheme.fontDisplay,
+            fontWeight: FontWeight.w800,
+            color: tokens.textPrimary,
+          ),
+        ),
+        content: Text(
+          isToReferee
+              ? 'You will enter Referee officiating mode for assigned bouts and tables.'
+              : 'You will return to your personal Athlete Arena and Passport.',
+          style: TextStyle(color: tokens.textSecondary, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text('Cancel', style: TextStyle(color: tokens.textMuted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: tokens.primaryAccent,
+              foregroundColor:
+                  tokens.isLight ? Colors.white : const Color(0xFF0E0A06),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: Text(
+              isToReferee ? 'Switch to Referee' : 'Switch to Athlete',
+              style: const TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
     final router = GoRouter.maybeOf(context);
     setState(() => _switching = true);
     try {
@@ -1431,7 +1557,7 @@ class _SettingsTopRoleActionCardState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
-          content: Text('Could not switch mode: $e'),
+          content: Text('Could not switch role: $e'),
           backgroundColor: tokens.combatCrimson,
           behavior: SnackBarBehavior.floating,
         ),
@@ -1445,208 +1571,137 @@ class _SettingsTopRoleActionCardState
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final auth = ref.watch(authProvider);
-    final profile = auth.userProfile;
     final certs = ref.watch(refereeCertificationsProvider).valueOrNull ??
         const <Map<String, dynamic>>[];
-    final verification = ref.watch(verificationStatusProvider).valueOrNull;
-
-    final phoneVerified = (profile?['phoneVerificationStatus'] ?? '')
-            .toString()
-            .toUpperCase() ==
-        'VERIFIED';
-    final idVerified = ((profile?['identityVerificationStatus'] ??
-                    profile?['verificationStatus'] ??
-                    '')
-                .toString()
-                .toUpperCase() ==
-            'VERIFIED') ||
-        (profile?['officialEventEligible'] == true) ||
-        (profile?['isVerifiedAthlete'] == true);
-
-    final bool isVerifiedAthlete = verification != null
-        ? verification.officialEventEligible
-        : ((phoneVerified && idVerified) ||
-            (profile?['officialEventEligible'] == true) ||
-            (profile?['isVerifiedAthlete'] == true));
-
-    final spec = resolveSettingsRoleEntry(
-      activeRole: auth.activeRole ?? profile?['role']?.toString(),
+    final spec = resolveSmartAccountRolesTile(
+      activeRole: auth.activeRole ?? auth.userProfile?['role']?.toString(),
       verifiedRoles: auth.verifiedRoles,
       certifications: certs,
-      pendingApplications: auth.pendingRoleApplications,
-      isVerifiedAthlete: isVerifiedAthlete,
     );
 
-    final bool isSwitchAction =
-        spec.kind == SettingsRoleEntryKind.switchToReferee ||
-            spec.kind == SettingsRoleEntryKind.switchToAthlete;
-    final Color accentColor = spec.kind == SettingsRoleEntryKind.switchToAthlete
-        ? tokens.semanticEmerald
-        : tokens.primaryAccent;
+    final bool isDirectSwitch =
+        spec.mode == SmartAccountRolesTileMode.directSwitchToReferee ||
+            spec.mode == SmartAccountRolesTileMode.directSwitchToAthlete;
+    final IconData iconData = isDirectSwitch
+        ? Icons.swap_horiz_rounded
+        : (spec.mode == SmartAccountRolesTileMode.multiRolePicker
+            ? Icons.admin_panel_settings_outlined
+            : Icons.badge_outlined);
 
-    return ElevatedActionCard(
-      key: const ValueKey<String>('settings_top_role_action_card'),
-      borderColor: accentColor.withValues(alpha: 0.52),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: LayoutBuilder(
-        builder: (_, constraints) {
-          final icon = Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: accentColor.withValues(alpha: 0.14),
-              border: Border.all(
-                color: accentColor.withValues(alpha: 0.55),
-                width: 1.2,
-              ),
-            ),
-            child: Icon(
-              isSwitchAction
-                  ? Icons.gavel_rounded
-                  : (spec.kind == SettingsRoleEntryKind.refereePending
-                      ? Icons.hourglass_top_rounded
-                      : Icons.verified_user_outlined),
-              size: 19,
-              color: accentColor,
-            ),
-          );
-          final textContent = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey<String>('settings_smart_account_roles_tile'),
+        onTap: _switching
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                if (isDirectSwitch && spec.targetRole != null) {
+                  _confirmAndSwitch(spec.targetRole!);
+                } else {
+                  context.push('/settings/roles');
+                }
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
             children: [
-              Text(
-                spec.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13.5,
-                  color: tokens.textPrimary,
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: tokens.recessedSurface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: tokens.cardBorder,
+                    width: 1.0,
+                  ),
+                ),
+                child: Icon(
+                  iconData,
+                  size: 18,
+                  color: isDirectSwitch
+                      ? tokens.primaryAccent
+                      : tokens.textSecondary,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                spec.subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.3,
-                  color: tokens.textSecondary,
-                ),
-              ),
-            ],
-          );
-          final isPending =
-              spec.kind == SettingsRoleEntryKind.refereePending;
-          final Widget action = isPending
-              ? const StatusChip(
-                  label: 'PENDING',
-                  type: StatusType.warning,
-                )
-              : ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  child: ElevatedButton(
-                    key: const ValueKey<String>('settings_top_role_action_btn'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: accentColor,
-                      foregroundColor: tokens.isLight
-                          ? Colors.white
-                          : const Color(0xFF0A0806),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      spec.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: tokens.textPrimary,
                       ),
                     ),
-                    onPressed: _switching
-                        ? null
-                        : () {
-                            switch (spec.kind) {
-                              case SettingsRoleEntryKind.switchToReferee:
-                                _handleRoleSwitch('REFEREE');
-                                break;
-                              case SettingsRoleEntryKind.switchToAthlete:
-                                _handleRoleSwitch('ATHLETE');
-                                break;
-                              case SettingsRoleEntryKind.applyEligible:
-                                HapticFeedback.selectionClick();
-                                context.push('/settings/roles/apply');
-                                break;
-                              case SettingsRoleEntryKind.applyNeedsVerification:
-                                HapticFeedback.selectionClick();
-                                context.push('/verification');
-                                break;
-                              case SettingsRoleEntryKind.refereePending:
-                                break;
-                            }
-                          },
-                    child: _switching
-                        ? SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: tokens.isLight
-                                  ? Colors.white
-                                  : const Color(0xFF0A0806),
-                            ),
-                          )
-                        : Text(
-                            spec.actionLabel ?? 'Action',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12,
-                            ),
-                          ),
-                  ),
-                );
-
-          if (constraints.maxWidth < 420) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    icon,
-                    const SizedBox(width: 12),
-                    Expanded(child: textContent),
-                    if (isPending) ...[
-                      const SizedBox(width: 10),
-                      action,
+                    if (spec.subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        spec.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: tokens.textSecondary,
+                        ),
+                      ),
                     ],
                   ],
                 ),
-                if (!isPending) ...[
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: constraints.maxWidth,
-                    child: action,
+              ),
+              if (spec.badgeCountLabel != null) ...[
+                Container(
+                  key: const ValueKey<String>('settings_roles_count_badge'),
+                  margin: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2.5,
                   ),
-                ],
+                  decoration: BoxDecoration(
+                    color: tokens.primaryAccent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: tokens.primaryAccent.withValues(alpha: 0.45),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Text(
+                    spec.badgeCountLabel!,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: tokens.primaryAccentLight,
+                    ),
+                  ),
+                ),
               ],
-            );
-          }
-
-          return Row(
-            children: [
-              icon,
-              const SizedBox(width: 12),
-              Expanded(child: textContent),
-              const SizedBox(width: 10),
-              action,
+              if (_switching)
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: tokens.primaryAccent,
+                  ),
+                )
+              else
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: tokens.textMuted,
+                ),
             ],
-          );
-        },
+          ),
+        ),
       ),
     );
   }

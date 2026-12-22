@@ -674,6 +674,19 @@ describe("Launch Hub Phase A — Waitlist & Theme Entitlements API", () => {
       expect(actions).toContain("THEME_ENTITLEMENT_ADMIN_REVOKED");
     });
 
+    it("unconditionally grants forged_mythic to SYSTEM_ADMIN accounts", async () => {
+      const adminEntRes = await request(app)
+        .get("/me/theme-entitlements")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(adminEntRes.status).toBe(200);
+      expect(adminEntRes.body.data.hasForgedMythic).toBe(true);
+      expect(adminEntRes.body.data.entitledThemes).toEqual([
+        "classic_arena",
+        "forged_mythic",
+      ]);
+      expect(adminEntRes.body.data.cohort).toBe("admin_grant");
+    });
+
     it("upgrades an existing admin_grant to founder_50 on claim and refuses admin overwrite of active founder_50", async () => {
       // Owner initially granted test access via admin_grant
       const grantRes = await request(app)

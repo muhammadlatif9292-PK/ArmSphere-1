@@ -4,6 +4,7 @@ import '../theme/app_theme.dart';
 import '../utils/display_formatters.dart';
 import 'crystal_slash_painter.dart';
 import 'elevated_action_card.dart';
+import 'hold_to_peek_text.dart';
 import 'mythic_fighter_avatar.dart';
 import 'organization_crest_avatar.dart';
 import 'status_chip.dart';
@@ -193,8 +194,9 @@ class RefereeCertificationListCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Text(
+                      child: HoldToPeekText(
                         level,
+                        label: 'Credential',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -213,8 +215,9 @@ class RefereeCertificationListCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(
+                HoldToPeekText(
                   info.badgeLabel,
+                  label: 'Issuing Authority',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -227,8 +230,9 @@ class RefereeCertificationListCard extends StatelessWidget {
                     info.issuerName != info.issuerAbbreviation &&
                     !info.badgeLabel.contains(info.issuerName)) ...[
                   const SizedBox(height: 2),
-                  Text(
+                  HoldToPeekText(
                     info.issuerName,
+                    label: 'Organization',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

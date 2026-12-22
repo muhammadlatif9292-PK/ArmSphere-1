@@ -349,57 +349,45 @@ class _BiometricsHorizontalCarouselState
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Color.alphaBlend(
-                    (isOfficiallyVerified
-                            ? tokens.semanticEmerald
-                            : tokens.combatSteelBlue)
-                        .withValues(alpha: 0.14),
-                    tokens.recessedSurface,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: (isOfficiallyVerified
-                            ? tokens.semanticEmerald
-                            : tokens.combatSteelBlue)
-                        .withValues(alpha: 0.44),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isOfficiallyVerified
-                          ? Icons.verified_rounded
-                          : Icons.edit_note_rounded,
-                      size: 12,
-                      color: isOfficiallyVerified
-                          ? tokens.semanticEmerald
-                          : tokens.combatSteelBlue,
+              if (isOfficiallyVerified)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Color.alphaBlend(
+                      tokens.semanticEmerald.withValues(alpha: 0.14),
+                      tokens.recessedSurface,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isOfficiallyVerified
-                          ? (bioRecord.verifiedByName != null &&
-                                  bioRecord.verifiedByName!.isNotEmpty
-                              ? 'TAPE VERIFIED (${bioRecord.verifiedByName!.toUpperCase()})'
-                              : 'OFFICIALLY VERIFIED TAPE')
-                          : 'SELF-REPORTED TAPE',
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: isOfficiallyVerified
-                            ? tokens.semanticEmerald
-                            : tokens.combatSteelBlue,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: tokens.semanticEmerald.withValues(alpha: 0.44),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 12,
+                        color: tokens.semanticEmerald,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        bioRecord.verifiedByName != null &&
+                                bioRecord.verifiedByName!.isNotEmpty
+                            ? 'TAPE VERIFIED (${bioRecord.verifiedByName!.toUpperCase()})'
+                            : 'OFFICIALLY VERIFIED TAPE',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                          color: tokens.semanticEmerald,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               if (latestWeighIn != null)
                 Container(
                   padding:

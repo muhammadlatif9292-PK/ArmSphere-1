@@ -862,7 +862,6 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
     // FULL-SCREEN REELS / SHORTS MODE (Default — floating dock hidden)
     // =========================================================================
     if (isVerticalClipsMode) {
-      final topInset = MediaQuery.paddingOf(context).top;
       final activeCategoryLabel =
           _selectedCategory?.label.toUpperCase() ?? 'COMMUNITY';
       return PopScope(
@@ -874,243 +873,263 @@ class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen>
         },
         child: Scaffold(
           key: const ValueKey<String>('community_reels_scaffold'),
-          backgroundColor: const Color(0xFF000000),
-          extendBody: true,
+          backgroundColor: const Color(0xFF090A0E),
+          extendBody: false,
           resizeToAvoidBottomInset: false,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              feedAsync.when(
-                loading: () => Center(
-                  child: CircularProgressIndicator(
-                    color: tokens.primaryAccent,
-                  ),
-                ),
-                error: (error, _) => SafeArea(
-                  child: AppErrorView(
-                    error: error,
-                    title: 'Could not load feed',
-                    onRetry: () => ref.invalidate(communityFeedProvider),
-                    showSecondaryAction: false,
-                    onSessionExpired: () =>
-                        ref.read(authProvider.notifier).logout(),
-                  ),
-                ),
-                data: (allPosts) {
-                  final posts = allPosts
-                      .where((p) => CommunityVideoCategory.matchesFilter(
-                            p['category']?.toString(),
-                            _selectedCategory,
-                          ))
-                      .toList();
-                  if (posts.isEmpty) {
-                    return SafeArea(
-                      child: Center(
-                        child: AppEmptyState(
-                          icon: Icons.videocam_off_outlined,
-                          title: 'No clips found',
-                          subtitle: _selectedCategory == null
-                              ? 'Be the first to share a training or match video.'
-                              : 'No clips currently tagged with ${_selectedCategory!.label}.',
-                          ctaLabel: 'Share a video',
-                          onCtaTap: () => context.push('/community/post/create'),
-                        ),
-                      ),
-                    );
-                  }
-                  return _VerticalClipsFeed(
-                    posts: posts,
-                    activeVideoPostId: _activeVideoPostId,
-                    onRefresh: () =>
-                        ref.read(communityFeedProvider.notifier).refresh(),
-                    onLoadMore: () =>
-                        ref.read(communityFeedProvider.notifier).loadMore(),
-                  );
-                },
-              ),
-
-              // Subtle top fade scrim so minimal floating controls stay legible
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: topInset + 64,
-                child: const IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color(0xB804060B),
-                          Color(0x0004060B),
-                        ],
-                      ),
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Zone 1: Dedicated Top Bar (#090A0E) strictly above video
+                Container(
+                  key: const ValueKey<String>('community_reels_top_bar'),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF090A0E),
+                    border: Border(
+                      bottom: BorderSide(color: Color(0x1FFFFFFF), width: 1.0),
                     ),
                   ),
-                ),
-              ),
-
-              // Minimal Floating Top Bar: < Back | COMMUNITY pill | Feed | +
-              Positioned(
-                top: topInset + 8,
-                left: 12,
-                right: 12,
-                child: Row(
-                  children: [
-                    Material(
-                      color: const Color(0xA6070A11),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        key: const ValueKey<String>('community_reels_back_btn'),
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => _exitReelsToArena(context),
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            size: 17,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Material(
-                        color: const Color(0xA6070A11),
-                        borderRadius: BorderRadius.circular(12),
+                  child: Row(
+                    children: [
+                      Material(
+                        color: const Color(0xFF14161D),
+                        borderRadius: BorderRadius.circular(10),
                         child: InkWell(
-                          key: const ValueKey<String>(
-                              'community_reels_category_chip'),
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _openCategoryPickerSheet(context),
+                          key: const ValueKey<String>('community_reels_back_btn'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _exitReelsToArena(context),
                           child: Container(
-                            height: 38,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: tokens.primaryAccent
-                                    .withValues(alpha: 0.45),
+                                color: Colors.white.withValues(alpha: 0.16),
                               ),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    activeCategoryLabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.7,
-                                      color: tokens.textPure,
+                            child: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Material(
+                          color: const Color(0xFF14161D),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            key: const ValueKey<String>(
+                                'community_reels_category_chip'),
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => _openCategoryPickerSheet(context),
+                            child: Container(
+                              height: 36,
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      activeCategoryLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.5,
+                                        color: tokens.textPure,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 4),
+                                  const SizedBox(width: 3),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 15,
+                                    color: tokens.primaryAccent,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Material(
+                        color: const Color(0xFF14161D),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          key: const ValueKey<String>(
+                              'community_reels_feed_toggle'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _stopAllActiveVideos();
+                            ref
+                                .read(communityReelsModeProvider.notifier)
+                                .state = false;
+                          },
+                          child: Container(
+                            height: 36,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 16,
-                                  color: tokens.primaryAccent,
+                                  Icons.view_agenda_outlined,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Feed',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const Spacer(),
-                    Material(
-                      color: const Color(0xA6070A11),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        key: const ValueKey<String>(
-                            'community_reels_feed_toggle'),
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          _stopAllActiveVideos();
-                          ref.read(communityReelsModeProvider.notifier).state =
-                              false;
-                        },
-                        child: Container(
-                          height: 38,
-                          padding: const EdgeInsets.symmetric(horizontal: 11),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.2),
+                      const SizedBox(width: 6),
+                      Material(
+                        color: tokens.primaryAccent.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          key: const ValueKey<String>('community_reels_post_btn'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _stopAllActiveVideos();
+                            context.push('/community/post/create');
+                          },
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: tokens.primaryAccent,
+                                width: 1.0,
+                              ),
                             ),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.view_agenda_outlined,
-                                size: 15,
-                                color: Colors.white,
-                              ),
-                              SizedBox(width: 5),
-                              Text(
-                                'Feed',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 19,
+                              color: tokens.textPure,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Material(
-                      color: tokens.primaryAccent.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        key: const ValueKey<String>('community_reels_post_btn'),
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          _stopAllActiveVideos();
-                          context.push('/community/post/create');
-                        },
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: tokens.primaryAccent,
-                              width: 1.1,
+                      const SizedBox(width: 6),
+                      Material(
+                        color: const Color(0xFF14161D),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          key: const ValueKey<String>('community_reels_close_btn'),
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _stopAllActiveVideos();
+                            ref
+                                .read(communityReelsModeProvider.notifier)
+                                .state = false;
+                          },
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.16),
+                              ),
                             ),
-                          ),
-                          child: Icon(
-                            Icons.add_rounded,
-                            size: 20,
-                            color: tokens.textPure,
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 17,
+                              color: Colors.white70,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+
+                // Zone 2: Dedicated Center Video Stage (pure unobstructed WebView)
+                Expanded(
+                  child: Container(
+                    color: const Color(0xFF000000),
+                    child: feedAsync.when(
+                      loading: () => Center(
+                        child: CircularProgressIndicator(
+                          color: tokens.primaryAccent,
+                        ),
+                      ),
+                      error: (error, _) => AppErrorView(
+                        error: error,
+                        title: 'Could not load feed',
+                        onRetry: () => ref.invalidate(communityFeedProvider),
+                        showSecondaryAction: false,
+                        onSessionExpired: () =>
+                            ref.read(authProvider.notifier).logout(),
+                      ),
+                      data: (allPosts) {
+                        final posts = allPosts
+                            .where((p) => CommunityVideoCategory.matchesFilter(
+                                  p['category']?.toString(),
+                                  _selectedCategory,
+                                ))
+                            .toList();
+                        if (posts.isEmpty) {
+                          return Center(
+                            child: AppEmptyState(
+                              icon: Icons.videocam_off_outlined,
+                              title: 'No clips found',
+                              subtitle: _selectedCategory == null
+                                  ? 'Be the first to share a training or match video.'
+                                  : 'No clips currently tagged with ${_selectedCategory!.label}.',
+                              ctaLabel: 'Share a video',
+                              onCtaTap: () =>
+                                  context.push('/community/post/create'),
+                            ),
+                          );
+                        }
+                        return _VerticalClipsFeed(
+                          posts: posts,
+                          activeVideoPostId: _activeVideoPostId,
+                          onRefresh: () =>
+                              ref.read(communityFeedProvider.notifier).refresh(),
+                          onLoadMore: () =>
+                              ref.read(communityFeedProvider.notifier).loadMore(),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -1743,9 +1762,11 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
         return RepaintBoundary(
           child: Container(
             color: const Color(0xFF000000),
-            child: Stack(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Positioned.fill(
+                // Pure unobstructed WebView stage
+                Expanded(
                   child: InlineCombatVideoPlayer(
                     postId: postId,
                     embedUrl: embedUrl,
@@ -1759,92 +1780,19 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                   ),
                 ),
 
-                // Right Action Dock: Direct Share + Send to Athlete Chat
-                // Padded clear of YouTube built-in right-side chrome & bottom scrubber
-                Positioned(
-                  right: 12,
-                  bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xB804060B),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: tokens.primaryAccent.withValues(alpha: 0.45),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: Icon(
-                            Icons.share_rounded,
-                            color: tokens.primaryAccent,
-                            size: 22,
-                          ),
-                          tooltip: 'Share Clip',
-                          onPressed: () => _shareClipDirect(
-                            context,
-                            athleteName: athleteName,
-                            category: category,
-                            caption: caption,
-                            rawUrl: rawUrl,
-                            embedUrl: embedUrl,
-                            isPortrait: true,
-                          ),
-                        ),
-                        Text(
-                          'SHARE',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.bold,
-                            color: tokens.primaryAccent,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        IconButton(
-                          icon: Icon(
-                            Icons.send_rounded,
-                            color: tokens.textPure,
-                            size: 20,
-                          ),
-                          tooltip: 'Send to Athlete Chat',
-                          onPressed: () => _showSendClipToAthleteChatSheet(
-                            context,
-                            ref,
-                            athleteName: athleteName,
-                            category: category,
-                            caption: caption,
-                            rawUrl: rawUrl,
-                            embedUrl: embedUrl,
-                            isPortrait: true,
-                          ),
-                        ),
-                        Text(
-                          'CHAT',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.bold,
-                            color: tokens.textSecondary,
-                          ),
-                        ),
-                      ],
+                // Zone 3: Dedicated Bottom Action Bar (#090A0E) strictly below video
+                Container(
+                  key: const ValueKey<String>('community_reels_bottom_bar'),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF090A0E),
+                    border: Border(
+                      top: BorderSide(color: Color(0x1FFFFFFF), width: 1.0),
                     ),
                   ),
-                ),
-
-                // Bottom Athlete & Category Overlay (above YouTube bottom scrubber)
-                Positioned(
-                  left: 16,
-                  right: 84,
-                  bottom: MediaQuery.viewPaddingOf(context).bottom + 56,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
@@ -1867,21 +1815,53 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                                     initial: athleteName,
                                     size: 32,
                                     borderColor: tokens.primaryAccent,
-                                    borderWidth: 1.5,
+                                    borderWidth: 1.4,
                                     semanticLabel:
                                         'Profile photo for $athleteName',
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: StaticSafeNameText(
-                                      athleteName,
-                                      maxLines: 1,
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        StaticSafeNameText(
+                                          athleteName,
+                                          maxLines: 1,
+                                          style: const TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(4),
+                                            border: Border.all(
+                                              color: _getCategoryColor(category)
+                                                  .withValues(alpha: 0.7),
+                                              width: 0.9,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            category,
+                                            style: TextStyle(
+                                              fontFamily: AppTheme.fontDisplay,
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: _getCategoryColor(category),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -1889,36 +1869,53 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: _getCategoryColor(category),
-                                width: 1.0,
-                              ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.share_rounded,
+                              color: tokens.primaryAccent,
+                              size: 20,
                             ),
-                            child: Text(
-                              category,
-                              style: TextStyle(
-                                fontFamily: AppTheme.fontDisplay,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                                color: _getCategoryColor(category),
-                              ),
+                            tooltip: 'Share Clip',
+                            onPressed: () => _shareClipDirect(
+                              context,
+                              athleteName: athleteName,
+                              category: category,
+                              caption: caption,
+                              rawUrl: rawUrl,
+                              embedUrl: embedUrl,
+                              isPortrait: true,
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.send_rounded,
+                              color: Colors.white,
+                              size: 19,
+                            ),
+                            tooltip: 'Send to Athlete Chat',
+                            onPressed: () => _showSendClipToAthleteChatSheet(
+                              context,
+                              ref,
+                              athleteName: athleteName,
+                              category: category,
+                              caption: caption,
+                              rawUrl: rawUrl,
+                              embedUrl: embedUrl,
+                              isPortrait: true,
                             ),
                           ),
                         ],
                       ),
                       if (caption.isNotEmpty) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Text(
                           caption,
-                          maxLines: 3,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12.5,
+                            fontSize: 12,
                             height: 1.35,
                             color: Colors.white70,
                           ),

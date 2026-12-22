@@ -37,7 +37,7 @@ class _ArenaThemeSwitcherCardState
   Widget build(BuildContext context) {
     final activeTheme = ref.watch(effectiveVisualThemeProvider);
     final entitlements = ref.watch(themeEntitlementsProvider);
-    final forgedUnlocked = entitlements.canRenderForgedMythic;
+    final forgedUnlocked = ref.watch(canRenderForgedMythicProvider);
     final tokens = ArmSphereThemeTokens.of(context);
 
     return ForgedSurfaceCard(
