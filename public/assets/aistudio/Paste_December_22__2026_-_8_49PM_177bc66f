@@ -1,0 +1,299 @@
+# ARMSPHERE — COMPLETE MOTION, INTERACTION & BIOMECHANICAL EXPERIENCE MASTER BLUEPRINT
+
+*A production-directed, screen-aware design blueprint transforming the real ArmSphere mobile application (`Classic Arena` & `Forged Mythic`) into a living, physically grounded competitive armwrestling instrument — ready for direct repository-aware implementation without an extra Motion Lab gate.*
+
+---
+
+## 1. The Complete Creative Motion Identity
+
+ArmSphere must **never** move like a bouncy consumer app, a glowing mobile game, or a sterile spreadsheet. It should feel like **stepping up to an international sanctioned armwrestling table** — where every touch carries real leverage, calm authority, human emotion, and physical weight.
+
+### Three Defining Pillars
+1. **The Precision of a Referee's Instrument:** Fast, disciplined, zero-slop controls that tighten and lock into place rather than wobble.
+2. **The Physicality of the Table & Iron Room:** Tension before movement, resistance under load, calibrated alignment at center, dead-stop finality on a pin, and mass settling cleanly onto a steel bar.
+3. **The Warmth of Real Athletic Brotherhood:** Behind the dark obsidian and steel are real athletes — earning a first PR, finding a worthy rival, joining a club (`Grip Crushers`), preparing for a championship (`Sher`, `Bazu E Pakistan`), and carrying their verified name and city with pride.
+
+### One Product, Two Living Materials
+Both **`Classic Arena`** and **`Forged Mythic`** share the exact same biomechanical motion DNA, expressed through distinct light, temperature, and surface physics (detailed fully in Section 10).
+
+---
+
+## 2. Motion Principles & Armwrestling Physical Metaphors
+
+Move beyond just *"heavy metal"* into the **complete 6-stage biomechanics of a real armwrestling bout**:
+
+| Bout Stage | Physical Metaphor | Interface Translation |
+|---|---|---|
+| **1. Approach & Setup** | Calm grounded walk to the table, silent focus | Composed stillness before interaction; crisp spatial orientation with zero frantic loops |
+| **2. Knuckle-Align** | Referee squaring thumbs & wrists dead-center | Symmetric horizontal centering, calibrated hairline dividers drawing outward from center, sticky headers snapping cleanly into alignment |
+| **3. Strap-Tension & Grip** | Nylon strap pulled taut — zero elastic slop | Mechanical tightening curves on toggles, segmented controls, hold-to-confirm tension rings, and resistance-based button presses |
+| **4. Torque & Leverage** | Pronation, supination, rising, backpressure, opposing levers over an elbow pivot | Subtle wrist-axis rotation on `Right`/`Left` arm switch, center-fulcrum balance bars, curved force-vector arcs, caliper delta scrubbing |
+| **5. Isometric Hold** | Millimeter stillness right at peak load | Deliberate micro-pause (`60–120 ms`) right before a high-stakes reveal (`Face-Off` lock, `Pin-Pad` finish, `Wax-Seal` certification) |
+| **6. Decisive Pin & Release** | Heavy mass hitting a dead-stop, followed by human calm | Steep deceleration curves with **zero cartoon bounce**, restrained chalk-mist release, soft warm decay back to calm stillness |
+
+### Three-Tier Timing & Easing Architecture
+
+| Tier | Duration | Motion Character | Purpose |
+|---|---|---|---|
+| **Everyday (*Knuckle-Align*)** | **`90–220 ms`** | Tight fast-out deceleration (`ease-out-cubic`), zero overshoot | Tab switches, chips, toggles, presses, accordions, menus, copy confirmations |
+| **Expressive (*Torque & Mass*)** | **`240–420 ms`** | High-mass weighted settle (`cubic-bezier(0.16, 1, 0.3, 1)`), optional `60 ms` pre-load tension | First-load arrivals, `Right`/`Left` pronation roll, `Tale` lever bars, `QR Pass` elevation, `PR` plate drop, shared-element portrait glide |
+| **Signature (*Decisive Pin*)** | **`450–720 ms`** *(rare, non-blocking, skippable)* | Brief tension pause → crisp impact → smooth calm settle | Cold-launch crest forge, `Tale of the Tape` Face-Off, *first-view* verified victory, all-time `New PR`, championship title / official seal |
+
+*Golden rule:* **Data never waits for animation.** Cached content is visible immediately; motion explains *changes*, *hierarchy*, and *meaning* — never delays routine tasks.
+
+---
+
+## 3. Complete Navigation & Screen Transition Catalogue
+
+Every transition communicates **spatial relationship** rather than repeating one generic slide across the entire app:
+
+| Route Relationship | Transition Pattern | Movement & Layering | Duration & Feel |
+|---|---|---|---|
+| **5-Tab Floating Dock (`Arena`, `Discover`, `Events`, `Community`, `Passport`)** | **Directional Micro-Axis + *Strap-Cinch* Dock Pill** | Outgoing tab fades & shifts `10px` opposite to tab order; incoming tab glides `12px` in from tapped direction. Floating dock stays rock-steady while active pill **cinches smoothly underneath** (slight width stretch mid-travel → tight settle). Active icon lifts `1.0 → 1.07 → 1.0`. Preserves each tab's independent scroll memory cleanly! | `200 ms` • Everyday |
+| **Tab Re-Tap (Already Active)** | **Calibrated Return-to-Top** | Only that tab glides smoothly to offset `0` (instant under reduced motion) + light header hairline glint confirming arrival at top. | `260 ms` • Everyday |
+| **Standard Nested Drill-Down** (`Settings`, `Notifications`, `Inbox`, `Chat`, `Training Log`, `Teams`, `Venues`, `Meetups`, `Organizations`, `Verification`) | **Layered Depth Push + Breadcrumb Recall** | Incoming screen glides `22px` from right + fades in; parent screen shifts `-16px`, scales gently to `0.975` (flat fallback on low-RAM Android if frame budget demands!), and dims `10%`. On **Back**, parent smoothly returns and briefly illuminates (`160 ms`) the exact card/row you tapped (*"you were right here"* spatial memory). | `230 ms` push / `200 ms` pop • Everyday |
+| **Identity Continuity (*Grip-Axis Shared Element*)** | **Continuous Portrait / Hero Flight** | Circular rim-lit avatar (`Leaderboard`, `Discover`, `Bout Dossier` corner, `Community` author) travels smoothly straight into `Athlete Dossier`'s laurel-ring seat while the sanctum fades in behind. Event crest/title carries cleanly from `Events` / `Arena` → `Event Detail`. | `340 ms` • Expressive |
+| **Compact → Expanded Threshold** (`Official QR Pass`, `Share Fighter Card`, `9:16 Portrait Theater`, `Match Dispute`, `Switch Role`) | **Center-Focus Aperture Elevation** | Underlying screen dims smoothly to smoked obsidian and settles subtly (`0.985×`); modal/sheet rises from anchor or center with weighted settle. Dragging downward tracks 1:1 with the thumb and dismisses seamlessly. | `240–300 ms` • Expressive |
+| **Combat / Event Showdown** (`Tale of the Tape`, unread verified `Official Bout Dossier`) | **Split-Rift Entrance** | Screen dims cleanly; Red & Blue ambient planes part inward toward the central divider before locking cleanly into the showdown header. | `320–550 ms` • Signature *(skippable on repeat)* |
+| **Android System Back & Exit** | **Unbroken Reverse Hierarchy** | Always mirrors the exact arrival transition in reverse (`Sign In`/`Create Account`/`Org Portal` → `Role Selection`; nested tabs → `Arena`; root double-back toast rises gently with calm opacity). | `180–200 ms` • Everyday |
+
+---
+
+## 4. Complete Component & Interaction Catalogue
+
+### A. Distinct Card Personality Family *(Each Type Moves According to Its Real Role)*
+
+| Component | Arrival | Press / Interaction | Special State Behaviour |
+|---|---|---|---|
+| **Fighter Hero Card (`Arena`)** | Composed `8px` vertical settle (`280 ms`); single top-bevel catchlight on fresh session | Tap card → `Passport`; team chip / QR pill respond independently with crisp compression | Changing `Right`/`Left` subtly re-tints arm indicator & rolls ELO without moving card frame |
+| **Leaderboard & Discover Rows** | First 6 visible rows cascade crisply (`30 ms` stagger, cold load only); **zero entrance delay while rapidly scrolling** | Local **touch-point light well** (soft dim sheen centered under thumb) + `0.985×` press | Filter/sort change smoothly crossfades & slides rows into true new order; own row gently anchors |
+| **Event Card (`Events`, `Org`)** | Sturdy `6px` settle (`240 ms`) | Firm ticket-like compression (`0.985×`) + hairline brightening (`90 ms`) | `Registered` badge softly illuminates in muted Championship Jade; countdown digits tick cleanly via tabular figures |
+| **9-Lift Training Cards (`Training Log`)** | Ghost cards sit calmly recessed in a **knurled-detent** horizontal strip | Tap ghost card → pre-selected `Log PR` sheet rises directly with Weight focused | **Iron Plate Seat:** newly saved PR drops `8px` straight down with heavy dead-stop mass + subtle hairline compression |
+| **11 Biometrics Cards (`Passport`)** | Calm flat horizontal row | **Knurled Handle Detent** snap-to-center + whisper `selectionClick` tick per card | Unset card opens directly to that exact field in `Edit Profile`; toggling `Metric ↔ Imperial` cross-rolls numerals in place |
+| **Team & Club Cards (`Teams`)** | Grounded rise (`240 ms`) | Firm crest compression; captain badge subtly gleams once | **Grip-Lock Crest** interlocks when creating or joining a team |
+| **Venue & Meetup Cards** | Quiet slide-fade (`200 ms`) | Firm press; clean link straight to `Radar` pin | Active/verified venue seal settles cleanly in muted jade |
+| **Community Clip Cards & Reels** | Subtle soft arrival; **real poster immediately visible** | Tap expands cleanly through a **dark titanium shutter-matte** into the **3-zone zero-overlap Theater** | Reels snap decisively one full video per swipe; captions stay calm and still |
+| **Official Credential & Document Cards** (`QR Pass`, `Certifications`, `Rulebook`, `PKR Details`) | Rock-steady dignified settle | **`HoldToPeekText`** long-press popover for truncated strings; `Rulebook` **hydraulic height expand** (`220 ms`) | **Outer-bezel sheen ONLY** on `QR Pass` — inner matrix & payment numbers remain 100% locked still |
+| **Notifications & Inbox Rows** | Instant cached display; subtle unread fade | **Mark all read** gracefully softens unread left-edge accents in a smooth `40 ms` wave | Left-edge semantic bar stays sharp and scannable (`Gold` cert, `Jade` victory, `Slate` match, `Crimson` action/reject) |
+
+### B. Advanced Controls, Buttons & Micro-Interactions
+* **Resistance-Based Primary CTAs (`Apply to Compete`, `Update Division`, `Scan QR`, `Submit`, `Share Card`):** Touch-down compresses `0.97×` with subtle top-rim darkening (`90 ms`); releasing springs taut (`160 ms`, zero bounce) with optional `lightImpact`. No mushy ripples swallowing gold buttons!
+* **Progress-to-Success Morph:** Async CTAs (`Send OTP`, `Save Profile`, `Save PR`, `Submit Payment Proof`, `Grant Role`) smoothly keep their exact width, fade text into a thin circular champagne-gold progress ring → morph into a **crisp drawn checkmark** (`200 ms`) → proceed! *(On failure: crisp `2px` micro-nudge + muted crimson rim + clear inline message.)*
+* **The *Strap-Cinch* Segmented Toggle:** Used across `RIGHT`/`LEFT` arm, `Upcoming`/`My Events`/`Past`, `Classic`/`Forged Mythic`, `Metric`/`Imperial`, `Table Scorepad`/`Quick Entry`, and `Forged Gold`/`Noir Aura`. The active bezel **cinches swiftly across with slight tension** (`200 ms`, `selectionClick`).
+* **The *Tension Hold* Ring:** On **`Hold to Copy ID`** (`Official QR Pass`), **`HoldToPeekText`** truncated labels, and optional high-stakes actions, a razor-thin gold arc traces cleanly around the control (`500–600 ms`). Lifting early cancels fluidly; completing triggers `selectionClick` + crisp toast.
+* **The *Receipt Seal* Copy Feedback (`PKR` Raast / Easypaisa / JazzCash / IBAN):** Copying an account number snaps the copy icon to a stamped checkmark and flashes a single soft gold hairline across the account row (`260 ms` + `lightImpact`) — reassuring the athlete they copied the exact number.
+* **Desktop / Tablet Pointer Magnetism (`Strictly Pointer-Only!`):** On mouse/trackpad devices (`MouseRegion`), hero CTAs gently attract **`<= 3–4 px`** toward cursor with an ambient edge spotlight; **on mobile touch devices, positioning stays 100% locked** so buttons never dodge an athlete's thumb!
+* **Keyboard & Accessibility Focus:** Crisp static `2px` Champagne Gold focus ring with clean luminance lift across every interactive element.
+
+### C. Sheets, Dialogs, Menus & Direct-Manipulation Gestures
+* **Weighted Bottom Sheets:** Rise smoothly (`280 ms`) with **1:1 finger-tracked drag-to-expand and drag-to-dismiss**, receding the screen behind gently (`0.985×` + smoked dim).
+* **Anchored Contextual Menus & Popovers:** Unfurl cleanly from the tapping edge (`scaleY 0.92 → 1.0`, `160 ms`) over **100% opaque obsidian glass** (zero bleed-through!).
+* **Dialogs (`Verification`, `Log Out`, `Switch Role`, `Biometric Lock`):** Controlled scale settle (`0.96 → 1.0`, `190 ms`) + gentle dim.
+* **Safe Non-Hidden Gestures:**
+  * *Magnetic Fulcrum Scrub* on `Tale of the Tape` (dragging reveals exact numeric delta pill while still tapping cleanly!)
+  * *Swipe-to-Pan Preview Carousel* on `ArmSphere Radar` (synchronized to debounced map camera move — always paired with tappable pins!)
+  * *Long-Press `HoldToPeekText`* on truncated names/issuers (always legible in full on detail screens too!)
+  * *Drag-to-Dismiss* on sheets & `9:16 Theater` (always paired with explicit `X` / Back button!)
+  * *Swipe-to-Reveal* reserved strictly for secondary convenience (e.g., archiving a read notification or removing a saved device account) — **never** hiding primary actions!
+
+---
+
+## 5. Complete Visual-Effects & Material Behaviour Catalogue
+
+| Effect | Physical Look & Restraint | Best Homes |
+|---|---|---|
+| **Chalk-Trace Centerline Draw** | Hairline gold/silver rule drawing outward from dead-center (`0 → 100%`, `260 ms`) | Section headers on `Passport`, `Tale of the Tape` divider, Cold Launch |
+| **Directed Specular Catchlight** | One razor-thin angled reflection passing *once* across metallic bevels/crests | Cold launch `A` crest, `#1` Podium crown, newly unlocked Certification / Title, `New PR` stamp |
+| **Local Touch Light Well** | Soft dim radial bloom centered precisely under thumb press inside smoked glass | Primary cards (`Arena`, `Events`, `Discover`, `Organizations`) |
+| **Outer-Bezel Credential Sheen** | Drag-reactive metallic `LinearGradient` sheen gliding along the **outer border only** | Enlarged `Official QR Pass` & `Shareable Fighter Card` preview |
+| **Thermal Corner Equilibrium** | Subtle Ember-Crimson vs. Glacial Steel-Blue atmospheric wash leaning softly toward verified statistical lead (or dead-even `50/50` on ties!) | `Tale of the Tape` & verified `Official Bout Dossier` |
+| **Brushed Chalk-Mist Release** | **Upgraded from chunky dots!** `3–5` ultra-fine horizontal translucent mist wisps sweeping `18px` outward & fading in `380 ms` | All-time `New PR` save, rare Championship Title unlock |
+| **Calibrated Scroll-Rail Ruler (`28-Inch Pin Line`)** | Slim vertical progress track with subtle gold milestone tick notches | `Event Detail` (`5 Milestones` + `7 Rulebook Accordions`) |
+| **Subtle Multi-Plane Parallax (`0.06×–0.10×`)** | Background halo / belt drifts slightly slower than foreground smoked-glass cards, bounded cleanly by soft top/bottom scroll fades outside status bar & dock | `Passport` medal halo, `Competitions` / `Event Detail` belt, `Arena` colosseum |
+| **Restrained *Heartbeat* Live Cue** | Slow, barely-there `1.8 s` breathing ring (*not frantic flashing!*) | Active **`LIVE NOW`** event badge, `Open Radar` icon (stops off-screen!), `Drop Beacon` active state |
+| **Calibrated Optical Depth (No Scrollable Blur!)** | True crystal smoked-glass depth via neutral/warm low-opacity tints + `1px` specular top hairlines + edge-only fades — **zero live Gaussian blur inside scrolling lists** | Entire app (preserves full background vibrancy & locked 60fps on mid-range Android!) |
+
+---
+
+## 6. Data, Performance & Achievement Animation Concepts
+
+* **Pronation / Supination `Right ↔ Left` ELO Switch:** Tabular numerals cross-roll vertically while the arm pill/axis performs a **subtle `±4°` opposing wrist-twist glide** (`240 ms`) — visually echoing Right vs. Left hand orientation at the table! *Never rolls from `0` to `1047` on ordinary opens; always transitions between real values.*
+* **Force-Vector Tactical Arc (`Tale of the Tape`):** Beneath `TACTICAL COMBAT ANALYSIS`, an understated curved `CustomPainter` vector arc draws cleanly from center table, illustrating opposing stylistic angles (*Rise / Backpressure / Hook / Toproll* — driven strictly by actual recorded strategy archetypes; renders neutral balanced arc when unset, zero fake ratings!).
+* **Caliper Delta Comparison & Fulcrum Bars:** Dual comparison bars pull outward symmetrically from a central brass pivot. Dragging across rows moves a crisp floating delta caliper (`+7 cm`, `+47 ELO`) smoothly row-to-row; equal values stop dead-level (`EVEN MATCHUP • DEAD HEAT`).
+* **The Loading-Pin Weight Stack (`Training Log`):** Each lift PR sits atop its prior peak baseline; a **new max drops onto the bar** while a crisp left-to-right sparkline traces real historical progression (`>=2` entries only!).
+* **Ranking Ladder Reorder:** Changing Arm / Division / Province smoothly animates ranked rows across new positions; verified rank changes show a quiet brief ▲/▼ whisper (zero invented delta numbers!).
+* **Tournament Countdown & `5-Milestone` Line-Draw:** Countdown ticks calmly in tabular numerals; vertical gold timeline connector traces progressively down past `PASSED` → `NOW LIVE` → `UPCOMING` milestones as you scroll.
+* **The *Wax-Seal Authority Stamp*:** Used for **`Tier 2 Verified`**, **`Referee Certification Granted`**, **`PKR Payment Verified`**, and **`Team Captain`** badges when newly unlocked — presses firmly down (`1.18 → 1.0`, `220 ms`, `mediumImpact`) like a federation seal stamping leather!
+* **Accessibility Guarantee:** Screen readers always announce final accurate values immediately, never intermediate ticking frames.
+
+---
+
+## 7. Screen-by-Screen Mapping Across the Entire ArmSphere App
+
+| Screen / Flow | Key Motion & Interaction Upgrade | What Stays Deliberately Calm | Tier |
+|---|---|---|---|
+| **Cold Launch & Role Selection** | Parallel `<=750 ms` *Chalk-Trace + Specular `A` Crest Forge* → seamless obsidian dissolve to `Role Selection` (role cards lock with taut bezel & `selectionClick`); `Sign In` / `Create Account` / `Org Portal` respect crisp reverse Back stack | Brand proportions, Android status bar, input fields | Signature / Everyday |
+| **`Arena` (Home Tab)** | First-load composed arrival (`Hero` → `Standing` → `Next Competition` → `Activity`, `35 ms` stagger); *Pronation/Supination* `Right↔Left` ELO switch; single clean hero silhouette (subtle top catchlight); active `Next Competition` firm press & `Weigh-In QR` elevation; smooth Top Bar `Inbox`/`Bell`/`Search` | 4-col stats once settled, floating dock, `9 Core Lifts` crisp static copy | Everyday / Expressive |
+| **`Discover` & `ArmSphere Radar`** | *Strap-Cinch* category chips; *Knuckle-Align* sticky filter lock; smooth filter crossfade; subtle *Heartbeat* sweep on `Open Radar` (pauses off-screen); Radar pin tap scale + **debounced `PageView` ↔ map-camera glide** + color-coded beacons (`Gold`/`Steel`/`Crimson`) | Vector map labels, privacy fuzz disclosure, `~1 km` copy | Everyday / Expressive |
+| **`Events`, `Event Detail` & `PAL` Org** | Compact `PAL` top identity bar settles seamlessly (`TITLE BELTS` smooth horizontal snap); subtle `0.08×` belt parallax; **`28-Inch Pin-Line` scroll rail** on `Event Detail`; hydraulic `Rulebook` accordions; crisp solid Champagne Gold `Apply to Compete` press compression; tactile gold lock on **`Update Division` 6-tile grid** | Official rulebook text, purse numbers, venue info | Everyday / Expressive |
+| **`PKR` Manual Payment Flow** | Stepper progress line-draw (`Gate → Division → Method → Proof`); **`Receipt Seal` copy feedback** on Raast / Easypaisa / JazzCash / IBAN; smooth image-upload progress-to-checkmark morph; **`Wax-Seal Stamp`** when status flips to `VERIFIED` | Exact PKR amount, account numbers, receipt photo preview | Everyday / Signature *(on approval)* |
+| **`Community` (Feed & 3-Zone Theater)** | Soft fade-lift on feed arrival; **Lens Aperture** transition into unobstructed **3-zone zero-overlap YouTube Theater** (ArmSphere top bar strictly above, author/share/chat strictly below!); decisive vertical snap-paging in Reels; direct native Share compression | Active video pixels, captions & author names | Everyday / Expressive |
+| **`Passport`, `Biometrics` & `Official QR Pass`** | Continuous Hero **Grip-Axis portrait glide** dead-center into wreath halo; clean top bar fade boundary; **Knurled Handle Detent** on 11-card Biometrics carousel + **Tape-Measure Unspool** edge tick entering `Edit Profile`; **`HoldToPeekText`** popover on truncated issuer names; **Credential Foil Pass** outer-bezel drag sheen; `Forged Gold` / `Noir Aura` **Share Card** live *Strap-Cinch* crossfade + crisp `Save to Gallery` confirmation morph | **Inner black-on-white Official QR matrix**, `Edit` form inputs | Everyday / Expressive / Signature |
+| **`Training Log & PRs`** | **Knurled Detent** 9-lift ghost strip; tap pre-selects lift straight into rising `Log PR` sheet (Weight focused); saving a new max triggers **Iron Plate Seat + Brushed Chalk-Mist Release + gold `NEW PR` stamp**; smooth sparkline trace (`>=2` entries) | Logged weight table while editing, historical lift notes | Expressive / Signature |
+| **`Leaderboard & Rankings`** | Top 3 Podium subtle weighted elevation (`#1` gold single catchlight); *Knuckle-Align* sticky bar; instant cached **`Right↔Left` arm morph** with row reposition glide; opaque `Province Picker` weighted bottom sheet | Rows during rapid scroll, own-rank pill | Everyday / Expressive |
+| **`Tale of the Tape`** | **`Grip-Axis Face-Off` (`550 ms`)** — Ember/Glacial corners glide inward + diagonal gold `VS` blade locks + lever bars tug outward from center; **Thermal Corner Equilibrium**; **Caliper Delta Scrub**; **Force-Vector Tactical Arc**; **Tape-Measure Unspool** on unset specs drawer; `Swap Red/Blue` picker glide | Collapsed unset specs, neutral `EVEN MATCHUP • DEAD HEAT` equilibrium | Expressive / Signature |
+| **`Official Bout Dossier`** | **Once-only `Pin-Pad Slam`** on *first view of an unread verified victory* (downward corner lock + crisp gold edge ignition + real pin split + ELO delta roll + `heavyImpact`); clean reverse return to `Notifications`/`Arena` | Archived, disputed, unverified, or mismatched bouts (100% static honesty!) | Signature *(rare)* / Calm |
+| **`Teams` & `Create Team`** | Smooth `My Teams` / `Explore Teams` *Strap-Cinch*; **`Grip-Lock Crest`** interlocking animation on creating/joining a team | Team roster rows while browsing | Everyday / Signature *(on join)* |
+| **`Notifications` & `Inbox` / `Chat`** | Smooth `Mark all read` left-bar dim wave; instant cached thread entry; sent message crisp upward lift + subtle status tick | Reading messages, `Delete`/warning texts | Everyday |
+| **`Settings`, `Verification` & `Account Roles`** | Live smooth **Theme Material Crossfade** (`Classic ↔ Forged Mythic` — zero route flash!); smart `Account Roles` row + weighted `Switch Role` sheet; unified inline Tier 1 OTP progress-to-checkmark morph + **`Wax-Seal` Tier 2 approval**; crisp `Log Out` confirm dialog; clearly lit solid-crimson `Delete Account` activation fade | `Delete Account` legal warnings, security/session details | Everyday |
+| **Shared Non-Athlete Touchpoints** *(inherited cleanly)* | **`Referee`** QR scan laser-gold line + slot lock haptic + `Quick Entry` confirmation; **`Admin`** KPI count settle + **`SHA-256 Verify Chain` seal lock** (`VALID`) — strictly keeping shared primitives coherent without redesigning unseen screens | Live table score buttons, audit log rows | Everyday |
+
+---
+
+## 8. Nine Original Signature ArmSphere Experiences *(Rare & Unforgettable)*
+
+| # | Signature Experience | Trigger | Sequence & Feeling | Duration |
+|---|---|---|---|---|
+| **1** | **The Chalk-Trace Crest Forge** | Cold app launch only | Obsidian silence → chalk-thin gold centerline traces outward → specular light sweeps across the real `A` crest → dissolves directly into live `Arena` / `Role Selection`. *Quiet authority before Tap #1.* | `~650 ms` |
+| **2** | **The Grip-Axis Face-Off** | Entering `Tale of the Tape` | Ember-Crimson & Glacial-Blue corners glide inward → diagonal gold `VS` blade locks (`mediumImpact`) → opposing lever bars tug taut from center fulcrum + Force-Vector Arc sketches into position. *Main-event tension.* | `~550 ms` |
+| **3** | **The Pin-Pad Slam** | First open of an unread *verified* victory (`Bout Dossier`) | Winning corner seats downward `4px` (`heavyImpact`) → single crisp gold edge ignition → real `Pin Dominance` split + ELO delta lock in → calm settle. *Only once per bout ID.* | `~580 ms` |
+| **4** | **The Iron Plate Seat & Chalk Mist** | Saving an all-time `New PR` on any of the `9 Core Lifts` | Card drops `8px` solidly onto its slot (zero bounce, double `mediumImpact`) + 4 ultra-fine brushed translucent chalk-mist streaks drift horizontally off the edge + non-blocking gold `NEW PR` stamp. *Raw iron pride.* | `~450 ms` + `1.6 s` toast |
+| **5** | **The Pronation Switch** | Toggling **`RIGHT` ↔ `LEFT`** Arm ELO | *Strap-Cinch* bezel slides + subtle `±4°` opposing wrist-axis roll + tabular numerals cross-roll vertically (`selectionClick`). *Every puller instantly feels the arm shift.* | `~240 ms` |
+| **6** | **The Wax-Seal Authority Stamp** | Tier 2 Identity Approved / Ref Cert Granted / PKR Payment Verified / New Belt Title | Federation shield presses firmly down onto the card (`1.18 → 1.0`, `mediumImpact`) + one restrained gold/jade rim pass. *Official permanence & trust.* | `~400 ms` |
+| **7** | **The Grip-Lock Team Oath** | Creating or joining a team (`Teams`) | Two opposing half-crest arcs glide horizontally inward and clasp tightly together (`mediumImpact`) → team emblem illuminates cleanly. *Brotherhood & belonging.* | `~420 ms` |
+| **8** | **The Credential Foil Pass** | Opening `Official QR Pass` or `Shareable Fighter Card` | Card elevates cleanly with outer-bezel drag-reactive metallic sheen (inner QR flat & locked!) and seamless `Forged Gold ↔ Noir Aura` cross-dissolve. *VIP championship pass.* | `~260 ms` + drag |
+| **9** | **The *Noir Aura* Champion Spotlight** | Opening a `#1` Ranked Champion card / exporting `Noir Aura` Fighter Card | Single dignified high-contrast desaturated silver-black reveal with **only** the molten-gold Rank/ELO crest igniting cleanly (echoing our mythic `Aura` language). *Iconic status.* | `~480 ms` |
+
+---
+
+## 9. Theme-Specific Material & Lighting Behaviour
+
+Same choreography, two unmistakable living worlds:
+
+| Motion Property | `Classic Arena` *(Cool Titanium Luxe)* | `Forged Mythic` *(Warm Molten Obsidian)* |
+|---|---|---|
+| **Specular Catchlight** | Crisp **ice-silver / cool white** razor reflection (`#E5E7EB`) | Warm **molten champagne-gold** reflection (`#F5D27F` → `#B5842A`) |
+| **Surface Glass Response** | Neutral **jet-black smoked crystal** (`#060608`), crisp `white @ 13%` edge | Warm **ember-obsidian smoked crystal** (`#0C0805`), gold hairline gradient |
+| **Touch Light Well** | Soft cool **silver-white** sheen beneath thumb | Soft warm **furnace-amber** bloom beneath thumb |
+| **Chalk-Mist Streaks** | Clean bright **cool magnesium white** mist | Warm **ember-lit golden ash** mist |
+| **Active Navigation & Toggle** | Refined **crimson** active highlight + silver ring | Radiant **champagne-gold** active highlight + subtle warm glow |
+| **Rivalry Split (`Tale` / `Bout`)** | Crisp **broadcast crimson vs. stadium blue** | Deep **ember-crimson vs. glacial mountain-blue** |
+| **Parallax Atmosphere** | Dramatic stage spotlights & crisp arena smoke | Glowing colosseum embers, golden sanctuary halo & sculpted dark belt |
+
+*(Toggling `Classic Arena ↔ Forged Mythic` in `Settings` triggers a clean `280 ms` cross-material morph — zero hard flash, zero route reset!)*
+
+---
+
+## 10. Touch, Pointer & Accessibility Behaviour
+
+* **Mobile Touch First:** Immediate `<= 16 ms` touch-down feedback, generous `>= 48dp` targets, **zero magnetic position shifting on touch**, subtle optional haptics (`selectionClick`, `lightImpact`, `mediumImpact`, `heavyImpact` strictly calibrated to meaning).
+* **Desktop / Tablet / Web Pointer Enhanced:** Clean hover elevation (`1–2px`), ambient pointer-tracking border spotlight on featured cards, and gentle **`<= 3–4 px` magnetic attraction** strictly gated to non-touch pointer hover on hero CTAs.
+* **Keyboard & TalkBack:** Crisp `2px` visible focus rings; screen readers receive **final real numbers/states immediately**; no feature or text depends solely on gesture, hover, color, or animation.
+* **Reduced Motion (`disableAnimations`):** Every slide, parallax, pronation tilt, sheen, mist streak, and shockwave cleanly resolves to **`<= 120 ms` opacity fade** (or instant swap), while preserving 100% of state clarity and semantic feedback.
+* **60fps Mid-Range Android Budget:** Strictly GPU-composited (`Transform`, `Opacity`, `Clip`, lightweight `CustomPainter`). Zero live `BackdropFilter` inside scrollables, zero continuous marquee tickers, off-screen loops paused automatically, every controller disposed cleanly, and cached data painted first!
+
+---
+
+## 11. Prioritisation & Coherent Implementation Sequence
+
+Execute straight through in **5 cohesive, low-risk production phases** (zero wasted waiting for tiny approvals between steps):
+
+| Phase | Scope | Impact |
+|---|---|---|
+| **Phase 1 — Core Motion Engine & Navigation** | Shared timing/easing tokens (both themes!), *Strap-Cinch* toggle & floating dock pill, directional tab micro-slide (keeping per-tab scroll memory!), layered depth nested push + breadcrumb recall, touch compression + local light well, pointer-only magnetism helper, progress-to-success CTA morph, unified *Weighted Bottom Sheets* / dialogs / *Hydraulic* accordions, *Chalk-Trace* hairline dividers. | Transforms the tactile feel of **100% of screens immediately** |
+| **Phase 2 — Core Identity & Scouting** | `Arena` composed arrival + *Pronation/Supination* `Right↔Left` ELO switch; *Grip-Axis* shared-element portrait glide; `Passport` centered-halo `0.08×` parallax + *Knurled Detent* 11-card Biometrics + *Tape-Measure Unspool* edit header + **`HoldToPeekText`** polish + **Credential Foil Pass** outer-bezel sheen; `Leaderboard` cascade, *Knuckle-Align* sticky bar, cached arm reorder & `#1` single catchlight. | Elevates the highest-frequency daily Athlete loop |
+| **Phase 3 — Showdowns & Training Pride** | **`Tale of the Tape`** (*Grip-Axis Face-Off*, *Thermal Equilibrium*, *Force-Vector Arc*, *Caliper Delta Scrub*, lever bars); **`Official Bout Dossier`** (once-only verified *Pin-Pad Slam* + real pin-telemetry guard); **`Training Log`** (*Knurled* 9-lift strip, *Iron Plate Seat*, *Brushed Chalk-Mist*, sparkline draw). | Delivers ArmSphere's most unforgettable signature moments |
+| **Phase 4 — Events, Discover, Radar, Community & Trust** | **`Events` / `Event Detail`** (`0.08×` belt parallax, *28-Inch Pin-Line* scroll rail, timeline draw, crisp `Apply to Compete`, 6-tile lock); **`PKR` Payment** (*Receipt Seal* copy + upload morph + *Wax-Seal* approval); **`Discover` & `Radar`** (filter crossfade, paused-offscreen heartbeat ring, debounced carousel↔camera glide); **`Community`** (**Lens Aperture** into 3-zone zero-overlap Theater, crisp Reels snap); **`Teams`** (*Grip-Lock Crest*); **`Notifications` / `Inbox` / `Verification` / `Settings`** (*Mark all read* wave, live theme cross-material morph, *Wax-Seal* verification, `Account Roles` polish). | Completes cohesive end-to-end world harmony |
+| **Phase 5 — Polish, Accessibility & Static/Test Lock** | Audit all modified files for illegal `const`, unguarded theme extensions, `BackdropFilter` inside scrollables, marquee removal, `dispose()` safety, `disableAnimations` parity, `360×800` / `412×915` / `1.25×` text scale overflow safety, full `package:mobile/...` widget tests, and local backend/build/lint sanity. | Production-ready for **ONE single GitHub CI + Signed Release APK run**! |
+
+---
+
+## 12. Things Deliberately Avoided *(Why Stillness Wins Here)*
+
+* **NO** shaking/flashing on inner **Official QR matrix** or **PKR bank account digits**.
+* **NO** celebration/slam animations on **archived, disputed, unverified, or mismatched bouts**.
+* **NO** magnetic pull on **mobile touch buttons** (breaks thumb accuracy).
+* **NO** cartoon elastic bounce, rainbow confetti, continuous pulsing borders, or scrolling marquee text.
+* **NO** 3D tilt/parallax on dense scrolling lists, `Official Rulebook` text, `Audit Log`, or `Delete Account` warnings.
+* **NO** live scrolling `BackdropFilter` blurs or heavy external animation dependencies (`Rive`/`Lottie`/gyroscope) bloating APK size and mid-range Android frames.
+* **NO** artificial loading delays waiting for an entrance animation when cached data is ready.
+
+---
+
+## 13. Builder-Ready Handoff Prompt *(Copy-Paste Directly Into Your Repository-Aware Coding AI)*
+
+```text
+ARMSPHERE — MOTION-MASTER-PROD: COMPLETE PRODUCTION MOTION, BIOMECHANICAL INTERACTION & MATERIAL EXPERIENCE IMPLEMENTATION
+
+ROLE & MISSION
+You are a Principal Flutter Motion & Interaction Architect working directly in the real ArmSphere repository.
+Your mission is to implement the complete, production-ready **ArmSphere Motion & Interaction Master Blueprint** across the actual live Athlete application (plus shared design-system primitives inherited by other roles) — NOT a Motion Lab detour, NOT a generic fade/scale pass, and NOT a superficial decoration layer.
+
+Execute ALL 5 implementation phases continuously in one coherent workflow without stopping to request approval between small phases. Inspect the real repository thoroughly BEFORE editing — never invent file paths, class names, providers, or backend contracts.
+
+NON-NEGOTIABLE ARCHITECTURE & SAFETY LOCKS
+1. Inspect `athlete_experience_record.md`, `apps/mobile/pubspec.yaml`, existing theme tokens (`Classic Arena` & `Forged Mythic`), existing motion/shared widgets, GoRouter routes, `main_shell_screen.dart`, and every target screen BEFORE writing code. Reuse and upgrade existing components instead of duplicating systems!
+2. **NO** new heavy animation dependencies (`Rive`, `Lottie`, gyroscope/sensor packages, audio packages). Use pure native Flutter APIs (`AnimationController`, `CurvedAnimation`, `Tween`, `AnimatedSwitcher`, `AnimatedSize`, `Hero`, `CustomPainter`, `ShaderMask`, `MouseRegion`, `GestureDetector`, `HapticFeedback`) for locked 60fps Android performance and minimal APK size.
+3. **PRESERVE 100% OF EXISTING LOGIC, ROUTES & SECURITY:**
+   - `CI-01A`–`CI-02` canonical match semantics (ZERO pin counts derived from bout scorelines; NEVER animate/crown mismatched, disputed, unverified, or archived bouts!).
+   - `OfficialQrPassSheet` / `resolveOfficialQrPassCredential` (`ARMSPHERE-ATHLETE-QR:<users.id>`, `users.id` priority, offline scoping/expiry, logout purge, 100% flat crisp pure black-on-white QR quiet zone) strictly isolated from `ShareableFighterCardWidget`.
+   - Tier 1 / Tier 2 Verification gates, `PKR` manual payment security/receipts, `Community` 3-zone zero-overlap YouTube Theater layout & moderation locks (ZERO unmoderated likes/comments/engagement endpoints!).
+   - Dual Visual Themes (`Classic Arena` crystal jet-black glass + silver/crimson AND `Forged Mythic` warm obsidian glass + molten champagne gold), ALL **39 Classic + 14 Forged Mythic `.webp` assets** untouched, seamless top/bottom scroll boundaries, `Account Roles` smart row, `HoldToPeekText`, Android Back stack / double-back exit, and true independent per-tab scroll memory!
+4. **PERFORMANCE & ACCESSIBILITY LAWS:**
+   - ZERO live `BackdropFilter(ImageFilter.blur)` inside any scrollable (`ListView`, `CustomScrollView`, `SliverList`, `PageView`).
+   - ZERO continuous horizontal `Marquee` scrolling text on athlete/match names.
+   - ZERO magnetic button position-pull on touch screens (strictly gate `<=3–4px` magnetic attraction inside `MouseRegion` for non-touch pointers!).
+   - Every `AnimationController` disposed cleanly in `dispose()`. Every animated widget MUST honor `MediaQuery.disableAnimationsOf(context)` (resolving cleanly to `<=120ms` opacity fade or instant swap).
+   - Data MUST render immediately from cache/SWR — NEVER delay content display behind entrance animations.
+   - ZERO illegal `const` on runtime `tokens.*`, ZERO unguarded `.extension<ArmSphereThemeTokens>()!`, all test imports matching `package:mobile/...`!
+5. **Do NOT commit, push, deploy, build AAB, or touch unrelated backend API contracts** unless explicitly required for an existing UI error (no new backend features!).
+
+IMPLEMENTATION PHASES (EXECUTE IN FULL, COHERENTLY & IN ORDER)
+
+### PHASE 1 — Unified Biomechanical Motion Engine & Navigation
+- Upgrade/centralize theme-aware motion tokens inside the existing design system (`Classic Arena`: cool ice-silver specular / smoked jet glass / crimson active; `Forged Mythic`: molten champagne-gold specular / warm ember-obsidian glass / gold active):
+  - **Everyday (*Knuckle-Align*):** `90–220ms`, tight `easeOutCubic`, zero bounce.
+  - **Expressive (*Torque & Mass*):** `240–420ms`, `Cubic(0.16, 1.0, 0.3, 1.0)`, optional `60ms` tension pre-load.
+  - **Signature (*Decisive Pin*):** `450–720ms`, rare, once-only/non-blocking.
+- Build reusable, lightweight primitives (extending existing widgets cleanly):
+  - *Strap-Cinch* segmented toggle & floating 5-tab dock active pill glide (subtle width tension mid-travel + `selectionClick` + tab icon `1.0 -> 1.07 -> 1.0`).
+  - Directional micro-slide + crossfade between bottom tabs (preserving independent per-tab scroll controllers & `PageStorageKey`s!).
+  - Smooth tab re-tap scroll-to-top (`260ms`).
+  - Layered depth push/pop (`220ms` incoming slide + parent subtle `-16px` / `0.975x` / `10%` dim + brief `160ms` breadcrumb highlight recall on return) — evaluate safely so scrollables stay smooth.
+  - Resistance-based primary button (`0.97x` compression, crisp top-rim darkening, spring-taut zero-bounce release) + **Progress-to-Success morph** (fixed width → gold progress arc → drawn checkmark) + **Local Touch Light Well** + **Pointer-Only Magnetic Pull (`<=3–4px`, `MouseRegion`)**.
+  - **Tension Hold Ring** (`500–600ms` gold arc for hold-to-copy/confirm, cancels cleanly on lift).
+  - **Chalk-Trace Centerline Divider** (draws outward from dead-center, `260ms`).
+  - **Wax-Seal Authority Stamp** (`1.18 -> 1.0`, `220ms`, `mediumImpact`) for newly unlocked official seals/approvals.
+  - **Brushed Chalk-Mist Release** (`3–5` ultra-fine horizontal translucent streaks sweeping `18px` & fading in `380ms` — NO chunky particle dots!).
+  - Weighted drag-responsive bottom sheets (1:1 dismiss + subtle background recede), anchored opaque dropdowns/menus, controlled settle dialogs (`0.96 -> 1.0`), and hydraulic height accordions (`220ms`).
+  - Optional gentle *Chalk-Trace + Specular `A` Crest Forge* cold-launch polish (`<=750ms` running strictly parallel to auth boot, bypassed on warm resumes).
+
+### PHASE 2 — Core Identity, Scouting & Credential Polish
+- **`Arena`:** Composed first-load arrival (`35ms` stagger, skipped on warm returns), *Pronation/Supination* `Right↔Left` ELO switch (subtle `±4°` opposing wrist-axis roll + vertical tabular roll, zero counting from `0`!), crisp single Hero silhouette catchlight, firm `Next Competition` & `Weigh-In QR` feedback.
+- **`Passport` & `Athlete Dossier`:** *Grip-Axis* shared-element circular avatar flight into the dead-center wreath ring; subtle `0.06x–0.10x` halo parallax bounded cleanly by top/bottom scroll fades; *Knurled Handle Detent* snap + tick haptic on the 11-card Biometrics carousel; *Tape-Measure Unspool* hairline tick sweep entering `Edit Profile`; smooth **`Credential Foil Pass`** outer-bezel drag sheen on `Official QR Pass` (inner QR matrix 100% locked flat!); **`Shareable Fighter Card`** live `Forged Gold ↔ Noir Aura` cross-dissolve + `Save` checkmark morph (and single-pass *Noir Aura* sheen on `#1` / export preview).
+- **`Leaderboard & Rankings`:** Cold-load first-6-row cascade (zero scroll-time lag!), *Knuckle-Align* sticky bar lock, `#1` Champion podium single specular glint, instant cached `Right↔Left` row morph, opaque Province Picker weighted sheet.
+
+### PHASE 3 — Combat Showdowns & Training Pride
+- **`Tale of the Tape`:** **`Grip-Axis Face-Off` (`550ms` once on enter; `280ms` morph on arm toggle)** — Ember vs. Glacial corners glide inward, diagonal gold `VS` blade locks (`mediumImpact`), lever-tension bars tug outward from center fulcrum (dead-level on ties!); subtle *Thermal Corner Equilibrium*; interactive **Caliper Delta Scrub** pill dragging across comparison rows; **Force-Vector Tactical Arc** (`CustomPainter` derived strictly from real strategy archetypes; neutral arc when unset!); *Tape-Measure Unspool* on unset drawer expansion.
+- **`Official Bout Dossier`:** Once-only **`Pin-Pad Slam`** on *first open of an unread verified victory* (downward `4px` corner lock + single crisp gold edge ignition + real pin split + ELO delta roll + `heavyImpact`); archived/disputed/mismatched bouts render 100% statically!
+- **`Training Log & PRs`:** *Knurled Detent* 9-lift ghost strip (pre-select lift & focus Weight into rising `Log PR` sheet); **`Iron Plate Seat` (`8px` heavy dead-stop drop) + `Brushed Chalk-Mist` + non-blocking gold `NEW PR` stamp** (double `mediumImpact`); crisp `380ms` sparkline draw (`>=2` real records only!).
+
+### PHASE 4 — Events, PKR Payments, Discover, Radar, Community, Teams & Settings
+- **`Events` / `Event Detail` / `PAL` Org:** Smooth *Strap-Cinch* filters, subtle `0.08x` belt parallax, **`28-Inch Pin-Line` vertical scroll progress rail** with milestone ticks, hydraulic Rulebook accordions, crisp solid-gold `Apply to Compete` compression, tactile 6-tile `Update Division` lock.
+- **`PKR` Manual Payment:** Step progress line-draw, **`Receipt Seal` copy feedback** on account numbers, upload progress-to-checkmark morph, *Wax-Seal* on verified state.
+- **`Discover` & `Radar`:** *Strap-Cinch* category chips, smooth filter crossfade, paused-offscreen *Heartbeat* ring on `Open Radar`, Radar pin highlight + debounced `PageView` ↔ map-camera glide.
+- **`Community`:** Soft fade-lift arrival, **Lens Aperture** transition into unobstructed **3-zone zero-overlap YouTube Theater** (ZERO floating chrome overlapping iframe!), decisive Reels snap-paging, crisp Share confirmation.
+- **`Teams`, `Notifications`, `Inbox`, `Verification`, `Settings`:** **`Grip-Lock Crest`** join/create team confirmation; smooth `Mark all read` left-bar dim wave; cached Inbox arrival + sent-message lift; inline Tier 1 OTP progress morph + *Wax-Seal* approval; smooth **`280ms` cross-material live theme morph** (`Classic Arena ↔ Forged Mythic` — zero route flash!); smart `Account Roles` sheet + crisp `Log Out` / lit `Delete Account` states.
+- **Shared Non-Athlete Primitives:** Confirm shared motion tokens/components cleanly enhance `Referee` QR scan beam & `Admin` `SHA-256 Verify Chain` seal without altering unseen console workflows.
+
+### PHASE 5 — Verification, Static Compile Lock & Completion Report
+1. Inspect and repair any illegal `const`, null-safety (`!`), missing import, controller `dispose()` leak, scrollable `BackdropFilter`, marquee leak, or `360x800` / `412x915` / `1.25x` text-scale overflow across ALL edited files.
+2. Add/update targeted Flutter unit & widget tests (`package:mobile/...`) verifying the new motion primitives, `disableAnimations` instant fallback, zero QR modification, zero magnetic shift on touch, `Tale of the Tape` equilibrium, `Bout Dossier` once-only & mismatch guards, `Training PR` plate/mist, `Community` 3-zone separation, and Dual-Theme material response.
+3. Run ALL available local verification checks (`compile_applet`, `lint_applet`, canonical backend Vitest suites, plus `flutter analyze && flutter test` if Flutter SDK is installed — honestly separating deferred GitHub Actions / real-device profiling checks).
+4. Update `athlete_experience_record.md` with `"MOTION-MASTER-PROD — Complete Production Motion & Interaction Transformation"` listing exact files modified, effects delivered per screen, discovered opportunities added beyond the brief, safety confirmations, and local verification results. Do not commit or push.
+```
+
+---
+
+### One Smart Practical Move
+When you paste **`MOTION-MASTER-PROD`** into your coding AI and it finishes all 5 phases cleanly, run **one single GitHub Actions APK build** right after (using your **Antigravity APK-only prompt**) — and you'll hold the **complete, breathing, physically alive ArmSphere** on your Android phone in one shot!

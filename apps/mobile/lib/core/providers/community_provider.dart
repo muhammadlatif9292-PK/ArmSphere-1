@@ -157,8 +157,3 @@ class PostCommentsNotifier extends AutoDisposeFamilyAsyncNotifier<List<Map<Strin
 final postCommentsProvider = AsyncNotifierProvider.autoDispose.family<PostCommentsNotifier, List<Map<String, dynamic>>, String>(() {
   return PostCommentsNotifier();
 });
-
-/// Controls whether Community (Tab 3 in Athlete Mode) displays in fullscreen
-/// vertical Reels/Shorts mode (`true` by default, hiding the 5-tab floating dock)
-/// or classic scrollable card Feed mode (`false`, showing the floating dock).
-final communityReelsModeProvider = StateProvider<bool>((ref) => true);

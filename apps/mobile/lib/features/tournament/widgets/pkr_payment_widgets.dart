@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
@@ -399,6 +400,7 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
   PkrPickedReceipt? _pickedReceipt;
   String? _localValidationError;
   bool _showResubmitForm = false;
+  String? _copiedFieldKey;
 
   @override
   void initState() {
@@ -433,9 +435,15 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
     super.dispose();
   }
 
-  Future<void> _copyField(String label, String value) async {
+  Future<void> _copyField(
+    String label,
+    String value, {
+    bool emitHaptic = true,
+  }) async {
     await Clipboard.setData(ClipboardData(text: value));
-    await HapticFeedback.selectionClick();
+    if (emitHaptic) {
+      await HapticFeedback.selectionClick();
+    }
     if (!mounted) return;
     showCrystalSnackBar(
       context,
@@ -554,7 +562,9 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
           children: [
             Row(
               children: [
-                Icon(Icons.verified_rounded, color: tokens.semanticEmerald, size: 20),
+                WaxSealAuthorityStamp(
+                  child: Icon(Icons.verified_rounded, color: tokens.semanticEmerald, size: 20),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: StaticSafeNameText(
@@ -1082,8 +1092,28 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
                           final fLabel = (field['label'] ?? '').toString();
                           final fValue = (field['value'] ?? '').toString();
                           final copyable = field['copyable'] != false;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
+                          final rowKey = '$fLabel::$fValue';
+                          final isJustCopied = _copiedFieldKey == rowKey;
+                          return AnimatedContainer(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isJustCopied
+                                  ? tokens.primaryAccent.withValues(alpha: 0.08)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isJustCopied
+                                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                                    : Colors.transparent,
+                                width: 1.0,
+                              ),
+                            ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -1115,29 +1145,25 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
                                   ),
                                 ),
                                 if (copyable)
-                                  TextButton.icon(
-                                    onPressed: () => _copyField(fLabel, fValue),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor:
-                                          tokens.primaryAccentLight,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 6,
-                                      ),
-                                      minimumSize: const Size(0, 36),
+                                  ReceiptSealCopyButton(
+                                    tooltip: 'Copy $fLabel',
+                                    color: tokens.primaryAccentLight,
+                                    size: 18,
+                                    onCopy: () => _copyField(
+                                      fLabel,
+                                      fValue,
+                                      emitHaptic: false,
                                     ),
-                                    icon: const Icon(
-                                      Icons.copy_rounded,
-                                      size: 15,
-                                    ),
-                                    label: const Text(
-                                      'COPY',
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
+                                    onCopiedChanged: (copied) {
+                                      if (!mounted) return;
+                                      setState(() {
+                                        if (copied) {
+                                          _copiedFieldKey = rowKey;
+                                        } else if (_copiedFieldKey == rowKey) {
+                                          _copiedFieldKey = null;
+                                        }
+                                      });
+                                    },
                                   ),
                               ],
                             ),

@@ -144,6 +144,8 @@ class StickyBottomActionBar extends StatelessWidget {
             Expanded(
               flex: secondaryAction != null ? 6 : 1,
               child: TactilePressWrapper(
+                enableLightWell: true,
+                enablePointerMagnetism: true,
                 onTap: !isEnabled
                     ? null
                     : () {

@@ -7,12 +7,15 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_motion.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/discover_provider.dart';
 import '../../../core/providers/live_matches_provider.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/services/sensory_feedback_service.dart';
 import '../../../core/storage/hive_storage.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
@@ -129,6 +132,11 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
     if (shouldAnimate && !_markedCelebrationKeys.contains(evalKey)) {
       _markedCelebrationKeys.add(evalKey);
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          SensoryFeedbackService.instance.triggerHaptic(
+            HapticFeedbackType.heavy,
+          );
+        }
         tracker.markSeen(
           userScope: userScope,
           matchId: widget.matchId,
@@ -1172,45 +1180,68 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              MythicFighterAvatar(
-                imageUrl: hasRemoteAvatar ? trimmedUrl : null,
-                initial: initials,
-                size: 62,
-                ringState: ringState,
-                boxShadow: isWinner
-                    ? [
-                        BoxShadow(
-                          color: tokens.primaryAccent.withValues(alpha: 0.30),
-                          blurRadius: 14,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-                semanticLabel: '$cornerLabel athlete avatar for $name',
-              ),
-              if (isWinner)
-                Positioned(
-                  key: const ValueKey<String>('bout_winner_crown_badge'),
-                  top: -8,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: tokens.primaryAccent,
+          TweenAnimationBuilder<double>(
+            key: ValueKey<String>(
+              'pin_slam_${widget.matchId}_${isWinner && animateEloReveal ? 'slam' : 'static'}',
+            ),
+            tween: Tween<double>(
+              begin: isWinner && animateEloReveal ? -4.0 : 0.0,
+              end: 0.0,
+            ),
+            duration: isWinner && animateEloReveal
+                ? ArmSphereMotion.pinPadSlam
+                : Duration.zero,
+            curve: ArmSphereMotion.deadStopCurve,
+            builder: (_, dy, child) => Transform.translate(
+              offset: Offset(0, dy),
+              child: child,
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                MythicFighterAvatar(
+                  imageUrl: hasRemoteAvatar ? trimmedUrl : null,
+                  initial: initials,
+                  size: 62,
+                  ringState: ringState,
+                  boxShadow: isWinner
+                      ? [
+                          BoxShadow(
+                            color: tokens.primaryAccent.withValues(alpha: 0.30),
+                            blurRadius: 14,
+                            spreadRadius: 1,
+                          ),
+                        ]
+                      : null,
+                  semanticLabel: '$cornerLabel athlete avatar for $name',
+                ),
+                if (isWinner)
+                  Positioned(
+                    key: const ValueKey<String>('bout_winner_crown_badge'),
+                    top: -8,
+                    child: SpecularCatchlightPass(
+                      enabled: animateEloReveal,
                       borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.military_tech_rounded,
-                      size: 12,
-                      color: tokens.canvas,
+                      duration: const Duration(milliseconds: 520),
+                      delay: const Duration(milliseconds: 140),
+                      child: Container(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: tokens.primaryAccent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.military_tech_rounded,
+                          size: 12,
+                          color: tokens.canvas,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           StaticSafeNameText(

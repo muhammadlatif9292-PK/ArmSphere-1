@@ -998,7 +998,7 @@ class _OfficialQrPassSheetState extends ConsumerState<OfficialQrPassSheet>
   }
 }
 
-class _MetallicQrFrame extends StatelessWidget {
+class _MetallicQrFrame extends StatefulWidget {
   final AnimationController? controller;
   final bool disableAnimations;
   final Widget child;
@@ -1008,6 +1008,13 @@ class _MetallicQrFrame extends StatelessWidget {
     required this.disableAnimations,
     required this.child,
   });
+
+  @override
+  State<_MetallicQrFrame> createState() => _MetallicQrFrameState();
+}
+
+class _MetallicQrFrameState extends State<_MetallicQrFrame> {
+  double _dragSheenOffset = 0.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1025,7 +1032,7 @@ class _MetallicQrFrame extends StatelessWidget {
       ],
     );
 
-    if (disableAnimations || controller == null) {
+    if (widget.disableAnimations || widget.controller == null) {
       return Container(
         key: const ValueKey<String>('qr_foil_frame_static'),
         padding: const EdgeInsets.all(4),
@@ -1045,37 +1052,50 @@ class _MetallicQrFrame extends StatelessWidget {
               ],
             ),
           ),
-          child: child,
+          child: widget.child,
         ),
       );
     }
 
-    return Container(
-      key: const ValueKey<String>('qr_foil_frame_animated'),
-      padding: const EdgeInsets.all(4),
-      decoration: outerShell,
-      child: AnimatedBuilder(
-        animation: controller!,
-        builder: (_, __) {
-          final t = controller!.value;
-          return Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                begin: Alignment(-1.4 + t * 2.8, -1.0),
-                end: Alignment(0.4 + t * 2.8, 1.0),
-                colors: [
-                  tokens.primaryAccentDeep,
-                  tokens.primaryAccentLight,
-                  tokens.primaryAccent,
-                  tokens.primaryAccentDeep,
-                ],
+    // Outer-bezel drag-reactive metallic sheen ONLY — inner black-on-white QR
+    // matrix stays 100% flat, locked, crisp, and scannable at all times.
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onPanUpdate: (details) {
+        setState(() {
+          _dragSheenOffset =
+              (_dragSheenOffset + details.delta.dx * 0.008).clamp(-1.0, 1.0);
+        });
+      },
+      onPanEnd: (_) => setState(() => _dragSheenOffset = 0.0),
+      onPanCancel: () => setState(() => _dragSheenOffset = 0.0),
+      child: Container(
+        key: const ValueKey<String>('qr_foil_frame_animated'),
+        padding: const EdgeInsets.all(4),
+        decoration: outerShell,
+        child: AnimatedBuilder(
+          animation: widget.controller!,
+          builder: (_, __) {
+            final t = (widget.controller!.value + _dragSheenOffset) % 1.0;
+            return Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  begin: Alignment(-1.4 + t * 2.8, -1.0),
+                  end: Alignment(0.4 + t * 2.8, 1.0),
+                  colors: [
+                    tokens.primaryAccentDeep,
+                    tokens.primaryAccentLight,
+                    tokens.primaryAccent,
+                    tokens.primaryAccentDeep,
+                  ],
+                ),
               ),
-            ),
-            child: child,
-          );
-        },
+              child: widget.child,
+            );
+          },
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/reduced_motion.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/widgets/armsphere_image.dart';
 
 /// MYTH-02: Molten Forged Launch SplashScreen (`/`)
@@ -151,7 +152,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
               },
               child: crest,
             ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
+          ChalkTraceDivider(
+            color: tokens.primaryAccentLight,
+            maxWidth: 168,
+            thickness: 1.1,
+            delay: const Duration(milliseconds: 90),
+            duration: const Duration(milliseconds: 300),
+          ),
+          const SizedBox(height: 12),
           Text(
             'ArmSphere',
             style: TextStyle(

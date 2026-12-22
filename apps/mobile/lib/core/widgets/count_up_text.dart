@@ -61,7 +61,11 @@ class _CountUpTextState extends State<CountUpText> with SingleTickerProviderStat
         parent: _controller,
         curve: Curves.easeOutCubic,
       ));
-      _controller.forward();
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1.0;
+      } else {
+        _controller.forward();
+      }
     }
   }
 
@@ -73,6 +77,7 @@ class _CountUpTextState extends State<CountUpText> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final bool reduced = MediaQuery.disableAnimationsOf(context);
     // Ensure display font is used as scoreboard default if none is provided
     final defaultStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
       fontFamily: 'SpaceGrotesk',
@@ -81,7 +86,22 @@ class _CountUpTextState extends State<CountUpText> with SingleTickerProviderStat
 
     final textStyle = (widget.style ?? defaultStyle)?.copyWith(
       fontFamily: 'SpaceGrotesk', // Hard mandate: ALL stats use Space Grotesk
+      fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
     );
+
+    final String finalFormatted = widget.formatter != null
+        ? widget.formatter!(widget.value)
+        : widget.value.toStringAsFixed(widget.decimalPlaces);
+    final String finalText =
+        '${widget.prefix ?? ''}$finalFormatted${widget.suffix ?? ''}';
+
+    if (reduced) {
+      return Semantics(
+        label: widget.semanticLabel ?? 'Stat value: $finalText',
+        value: finalText,
+        child: Text(finalText, style: textStyle),
+      );
+    }
 
     return AnimatedBuilder(
       animation: _animation,
@@ -92,9 +112,11 @@ class _CountUpTextState extends State<CountUpText> with SingleTickerProviderStat
             : animatedVal.toStringAsFixed(widget.decimalPlaces);
         final displayText = '${widget.prefix ?? ''}$formattedValue${widget.suffix ?? ''}';
 
+        // Screen readers always announce the final real value immediately.
         return Semantics(
-          label: widget.semanticLabel ?? 'Stat value: $displayText',
-          value: displayText,
+          label: widget.semanticLabel ?? 'Stat value: $finalText',
+          value: finalText,
+          excludeSemantics: true,
           child: Text(
             displayText,
             style: textStyle,

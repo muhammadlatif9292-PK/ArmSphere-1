@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/app_empty_state.dart';
 import '../../../core/widgets/app_error_view.dart';
@@ -810,6 +811,7 @@ class TournamentDetailScreen extends ConsumerStatefulWidget {
 
 class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen> {
   Timer? _countdownTimer;
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
   int _activeAthleteTab = 0; // 0 = Details Tab, 1 = Matchups Tab
   String _selectedCategory = 'ALL';
 
@@ -874,6 +876,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _scrollProgress.dispose();
     super.dispose();
   }
 
@@ -1032,8 +1035,23 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
       extendBodyBehindAppBar: true,
       extendBody: false,
       enableEmberVignette: true,
-      body: CustomScrollView(
-        slivers: [
+      body: Stack(
+        children: [
+          NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.metrics.axis == Axis.vertical) {
+                final maxExtent = notification.metrics.maxScrollExtent;
+                final next = maxExtent > 0
+                    ? (notification.metrics.pixels / maxExtent).clamp(0.0, 1.0)
+                    : 0.0;
+                if ((next - _scrollProgress.value).abs() > 0.005) {
+                  _scrollProgress.value = next;
+                }
+              }
+              return false;
+            },
+            child: CustomScrollView(
+              slivers: [
           SliverAppBar(
             expandedHeight: 260.0,
             pinned: true,
@@ -1505,13 +1523,18 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
 
                         // Gated Weigh-In QR Quick Card (active within 14 days / live when registered)
                         if (activeRegistration != null) ...[
-                          ForgedSurfaceCard(
-                            key: ValueKey(
-                              weighInQrEligible
-                                  ? 'event_detail_weigh_in_qr_card'
-                                  : 'event_detail_weigh_in_qr_locked_card',
-                            ),
-                            padding: const EdgeInsets.all(14),
+                          SpecularCatchlightPass(
+                            enabled: weighInQrEligible,
+                            borderRadius: BorderRadius.circular(18),
+                            duration: const Duration(milliseconds: 560),
+                            delay: const Duration(milliseconds: 180),
+                            child: ForgedSurfaceCard(
+                              key: ValueKey(
+                                weighInQrEligible
+                                    ? 'event_detail_weigh_in_qr_card'
+                                    : 'event_detail_weigh_in_qr_locked_card',
+                              ),
+                              padding: const EdgeInsets.all(14),
                             borderColor: weighInQrEligible
                                 ? tokens.primaryAccent.withValues(alpha: 0.55)
                                 : tokens.cardBorder,
@@ -1616,6 +1639,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                                   ),
                                 ],
                               ],
+                            ),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -1911,7 +1935,21 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                 ),
               ),
             ],
-      ),
+          ),
+        ),
+        Positioned(
+          right: 6,
+          top: 120,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _scrollProgress,
+            builder: (_, progress, __) => PinLineScrollRail(
+              progress: progress,
+              milestones: 5,
+            ),
+          ),
+        ),
+      ],
+    ),
       bottomNavigationBar: StickyBottomActionBar(
         disclaimerText: activeRegistration == null
             ? null

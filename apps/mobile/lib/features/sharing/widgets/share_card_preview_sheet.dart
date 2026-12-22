@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../core/motion/armsphere_motion.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../models/share_card_models.dart';
@@ -75,6 +77,7 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
   final GlobalKey _repaintBoundaryKey = GlobalKey();
   ShareCardVisualStyle _selectedStyle = ShareCardVisualStyle.forgedGold;
   bool _busy = false;
+  bool _savedJustNow = false;
 
   String get _resolvedFileName {
     final safeBase = widget.fileBaseName
@@ -174,6 +177,12 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
         fileName: _resolvedFileName,
       );
       if (!mounted) return;
+      if (result.success) {
+        setState(() => _savedJustNow = true);
+        Future<void>.delayed(const Duration(milliseconds: 1600), () {
+          if (mounted) setState(() => _savedJustNow = false);
+        });
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: Text(result.message),
@@ -352,16 +361,33 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
                 const SizedBox(height: 14),
               ],
 
-              // Live 9:16 Card Preview wrapped in RepaintBoundary
+              // Live 9:16 Card Preview wrapped in RepaintBoundary with smooth cross-dissolve
               Center(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: maxPreviewHeight,
                     maxWidth: maxPreviewHeight * (9 / 16),
                   ),
-                  child: RepaintBoundary(
-                    key: _repaintBoundaryKey,
-                    child: widget.cardBuilder(_selectedStyle),
+                  child: SpecularCatchlightPass(
+                    key: ValueKey<ShareCardVisualStyle>(_selectedStyle),
+                    enabled: _selectedStyle == ShareCardVisualStyle.noirAura,
+                    duration: ArmSphereMotion.noirAuraReveal,
+                    borderRadius: BorderRadius.circular(18),
+                    child: RepaintBoundary(
+                      key: _repaintBoundaryKey,
+                      child: AnimatedSwitcher(
+                        duration: ArmSphereMotion.resolveFade(
+                          context,
+                          ArmSphereMotion.themeMorph,
+                        ),
+                        switchInCurve: ArmSphereMotion.knuckleAlignCurve,
+                        switchOutCurve: ArmSphereMotion.popReverseCurve,
+                        child: KeyedSubtree(
+                          key: ValueKey<String>('card_${_selectedStyle.name}'),
+                          child: widget.cardBuilder(_selectedStyle),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -420,15 +446,31 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      icon: const Icon(Icons.download_rounded, size: 17),
-                      label: const Text(
-                        'Save',
+                      icon: AnimatedSwitcher(
+                        duration: ArmSphereMotion.resolveFade(
+                          context,
+                          ArmSphereMotion.receiptSeal,
+                        ),
+                        child: Icon(
+                          _savedJustNow
+                              ? Icons.check_rounded
+                              : Icons.download_rounded,
+                          key: ValueKey<bool>(_savedJustNow),
+                          size: 17,
+                          color: _savedJustNow ? tokens.semanticEmerald : null,
+                        ),
+                      ),
+                      label: Text(
+                        _savedJustNow ? 'Saved' : 'Save',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
                           fontWeight: FontWeight.w700,
                           fontSize: 12,
+                          color: _savedJustNow
+                              ? tokens.semanticEmerald
+                              : tokens.textPure,
                         ),
                       ),
                     ),

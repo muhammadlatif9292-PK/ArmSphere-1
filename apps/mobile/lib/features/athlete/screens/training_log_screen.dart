@@ -7,6 +7,8 @@ import '../../../core/api/dio_client.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_motion.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/post_creation_provider.dart';
 import '../../../core/services/sensory_feedback_service.dart';
@@ -167,10 +169,25 @@ class TrainingLogProgressSparkline extends StatelessWidget {
     return SizedBox(
       height: height,
       width: double.infinity,
-      child: CustomPaint(
-        painter: _ProgressSparklinePainter(
-          points: weightsKg,
-          color: lineColor,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey<String>(
+          'spark_${weightsKg.length}_${weightsKg.last.toStringAsFixed(1)}',
+        ),
+        tween: Tween<double>(
+          begin: ReducedMotion.isReduced(context) ? 1.0 : 0.0,
+          end: 1.0,
+        ),
+        duration: ArmSphereMotion.resolve(
+          context,
+          ArmSphereMotion.sparklineDraw,
+        ),
+        curve: ArmSphereMotion.torqueMassCurve,
+        builder: (_, progress, __) => CustomPaint(
+          painter: _ProgressSparklinePainter(
+            points: weightsKg,
+            color: lineColor,
+            progress: progress,
+          ),
         ),
       ),
     );
@@ -180,10 +197,12 @@ class TrainingLogProgressSparkline extends StatelessWidget {
 class _ProgressSparklinePainter extends CustomPainter {
   final List<double> points;
   final Color color;
+  final double progress;
 
   const _ProgressSparklinePainter({
     required this.points,
     required this.color,
+    this.progress = 1.0,
   });
 
   @override
@@ -218,6 +237,12 @@ class _ProgressSparklinePainter extends CustomPainter {
       }
     }
 
+    final clampedProgress = progress.clamp(0.0, 1.0);
+    final clipWidth = size.width * clampedProgress;
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, clipWidth, size.height));
+
     final fillPath = Path.from(path)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
@@ -242,15 +267,20 @@ class _ProgressSparklinePainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     canvas.drawPath(path, linePaint);
 
-    final dotPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(offsets.last, 2.5, dotPaint);
+    canvas.restore();
+
+    if (clampedProgress > 0.96) {
+      final dotPaint = Paint()
+        ..color = color
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(offsets.last, 2.5, dotPaint);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _ProgressSparklinePainter oldDelegate) {
     return oldDelegate.color != color ||
+        oldDelegate.progress != progress ||
         oldDelegate.points.length != points.length ||
         oldDelegate.points != points;
   }
@@ -348,9 +378,10 @@ class _AthleteTrainingLogScreenState
   /// session to guarantee zero duplicate Community submissions.
   final Set<String> _submittedCommunityUrls = <String>{};
 
-  /// Restrained, non-blocking gold stamp shown ONLY after a genuine new
-  /// all-time PR is logged. Cleared on tap or after a brief calm display.
-  ({String moveLabel, double weightKg})? _recentNewPrStamp;
+  /// Restrained, non-blocking gold stamp shown after a saved personal best or
+  /// first benchmark lift. Cleared on tap.
+  ({String moveLabel, double weightKg, double? priorPeakKg})? _recentNewPrStamp;
+  int _prStampTriggerKey = 0;
 
   String get athleteId => widget.athleteId;
 
@@ -966,7 +997,10 @@ class _AthleteTrainingLogScreenState
                                               .validate()) {
                                             return;
                                           }
-                                          HapticFeedback.mediumImpact();
+                                          SensoryFeedbackService.instance
+                                              .triggerHaptic(
+                                            HapticFeedbackType.selection,
+                                          );
                                           setModalState(
                                               () => isSubmitting = true);
                                           try {
@@ -1087,9 +1121,23 @@ class _AthleteTrainingLogScreenState
                                               );
 
                                               if (isNewRecord) {
-                                                HapticFeedback.lightImpact();
-                                                if (!ReducedMotion.isReduced(
-                                                    context)) {
+                                                final bool isFirstBenchmark =
+                                                    priorPeakKg == null ||
+                                                        priorPeakKg <= 0;
+                                                if (isFirstBenchmark) {
+                                                  SensoryFeedbackService
+                                                      .instance
+                                                      .triggerHaptic(
+                                                    HapticFeedbackType.light,
+                                                  );
+                                                } else if (ReducedMotion
+                                                    .isReduced(context)) {
+                                                  SensoryFeedbackService
+                                                      .instance
+                                                      .triggerHaptic(
+                                                    HapticFeedbackType.medium,
+                                                  );
+                                                } else {
                                                   SensoryFeedbackService
                                                       .instance
                                                       .playSensoryCeremony(
@@ -1098,15 +1146,22 @@ class _AthleteTrainingLogScreenState
                                                             .prAchieved,
                                                     hapticType:
                                                         HapticFeedbackType
-                                                            .light,
+                                                            .medium,
                                                   );
                                                 }
                                                 setState(() {
+                                                  _prStampTriggerKey++;
                                                   _recentNewPrStamp = (
                                                     moveLabel: moveLabel,
                                                     weightKg: canonicalWeightKg,
+                                                    priorPeakKg: priorPeakKg,
                                                   );
                                                 });
+                                              } else {
+                                                SensoryFeedbackService.instance
+                                                    .triggerHaptic(
+                                                  HapticFeedbackType.light,
+                                                );
                                               }
 
                                               final String message;
@@ -1142,6 +1197,10 @@ class _AthleteTrainingLogScreenState
                                               );
                                             }
                                           } on ApiException catch (e) {
+                                            SensoryFeedbackService.instance
+                                                .triggerHaptic(
+                                              HapticFeedbackType.heavy,
+                                            );
                                             setModalState(
                                                 () => isSubmitting = false);
                                             if (mounted) {
@@ -1157,6 +1216,10 @@ class _AthleteTrainingLogScreenState
                                               );
                                             }
                                           } catch (e) {
+                                            SensoryFeedbackService.instance
+                                                .triggerHaptic(
+                                              HapticFeedbackType.heavy,
+                                            );
                                             setModalState(
                                                 () => isSubmitting = false);
                                             if (mounted) {
@@ -1220,71 +1283,119 @@ class _AthleteTrainingLogScreenState
     final stamp = _recentNewPrStamp;
     if (stamp == null) return const SizedBox.shrink();
 
+    final reduced = ReducedMotion.isReduced(context);
+    final bool isFirstBenchmark =
+        stamp.priorPeakKg == null || stamp.priorPeakKg! <= 0;
+    final double? deltaKg =
+        !isFirstBenchmark ? stamp.weightKg - stamp.priorPeakKg! : null;
+    final String heading = isFirstBenchmark
+        ? 'FIRST BENCHMARK LOGGED'
+        : 'NEW PERSONAL RECORD';
+    final String metricLine = deltaKg != null && deltaKg > 0
+        ? '${stamp.moveLabel} • ${formatTrainingWeightWithUnit(stamp.weightKg, unitSystem)} (+${formatTrainingWeightWithUnit(deltaKg, unitSystem)})'
+        : '${stamp.moveLabel} • ${formatTrainingWeightWithUnit(stamp.weightKg, unitSystem)}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: ForgedSurfaceCard(
-        key: const ValueKey<String>('new_personal_record_stamp'),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        borderColor: tokens.primaryAccent.withValues(alpha: 0.72),
-        edgeAccentColor: tokens.primaryAccent,
-        onTap: () => setState(() => _recentNewPrStamp = null),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: tokens.primaryAccent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: tokens.primaryAccent.withValues(alpha: 0.55),
-                ),
-              ),
-              child: Icon(
-                Icons.workspace_premium_rounded,
-                size: 18,
-                color: tokens.primaryAccent,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          if (!isFirstBenchmark)
+            Positioned(
+              top: -10,
+              child: BrushedChalkMistRelease(
+                triggerKey: _prStampTriggerKey,
+                width: 240,
+                height: 44,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          TweenAnimationBuilder<double>(
+            key: ValueKey<String>('pr_plate_seat_$_prStampTriggerKey'),
+            tween: Tween<double>(begin: reduced ? 1.0 : 0.0, end: 1.0),
+            duration: ArmSphereMotion.resolve(
+              context,
+              ArmSphereMotion.ironPlateSeat,
+            ),
+            curve: ArmSphereMotion.deadStopCurve,
+            builder: (_, t, child) => Opacity(
+              opacity: t.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, -8.0 * (1.0 - t)),
+                child: child,
+              ),
+            ),
+            child: ForgedSurfaceCard(
+              key: const ValueKey<String>('new_personal_record_stamp'),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              borderColor: tokens.primaryAccent.withValues(alpha: 0.72),
+              edgeAccentColor: tokens.primaryAccent,
+              onTap: () => setState(() => _recentNewPrStamp = null),
+              child: Row(
                 children: [
-                  Text(
-                    'NEW PERSONAL RECORD',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.0,
-                      color: tokens.primaryAccent,
+                  WaxSealAuthorityStamp(
+                    triggerKey: _prStampTriggerKey,
+                    playHaptic: false,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: tokens.primaryAccent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: tokens.primaryAccent.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      child: Icon(
+                        isFirstBenchmark
+                            ? Icons.flag_rounded
+                            : Icons.workspace_premium_rounded,
+                        size: 18,
+                        color: tokens.primaryAccent,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  TabularMetricText(
-                    '${stamp.moveLabel} • ${formatTrainingWeightWithUnit(stamp.weightKg, unitSystem)}',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: tokens.textPure,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          heading,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
+                            color: tokens.primaryAccent,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        TabularMetricText(
+                          metricLine,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: tokens.textPure,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Dismiss PR stamp',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() => _recentNewPrStamp = null),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: tokens.textMuted,
                     ),
                   ),
                 ],
               ),
             ),
-            IconButton(
-              tooltip: 'Dismiss PR stamp',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => setState(() => _recentNewPrStamp = null),
-              icon: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: tokens.textMuted,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

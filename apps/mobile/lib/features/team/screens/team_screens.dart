@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/api/dio_client.dart';
 import '../../../core/config/map_config.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/social_provider.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/state_providers.dart';
@@ -1475,24 +1476,27 @@ class _TeamDetailScreenState extends ConsumerState<TeamDetailScreen> {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF090C12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: canManage ? _kTeamGoldOutline : _kTeamSubtleBorder,
-                                    width: 1.2,
-                                  ),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: ArmSphereImage(
-                                  imageUrl: avatarUrl,
-                                  assetPath: ArmSphereAssets.teamCrestDefault,
+                              GripLockCrestAnimation(
+                                triggerKey: (canManage || isMember) ? 1 : 0,
+                                child: Container(
                                   width: 56,
                                   height: 56,
-                                  fit: BoxFit.cover,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF090C12),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: canManage ? _kTeamGoldOutline : _kTeamSubtleBorder,
+                                      width: 1.2,
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: ArmSphereImage(
+                                    imageUrl: avatarUrl,
+                                    assetPath: ArmSphereAssets.teamCrestDefault,
+                                    width: 56,
+                                    height: 56,
+                                    fit: BoxFit.cover,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: AppTheme.space12),

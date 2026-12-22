@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/verification_models.dart';
 import '../providers/verification_provider.dart';
@@ -165,23 +166,26 @@ class AthletePassportVerificationCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isVerifiedSurface
-                      ? tokens.jadeBadgeSurface
-                      : accentColor.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
-                  border: isVerifiedSurface
-                      ? Border.all(color: tokens.jadeBadgeBorder)
-                      : null,
-                ),
-                child: Icon(
-                  eligible
-                      ? Icons.verified_user_rounded
-                      : Icons.shield_outlined,
-                  size: 18,
-                  color: accentColor,
+              WaxSealAuthorityStamp(
+                triggerOnMount: eligible,
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: isVerifiedSurface
+                        ? tokens.jadeBadgeSurface
+                        : accentColor.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                    border: isVerifiedSurface
+                        ? Border.all(color: tokens.jadeBadgeBorder)
+                        : null,
+                  ),
+                  child: Icon(
+                    eligible
+                        ? Icons.verified_user_rounded
+                        : Icons.shield_outlined,
+                    size: 18,
+                    color: accentColor,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),

@@ -8,9 +8,12 @@ import 'package:go_router/go_router.dart';
 import '../../../core/cache/mythic_swr_cache.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_motion.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/providers/messaging_provider.dart';
 import '../../../core/providers/state_providers.dart';
+import '../../../core/services/sensory_feedback_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/reduced_motion.dart';
@@ -156,7 +159,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     _vsLockAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _walkoutController,
-        curve: const Interval(0.62, 1.00, curve: Curves.easeOutBack),
+        curve: const Interval(0.62, 1.00, curve: ArmSphereMotion.deadStopCurve),
       ),
     );
     _barsGrowthAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
@@ -182,11 +185,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final v = _walkoutController.value;
     if (!_didTriggerMidHaptic && v >= 0.40) {
       _didTriggerMidHaptic = true;
-      HapticFeedback.mediumImpact();
     }
     if (!_didTriggerLockHaptic && v >= 0.72) {
       _didTriggerLockHaptic = true;
-      HapticFeedback.heavyImpact();
+      SensoryFeedbackService.instance.triggerHaptic(
+        HapticFeedbackType.selection,
+      );
     }
   }
 
@@ -1428,26 +1432,31 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   final scale = _vsLockAnim.value.clamp(0.0, 1.0);
                   return Transform.scale(
                     scale: scale,
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: tokens.canvas,
-                        border: Border.all(
-                          color: tokens.primaryAccent,
-                          width: 2.0,
+                    child: SpecularCatchlightPass(
+                      borderRadius: BorderRadius.circular(22),
+                      duration: ArmSphereMotion.faceOffSignature,
+                      delay: const Duration(milliseconds: 220),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tokens.canvas,
+                          border: Border.all(
+                            color: tokens.primaryAccent,
+                            width: 2.0,
+                          ),
                         ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'VS',
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15.5,
-                          color: tokens.primaryAccentLight,
-                          letterSpacing: 0.8,
+                        alignment: Alignment.center,
+                        child: Text(
+                          'VS',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15.5,
+                            color: tokens.primaryAccentLight,
+                            letterSpacing: 0.8,
+                          ),
                         ),
                       ),
                     ),
@@ -2319,6 +2328,50 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          const ChalkTraceDivider(
+            thickness: 0.9,
+            delay: Duration(milliseconds: 140),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 28,
+            width: double.infinity,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(
+                begin: ReducedMotion.isReduced(context) ? 1.0 : 0.0,
+                end: 1.0,
+              ),
+              duration: ArmSphereMotion.resolve(
+                context,
+                ArmSphereMotion.chalkTrace,
+              ),
+              curve: ArmSphereMotion.torqueMassCurve,
+              builder: (_, progress, __) => CustomPaint(
+                painter: _TacticalArchetypeIndicatorPainter(
+                  progress: progress,
+                  redStyle: red['pullStyle']?.toString(),
+                  blueStyle: blue['pullStyle']?.toString(),
+                  redColor: tokens.combatCrimson,
+                  blueColor: tokens.combatSteelBlue,
+                  axisColor: tokens.cardBorder,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: Text(
+              'DECLARED STYLE LANE • NOT MEASURED FORCE',
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 8.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: tokens.textMuted,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -2942,4 +2995,101 @@ class _LaserDividerPainter extends CustomPainter {
     return oldDelegate.progress != progress ||
         oldDelegate.laserColor != laserColor;
   }
+}
+
+/// Categorical stance-lane diagram strictly representing each athlete's
+/// **declared pull style** (`OUTSIDE` / `INSIDE` / `DIRECT` / `OPEN` / unset).
+/// Does NOT draw curved magnitudes or imply measured table force.
+class _TacticalArchetypeIndicatorPainter extends CustomPainter {
+  final double progress;
+  final String? redStyle;
+  final String? blueStyle;
+  final Color redColor;
+  final Color blueColor;
+  final Color axisColor;
+
+  const _TacticalArchetypeIndicatorPainter({
+    required this.progress,
+    required this.redStyle,
+    required this.blueStyle,
+    required this.redColor,
+    required this.blueColor,
+    required this.axisColor,
+  });
+
+  /// Returns discrete categorical lane offset: -1 (outside/high), +1 (inside/low),
+  /// 0 (center/direct or unspecified).
+  int _laneForStyle(String? style) {
+    final s = (style ?? '').trim().toUpperCase();
+    if (s.contains('TOPROLL') || s.contains('TOP ROLL') || s.contains('POST') || s.contains('KING') || s.contains('OPEN')) {
+      return -1;
+    }
+    if (s.contains('HOOK') || s.contains('SUPINAT')) {
+      return 1;
+    }
+    return 0;
+  }
+
+  bool _isSpecified(String? style) {
+    final s = (style ?? '').trim().toUpperCase();
+    return s.isNotEmpty && s != 'UNSPECIFIED' && s != 'UNKNOWN';
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 0 || size.height <= 0) return;
+    final p = progress.clamp(0.0, 1.0);
+    final midX = size.width * 0.5;
+    final midY = size.height * 0.5;
+
+    final axisPaint = Paint()
+      ..color = axisColor.withValues(alpha: 0.6)
+      ..strokeWidth = 1.0;
+    canvas.drawLine(Offset(0, midY), Offset(size.width, midY), axisPaint);
+
+    // Subtle center fulcrum tick
+    canvas.drawLine(
+      Offset(midX, midY - 5),
+      Offset(midX, midY + 5),
+      Paint()
+        ..color = axisColor.withValues(alpha: 0.9)
+        ..strokeWidth = 1.4,
+    );
+
+    void drawMarker({
+      required bool isLeft,
+      required String? style,
+      required Color color,
+    }) {
+      final known = _isSpecified(style);
+      final lane = known ? _laneForStyle(style) : 0;
+      final markerY = midY + lane * (size.height * 0.28);
+      final edgeX = isLeft ? 8.0 : size.width - 8.0;
+      final targetX = isLeft ? midX - 24.0 : midX + 24.0;
+      final currentX = edgeX + (targetX - edgeX) * p;
+
+      final linePaint = Paint()
+        ..color = color.withValues(alpha: known ? 0.72 : 0.28)
+        ..strokeWidth = known ? 1.6 : 1.0
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(Offset(edgeX, markerY), Offset(currentX, markerY), linePaint);
+
+      final dotPaint = Paint()
+        ..color = color.withValues(alpha: known ? 0.95 : 0.35)
+        ..style = known ? PaintingStyle.fill : PaintingStyle.stroke
+        ..strokeWidth = 1.2;
+      canvas.drawCircle(Offset(currentX, markerY), 3.0, dotPaint);
+    }
+
+    drawMarker(isLeft: true, style: redStyle, color: redColor);
+    drawMarker(isLeft: false, style: blueStyle, color: blueColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TacticalArchetypeIndicatorPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.redStyle != redStyle ||
+      oldDelegate.blueStyle != blueStyle ||
+      oldDelegate.redColor != redColor ||
+      oldDelegate.blueColor != blueColor;
 }

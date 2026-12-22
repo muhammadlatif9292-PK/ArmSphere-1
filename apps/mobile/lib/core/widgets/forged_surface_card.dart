@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../motion/armsphere_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
 
@@ -49,10 +50,16 @@ class ForgedSurfaceCard extends StatefulWidget {
 
 class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
   bool _isPressed = false;
+  Offset? _touchLocalPos;
 
-  void _setPressed(bool value) {
-    if (widget.onTap == null || _isPressed == value) return;
-    setState(() => _isPressed = value);
+  void _setPressed(bool value, [Offset? localPos]) {
+    if (widget.onTap == null) return;
+    if (_isPressed == value && _touchLocalPos == localPos) return;
+    setState(() {
+      _isPressed = value;
+      if (localPos != null) _touchLocalPos = localPos;
+      if (!value) _touchLocalPos = null;
+    });
   }
 
   @override
@@ -134,6 +141,18 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
                       width: 3.0,
                       child: ColoredBox(color: widget.edgeAccentColor!),
                     ),
+                  if (_isPressed && _touchLocalPos != null && !reduced)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _CardLightWellPainter(
+                            center: _touchLocalPos!,
+                            color: ArmSphereMotionMaterial.fromTokens(tokens)
+                                .touchLightWell,
+                          ),
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: widget.edgeAccentColor != null
                         ? widget.padding.add(const EdgeInsets.only(left: 3.0))
@@ -156,7 +175,7 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
     if (widget.onTap != null) {
       card = GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => _setPressed(true),
+        onTapDown: (details) => _setPressed(true, details.localPosition),
         onTapUp: (_) => _setPressed(false),
         onTapCancel: () => _setPressed(false),
         onTap: () {
@@ -220,4 +239,25 @@ class _GradientBorderPainter extends CustomPainter {
       oldDelegate.topColor != topColor ||
       oldDelegate.bottomColor != bottomColor ||
       oldDelegate.strokeWidth != strokeWidth;
+}
+
+class _CardLightWellPainter extends CustomPainter {
+  final Offset center;
+  final Color color;
+
+  const _CardLightWellPainter({required this.center, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = (size.width > size.height ? size.width : size.height) * 0.52;
+    final paint = Paint()
+      ..shader = RadialGradient(
+        colors: [color, color.withValues(alpha: 0.0)],
+      ).createShader(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawRect(Offset.zero & size, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardLightWellPainter oldDelegate) =>
+      oldDelegate.center != center || oldDelegate.color != color;
 }

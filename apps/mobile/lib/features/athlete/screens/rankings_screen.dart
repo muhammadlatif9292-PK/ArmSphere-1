@@ -18,6 +18,7 @@ import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/widgets/crystal_horizontal_chip_strip.dart';
 
 class RankingsScreen extends ConsumerStatefulWidget {
@@ -167,7 +168,10 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                 HapticFeedback.lightImpact();
                 context.push('/athlete/$athleteId');
               },
-        child: Container(
+        child: SpecularCatchlightPass(
+          enabled: isFirst && athlete != null,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
           margin: EdgeInsets.only(top: isFirst ? 0 : 12),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           decoration: BoxDecoration(
@@ -247,6 +251,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -1002,7 +1007,13 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                               : AppTheme.space10,
                         ),
                         child: RepaintBoundary(
-                          child: ElevatedActionCard(
+                          child: ComposedEntranceItem(
+                            index: index,
+                            enabled: index < 6,
+                            staggerStep: const Duration(milliseconds: 30),
+                            duration: const Duration(milliseconds: 220),
+                            offsetY: 6.0,
+                            child: ElevatedActionCard(
                             borderColor: isMe
                                 ? tokens.primaryAccent.withValues(alpha: 0.72)
                                 : null,
@@ -1205,6 +1216,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                 ],
                               ],
                             ),
+                          ),
                           ),
                         ),
                       );

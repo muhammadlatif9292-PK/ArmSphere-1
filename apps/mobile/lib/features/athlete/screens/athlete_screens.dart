@@ -12,6 +12,7 @@ import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
@@ -1800,8 +1801,6 @@ class _AthleteDashboardScreenState
     final bool isTrainingLoadingEmpty =
         (trainingLogsAsync.isLoading || prsAsync.isLoading) &&
             !trainingPreview.hasData;
-    final switchDuration =
-        ReducedMotion.duration(context, const Duration(milliseconds: 240));
 
     void onTrainingTap() {
       HapticFeedback.selectionClick();
@@ -1902,30 +1901,11 @@ class _AthleteDashboardScreenState
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            AnimatedSwitcher(
-                              duration: switchDuration,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin:
-                                        Offset(0, _isRightArm ? -0.16 : 0.16),
-                                    end: Offset.zero,
-                                  ).animate(
-                                    CurvedAnimation(
-                                      parent: animation,
-                                      curve: Curves.easeOutCubic,
-                                    ),
-                                  ),
-                                  child: child,
-                                ),
-                              ),
-                              child: TabularMetricText(
+                            PronationAxisRoll(
+                              isRightArm: _isRightArm,
+                              child: TabularRollText(
                                 currentElo != null ? '$currentElo' : '--',
-                                key: ValueKey<String>(
-                                  'elo_${_isRightArm ? 'R' : 'L'}_${currentElo ?? 'none'}',
-                                ),
+                                direction: _isRightArm ? 1 : -1,
                                 style: TextStyle(
                                   fontFamily: AppTheme.fontDisplay,
                                   fontSize: 29,
@@ -6196,7 +6176,6 @@ class ArmSwitchEloCard extends StatefulWidget {
 class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
     with SingleTickerProviderStateMixin {
   late AnimationController _flipController;
-  late Animation<double> _flipAnimation;
   bool _isRightArm = true;
 
   @override
@@ -6213,13 +6192,6 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
       vsync: this,
       duration: const Duration(milliseconds: 240),
     );
-
-    _flipAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _flipController,
-        curve: Curves.easeInOutCubic,
-      ),
-    );
   }
 
   @override
@@ -6231,12 +6203,15 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
   void _toggleArm(bool selectRight) {
     if (_isRightArm == selectRight) return;
     HapticFeedback.selectionClick();
-    if (_flipController.isAnimating) return;
-
-    if (_flipController.isCompleted) {
-      _flipController.reverse();
-    } else {
-      _flipController.forward();
+    final reduced = ReducedMotion.isReduced(context);
+    if (!reduced && !_flipController.isAnimating) {
+      if (_flipController.isCompleted) {
+        _flipController.reverse();
+      } else {
+        _flipController.forward();
+      }
+    } else if (reduced) {
+      _flipController.value = selectRight ? 0.0 : 1.0;
     }
 
     setState(() {
@@ -6320,36 +6295,14 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
             ),
             const SizedBox(height: 16),
 
-            // Active ELO Display with 3D Flip Transform (SIG-4 & SIG-3)
-            AnimatedBuilder(
-              animation: _flipAnimation,
-              builder: (context, child) {
-                final angle = _flipAnimation.value * math.pi;
-                // Avoid rendering reversed mirror text during flip
-                final isUnder = angle > (math.pi / 2);
-
-                return Transform(
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.0015)
-                    ..rotateY(angle),
-                  alignment: Alignment.center,
-                  child: isUnder
-                      ? Transform(
-                          transform: Matrix4.identity()..rotateY(math.pi),
-                          alignment: Alignment.center,
-                          child: _buildEloDisplayContent(
-                            activeElo,
-                            activeArmLabel,
-                            activeAccentColor,
-                          ),
-                        )
-                      : _buildEloDisplayContent(
-                          activeElo,
-                          activeArmLabel,
-                          activeAccentColor,
-                        ),
-                );
-              },
+            // Active ELO Display with honest lateral Right/Left arm shift
+            PronationAxisRoll(
+              isRightArm: _isRightArm,
+              child: _buildEloDisplayContent(
+                activeElo,
+                activeArmLabel,
+                activeAccentColor,
+              ),
             ),
             const SizedBox(height: 14),
 

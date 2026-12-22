@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_motion.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -543,7 +544,12 @@ class _NotificationsListScreenState
                     : rawDate;
                 final notificationId = n['id']?.toString() ?? 'idx_$index';
 
-                return Opacity(
+                return AnimatedOpacity(
+                  duration: ArmSphereMotion.resolveFade(
+                    context,
+                    ArmSphereMotion.everyday,
+                  ),
+                  curve: ArmSphereMotion.knuckleAlignCurve,
                   opacity: unread ? 1.0 : 0.76,
                   child: RepaintBoundary(
                     child: ForgedSurfaceCard(

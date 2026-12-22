@@ -9,7 +9,6 @@ import 'package:mobile/features/community/screens/community_feed_screen.dart';
 import 'package:mobile/features/community/screens/post_comments_screen.dart';
 import 'package:mobile/features/community/screens/create_post_screen.dart';
 import 'package:mobile/core/providers/state_providers.dart';
-import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 
 class _FakeAuthNotifier extends StateNotifier<AuthState> implements AuthNotifier {
@@ -43,7 +42,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Phase 1C Batch 4: Community / Social Identity Media Integration Tests', () {
-    testWidgets('CommunityFeedScreen renders federation seal, athlete avatar, and video thumbnail via ArmSphereImage',
+    testWidgets('CommunityFeedScreen renders vertical Reels/Shorts athlete avatar and video thumbnail via ArmSphereImage',
         (WidgetTester tester) async {
       final mockFeedData = [
         {
@@ -77,8 +76,6 @@ void main() {
             communityRepositoryProvider.overrideWithValue(
               _MockCommunityRepository(feed: mockFeedData),
             ),
-            // Verify the classic feed cards, not the Reels-default viewport.
-            communityReelsModeProvider.overrideWith((ref) => false),
           ],
           child: const MaterialApp(
             home: CommunityFeedScreen(),
@@ -89,19 +86,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // 1. Verify AppBar Federation Crest (Step 3 framed 40x40 team crest)
-      final appBarSealFinder = find.byWidgetPredicate(
-        (widget) =>
-            widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                ArmSphereAssets.teamCrestDefault &&
-            widget.width == 40 &&
-            widget.height == 40 &&
-            widget.semanticLabel == 'Official Federation Community Arena',
-      );
-      expect(appBarSealFinder, findsOneWidget);
-      expect(find.text('COMMUNITY ARENA'), findsOneWidget);
+      // 1. Verify fullscreen Reels/Shorts layout (classic COMMUNITY ARENA header removed)
+      expect(find.byKey(const ValueKey<String>('community_reels_scaffold')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('community_reels_bottom_bar')), findsOneWidget);
+      expect(find.text('COMMUNITY ARENA'), findsNothing);
 
       // 2. Verify Athlete Avatar via ArmSphereImage.avatar
       final avatarFinder = find.byWidgetPredicate(
@@ -118,7 +106,7 @@ void main() {
         (widget) =>
             widget is ArmSphereImage &&
             widget.imageUrl == 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg' &&
-            widget.fallbackAsset == ArmSphereAssets.clipFallbackSparring &&
+            widget.fallbackAsset == null &&
             widget.fit == BoxFit.cover,
       );
       expect(thumbnailFinder, findsOneWidget);

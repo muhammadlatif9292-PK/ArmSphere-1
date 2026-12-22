@@ -96,6 +96,8 @@ class _ArmSphereAppState extends ConsumerState<ArmSphereApp> {
       title: 'ArmSphere Mobile',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.themeFor(visualTheme),
+      themeAnimationDuration: const Duration(milliseconds: 280),
+      themeAnimationCurve: Curves.easeOutCubic,
       routerConfig: router,
       builder: (context, child) {
         return BiometricLockGate(

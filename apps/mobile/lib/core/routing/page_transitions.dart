@@ -48,14 +48,15 @@ class AppCustomPageTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canvasColor = ArmSphereThemeTokens.of(context).canvas;
     if (ReducedMotion.isReduced(context)) {
       return ColoredBox(
-        color: AppTheme.mythicCanvas,
+        color: canvasColor,
         child: child,
       );
     }
 
-    // Incoming content motion curve
+    // Incoming content motion curve: tight knuckle-align settle, zero bounce
     final CurvedAnimation primarySlideCurve = CurvedAnimation(
       parent: primaryAnimation,
       curve: Curves.easeOutCubic,
@@ -65,70 +66,78 @@ class AppCustomPageTransition extends StatelessWidget {
     // Incoming content opacity: starts after outgoing header begins dissolving
     final Animation<double> primaryContentFade = CurvedAnimation(
       parent: primaryAnimation,
-      curve: const Interval(0.18, 1.0, curve: Curves.easeOutCubic),
-      reverseCurve: const Interval(0.0, 0.82, curve: Curves.easeInCubic),
+      curve: const Interval(0.14, 1.0, curve: Curves.easeOutCubic),
+      reverseCurve: const Interval(0.0, 0.86, curve: Curves.easeInCubic),
     );
 
     // Fast opaque obsidian substrate seal so underlying route never bleeds through
     final Animation<double> primaryBackdropFade = CurvedAnimation(
       parent: primaryAnimation,
-      curve: const Interval(0.0, 0.28, curve: Curves.easeOut),
-      reverseCurve: const Interval(0.0, 0.28, curve: Curves.easeIn),
+      curve: const Interval(0.0, 0.25, curve: Curves.easeOut),
+      reverseCurve: const Interval(0.0, 0.25, curve: Curves.easeIn),
     );
 
-    // Outgoing screen beneath new route: dissolves completely in first 42%
+    // Outgoing screen beneath new route: subtle -16px shift, 0.975x depth settle, 10% dim
+    final CurvedAnimation secondaryCurve = CurvedAnimation(
+      parent: secondaryAnimation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
     final Animation<double> secondaryFade = Tween<double>(
       begin: 1.0,
       end: 0.0,
     ).animate(
       CurvedAnimation(
         parent: secondaryAnimation,
-        curve: const Interval(0.0, 0.42, curve: Curves.easeOut),
-        reverseCurve: const Interval(0.0, 0.42, curve: Curves.easeIn),
+        curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+        reverseCurve: const Interval(0.0, 0.45, curve: Curves.easeIn),
       ),
     );
+
+    final Animation<double> secondaryScale = Tween<double>(
+      begin: 1.0,
+      end: 0.975,
+    ).animate(secondaryCurve);
 
     final Animation<Offset> secondarySlide = Tween<Offset>(
       begin: Offset.zero,
-      end: const Offset(-0.04, 0.0),
-    ).animate(
-      CurvedAnimation(
-        parent: secondaryAnimation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
-    );
+      end: const Offset(-0.042, 0.0),
+    ).animate(secondaryCurve);
 
     final Animation<Offset> primarySlide = Tween<Offset>(
-      begin: const Offset(0.06, 0.0),
+      begin: const Offset(0.058, 0.0),
       end: Offset.zero,
     ).animate(primarySlideCurve);
 
     return SlideTransition(
       position: secondarySlide,
-      child: FadeTransition(
-        opacity: secondaryFade,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            FadeTransition(
-              opacity: primaryBackdropFade,
-              child: const ColoredBox(
-                color: AppTheme.mythicCanvas,
-                child: SizedBox.expand(),
-              ),
-            ),
-            SlideTransition(
-              position: primarySlide,
-              child: FadeTransition(
-                opacity: primaryContentFade,
+      child: ScaleTransition(
+        scale: secondaryScale,
+        child: FadeTransition(
+          opacity: secondaryFade,
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              FadeTransition(
+                opacity: primaryBackdropFade,
                 child: ColoredBox(
-                  color: AppTheme.mythicCanvas,
-                  child: child,
+                  color: canvasColor,
+                  child: const SizedBox.expand(),
                 ),
               ),
-            ),
-          ],
+              SlideTransition(
+                position: primarySlide,
+                child: FadeTransition(
+                  opacity: primaryContentFade,
+                  child: ColoredBox(
+                    color: canvasColor,
+                    child: child,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -149,15 +158,16 @@ class SplashCrossfadePage extends CustomTransitionPage<void> {
           transitionDuration: const Duration(milliseconds: 180),
           reverseTransitionDuration: const Duration(milliseconds: 160),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final canvasColor = ArmSphereThemeTokens.of(context).canvas;
             if (ReducedMotion.isReduced(context)) {
-              return ColoredBox(color: AppTheme.mythicCanvas, child: child);
+              return ColoredBox(color: canvasColor, child: child);
             }
             return FadeTransition(
               opacity: CurvedAnimation(
                 parent: animation,
                 curve: Curves.easeOut,
               ),
-              child: ColoredBox(color: AppTheme.mythicCanvas, child: child),
+              child: ColoredBox(color: canvasColor, child: child),
             );
           },
         );
@@ -165,8 +175,8 @@ class SplashCrossfadePage extends CustomTransitionPage<void> {
 
 /// App-wide custom GoRouter transition page.
 ///
-/// Configures transitionDuration to 220ms (forward push) and
-/// reverseTransitionDuration to 180ms (reverse pop) with [AppCustomPageTransition].
+/// Configures transitionDuration to 230ms (forward push) and
+/// reverseTransitionDuration to 200ms (reverse pop) with [AppCustomPageTransition].
 class AppTransitionPage extends CustomTransitionPage<void> {
   AppTransitionPage({
     required super.child,
@@ -176,8 +186,8 @@ class AppTransitionPage extends CustomTransitionPage<void> {
     super.restorationId,
   }) : super(
           opaque: true,
-          transitionDuration: const Duration(milliseconds: 220),
-          reverseTransitionDuration: const Duration(milliseconds: 180),
+          transitionDuration: const Duration(milliseconds: 230),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return AppCustomPageTransition(
               primaryAnimation: animation,

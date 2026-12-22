@@ -11,7 +11,6 @@ import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/cache/mythic_swr_cache.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
-import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/core/providers/dependency_providers.dart';
 import 'package:mobile/core/providers/messaging_provider.dart';
 import 'package:mobile/core/providers/notification_provider.dart';
@@ -310,8 +309,6 @@ Widget _wrapWithThemeAndRouter({
 }) {
   return ProviderScope(
     overrides: <Override>[
-      // These legacy workflow tests exercise the classic card feed.
-      communityReelsModeProvider.overrideWith((ref) => false),
       visualThemeStoreProvider.overrideWithValue(
         MemoryVisualThemeStore(initial: visualTheme),
       ),
@@ -842,10 +839,11 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final backdrop = tester.widget<MythicBackdropScaffold>(
-            find.byType(MythicBackdropScaffold),
+          expect(
+            find.byKey(const ValueKey<String>('community_reels_scaffold')),
+            findsOneWidget,
           );
-          expect(backdrop.visualSlot, ArmSphereVisualSlot.arenaBackdrop);
+          expect(find.byType(MythicBackdropScaffold), findsNothing);
 
           // Static author names (no ChampionshipNameMarquee)
           expect(find.byType(ChampionshipNameMarquee), findsNothing);
@@ -857,15 +855,9 @@ void main() {
             findsOneWidget,
           );
 
-          // Dead-end SHARE COMBAT DISPATCH sheet is gone; top-right ⋮ menu opens Message Athlete real threads.
+          // Direct Send to Athlete Chat action in bottom bar opens real threads.
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey<String>('community_more_btn_clip_1')),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey<String>('community_action_message_clip_1')),
-          );
+          await tester.tap(find.byTooltip('Send to Athlete Chat'));
           await tester.pumpAndSettle();
           expect(find.text('SHARE COMBAT DISPATCH'), findsNothing);
           expect(find.text('SEND TO ATHLETE CHAT'), findsOneWidget);

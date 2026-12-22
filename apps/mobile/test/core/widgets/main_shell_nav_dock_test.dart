@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/crystal_glass_nav_controls.dart';
 import 'package:mobile/core/widgets/crystal_modal_sheet.dart';
@@ -63,10 +62,6 @@ Future<GoRouter> _pumpShell(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [
-        // These tests cover the dock, not the Reels-default community view.
-        communityReelsModeProvider.overrideWith((ref) => false),
-      ],
       child: MaterialApp.router(
         routerConfig: router,
         // Pump the app's real Forged Mythic (dark) theme: the dock resolves
@@ -125,6 +120,7 @@ void main() {
       );
 
       for (var i = 0; i < _tabs.length; i++) {
+        if (i == 3) continue; // Community is fullscreen Reels (dock hidden).
         final tab = _tabs[i];
         await tester.tap(find.text(tab.label));
         await tester.pumpAndSettle();
@@ -162,6 +158,11 @@ void main() {
           reason: '${tab.label} pill border width',
         );
       }
+
+      // Entering Community hides the floating dock cleanly for fullscreen Reels.
+      await tester.tap(find.text('Community'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsNothing);
     });
 
     testWidgets('active label is white, inactive labels are high-contrast ice-slate',
@@ -237,6 +238,7 @@ void main() {
       await _pumpShell(tester);
 
       for (var i = 0; i < _tabs.length; i++) {
+        if (i == 3) continue; // Community enters fullscreen Reels (dock hidden).
         await tester.tap(find.text(_tabs[i].label));
         await tester.pumpAndSettle();
 
@@ -250,6 +252,9 @@ void main() {
               findsOneWidget);
         }
       }
+      await tester.tap(find.text('Community'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsNothing);
       handle.dispose();
     });
 
@@ -279,10 +284,13 @@ void main() {
       addTearDown(tester.view.reset);
 
       await _pumpShell(tester, textScale: 1.5);
-      for (final tab in _tabs) {
-        await tester.tap(find.text(tab.label));
+      for (var i = 0; i < _tabs.length; i++) {
+        if (i == 3) continue; // Tap Community last since it hides the dock.
+        await tester.tap(find.text(_tabs[i].label));
         await tester.pumpAndSettle();
       }
+      await tester.tap(find.text('Community'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
 

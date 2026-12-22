@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/forged_surface_card.dart';
@@ -328,9 +329,9 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
                         ),
                       ),
                     ),
-                    AnimatedCrossFade(
-                      firstChild: const SizedBox(width: double.infinity),
-                      secondChild: Padding(
+                    HydraulicAccordion(
+                      isExpanded: isExpanded,
+                      child: Padding(
                         padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,10 +355,6 @@ class _RulebookAccordionWidgetState extends State<RulebookAccordionWidget> {
                           ],
                         ),
                       ),
-                      crossFadeState: isExpanded
-                          ? CrossFadeState.showSecond
-                          : CrossFadeState.showFirst,
-                      duration: animDuration,
                     ),
                   ],
                 ),

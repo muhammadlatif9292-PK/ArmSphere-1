@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:mobile/core/api/dio_client.dart';
 import 'package:mobile/core/providers/biometric_provider.dart';
-import 'package:mobile/core/providers/community_provider.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/providers/athlete_provider.dart';
@@ -259,7 +258,7 @@ void main() {
     );
 
     testWidgets(
-      '3. CommunityFeedScreen replaces bottom action row with header ⋮ menu opening opaque modalSurface sheet',
+      '3. CommunityFeedScreen displays solely as 3-zone Reels/Shorts with direct Share and Send to Athlete Chat actions',
       (tester) async {
         await _setViewport(tester, const Size(800, 2200), dpr: 1.0);
         final hive = _FakeHiveStorage();
@@ -295,8 +294,6 @@ void main() {
               dioClientProvider.overrideWithValue(dio),
               communityRepositoryProvider.overrideWithValue(communityRepo),
               messagingRepositoryProvider.overrideWithValue(messagingRepo),
-              // This test covers the classic card feed, not default Reels.
-              communityReelsModeProvider.overrideWith((ref) => false),
               authProvider.overrideWith(
                 (ref) => _TestAuthNotifier(
                   AuthState(
@@ -314,33 +311,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Bottom horizontal action buttons are removed from feed card
-        expect(find.text('THEATER'), findsNothing);
-        expect(find.text('CHAT'), findsNothing);
-        expect(find.text('SHARE'), findsNothing);
+        expect(find.byKey(const ValueKey<String>('community_reels_scaffold')), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('community_reels_bottom_bar')), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('community_reels_feed_toggle')), findsNothing);
+        expect(find.byKey(const ValueKey<String>('community_reels_close_btn')), findsNothing);
+        expect(find.byKey(const ValueKey<String>('community_more_btn_fp_clip_1')), findsNothing);
+        expect(find.text('COMMUNITY ARENA'), findsNothing);
+        expect(find.byTooltip('Share Clip'), findsOneWidget);
+        expect(find.byTooltip('Send to Athlete Chat'), findsOneWidget);
 
-        final moreBtn =
-            find.byKey(const ValueKey<String>('community_more_btn_fp_clip_1'));
-        expect(moreBtn, findsOneWidget);
-
-        await tester.tap(moreBtn);
+        await tester.tap(find.byTooltip('Send to Athlete Chat'));
         await tester.pumpAndSettle();
-
-        expect(find.text('Watch in Portrait Theater'), findsOneWidget);
-        expect(find.text('Message Athlete'), findsOneWidget);
-        expect(find.text('Share Clip'), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey<String>('community_action_theater_fp_clip_1')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('community_action_message_fp_clip_1')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey<String>('community_action_share_fp_clip_1')),
-          findsOneWidget,
-        );
+        expect(find.text('SEND TO ATHLETE CHAT'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

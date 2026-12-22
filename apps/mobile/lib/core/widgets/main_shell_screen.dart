@@ -4,11 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../constants/asset_paths.dart';
-import '../providers/community_provider.dart';
 import '../security/admin_permissions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ambient_particle_background.dart';
 import '../widgets/crystal_slash_painter.dart';
+import '../motion/armsphere_motion.dart';
 import '../widgets/crystal_toast.dart';
 
 /// Dimensions and footprint metrics for the floating bottom navigation dock.
@@ -358,6 +358,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   bool _isSteppingBackTab = false;
   bool _isRedirectingPushedTab = false;
   bool _didPrecacheStageAssets = false;
+  int _tabSlideDirection = 1;
+  int _tabTransitionEpoch = 0;
 
   static const List<String> _kStartupPrecacheAssets = <String>[
     ArmSphereAssets.stageArena,
@@ -702,6 +704,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         _tabHistory.add(currentIdx);
       }
     }
+    if (!isReTapActiveTab) {
+      _tabSlideDirection = index >= currentIdx ? 1 : -1;
+      _tabTransitionEpoch++;
+    }
     _lastRecordedTabIndex = index;
     if (!_isDockVisible) {
       setState(() {
@@ -857,10 +863,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
     final bool isRootTab = _isRootTabRoute(context);
     final int effectiveTabIndex = _resolveEffectiveTabIndex(context);
-    final bool isCommunityReelsFullscreen = isRootTab &&
-        !isAdminMode &&
-        effectiveTabIndex == 3 &&
-        ref.watch(communityReelsModeProvider);
+    final bool isCommunityReelsFullscreen =
+        isRootTab && !isAdminMode && effectiveTabIndex == 3;
     final bool showDock = isRootTab && !isCommunityReelsFullscreen;
     final double systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final bool canInterceptBack =
@@ -920,7 +924,33 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                         tabIndex: effectiveTabIndex,
                         isAdminMode: isAdminMode,
                       ),
-                      widget.navigationShell,
+                      TweenAnimationBuilder<double>(
+                        key: ValueKey<int>(_tabTransitionEpoch),
+                        tween: Tween<double>(
+                          begin: MediaQuery.disableAnimationsOf(shellContext)
+                              ? 1.0
+                              : 0.0,
+                          end: 1.0,
+                        ),
+                        duration: MediaQuery.disableAnimationsOf(shellContext)
+                            ? Duration.zero
+                            : ArmSphereMotion.everyday,
+                        curve: ArmSphereMotion.knuckleAlignCurve,
+                        builder: (context, t, child) {
+                          if (t >= 0.999) return child!;
+                          return Opacity(
+                            opacity: (0.72 + (0.28 * t)).clamp(0.0, 1.0),
+                            child: Transform.translate(
+                              offset: Offset(
+                                12.0 * _tabSlideDirection * (1.0 - t),
+                                0.0,
+                              ),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: widget.navigationShell,
+                      ),
                     ],
                   ),
                 ),
@@ -1017,6 +1047,38 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                           ),
                                         ),
                                       ),
+                                        // Strap-Cinch gliding active pill backdrop
+                                        AnimatedAlign(
+                                          alignment: Alignment(
+                                            -1.0 + (effectiveTabIndex.clamp(0, 4) * 0.5),
+                                            -0.36,
+                                          ),
+                                          duration: MediaQuery.disableAnimationsOf(dockContext)
+                                              ? Duration.zero
+                                              : ArmSphereMotion.everyday,
+                                          curve: ArmSphereMotion.knuckleAlignCurve,
+                                          child: FractionallySizedBox(
+                                            widthFactor: 0.2,
+                                            child: Center(
+                                              child: AnimatedContainer(
+                                                duration: MediaQuery.disableAnimationsOf(dockContext)
+                                                    ? Duration.zero
+                                                    : ArmSphereMotion.everyday,
+                                                curve: ArmSphereMotion.knuckleAlignCurve,
+                                                width: 48,
+                                                height: 30,
+                                                decoration: BoxDecoration(
+                                                  color: tokens.navActiveFill,
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(
+                                                    color: tokens.navActiveBorder,
+                                                    width: 1.2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       Row(
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceAround,
@@ -1158,33 +1220,39 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? tokens.navActiveFill
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isSelected
-                        ? tokens.navActiveBorder
-                        : Colors.transparent,
-                    width: 1.2,
+              SizedBox(
+                width: 48,
+                height: 30,
+                child: Center(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<String>('${index}_$isSelected'),
+                    tween: Tween<double>(
+                      begin: (isSelected &&
+                              !MediaQuery.disableAnimationsOf(context))
+                          ? 0.0
+                          : 1.0,
+                      end: 1.0,
+                    ),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: ArmSphereMotion.knuckleAlignCurve,
+                    builder: (_, t, iconChild) {
+                      // 1.0 -> 1.07 -> 1.0 crisp settle without elastic bounce
+                      final double scale = isSelected
+                          ? 1.0 + (0.07 * (1.0 - (2.0 * t - 1.0).abs()))
+                          : 1.0;
+                      return Transform.scale(scale: scale, child: iconChild);
+                    },
+                    child: Icon(
+                      isSelected ? activeIcon : icon,
+                      size: 22,
+                      color: isSelected
+                          ? tokens.navActiveIcon
+                          : tokens.navInactiveIcon,
+                      shadows: tokens.adaptiveTextShadows,
+                    ),
                   ),
-                  boxShadow: const [],
-                ),
-                child: Icon(
-                  isSelected ? activeIcon : icon,
-                  size: 22,
-                  color: isSelected
-                      ? tokens.navActiveIcon
-                      : tokens.navInactiveIcon,
-                  shadows: tokens.adaptiveTextShadows,
                 ),
               ),
               const SizedBox(height: 3),

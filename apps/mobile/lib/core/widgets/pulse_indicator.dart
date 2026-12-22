@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import '../motion/armsphere_motion.dart';
 import '../theme/app_theme.dart';
+import '../utils/reduced_motion.dart';
 
+/// Restrained live breathing indicator (`1.8s` period).
+/// Automatically pauses when off-screen (`TickerMode`) or under reduced motion.
 class PulseIndicator extends StatefulWidget {
   final Color color;
   final double size;
@@ -9,17 +13,18 @@ class PulseIndicator extends StatefulWidget {
 
   const PulseIndicator({
     super.key,
-    this.color = AppTheme.primaryAccent, // Crimson accent default
+    this.color = AppTheme.primaryAccent,
     this.size = 8.0,
     this.semanticLabel,
-    this.duration = const Duration(milliseconds: 1200),
+    this.duration = ArmSphereMotion.heartbeatPeriod,
   });
 
   @override
   State<PulseIndicator> createState() => _PulseIndicatorState();
 }
 
-class _PulseIndicatorState extends State<PulseIndicator> with SingleTickerProviderStateMixin {
+class _PulseIndicatorState extends State<PulseIndicator>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _pulseAnimation;
 
@@ -29,10 +34,23 @@ class _PulseIndicatorState extends State<PulseIndicator> with SingleTickerProvid
     _controller = AnimationController(
       vsync: this,
       duration: widget.duration,
-    )..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 0.3, end: 1.0).animate(
+    );
+    _pulseAnimation = Tween<double>(begin: 0.35, end: 1.0).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool shouldAnimate =
+        TickerMode.of(context) && !ReducedMotion.isReduced(context);
+    if (shouldAnimate && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    } else if (!shouldAnimate && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 1.0;
+    }
   }
 
   @override
@@ -43,7 +61,9 @@ class _PulseIndicatorState extends State<PulseIndicator> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
-    final String accessibilityLabel = widget.semanticLabel ?? 'Live indicator pulsing';
+    final String accessibilityLabel =
+        widget.semanticLabel ?? 'Live indicator pulsing';
+    final bool reduced = ReducedMotion.isReduced(context);
 
     return Semantics(
       label: accessibilityLabel,
@@ -51,26 +71,26 @@ class _PulseIndicatorState extends State<PulseIndicator> with SingleTickerProvid
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // Outer pulsing ring
-          AnimatedBuilder(
-            animation: _pulseAnimation,
-            builder: (context, child) {
-              return Container(
-                width: widget.size * 2.2,
-                height: widget.size * 2.2,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: widget.color.withValues(alpha: (1.0 - _pulseAnimation.value) * 0.4),
-                ),
-              );
-            },
-          ),
-          // Inner breathing dot
+          if (!reduced)
+            AnimatedBuilder(
+              animation: _pulseAnimation,
+              builder: (context, child) {
+                return Container(
+                  width: widget.size * 2.2,
+                  height: widget.size * 2.2,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color
+                        .withValues(alpha: (1.0 - _pulseAnimation.value) * 0.38),
+                  ),
+                );
+              },
+            ),
           AnimatedBuilder(
             animation: _pulseAnimation,
             builder: (context, child) {
               return Opacity(
-                opacity: _pulseAnimation.value,
+                opacity: reduced ? 1.0 : _pulseAnimation.value,
                 child: Container(
                   width: widget.size,
                   height: widget.size,

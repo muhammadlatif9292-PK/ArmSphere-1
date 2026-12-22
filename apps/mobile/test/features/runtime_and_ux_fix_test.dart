@@ -173,15 +173,13 @@ void main() {
       }
     });
 
-    testWidgets('Fix 6: Community opens in fullscreen Reels by default and toggles to Feed cleanly', (tester) async {
+    testWidgets('Fix 6: Community renders solely as fullscreen Reels/Shorts with no classic Feed toggle', (tester) async {
       final container = ProviderContainer(
         overrides: [
           communityFeedProvider.overrideWith(_FakeCommunityFeedNotifier.new),
         ],
       );
       addTearDown(container.dispose);
-
-      expect(container.read(communityReelsModeProvider), isTrue);
 
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -196,14 +194,12 @@ void main() {
 
       expect(find.byKey(const ValueKey('community_reels_scaffold')), findsOneWidget);
       expect(find.byKey(const ValueKey('community_reels_back_btn')), findsOneWidget);
-      expect(find.byKey(const ValueKey('community_reels_feed_toggle')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('community_reels_feed_toggle')));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      expect(container.read(communityReelsModeProvider), isFalse);
-      expect(find.byKey(const ValueKey('community_reels_scaffold')), findsNothing);
-      expect(find.text('COMMUNITY ARENA'), findsOneWidget);
+      expect(find.byKey(const ValueKey('community_reels_category_chip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('community_reels_post_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('community_reels_bottom_bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('community_reels_feed_toggle')), findsNothing);
+      expect(find.byKey(const ValueKey('community_reels_close_btn')), findsNothing);
+      expect(find.text('COMMUNITY ARENA'), findsNothing);
     });
   });
 }
