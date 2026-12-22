@@ -40,7 +40,9 @@ This document defines the manual, owner-controlled process for publishing an off
    - Download and run `sha256sum -c armsphere-vX.Y.Z.apk.sha256` (or `Get-FileHash -Algorithm SHA256` on PowerShell).
    - Smoke-test installing and opening the APK on a physical Android device.
 6. **Publish the GitHub Release** — only after inspection passes, click **Publish release** manually in GitHub UI.
-7. **Update website static metadata** — copy the verified `release.json` asset contents into `apps/admin-web/src/config/release.json` on a fresh feature branch.
+7. **Update website static metadata** — copy the verified `release.json` asset contents into `apps/admin-web/src/config/release.json` on a fresh feature branch, then:
+   - set `"publishedAtUtc"` to the actual published GitHub Release timestamp (`gh release view vX.Y.Z --json publishedAt --jq .publishedAt`), not the earlier draft `builtAtUtc` timestamp;
+   - set `"available": true`.
 8. **Review, merge & verify Vercel deploy** — open a PR with the `release.json` update, verify `tsc` / Vitest / `vite build` / CI pass, merge into `main`, and verify `https://arm-sphere-1.vercel.app/` and `/download` display the exact version, date, size, notes, SHA-256, and download URL.
 
 ## Rollback

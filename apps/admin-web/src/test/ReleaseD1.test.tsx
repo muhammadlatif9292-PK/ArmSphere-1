@@ -52,13 +52,19 @@ function mockReducedMotion(matches: boolean) {
 }
 
 describe('Phase D1.1 — Static Release Metadata Validation', () => {
-  it('ships with release.json strictly unavailable by default', () => {
-    expect(RAW_RELEASE_METADATA).toEqual({
-      available: false,
-      channel: 'production',
-    });
-    expect(APPROVED_RELEASE_VALIDATION.valid).toBe(false);
-    expect(CURRENT_LAUNCH_MODE).toBe('coming_soon');
+  it('keeps live release.json either strictly unavailable or fully valid production metadata', () => {
+    const raw = RAW_RELEASE_METADATA as Record<string, unknown>;
+    if (raw.available === true) {
+      expect(APPROVED_RELEASE_VALIDATION.valid).toBe(true);
+      expect(CURRENT_LAUNCH_MODE).toBe('launched');
+    } else {
+      expect(RAW_RELEASE_METADATA).toEqual({
+        available: false,
+        channel: 'production',
+      });
+      expect(APPROVED_RELEASE_VALIDATION.valid).toBe(false);
+      expect(CURRENT_LAUNCH_MODE).toBe('coming_soon');
+    }
   });
 
   it('rejects missing, null, non-object, and unavailable metadata', () => {
@@ -276,9 +282,15 @@ describe('Phase D1.1 — Download Centre UI & Routing', () => {
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
     expect(document.activeElement?.id).toBe('invitation-heading');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(
-      screen.queryByRole('link', { name: /download armsphere for android/i })
-    ).toBeNull();
+    if (APPROVED_RELEASE_VALIDATION.valid) {
+      expect(
+        screen.getByRole('link', { name: /download armsphere for android/i })
+      ).toBeTruthy();
+    } else {
+      expect(
+        screen.queryByRole('link', { name: /download armsphere for android/i })
+      ).toBeNull();
+    }
     scrollSpy.mockRestore();
   });
 });

@@ -34,7 +34,7 @@ jobs:
       checksum_filename: ${{ steps.package.outputs.checksum_filename }}
       sha256: ${{ steps.package.outputs.sha256 }}
       file_size_bytes: ${{ steps.package.outputs.file_size_bytes }}
-      published_at_utc: ${{ steps.package.outputs.published_at_utc }}
+      built_at_utc: ${{ steps.package.outputs.built_at_utc }}
 
     env:
       VERSION_TAG: ${{ inputs.version_tag }}
@@ -257,7 +257,7 @@ jobs:
           (cd "$OUT_DIR" && sha256sum "$APK_FILENAME" > "$CHECKSUM_FILENAME")
           SHA256="$(cut -d ' ' -f 1 "${OUT_DIR}/${CHECKSUM_FILENAME}")"
           FILE_SIZE_BYTES="$(stat -c%s "${OUT_DIR}/${APK_FILENAME}")"
-          PUBLISHED_AT_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          BUILT_AT_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
           APK_URL="https://github.com/muhammadlatif9292-PK/ArmSphere-1/releases/download/${VERSION_TAG}/${APK_FILENAME}"
           CHECKSUM_URL="https://github.com/muhammadlatif9292-PK/ArmSphere-1/releases/download/${VERSION_TAG}/${CHECKSUM_FILENAME}"
@@ -267,18 +267,22 @@ jobs:
           VERSION_TAG="$VERSION_TAG" \
           VERSION_NAME="$VERSION_NAME" \
           VERSION_CODE="$VERSION_CODE" \
-          PUBLISHED_AT_UTC="$PUBLISHED_AT_UTC" \
+          BUILT_AT_UTC="$BUILT_AT_UTC" \
           FILE_SIZE_BYTES="$FILE_SIZE_BYTES" \
           SHA256="$SHA256" \
           python3 -c '
           import json, os
+          # Draft metadata intentionally keeps available=False and publishedAtUtc=None
+          # so copying it before manual publication can never turn on downloads or
+          # display a draft build timestamp as the official publication date.
           data = {
-              "available": True,
+              "available": False,
               "channel": "production",
               "tag": os.environ["VERSION_TAG"],
               "versionName": os.environ["VERSION_NAME"],
               "versionCode": int(os.environ["VERSION_CODE"]),
-              "publishedAtUtc": os.environ["PUBLISHED_AT_UTC"],
+              "builtAtUtc": os.environ["BUILT_AT_UTC"],
+              "publishedAtUtc": None,
               "fileSizeBytes": int(os.environ["FILE_SIZE_BYTES"]),
               "downloadUrl": os.environ["APK_URL"],
               "checksumUrl": os.environ["CHECKSUM_URL"],
@@ -296,7 +300,7 @@ jobs:
             echo "checksum_filename=${CHECKSUM_FILENAME}"
             echo "sha256=${SHA256}"
             echo "file_size_bytes=${FILE_SIZE_BYTES}"
-            echo "published_at_utc=${PUBLISHED_AT_UTC}"
+            echo "built_at_utc=${BUILT_AT_UTC}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Upload Verified Release Bundle (internal handoff)
@@ -366,6 +370,7 @@ jobs:
           } > "$NOTES_FILE"
 
           gh release create "${VERSION_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
             --draft \
             --target "${GITHUB_SHA}" \
             --title "ArmSphere ${VERSION_TAG}" \
