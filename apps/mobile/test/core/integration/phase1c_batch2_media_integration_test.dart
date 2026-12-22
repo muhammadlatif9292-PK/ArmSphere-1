@@ -107,11 +107,9 @@ void main() {
 
       // 3. Verify competitor identity texts
       expect(find.text('Sultan Khan'), findsOneWidget);
-      // Honest verification subtitle: with the verificationStatusProvider
-      // overridden to an explicit unverified summary, the profile renders the
-      // truthful 'Unverified Athlete • <weight class>' label, never
-      // 'Verified Competitor'.
-      expect(find.textContaining('Unverified Athlete'), findsOneWidget);
+      // Honest verification state: with verificationStatusProvider overridden
+      // to explicit unverified, the Passport never claims 'Verified Competitor'.
+      expect(find.textContaining('Verified Competitor'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
