@@ -70,6 +70,16 @@
   color: transparent;
 }
 
+@media (forced-colors: active) {
+  .text-forged-gold {
+    background-image: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+}
+
 /* Button sheen strictly for the primary invitation action */
 .btn-forged-gold {
   background-image: linear-gradient(135deg, #f2ce7e 0%, #d4af5a 58%, #b3852d 100%);
