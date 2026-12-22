@@ -5,6 +5,7 @@ import { BRAND_EMBLEM_SRC } from '@/config/launchHub';
 interface CinematicHeaderProps {
   audioAvailable: boolean;
   soundEnabled: boolean;
+  isLaunched?: boolean;
   onToggleSound: () => void;
   onJumpToJoin: () => void;
 }
@@ -12,6 +13,7 @@ interface CinematicHeaderProps {
 export function CinematicHeader({
   audioAvailable,
   soundEnabled,
+  isLaunched = false,
   onToggleSound,
   onJumpToJoin,
 }: CinematicHeaderProps) {
@@ -106,8 +108,14 @@ export function CinematicHeader({
           onClick={onJumpToJoin}
           className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border border-[#D4AF5A]/55 bg-[#140E0A]/85 px-3.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#F2CE7E] backdrop-blur-md transition-colors hover:border-[#F2CE7E] hover:bg-[#2A180D]/90 hover:text-[#FFF4CF] sm:px-4 sm:text-xs sm:tracking-[0.14em]"
         >
-          <span className="sm:hidden">Join List</span>
-          <span className="hidden sm:inline">Founding List</span>
+          {isLaunched ? (
+            <span>Download</span>
+          ) : (
+            <>
+              <span className="sm:hidden">Join List</span>
+              <span className="hidden sm:inline">Founding List</span>
+            </>
+          )}
         </button>
       </nav>
     </header>

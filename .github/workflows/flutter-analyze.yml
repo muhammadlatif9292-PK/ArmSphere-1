@@ -213,14 +213,32 @@ jobs:
         working-directory: apps/mobile
 
       - name: Verify Release Artifact Signing State
+        shell: bash
         run: |
-          echo "Inspecting release APK signing certificate..."
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-release.apk > "$RUNNER_TEMP/apk_cert.txt"
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error title=Android Signing::APK not found at $APK_PATH"
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::warning title=Android Signing::apksigner not found under ANDROID_HOME/build-tools; unable to verify APK signature state."
+            exit 0
+          fi
+          echo "Verifying APK signature with $APKSIGNER..."
+          if ! "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" > "$RUNNER_TEMP/apk_cert.txt" 2>&1; then
+            cat "$RUNNER_TEMP/apk_cert.txt"
+            echo "::error title=Android Signing::APK signature verification failed."
+            exit 1
+          fi
           cat "$RUNNER_TEMP/apk_cert.txt"
-          if grep -q "CN=Android Debug" "$RUNNER_TEMP/apk_cert.txt"; then
-            echo "::warning title=Android Signing::Artifact is signed with DEBUG key. A production upload keystore is required before submitting to Google Play."
+          CERT_SHA256="$(grep -iE 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk_cert.txt" | head -n 1 | sed -E 's/.*digest:[[:space:]]*//I' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::warning title=Android Signing::Could not extract signing certificate SHA-256 digest from apksigner output."
+          elif grep -qi "CN=Android Debug" "$RUNNER_TEMP/apk_cert.txt"; then
+            echo "::warning title=Android Signing::Artifact is signed with a DEBUG key (SHA-256: $CERT_SHA256). Do NOT distribute as a production release."
           else
-            echo "✅ Confirmed: Artifact is signed with production release/upload key."
+            echo "APK verified signed with non-debug certificate (SHA-256: $CERT_SHA256). Pinning check runs in release-android-apk.yml."
           fi
         working-directory: apps/mobile
 
@@ -237,7 +255,7 @@ jobs:
           echo "Temporary signing files removed."
 
       - name: Upload release APK artifact
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ (github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) && 'armsphere-motion-lab-test-apk' || 'armsphere-release-apk' }}

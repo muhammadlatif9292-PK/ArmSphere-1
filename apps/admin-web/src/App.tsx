@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  INITIAL_LAUNCH_MODE,
+  CURRENT_LAUNCH_MODE,
   MEDIA_SLOT,
 } from '@/config/launchHub';
 import { CinematicHeader } from '@/components/CinematicHeader';
@@ -8,33 +8,64 @@ import { CinematicFilmStage } from '@/components/CinematicFilmStage';
 import { InvitationPanel } from '@/components/InvitationPanel';
 import { PrivacyNoticeDialog } from '@/components/PrivacyNoticeDialog';
 
+function normalizePath(pathname: string): string {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
 export default function App() {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return window.location.pathname.replace(/\/+$/, '') === '/privacy';
+    return normalizePath(window.location.pathname) === '/privacy';
   });
 
   const audioAvailable = Boolean(MEDIA_SLOT.audioCueSrc);
+  const isLaunched = CURRENT_LAUNCH_MODE === 'launched';
+
+  const scrollToInvitation = useCallback((behavior?: ScrollBehavior) => {
+    const target = document.getElementById('join');
+    const heading = document.getElementById('invitation-heading');
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (target) {
+      target.scrollIntoView({
+        behavior: behavior ?? (reducedMotion ? 'auto' : 'smooth'),
+        block: 'start',
+      });
+    }
+    heading?.focus({ preventScroll: true });
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
-      setPrivacyOpen(window.location.pathname.replace(/\/+$/, '') === '/privacy');
+      const path = normalizePath(window.location.pathname);
+      setPrivacyOpen(path === '/privacy');
+      if (path === '/download') {
+        scrollToInvitation();
+      }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [scrollToInvitation]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (normalizePath(window.location.pathname) === '/download') {
+      scrollToInvitation('auto');
+    }
+  }, [scrollToInvitation]);
 
   const handleOpenPrivacy = useCallback(() => {
     setPrivacyOpen(true);
-    if (window.location.pathname.replace(/\/+$/, '') !== '/privacy') {
+    if (normalizePath(window.location.pathname) !== '/privacy') {
       window.history.pushState({ privacy: true }, '', '/privacy');
     }
   }, []);
 
   const handleClosePrivacy = useCallback(() => {
     setPrivacyOpen(false);
-    if (window.location.pathname.replace(/\/+$/, '') === '/privacy') {
+    if (normalizePath(window.location.pathname) === '/privacy') {
       if (window.history.state?.privacy === true) {
         window.history.back();
       } else {
@@ -44,19 +75,8 @@ export default function App() {
   }, []);
 
   const handleJumpToJoin = useCallback(() => {
-    const target = document.getElementById('join');
-    const heading = document.getElementById('invitation-heading');
-    const reducedMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (target) {
-      target.scrollIntoView({
-        behavior: reducedMotion ? 'auto' : 'smooth',
-        block: 'start',
-      });
-    }
-    heading?.focus({ preventScroll: true });
-  }, []);
+    scrollToInvitation();
+  }, [scrollToInvitation]);
 
   return (
     <div className="min-h-screen w-full bg-[#090705] text-[#F7F2EA]">
@@ -64,12 +84,13 @@ export default function App() {
         href="#join"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#F2CE7E] focus:px-4 focus:py-2 focus:font-display focus:text-xs focus:font-bold focus:uppercase focus:text-[#090705]"
       >
-        Skip to Founding List
+        {isLaunched ? 'Skip to Android Download' : 'Skip to Founding List'}
       </a>
 
       <CinematicHeader
         audioAvailable={audioAvailable}
         soundEnabled={soundEnabled}
+        isLaunched={isLaunched}
         onToggleSound={() => setSoundEnabled((prev) => !prev)}
         onJumpToJoin={handleJumpToJoin}
       />
@@ -77,7 +98,7 @@ export default function App() {
       <main>
         <CinematicFilmStage soundEnabled={soundEnabled} />
         <InvitationPanel
-          mode={INITIAL_LAUNCH_MODE}
+          mode={CURRENT_LAUNCH_MODE}
           onOpenPrivacy={handleOpenPrivacy}
         />
       </main>
@@ -95,7 +116,9 @@ export default function App() {
 
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <span className="text-[11px] text-[#A99D8E]">
-              Android app coming soon · No web login
+              {isLaunched
+                ? 'Official Android APK · No web login'
+                : 'Android app coming soon · No web login'}
             </span>
             <button
               type="button"
