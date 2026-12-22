@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      enable_motion_lab:
+        description: 'Build private Motion Lab test APK (default false; NEVER use for public release)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -13,6 +19,7 @@ permissions:
 jobs:
   analyze:
     name: Flutter Analyze & Lint
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) }}
     runs-on: ubuntu-latest
 
     steps:
@@ -182,9 +189,16 @@ jobs:
 
       - name: Build release APK (production build verification)
         shell: bash
+        env:
+          ENABLE_MOTION_LAB: ${{ (github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) && 'true' || 'false' }}
         run: |
           set +e
-          flutter build apk --release --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev --verbose 2>&1 | tee "$RUNNER_TEMP/flutter-build.log"
+          DART_DEFINES=(--dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev)
+          if [ "$ENABLE_MOTION_LAB" = "true" ]; then
+            echo "::warning title=Motion Lab Test Build::Building private Motion Lab test APK (ARMSPHERE_MOTION_LAB=true). Do NOT distribute as the public release APK."
+            DART_DEFINES+=(--dart-define=ARMSPHERE_MOTION_LAB=true)
+          fi
+          flutter build apk --release "${DART_DEFINES[@]}" --verbose 2>&1 | tee "$RUNNER_TEMP/flutter-build.log"
           status=${PIPESTATUS[0]}
           {
             echo '## Android release build output'
@@ -226,6 +240,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: armsphere-release-apk
+          name: ${{ (github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) && 'armsphere-motion-lab-test-apk' || 'armsphere-release-apk' }}
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
