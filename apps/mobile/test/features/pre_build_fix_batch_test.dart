@@ -77,19 +77,19 @@ void main() {
 
     test('isSystemAdminAuth detects SYSTEM_ADMIN and ADMIN across active/profile/verified roles', () {
       expect(
-        isSystemAdminAuth(const AuthState(
+        isSystemAdminAuth(AuthState(
           status: AuthStatus.authenticated,
           activeRole: 'ATHLETE',
-          verifiedRoles: ['ATHLETE', 'SYSTEM_ADMIN'],
+          verifiedRoles: const ['ATHLETE', 'SYSTEM_ADMIN'],
         )),
         isTrue,
       );
       expect(
-        isSystemAdminAuth(const AuthState(
+        isSystemAdminAuth(AuthState(
           status: AuthStatus.authenticated,
           activeRole: 'ATHLETE',
-          userProfile: {'role': 'ATHLETE'},
-          verifiedRoles: ['ATHLETE'],
+          userProfile: const {'role': 'ATHLETE'},
+          verifiedRoles: const ['ATHLETE'],
         )),
         isFalse,
       );
@@ -103,6 +103,11 @@ void main() {
         handle: '@hamad',
         verificationTierLabel: 'TIER 2 VERIFIED',
         isTier2Verified: true,
+        landmark: RegionalLandmarkResolution(
+          kind: RegionalLandmarkKind.obsidianFallback,
+          assetPath: null,
+          regionLabel: 'ArmSphere Obsidian',
+        ),
       );
 
       for (final style in [
