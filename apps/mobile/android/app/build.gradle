@@ -17,9 +17,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Replace with a production signing config before store submission.
-        // Release builds currently fall back to the debug key so CI can verify
-        // the production build pipeline (spec section 46 rule: verify real builds).
+        // Ordinary CI verification builds retain debug signing fallback when
+        // signing secrets are unavailable. Official release builds pass
+        // -PrequireProductionSigning=true, which forbids debug fallback and is
+        // independently checked against the pinned certificate in
+        // .github/workflows/release-android-apk.yml.
         applicationId = "com.armsphere.app"
         minSdk = 23
         targetSdk = 36

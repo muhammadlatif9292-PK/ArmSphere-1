@@ -1,5 +1,10 @@
 # ArmSphere Launch Hub — Corrected Context & Refined Plan (v0.4)
 
+> **SUPERSESSION NOTICE (read first):**
+> - **Public website scope:** The old public `/preview` route, Flutter Web embedding, app-feature showcase, and related multi-page public-site proposals in this document are **superseded** by [`docs/launch-hub-addendum-v0.5.md`](launch-hub-addendum-v0.5.md). The public site is a single-page cinematic Launch Hub ending in the Founding List (pre-launch) or approved Android APK Download Centre (post-launch). The existing GitHub Pages Flutter Web workflow remains separate and untouched.
+> - **Official Android APK releases:** Follow [`docs/android-release-procedure.md`](android-release-procedure.md) and `.github/workflows/release-android-apk.yml` (draft-only, APK-only, pinned signing certificate verification).
+> - **Still valid in this document:** Backend schema, waitlist API, scanner-safe verification, Founder cap (`50`), Launch Wave (`30` days), two-theme entitlement rules (`classicArena` / `forgedMythic`), security invariants, and fail-closed email gating remain authoritative.
+
 **v0.3 changes:** incorporated three implementation safeguards from plan review (theme migration, email-scanner-safe verification, `/preview` routing).
 
 **v0.4 changes — OWNER DECISIONS LOCKED:**
@@ -118,7 +123,7 @@
 5. `/download`: page + metadata schema; APK link only after release approval.
 
 ### Phase D — Download Centre & release plumbing
-1. CI already produces signed `app-release.apk` (artifact `armsphere-release-apk`). Add a release workflow that publishes to **GitHub Releases** (or uploads to B2 public bucket) with version, notes, SHA-256.
+1. CI produces a verification `app-release.apk` build (formerly `armsphere-release-apk`, renamed to `armsphere-ci-verification-apk` in D1.3; official releases use `.github/workflows/release-android-apk.yml` — see `docs/android-release-procedure.md`). Add a release workflow that publishes to **GitHub Releases** (or uploads to B2 public bucket) with version, notes, SHA-256.
 2. `/download` reads release metadata (static JSON or API endpoint); computes/serves checksum; Android "install unknown apps" guidance linking official Android docs.
 
 ### Phase E — Admin & launch ops

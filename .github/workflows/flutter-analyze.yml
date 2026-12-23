@@ -258,6 +258,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ (github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) && 'armsphere-motion-lab-test-apk' || 'armsphere-release-apk' }}
+          name: ${{ (github.event_name == 'workflow_dispatch' && inputs.enable_motion_lab == true) && 'armsphere-motion-lab-test-apk' || 'armsphere-ci-verification-apk' }}
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
