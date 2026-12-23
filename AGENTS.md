@@ -31,17 +31,26 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 
 - Branch from up-to-date `origin/main`. Never push to `main` directly.
 - Open a PR; repo uses merge commits ("Merge pull request #N").
-- Required green checks: **Flutter Analyze & Lint** (includes full widget test suite), **Android Release Build Verification** (produces signed `app-release.apk` artifact), backend tests, staging Postgres proof, CodeQL. Netlify check failures are pre-existing noise — ignore them.
+- Required green checks: **Flutter Analyze & Lint** (includes full widget test suite), **Android Release Build Verification** (produces the `armsphere-ci-verification-apk` CI verification artifact; never used directly for public release), backend tests, staging Postgres proof, CodeQL. Netlify check failures are pre-existing noise — ignore them.
+- Official Android APK releases run strictly through the manual draft-only workflow `.github/workflows/release-android-apk.yml` (see `docs/android-release-procedure.md`).
 - Do not commit/push/open PRs/deploy without explicit owner approval per phase.
 
 ## Current state
 
-- `main` base HEAD: `8ba2cad` (PR #116 Phase A waitlist backend merged `6a64116`, PR #117 Phase B Flutter theme entitlements merged `8c01dc0`, plus subsequent owner API/mobile pushes).
 - **Active project: Launch Hub** —
-  - `docs/launch-hub-plan-v0.4.md` remains authoritative for backend, waitlist, cohort, theme-entitlement, security, and release invariants.
-  - `docs/launch-hub-addendum-v0.5.md` supersedes public website presentation/scope: one dark-mythic, scroll-controlled **React/Vite cinematic brand film** ending in the Founding List (pre-launch) or approved signed APK download (post-launch). **Not** a Flutter Web preview, app-feature showcase, web login, or web admin panel.
-- **Current branch:** `feat/launch-hub-phase-c1-cinematic` (local, uncommitted C1 cinematic shell with original placeholder concept stills — awaiting owner visual & commit approval).
-- **Locked decisions:** launch = "Coming soon" (`launch_at_utc` NULL, no countdown); Founder cap **50**; Launch Wave = first 30 days post-launch, permanent `forged_mythic`; existing accounts are owner test accounts only (no grandfathering — grant via `admin_grant`); APK via GitHub Releases; email = Resend (key NOT yet configured — waitlist stays disabled until it is).
+  - **Public website scope:** single-page, dark-mythic, scroll-controlled **React/Vite cinematic Launch Hub** ending in the Founding List (pre-launch) or approved signed Android APK Download Centre (post-launch). **Not** a Flutter Web preview, app-feature showcase, web login, or web admin panel.
+  - **Authoritative docs:**
+    - `docs/launch-hub-plan-v0.4.md` — backend, database schema, waitlist, Founder 50, Launch Wave, theme-entitlement, and security invariants (old `/preview` and feature-showcase sections are superseded).
+    - `docs/launch-hub-addendum-v0.5.md` — current public website presentation and scope.
+    - `docs/android-release-procedure.md` — official signed APK release procedure, verification, and rollback.
+- **Merged milestones (on `main`):**
+  - Phases **A** (waitlist backend), **B** (Flutter theme entitlements), **C1** (cinematic shell), **C2** (fail-closed waitlist API UI), **C3** (image refinement & motion polish), **C3.1** (forced-colors accessibility fallback), and **D1.1** (Download Centre, static release metadata validator, and draft-only `release-android-apk.yml` pipeline) are merged.
+  - **D1.2** post-merge release readiness audit is complete.
+  - **D1.3** is maintenance housekeeping (documentation alignment, `armsphere-ci-verification-apk` artifact rename, Gradle comment accuracy, and pre-publication device checklist).
+- **Outstanding before launch:**
+  - **D1.4** owner-controlled signing & GitHub release setup remains outstanding: confirm offline encrypted keystore backup, pin `EXPECTED_SIGNING_CERT_SHA256`, create protected `production-release` GitHub Environment with required reviewer and `main` branch restriction, consider `main` branch protection, build the first real official draft APK, and complete physical-device fresh + in-place upgrade verification.
+  - Public waitlist remains disabled (`VITE_WAITLIST_FORM_ENABLED` defaults to `false`; `release.json` remains `{ "available": false, "channel": "production" }`) until Resend is configured/verified and the owner approves launch.
+- **Locked decisions:** launch = "Coming soon" (`launch_at_utc` NULL, no countdown); Founder cap **50**; Launch Wave = first 30 days post-launch, permanent `forged_mythic`; existing accounts are owner test accounts only (no grandfathering — grant via `admin_grant`); APK via GitHub Releases (APK only, zero AAB); email = Resend (key NOT yet configured — waitlist stays disabled until it is).
 - **Flutter Web separation:** `.github/workflows/flutter-web-preview.yml` (GitHub Pages) remains untouched and separate from the Launch Hub. Any `/preview` URL decision is deferred.
 - **Media hygiene:** root `vite.config.ts` sets `publicDir: false` so `public/assets/aistudio/` (119.94 MB internal working artifacts) is never copied into `dist/`, without deleting or modifying those files.
 
