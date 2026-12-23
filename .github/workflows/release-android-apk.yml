@@ -24,6 +24,7 @@ jobs:
   build-and-verify:
     name: Build & Verify Official Signed APK
     runs-on: ubuntu-latest
+    environment: production-release
     permissions:
       contents: read
     outputs:
@@ -253,7 +254,32 @@ jobs:
           APK_FILENAME="armsphere-${VERSION_TAG}.apk"
           CHECKSUM_FILENAME="${APK_FILENAME}.sha256"
 
-          cp "apps/mobile/build/app/outputs/flutter-apk/app-release.apk" "${OUT_DIR}/${APK_FILENAME}"
+          BUILT_APK="apps/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          AAPT2="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -type f -name aapt2 | sort -V | tail -n 1)"
+          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
+            echo "::error::aapt2 not found under ${ANDROID_HOME}/build-tools."
+            exit 1
+          fi
+          "$AAPT2" dump badging "$BUILT_APK" > "$RUNNER_TEMP/apk_badging.txt"
+          PKG_NAME="$(sed -nE "s/^package:.*name='([^']+)'.*/\1/p" "$RUNNER_TEMP/apk_badging.txt" | head -n 1)"
+          PKG_VERSION_NAME="$(sed -nE "s/^package:.*versionName='([^']+)'.*/\1/p" "$RUNNER_TEMP/apk_badging.txt" | head -n 1)"
+          PKG_VERSION_CODE="$(sed -nE "s/^package:.*versionCode='([^']+)'.*/\1/p" "$RUNNER_TEMP/apk_badging.txt" | head -n 1)"
+          MIN_ANDROID_API="$(sed -nE "s/^sdkVersion:'([0-9]+)'/\1/p" "$RUNNER_TEMP/apk_badging.txt" | head -n 1)"
+
+          if [ "$PKG_NAME" != "com.armsphere.app" ]; then
+            echo "::error::Unexpected package ID in APK manifest: '${PKG_NAME}' (expected 'com.armsphere.app')."
+            exit 1
+          fi
+          if [ "$PKG_VERSION_NAME" != "$VERSION_NAME" ] || [ "$PKG_VERSION_CODE" != "$VERSION_CODE" ]; then
+            echo "::error::APK manifest version (${PKG_VERSION_NAME}+${PKG_VERSION_CODE}) does not match validated pubspec.yaml (${VERSION_NAME}+${VERSION_CODE})."
+            exit 1
+          fi
+          if [[ ! "$MIN_ANDROID_API" =~ ^[0-9]+$ ]] || [ "$MIN_ANDROID_API" -lt 21 ]; then
+            echo "::error::Could not determine valid minSdkVersion from APK manifest (got '${MIN_ANDROID_API}')."
+            exit 1
+          fi
+
+          cp "$BUILT_APK" "${OUT_DIR}/${APK_FILENAME}"
           (cd "$OUT_DIR" && sha256sum "$APK_FILENAME" > "$CHECKSUM_FILENAME")
           SHA256="$(cut -d ' ' -f 1 "${OUT_DIR}/${CHECKSUM_FILENAME}")"
           FILE_SIZE_BYTES="$(stat -c%s "${OUT_DIR}/${APK_FILENAME}")"
@@ -267,6 +293,7 @@ jobs:
           VERSION_TAG="$VERSION_TAG" \
           VERSION_NAME="$VERSION_NAME" \
           VERSION_CODE="$VERSION_CODE" \
+          MIN_ANDROID_API="$MIN_ANDROID_API" \
           BUILT_AT_UTC="$BUILT_AT_UTC" \
           FILE_SIZE_BYTES="$FILE_SIZE_BYTES" \
           SHA256="$SHA256" \
@@ -288,7 +315,7 @@ jobs:
               "checksumUrl": os.environ["CHECKSUM_URL"],
               "sha256": os.environ["SHA256"],
               "releaseNotes": os.environ["RELEASE_NOTES"].strip(),
-              "minAndroidApi": 23,
+              "minAndroidApi": int(os.environ["MIN_ANDROID_API"]),
           }
           with open(os.path.join(os.environ["RUNNER_TEMP"], "release-bundle", "release.json"), "w", encoding="utf-8") as f:
               json.dump(data, f, indent=2)

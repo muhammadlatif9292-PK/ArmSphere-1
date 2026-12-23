@@ -20,6 +20,7 @@ This document defines the manual, owner-controlled process for publishing an off
 2. **Configure protected GitHub Environment `production-release`**
    - In GitHub **Settings → Environments**, create `production-release`.
    - Add **Required reviewers** (owner account) and restrict deployment branches to `main`.
+   - In `.github/workflows/release-android-apk.yml`, `environment: production-release` gates **both** `build-and-verify` (before any signing secret is accessed, keeping `contents: read`) and `draft-github-release` (`contents: write`).
    - Merely referencing `environment: production-release` in YAML does **not** enforce approval unless the reviewer rule is configured in GitHub Settings.
 
 ---
@@ -33,7 +34,7 @@ This document defines the manual, owner-controlled process for publishing an off
    - `version_tag`: exact `vX.Y.Z` matching `pubspec.yaml`
    - `release_notes`: concise plain-text notes (no HTML)
    - `confirm_public_release`: `true`
-   - The workflow refuses non-`main` refs, existing tags/releases/drafts, missing signing inputs, debug keys, or certificate fingerprint mismatches (`apksigner verify --verbose --print-certs`), and creates a **DRAFT** GitHub Release only.
+   - The workflow refuses non-`main` refs, existing tags/releases/drafts, missing signing inputs, debug keys, certificate fingerprint mismatches (`apksigner verify --verbose --print-certs`), or APK manifest mismatches (`aapt2 dump badging` verifying `com.armsphere.app`, `versionName`, `versionCode`, and real `minSdkVersion`), and creates a **DRAFT** GitHub Release only.
 5. **Inspect the draft release** — confirm:
    - Attached assets are strictly `armsphere-vX.Y.Z.apk`, `armsphere-vX.Y.Z.apk.sha256`, and `release.json`.
    - Complete every mandatory check in **Pre-Publication Device Verification** below before publishing.
