@@ -1,0 +1,382 @@
+name: ArmSphere Production Android APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Official semantic release tag (must match vX.Y.Z and pubspec.yaml version)'
+        type: string
+        required: true
+      release_notes:
+        description: 'Concise plain-text release notes for this official Android release'
+        type: string
+        required: true
+      confirm_public_release:
+        description: 'Confirm this builds an official production APK draft release (must be true)'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    name: Build & Verify Official Signed APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version_tag: ${{ steps.validate.outputs.version_tag }}
+      version_name: ${{ steps.validate.outputs.version_name }}
+      version_code: ${{ steps.validate.outputs.version_code }}
+      apk_filename: ${{ steps.package.outputs.apk_filename }}
+      checksum_filename: ${{ steps.package.outputs.checksum_filename }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+      file_size_bytes: ${{ steps.package.outputs.file_size_bytes }}
+      built_at_utc: ${{ steps.package.outputs.built_at_utc }}
+
+    env:
+      VERSION_TAG: ${{ inputs.version_tag }}
+      RELEASE_NOTES: ${{ inputs.release_notes }}
+      CONFIRM_PUBLIC_RELEASE: ${{ inputs.confirm_public_release }}
+      EXPECTED_SIGNING_CERT_SHA256: ${{ vars.EXPECTED_SIGNING_CERT_SHA256 }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout Repository (main only, full tag history)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Validate Release Inputs, Branch, Version & Signing Prerequisites
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. Strictly require execution from refs/heads/main
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Production APK releases must run from refs/heads/main (got ${GITHUB_REF})."
+            exit 1
+          fi
+
+          # 2. Require explicit confirmation
+          if [ "${CONFIRM_PUBLIC_RELEASE}" != "true" ]; then
+            echo "::error::confirm_public_release must be true."
+            exit 1
+          fi
+
+          # 3. Validate strict semantic version tag vX.Y.Z
+          if [[ ! "${VERSION_TAG}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::version_tag must match strict vX.Y.Z format (got '${VERSION_TAG}')."
+            exit 1
+          fi
+          VERSION_NAME="${VERSION_TAG#v}"
+
+          # 4. Require non-empty release notes
+          if [ -z "$(printf '%s' "${RELEASE_NOTES}" | tr -d '[:space:]')" ]; then
+            echo "::error::release_notes must not be empty."
+            exit 1
+          fi
+
+          # 5. Reject existing Git tag or existing published/draft GitHub Release
+          if git rev-parse -q --verify "refs/tags/${VERSION_TAG}" >/dev/null; then
+            echo "::error::Tag ${VERSION_TAG} already exists; refusing to overwrite."
+            exit 1
+          fi
+          EXISTING_RELEASE="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${VERSION_TAG}\") | \"\(.tag_name) (draft=\(.draft))\"" | head -n 1 || true)"
+          if [ -n "${EXISTING_RELEASE}" ]; then
+            echo "::error::A GitHub Release already exists for ${EXISTING_RELEASE}; refusing to overwrite."
+            exit 1
+          fi
+
+          # 6. Validate apps/mobile/pubspec.yaml version matches tag and versionCode is monotonic
+          PUBSPEC_LINE="$(grep -E '^version:[[:space:]]*' apps/mobile/pubspec.yaml | head -n 1 | sed -E 's/^version:[[:space:]]*//')"
+          PUBSPEC_VERSION_NAME="${PUBSPEC_LINE%%+*}"
+          PUBSPEC_VERSION_CODE="${PUBSPEC_LINE##*+}"
+          if [ -z "${PUBSPEC_LINE}" ] || [ "${PUBSPEC_VERSION_NAME}" = "${PUBSPEC_LINE}" ] || [[ ! "${PUBSPEC_VERSION_CODE}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Could not parse X.Y.Z+BUILD version from apps/mobile/pubspec.yaml (got '${PUBSPEC_LINE}')."
+            exit 1
+          fi
+          if [ "${PUBSPEC_VERSION_NAME}" != "${VERSION_NAME}" ]; then
+            echo "::error::Tag ${VERSION_TAG} does not match apps/mobile/pubspec.yaml version '${PUBSPEC_VERSION_NAME}'."
+            exit 1
+          fi
+
+          MAX_PRIOR_CODE=0
+          while IFS= read -r prior_tag; do
+            [ -z "$prior_tag" ] && continue
+            if git show "${prior_tag}:apps/mobile/pubspec.yaml" >/tmp/prior_pubspec.yaml 2>/dev/null; then
+              PRIOR_LINE="$(grep -E '^version:[[:space:]]*' /tmp/prior_pubspec.yaml | head -n 1 | sed -E 's/^version:[[:space:]]*//' || true)"
+              PRIOR_CODE="${PRIOR_LINE##*+}"
+              if [[ "$PRIOR_CODE" =~ ^[0-9]+$ ]] && [ "$PRIOR_CODE" -gt "$MAX_PRIOR_CODE" ]; then
+                MAX_PRIOR_CODE="$PRIOR_CODE"
+              fi
+            fi
+          done < <(git tag -l 'v[0-9]*.[0-9]*.[0-9]*')
+          if [ "${PUBSPEC_VERSION_CODE}" -le "${MAX_PRIOR_CODE}" ]; then
+            echo "::error::versionCode ${PUBSPEC_VERSION_CODE} must be strictly greater than highest prior release versionCode (${MAX_PRIOR_CODE})."
+            exit 1
+          fi
+
+          # 7. Require all 4 production signing secrets
+          for secret_name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!secret_name:-}" ]; then
+              echo "::error::Missing required production signing secret: ${secret_name}"
+              exit 1
+            fi
+          done
+
+          # 8. Require pinned non-secret expected signing certificate SHA-256 fingerprint
+          NORMALIZED_EXPECTED="$(printf '%s' "${EXPECTED_SIGNING_CERT_SHA256:-}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "${NORMALIZED_EXPECTED}" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Repository variable EXPECTED_SIGNING_CERT_SHA256 must be set to a valid 64-hex-character SHA-256 certificate fingerprint."
+            exit 1
+          fi
+
+          {
+            echo "version_tag=${VERSION_TAG}"
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${PUBSPEC_VERSION_CODE}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Validated release ${VERSION_TAG} (versionCode ${PUBSPEC_VERSION_CODE} > ${MAX_PRIOR_CODE})."
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: false
+
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+        working-directory: apps/mobile
+
+      - name: Point Android Gradle at Flutter and Android SDKs
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > android/local.properties
+          echo "flutter.sdk=${FLUTTER_ROOT}" >> android/local.properties
+        working-directory: apps/mobile
+
+      - name: Configure Production Signing Keystore (strict)
+        shell: bash
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/app
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          cp android/app/upload-keystore.jks android/upload-keystore.jks
+          cp android/app/upload-keystore.jks android/app/app/upload-keystore.jks
+          printf "storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n" \
+            "$ANDROID_KEYSTORE_PASSWORD" \
+            "$ANDROID_KEY_ALIAS" \
+            "$ANDROID_KEY_PASSWORD" > android/key.properties
+          cp android/key.properties android/app/key.properties
+          echo "Production keystore decoded and configured."
+
+      - name: Build Official Production Release APK (No Motion Lab, No AAB)
+        shell: bash
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          # Pass Gradle property directly so debug signing fallback is impossible.
+          ORG_GRADLE_PROJECT_requireProductionSigning=true \
+            flutter build apk --release \
+            --dart-define=API_BASE_URL=https://armsphere-api-gateway.armsphere.workers.dev
+
+      - name: Verify APK Signature & Pinned Certificate Fingerprint (apksigner)
+        shell: bash
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK_PATH"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under ${ANDROID_HOME}/build-tools."
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH" > "$RUNNER_TEMP/apk_cert.txt" 2>&1
+          cat "$RUNNER_TEMP/apk_cert.txt"
+
+          if grep -qi "CN=Android Debug" "$RUNNER_TEMP/apk_cert.txt"; then
+            echo "::error::Refusing release: APK is signed with an Android Debug certificate."
+            exit 1
+          fi
+
+          ACTUAL_CERT_SHA256="$(grep -iE 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk_cert.txt" | head -n 1 | sed -E 's/.*digest:[[:space:]]*//I' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT_SHA256="$(printf '%s' "${EXPECTED_SIGNING_CERT_SHA256}" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+
+          if [[ ! "$ACTUAL_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Failed to extract a valid 64-hex SHA-256 certificate digest from apksigner output."
+            exit 1
+          fi
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Signing certificate SHA-256 mismatch (expected ${EXPECTED_CERT_SHA256}, got ${ACTUAL_CERT_SHA256})."
+            exit 1
+          fi
+          echo "Verified official APK signature matches pinned certificate SHA-256."
+
+      - name: Cleanup temporary signing files
+        if: always()
+        run: |
+          rm -f apps/mobile/android/app/upload-keystore.jks
+          rm -f apps/mobile/android/upload-keystore.jks
+          rm -f apps/mobile/android/app/app/upload-keystore.jks
+          rm -f apps/mobile/android/key.properties
+          rm -f apps/mobile/android/app/key.properties
+          rm -f apps/mobile/android/keystore.properties
+          rm -f apps/mobile/android/app/keystore.properties
+          echo "Temporary signing files removed."
+
+      - name: Package APK, SHA-256 Checksum & Public Release Metadata JSON
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP}/release-bundle"
+          mkdir -p "$OUT_DIR"
+
+          VERSION_TAG="${{ steps.validate.outputs.version_tag }}"
+          VERSION_NAME="${{ steps.validate.outputs.version_name }}"
+          VERSION_CODE="${{ steps.validate.outputs.version_code }}"
+          APK_FILENAME="armsphere-${VERSION_TAG}.apk"
+          CHECKSUM_FILENAME="${APK_FILENAME}.sha256"
+
+          cp "apps/mobile/build/app/outputs/flutter-apk/app-release.apk" "${OUT_DIR}/${APK_FILENAME}"
+          (cd "$OUT_DIR" && sha256sum "$APK_FILENAME" > "$CHECKSUM_FILENAME")
+          SHA256="$(cut -d ' ' -f 1 "${OUT_DIR}/${CHECKSUM_FILENAME}")"
+          FILE_SIZE_BYTES="$(stat -c%s "${OUT_DIR}/${APK_FILENAME}")"
+          BUILT_AT_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+          APK_URL="https://github.com/muhammadlatif9292-PK/ArmSphere-1/releases/download/${VERSION_TAG}/${APK_FILENAME}"
+          CHECKSUM_URL="https://github.com/muhammadlatif9292-PK/ArmSphere-1/releases/download/${VERSION_TAG}/${CHECKSUM_FILENAME}"
+
+          APK_URL="$APK_URL" \
+          CHECKSUM_URL="$CHECKSUM_URL" \
+          VERSION_TAG="$VERSION_TAG" \
+          VERSION_NAME="$VERSION_NAME" \
+          VERSION_CODE="$VERSION_CODE" \
+          BUILT_AT_UTC="$BUILT_AT_UTC" \
+          FILE_SIZE_BYTES="$FILE_SIZE_BYTES" \
+          SHA256="$SHA256" \
+          python3 -c '
+          import json, os
+          # Draft metadata intentionally keeps available=False and publishedAtUtc=None
+          # so copying it before manual publication can never turn on downloads or
+          # display a draft build timestamp as the official publication date.
+          data = {
+              "available": False,
+              "channel": "production",
+              "tag": os.environ["VERSION_TAG"],
+              "versionName": os.environ["VERSION_NAME"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "builtAtUtc": os.environ["BUILT_AT_UTC"],
+              "publishedAtUtc": None,
+              "fileSizeBytes": int(os.environ["FILE_SIZE_BYTES"]),
+              "downloadUrl": os.environ["APK_URL"],
+              "checksumUrl": os.environ["CHECKSUM_URL"],
+              "sha256": os.environ["SHA256"],
+              "releaseNotes": os.environ["RELEASE_NOTES"].strip(),
+              "minAndroidApi": 23,
+          }
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "release-bundle", "release.json"), "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          '
+
+          {
+            echo "apk_filename=${APK_FILENAME}"
+            echo "checksum_filename=${CHECKSUM_FILENAME}"
+            echo "sha256=${SHA256}"
+            echo "file_size_bytes=${FILE_SIZE_BYTES}"
+            echo "built_at_utc=${BUILT_AT_UTC}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload Verified Release Bundle (internal handoff)
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: official-release-bundle
+          path: ${{ runner.temp }}/release-bundle/
+          retention-days: 3
+
+  draft-github-release:
+    name: Create Draft GitHub Release (Owner Review Required)
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    environment: production-release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_TAG: ${{ needs.build-and-verify.outputs.version_tag }}
+      APK_FILENAME: ${{ needs.build-and-verify.outputs.apk_filename }}
+      CHECKSUM_FILENAME: ${{ needs.build-and-verify.outputs.checksum_filename }}
+      SHA256: ${{ needs.build-and-verify.outputs.sha256 }}
+      RELEASE_NOTES: ${{ inputs.release_notes }}
+    steps:
+      - name: Re-verify Tag and Release Do Not Exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh api --paginate "repos/${GITHUB_REPOSITORY}/git/refs/tags" --jq '.[].ref' | grep -Fxq "refs/tags/${VERSION_TAG}"; then
+            echo "::error::Tag ${VERSION_TAG} already exists; refusing to overwrite."
+            exit 1
+          fi
+          EXISTING_RELEASE="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" --jq ".[] | select(.tag_name == \"${VERSION_TAG}\") | \"\(.tag_name) (draft=\(.draft))\"" | head -n 1 || true)"
+          if [ -n "${EXISTING_RELEASE}" ]; then
+            echo "::error::A GitHub Release already exists for ${EXISTING_RELEASE}; refusing to overwrite."
+            exit 1
+          fi
+
+      - name: Download Verified Release Bundle
+        uses: actions/download-artifact@v7
+        with:
+          name: official-release-bundle
+          path: release-bundle
+
+      - name: Verify Checksum Integrity Before Draft Upload
+        shell: bash
+        working-directory: release-bundle
+        run: |
+          set -euo pipefail
+          sha256sum -c "${CHECKSUM_FILENAME}"
+          test -f "${APK_FILENAME}"
+          test -f "${CHECKSUM_FILENAME}"
+          test -f "release.json"
+
+      - name: Create Draft GitHub Release (NEVER auto-published)
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          {
+            printf '%s\n\n' "${RELEASE_NOTES}"
+            printf '### Verification\n'
+            printf -- '- **Asset:** `%s`\n' "${APK_FILENAME}"
+            printf -- '- **SHA-256:** `%s`\n' "${SHA256}"
+            printf -- '- **Check:** `sha256sum -c %s`\n' "${CHECKSUM_FILENAME}"
+          } > "$NOTES_FILE"
+
+          gh release create "${VERSION_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft \
+            --target "${GITHUB_SHA}" \
+            --title "ArmSphere ${VERSION_TAG}" \
+            --notes-file "$NOTES_FILE" \
+            "release-bundle/${APK_FILENAME}" \
+            "release-bundle/${CHECKSUM_FILENAME}" \
+            "release-bundle/release.json"
+
+          echo "Draft GitHub Release created for ${VERSION_TAG}. Owner must review and publish manually, then update apps/admin-web/src/config/release.json via PR."

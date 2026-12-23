@@ -5,14 +5,20 @@ import stage03Call from '@/assets/media/stage-03-call.webp';
 import stage04Battle from '@/assets/media/stage-04-battle.webp';
 import stage05Aftermath from '@/assets/media/stage-05-aftermath.webp';
 
+import {
+  APPROVED_RELEASE_VALIDATION,
+  type ReleaseValidationResult,
+} from '@/config/releaseMetadata';
+
 /**
  * Campaign CTA state.
  *
  * C1 ships strictly in `'coming_soon'` (fail-closed, zero backend calls).
  * C2 wires `'open'` to the existing Phase A `/waitlist` endpoint.
- * D1 enables `'launched'` once a signed APK GitHub Release is approved.
+ * D1 enables `'launched'` ONLY when static official release metadata passes
+ * strict validation — never via an independent toggle.
  */
-export type LaunchHubMode = 'coming_soon' | 'open';
+export type LaunchHubMode = 'coming_soon' | 'open' | 'launched';
 
 export interface FilmChapter {
   id: string;
@@ -68,6 +74,22 @@ export const MEDIA_SLOT: MediaSlotConfig = {
  */
 export const INITIAL_LAUNCH_MODE: LaunchHubMode =
   import.meta.env.VITE_WAITLIST_FORM_ENABLED === 'true' ? 'open' : 'coming_soon';
+
+/**
+ * Guarantees `'launched'` can only activate when valid official release metadata
+ * is present. Any missing, unavailable, or invalid metadata fails closed.
+ */
+export function resolveLaunchHubMode(
+  fallbackPreLaunchMode: Exclude<LaunchHubMode, 'launched'>,
+  releaseValidation: ReleaseValidationResult
+): LaunchHubMode {
+  return releaseValidation.valid ? 'launched' : fallbackPreLaunchMode;
+}
+
+export const CURRENT_LAUNCH_MODE: LaunchHubMode = resolveLaunchHubMode(
+  import.meta.env.VITE_WAITLIST_FORM_ENABLED === 'true' ? 'open' : 'coming_soon',
+  APPROVED_RELEASE_VALIDATION
+);
 
 export const FILM_CHAPTERS: readonly FilmChapter[] = [
   {

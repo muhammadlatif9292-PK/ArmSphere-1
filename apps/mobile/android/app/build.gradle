@@ -27,6 +27,9 @@ android {
         versionName = flutter.versionName
     }
 
+    def requireProductionSigning =
+        project.hasProperty('requireProductionSigning') &&
+            project.property('requireProductionSigning').toString().equalsIgnoreCase('true')
     def releaseSigningConfig = signingConfigs.debug
     def keystoreProps = new Properties()
     def keyPropsFile = rootProject.file('key.properties')
@@ -50,6 +53,9 @@ android {
             if (!keystoreFile.exists()) {
                 keystoreFile = rootProject.file('app/upload-keystore.jks')
             }
+            if (requireProductionSigning && !keystoreFile.exists()) {
+                throw new GradleException("Production signing keystore file not found; refusing debug fallback.")
+            }
             storeFile keystoreFile
             storePassword keystoreProps['storePassword']
             keyAlias keystoreProps['keyAlias']
@@ -57,13 +63,19 @@ android {
         }
         releaseSigningConfig = signingConfigs.productionRelease
     } else if (System.getenv('KEYSTORE_PATH') && System.getenv('KEYSTORE_PASSWORD')) {
+        def envKeystoreFile = file(System.getenv('KEYSTORE_PATH'))
+        if (requireProductionSigning && !envKeystoreFile.exists()) {
+            throw new GradleException("Production signing keystore from KEYSTORE_PATH not found; refusing debug fallback.")
+        }
         signingConfigs.create('productionRelease') {
-            storeFile file(System.getenv('KEYSTORE_PATH'))
+            storeFile envKeystoreFile
             storePassword System.getenv('KEYSTORE_PASSWORD')
             keyAlias System.getenv('KEY_ALIAS') ?: 'upload'
             keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD')
         }
         releaseSigningConfig = signingConfigs.productionRelease
+    } else if (requireProductionSigning) {
+        throw new GradleException("Production signing configuration is required (-PrequireProductionSigning=true); refusing debug signing fallback.")
     }
 
     buildTypes {
