@@ -239,7 +239,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                             children: [
                               const SizedBox(height: 36),
                               Hero(
-                                tag: 'athlete_portrait_${widget.athleteId}',
+                                tag: 'athlete_portrait_$resolvedProfileId',
                                 child: MythicFighterAvatar(
                                   imageUrl: photo.isNotEmpty ? photo : null,
                                   initial: displayName,
