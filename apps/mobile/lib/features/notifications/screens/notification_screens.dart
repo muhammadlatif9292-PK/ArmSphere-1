@@ -555,6 +555,7 @@ class _NotificationsListScreenState
                     child: ForgedSurfaceCard(
                       key: ValueKey<String>(
                           'notification_card_$notificationId'),
+                      personality: CardPersonality.row,
                       padding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
                       borderColor: unread
                           ? sem.color.withValues(alpha: 0.48)

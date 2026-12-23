@@ -663,6 +663,7 @@ class _TeamDirectoryCard extends StatelessWidget {
         _cleanDisplayString(team['avatarUrl']) ?? _cleanDisplayString(team['logoUrl']);
 
     return ForgedSurfaceCard(
+      personality: CardPersonality.arenaTile,
       borderColor: isGoldRoleBadge
           ? tokens.primaryAccent.withValues(alpha: 0.45)
           : tokens.cardBorder,

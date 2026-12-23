@@ -162,7 +162,7 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
       ref.invalidate(athleteProfileProvider);
 
       if (mounted) {
-        HapticFeedback.heavyImpact();
+        SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.heavy);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Text(

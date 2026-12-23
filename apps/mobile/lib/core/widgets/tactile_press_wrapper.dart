@@ -50,8 +50,10 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
   late Animation<double> _scaleAnimation;
   late Animation<double> _liftAnimation;
   Offset? _touchLocalPos;
+  Offset? _hoverLocalPos;
   Offset _pointerOffset = Offset.zero;
   bool _isPressed = false;
+  bool _isHovered = false;
 
   @override
   void initState() {
@@ -123,24 +125,36 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
   }
 
   void _handleHover(PointerHoverEvent event, BoxConstraints constraints) {
-    if (!widget.enablePointerMagnetism ||
-        event.kind == PointerDeviceKind.touch ||
+    if (event.kind == PointerDeviceKind.touch ||
         ReducedMotion.isReduced(context)) {
       return;
     }
     final size = constraints.biggest;
     if (!size.width.isFinite || !size.height.isFinite) return;
-    final center = Offset(size.width / 2, size.height / 2);
-    final raw = (event.localPosition - center) * 0.06;
-    final clamped = ArmSphereMotion.clampPointerMagnet(raw, maxShift: 3.5);
-    if (clamped != _pointerOffset) {
-      setState(() => _pointerOffset = clamped);
+    Offset clamped = Offset.zero;
+    if (widget.enablePointerMagnetism) {
+      final center = Offset(size.width / 2, size.height / 2);
+      final raw = (event.localPosition - center) * 0.06;
+      clamped = ArmSphereMotion.clampPointerMagnet(raw, maxShift: 3.5);
+    }
+    if (!_isHovered ||
+        _hoverLocalPos != event.localPosition ||
+        clamped != _pointerOffset) {
+      setState(() {
+        _isHovered = true;
+        _hoverLocalPos = event.localPosition;
+        _pointerOffset = clamped;
+      });
     }
   }
 
   void _handleExit(PointerExitEvent event) {
-    if (_pointerOffset != Offset.zero) {
-      setState(() => _pointerOffset = Offset.zero);
+    if (_isHovered || _pointerOffset != Offset.zero) {
+      setState(() {
+        _isHovered = false;
+        _hoverLocalPos = null;
+        _pointerOffset = Offset.zero;
+      });
     }
   }
 
@@ -150,6 +164,28 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
     final material = ArmSphereMotionMaterial.of(context);
 
     Widget interactiveChild = widget.child;
+    if (_isHovered &&
+        _hoverLocalPos != null &&
+        !_isPressed &&
+        !reduced &&
+        widget.enableLightWell) {
+      interactiveChild = Stack(
+        fit: StackFit.passthrough,
+        children: [
+          interactiveChild,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _PressLightWellPainter(
+                  center: _hoverLocalPos!,
+                  color: material.specularHighlight.withValues(alpha: 0.14),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     if (widget.enableLightWell && _isPressed && _touchLocalPos != null && !reduced) {
       interactiveChild = Stack(
         fit: StackFit.passthrough,
@@ -190,7 +226,8 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
       ),
     );
 
-    if (widget.enablePointerMagnetism && widget.onTap != null) {
+    if ((widget.enablePointerMagnetism || widget.enableLightWell) &&
+        widget.onTap != null) {
       // Capture an immutable reference so the LayoutBuilder closure never
       // recurses into its own reassigned `detector` variable.
       final Widget pressDetector = detector;

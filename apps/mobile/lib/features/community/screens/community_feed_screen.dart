@@ -942,6 +942,31 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (widget.posts.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: SizedBox(
+                            height: 2.0,
+                            width: double.infinity,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: ((index + 1) / widget.posts.length)
+                                    .clamp(0.04, 1.0),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: tokens.primaryAccent,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       Row(
                         children: [
                           Expanded(

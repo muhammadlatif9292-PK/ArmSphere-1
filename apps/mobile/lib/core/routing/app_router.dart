@@ -593,7 +593,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rankings',
         name: 'rankings',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ShowcaseZoomPage(
           key: state.pageKey,
           child: const RankingsScreen(),
         ),
@@ -617,7 +617,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/search',
         name: 'search',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const GlobalSearchScreen(),
         ),
@@ -682,7 +682,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
         pageBuilder: (context, state) {
           final athleteId = state.pathParameters['athleteId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: PublicAthleteProfileScreen(athleteId: athleteId),
           );
@@ -746,7 +746,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/teams/create',
         name: 'create_team',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const CreateTeamScreen(),
         ),
@@ -833,7 +833,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'tournament_detail',
         pageBuilder: (context, state) {
           final tournamentId = state.pathParameters['tournamentId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: TournamentDetailScreen(tournamentId: tournamentId),
           );
@@ -861,7 +861,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'tournament_brackets',
         pageBuilder: (context, state) {
           final tournamentId = state.pathParameters['tournamentId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: TournamentBracketsScreen(tournamentId: tournamentId),
           );
@@ -1064,7 +1064,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'tournament_awards',
         pageBuilder: (context, state) {
           final tournamentId = state.pathParameters['tournamentId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: TournamentAwardsCeremonyScreen(tournamentId: tournamentId),
           );
@@ -1075,7 +1075,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'tournaments_awards_canonical',
         pageBuilder: (context, state) {
           final tournamentId = state.pathParameters['tournamentId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: TournamentAwardsCeremonyScreen(tournamentId: tournamentId),
           );
@@ -1098,7 +1098,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'match_head_to_head',
         pageBuilder: (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: HeadToHeadScreen(
               matchId: state.uri.queryParameters['matchId'],
@@ -1114,7 +1114,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'compare',
         pageBuilder: (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: HeadToHeadScreen(
               matchId: state.uri.queryParameters['matchId'],
@@ -1131,7 +1131,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) {
           final matchId = state.pathParameters['matchId'];
           final extra = state.extra as Map<String, dynamic>?;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: HeadToHeadScreen(
               matchId: matchId,
@@ -1145,7 +1145,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'matches_h2h_alias',
         pageBuilder: (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: HeadToHeadScreen(
               matchId: state.uri.queryParameters['matchId'],
@@ -1164,7 +1164,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra is Map
               ? Map<String, dynamic>.from(state.extra as Map)
               : null;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: MatchDetailScreen(
               matchId: matchId,
@@ -1181,7 +1181,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = state.extra is Map
               ? Map<String, dynamic>.from(state.extra as Map)
               : null;
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: MatchDetailScreen(
               matchId: matchId,
@@ -1273,7 +1273,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'championship_detail',
         pageBuilder: (context, state) {
           final championshipId = state.pathParameters['championshipId'] ?? '';
-          return AppTransitionPage(
+          return ShowcaseZoomPage(
             key: state.pageKey,
             child: ChampionshipDetailScreen(championshipId: championshipId),
           );
@@ -1329,7 +1329,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/messages',
         name: 'conversations_list',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const ConversationsListScreen(),
         ),
@@ -1361,7 +1361,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/notifications',
         name: 'notifications',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const NotificationsListScreen(),
         ),
@@ -1409,7 +1409,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/settings',
         name: 'settings_hub',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const SettingsHubScreen(),
         ),
@@ -1487,7 +1487,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/community/create',
         name: 'create_post',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: CreatePostScreen(
             initialCategory: state.uri.queryParameters['category'],
@@ -1497,7 +1497,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/community/post/create',
         name: 'create_post_alternate',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: CreatePostScreen(
             initialCategory: state.uri.queryParameters['category'],
@@ -1577,7 +1577,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/informal-events/create',
         name: 'create_informal_event',
-        pageBuilder: (context, state) => AppTransitionPage(
+        pageBuilder: (context, state) => ArenaModalRisePage(
           key: state.pageKey,
           child: const CreateInformalEventScreen(),
         ),

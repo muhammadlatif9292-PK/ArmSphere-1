@@ -12,6 +12,7 @@ import '../../../core/providers/discover_provider.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/providers/venue_provider.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/utils/match_result_semantics.dart';
@@ -289,7 +290,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       safeAreaTop: true,
       safeAreaBottom: false,
       resizeToAvoidBottomInset: false,
-      body: Column(
+      body: TabForegroundTransition(
+        tabIndex: 1,
+        child: Column(
         children: [
           // Fixed Unified Top Search & Notification Bell Bar
           Padding(
@@ -398,6 +401,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -1060,6 +1064,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         .toList();
 
     return ForgedSurfaceCard(
+      personality: CardPersonality.arenaTile,
       margin: const EdgeInsets.only(bottom: 8),
       borderRadius: AppTheme.radiusMedium,
       onTap: () {
@@ -2122,6 +2127,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         : null;
 
     return ForgedSurfaceCard(
+      personality: CardPersonality.media,
       margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
       borderRadius: AppTheme.radiusMedium,
       onTap: () {
@@ -2257,6 +2263,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         : location;
 
     return ForgedSurfaceCard(
+      personality: CardPersonality.media,
       margin: const EdgeInsets.only(bottom: 8),
       borderRadius: AppTheme.radiusMedium,
       onTap: () {
@@ -2391,6 +2398,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final elo = athlete['eloRating'] ?? 1200;
 
     return ForgedSurfaceCard(
+      personality: idx == 0 ? CardPersonality.hero : CardPersonality.row,
       margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
       borderRadius: 14,
       borderColor: idx == 0

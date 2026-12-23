@@ -125,6 +125,7 @@ class ConversationsListScreen extends ConsumerWidget {
 
                       return RepaintBoundary(
                         child: ForgedSurfaceCard(
+                          personality: CardPersonality.row,
                           padding: const EdgeInsets.all(AppTheme.space14),
                           borderColor: unread > 0
                               ? tokens.primaryAccent.withValues(alpha: 0.48)

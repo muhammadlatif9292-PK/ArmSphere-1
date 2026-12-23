@@ -179,6 +179,7 @@ class MythicAssetImage extends StatelessWidget {
       fit: fit,
       alignment: alignment,
       filterQuality: FilterQuality.medium,
+      gaplessPlayback: true,
       excludeFromSemantics: excludeFromSemantics,
       errorBuilder: (_, __, ___) => _buildGradientFallback(tokens),
     );
@@ -201,6 +202,7 @@ class MythicAssetImage extends StatelessWidget {
         fit: fit,
         alignment: alignment,
         filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
         excludeFromSemantics: excludeFromSemantics,
         errorBuilder: (_, __, ___) => _buildSecondaryOrGradient(tokens),
       );

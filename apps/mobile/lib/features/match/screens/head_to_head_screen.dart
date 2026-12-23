@@ -125,6 +125,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
   bool _isOpeningChat = false;
   String? _selectedAthleteId1;
   String? _selectedAthleteId2;
+  String? _focusedTapeLabel;
 
   @override
   void initState() {
@@ -2100,74 +2101,145 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             ? '${safeBlue.toInt()} $unit'
             : '${safeBlue.toStringAsFixed(1)} $unit');
 
+    final bool isFocused = _focusedTapeLabel == label;
+    final String? deltaLabel = (isFocused && dom.hasRed && dom.hasBlue)
+        ? (() {
+            final diff = (safeRed - safeBlue).abs();
+            if (diff < 0.001) return 'TIED';
+            final formatted = isInteger
+                ? diff.toInt().toString()
+                : diff.toStringAsFixed(1);
+            return dom.redLeads
+                ? 'RED +$formatted $unit'
+                : 'BLUE +$formatted $unit';
+          })()
+        : null;
+
     return AnimatedBuilder(
       animation: _barsGrowthAnim,
       builder: (context, _) {
         final animatedRedRatio = redRatio * _barsGrowthAnim.value;
         final animatedBlueRatio = blueRatio * _barsGrowthAnim.value;
 
-        return Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TabularMetricText(
-                    redStr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight:
-                          dom.redLeads ? FontWeight.w900 : FontWeight.w600,
-                      fontSize: 12,
-                      color: !dom.hasRed
-                          ? tokens.textMuted
-                          : (dom.redLeads
-                              ? tokens.combatCrimson
-                              : tokens.textSecondary),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  flex: 2,
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      color: tokens.textMuted,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TabularMetricText(
-                    blueStr,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontWeight:
-                          dom.blueLeads ? FontWeight.w900 : FontWeight.w600,
-                      fontSize: 12,
-                      color: !dom.hasBlue
-                          ? tokens.textMuted
-                          : (dom.blueLeads
-                              ? tokens.combatSteelBlue
-                              : tokens.textSecondary),
-                    ),
-                  ),
-                ),
-              ],
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            SensoryFeedbackService.instance
+                .triggerHaptic(HapticFeedbackType.selection);
+            setState(() {
+              _focusedTapeLabel = isFocused ? null : label;
+            });
+          },
+          child: AnimatedContainer(
+            duration: ReducedMotion.duration(
+              context,
+              const Duration(milliseconds: 180),
             ),
-            const SizedBox(height: 5),
+            curve: ArmSphereMotion.knuckleAlignCurve,
+            padding: EdgeInsets.symmetric(
+              horizontal: isFocused ? 8 : 0,
+              vertical: isFocused ? 6 : 0,
+            ),
+            decoration: BoxDecoration(
+              color: isFocused
+                  ? tokens.cardSurface.withValues(alpha: 0.72)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isFocused
+                    ? tokens.primaryAccent.withValues(alpha: 0.45)
+                    : Colors.transparent,
+                width: 1.0,
+              ),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TabularMetricText(
+                        redStr,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight:
+                              dom.redLeads ? FontWeight.w900 : FontWeight.w600,
+                          fontSize: isFocused ? 13 : 12,
+                          color: !dom.hasRed
+                              ? tokens.textMuted
+                              : (dom.redLeads
+                                  ? tokens.combatCrimson
+                                  : tokens.textSecondary),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      flex: 2,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: isFocused
+                                  ? tokens.primaryAccent
+                                  : tokens.textMuted,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          if (deltaLabel != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: TabularMetricText(
+                                deltaLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: dom.isTie
+                                      ? tokens.primaryAccentLight
+                                      : (dom.redLeads
+                                          ? tokens.combatCrimson
+                                          : tokens.combatSteelBlue),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: TabularMetricText(
+                        blueStr,
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight:
+                              dom.blueLeads ? FontWeight.w900 : FontWeight.w600,
+                          fontSize: isFocused ? 13 : 12,
+                          color: !dom.hasBlue
+                              ? tokens.textMuted
+                              : (dom.blueLeads
+                                  ? tokens.combatSteelBlue
+                                  : tokens.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 5),
             Row(
               children: [
                 Expanded(
@@ -2227,6 +2299,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ],
             ),
           ],
+            ),
+          ),
         );
       },
     );
@@ -2901,7 +2975,8 @@ class _AthletePickerModalSheetState
                                   if (id.isEmpty) return;
                                   if (widget.oppositeCornerId != null &&
                                       widget.oppositeCornerId == id) {
-                                    HapticFeedback.heavyImpact();
+                                    SensoryFeedbackService.instance
+                                        .triggerHaptic(HapticFeedbackType.heavy);
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       CrystalSnackBar(
                                         content: const Text(
@@ -2912,7 +2987,8 @@ class _AthletePickerModalSheetState
                                     );
                                     return;
                                   }
-                                  HapticFeedback.mediumImpact();
+                                  SensoryFeedbackService.instance
+                                      .triggerHaptic(HapticFeedbackType.medium);
                                   Navigator.of(context).pop(id);
                                 },
                               );

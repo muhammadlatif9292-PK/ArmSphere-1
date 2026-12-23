@@ -238,26 +238,31 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                           child: Column(
                             children: [
                               const SizedBox(height: 36),
-                              MythicFighterAvatar(
-                                imageUrl: photo.isNotEmpty ? photo : null,
-                                initial: displayName,
-                                size: 104,
-                                ringState: resolveAvatarRingState(profileMap: p),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.65),
-                                    blurRadius: 20,
-                                    spreadRadius: 2,
-                                  ),
-                                  BoxShadow(
-                                    color: tokens.primaryAccent
-                                        .withValues(alpha: 0.16),
-                                    blurRadius: 16,
-                                    spreadRadius: 1,
-                                  ),
-                                ],
-                                semanticLabel:
-                                    'Athlete profile photo for $displayName',
+                              Hero(
+                                tag: 'athlete_portrait_${widget.athleteId}',
+                                child: MythicFighterAvatar(
+                                  imageUrl: photo.isNotEmpty ? photo : null,
+                                  initial: displayName,
+                                  size: 104,
+                                  ringState:
+                                      resolveAvatarRingState(profileMap: p),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          Colors.black.withValues(alpha: 0.65),
+                                      blurRadius: 20,
+                                      spreadRadius: 2,
+                                    ),
+                                    BoxShadow(
+                                      color: tokens.primaryAccent
+                                          .withValues(alpha: 0.16),
+                                      blurRadius: 16,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                  semanticLabel:
+                                      'Athlete profile photo for $displayName',
+                                ),
                               ),
                               const SizedBox(height: AppTheme.space16),
                               StaticSafeNameText(

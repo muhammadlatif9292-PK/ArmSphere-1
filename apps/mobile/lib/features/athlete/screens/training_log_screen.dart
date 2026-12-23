@@ -148,8 +148,9 @@ class _SubmittedMovePrCardData {
   bool get hasSparklineTrend => chronologicalWeightsKg.length >= 2;
 }
 
-/// Restrained progression sparkline drawn strictly when >= 2 valid records exist.
-class TrainingLogProgressSparkline extends StatelessWidget {
+/// Interactive progression sparkline drawn strictly when >= 2 valid records exist.
+/// Touch-drag or pointer-hover inspects the exact historical recorded load.
+class TrainingLogProgressSparkline extends StatefulWidget {
   final List<double> weightsKg;
   final Color lineColor;
   final double height;
@@ -158,38 +159,115 @@ class TrainingLogProgressSparkline extends StatelessWidget {
     super.key,
     required this.weightsKg,
     required this.lineColor,
-    this.height = 24,
+    this.height = 28,
   });
 
   @override
+  State<TrainingLogProgressSparkline> createState() =>
+      _TrainingLogProgressSparklineState();
+}
+
+class _TrainingLogProgressSparklineState
+    extends State<TrainingLogProgressSparkline> {
+  int? _inspectedIndex;
+
+  void _updateInspect(double localX, double width) {
+    if (widget.weightsKg.length < 2 || width <= 0) return;
+    final frac = (localX / width).clamp(0.0, 1.0);
+    final idx = (frac * (widget.weightsKg.length - 1))
+        .round()
+        .clamp(0, widget.weightsKg.length - 1);
+    if (idx != _inspectedIndex) {
+      setState(() => _inspectedIndex = idx);
+    }
+  }
+
+  void _clearInspect() {
+    if (_inspectedIndex != null) {
+      setState(() => _inspectedIndex = null);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (weightsKg.length < 2) {
+    if (widget.weightsKg.length < 2) {
       return const SizedBox.shrink();
     }
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey<String>(
-          'spark_${weightsKg.length}_${weightsKg.last.toStringAsFixed(1)}',
-        ),
-        tween: Tween<double>(
-          begin: ReducedMotion.isReduced(context) ? 1.0 : 0.0,
-          end: 1.0,
-        ),
-        duration: ArmSphereMotion.resolve(
-          context,
-          ArmSphereMotion.sparklineDraw,
-        ),
-        curve: ArmSphereMotion.torqueMassCurve,
-        builder: (_, progress, __) => CustomPaint(
-          painter: _ProgressSparklinePainter(
-            points: weightsKg,
-            color: lineColor,
-            progress: progress,
+    final tokens = ArmSphereThemeTokens.of(context);
+    final int? idx = _inspectedIndex != null &&
+            _inspectedIndex! < widget.weightsKg.length
+        ? _inspectedIndex
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 180.0;
+        return MouseRegion(
+          onHover: (e) => _updateInspect(e.localPosition.dx, width),
+          onExit: (_) => _clearInspect(),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) => _updateInspect(d.localPosition.dx, width),
+            onHorizontalDragStart: (d) =>
+                _updateInspect(d.localPosition.dx, width),
+            onHorizontalDragUpdate: (d) =>
+                _updateInspect(d.localPosition.dx, width),
+            onHorizontalDragEnd: (_) => _clearInspect(),
+            onTapUp: (_) => _clearInspect(),
+            onTapCancel: _clearInspect,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (idx != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: TabularMetricText(
+                        '#${idx + 1}/${widget.weightsKg.length} · ${widget.weightsKg[idx].toStringAsFixed(1)} kg',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: tokens.primaryAccentLight,
+                        ),
+                      ),
+                    ),
+                  ),
+                SizedBox(
+                  height: widget.height,
+                  width: double.infinity,
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<String>(
+                      'spark_${widget.weightsKg.length}_${widget.weightsKg.last.toStringAsFixed(1)}',
+                    ),
+                    tween: Tween<double>(
+                      begin: ReducedMotion.isReduced(context) ? 1.0 : 0.0,
+                      end: 1.0,
+                    ),
+                    duration: ArmSphereMotion.resolve(
+                      context,
+                      ArmSphereMotion.sparklineDraw,
+                    ),
+                    curve: ArmSphereMotion.torqueMassCurve,
+                    builder: (_, progress, __) => CustomPaint(
+                      painter: _ProgressSparklinePainter(
+                        points: widget.weightsKg,
+                        color: widget.lineColor,
+                        progress: progress,
+                        inspectedIndex: idx,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -198,11 +276,13 @@ class _ProgressSparklinePainter extends CustomPainter {
   final List<double> points;
   final Color color;
   final double progress;
+  final int? inspectedIndex;
 
   const _ProgressSparklinePainter({
     required this.points,
     required this.color,
     this.progress = 1.0,
+    this.inspectedIndex,
   });
 
   @override
@@ -253,7 +333,7 @@ class _ProgressSparklinePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          color.withValues(alpha: 0.22),
+          color.withValues(alpha: 0.24),
           color.withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
@@ -261,7 +341,7 @@ class _ProgressSparklinePainter extends CustomPainter {
 
     final linePaint = Paint()
       ..color = color
-      ..strokeWidth = 1.6
+      ..strokeWidth = inspectedIndex != null ? 2.0 : 1.6
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
@@ -269,11 +349,29 @@ class _ProgressSparklinePainter extends CustomPainter {
 
     canvas.restore();
 
-    if (clampedProgress > 0.96) {
+    if (inspectedIndex != null &&
+        inspectedIndex! >= 0 &&
+        inspectedIndex! < offsets.length) {
+      final pt = offsets[inspectedIndex!];
+      final guidePaint = Paint()
+        ..color = color.withValues(alpha: 0.55)
+        ..strokeWidth = 1.0;
+      canvas.drawLine(
+        Offset(pt.dx, 0),
+        Offset(pt.dx, size.height),
+        guidePaint,
+      );
+      canvas.drawCircle(
+        pt,
+        5.0,
+        Paint()..color = color.withValues(alpha: 0.28),
+      );
+      canvas.drawCircle(pt, 2.8, Paint()..color = color);
+    } else if (clampedProgress > 0.96) {
       final dotPaint = Paint()
         ..color = color
         ..style = PaintingStyle.fill;
-      canvas.drawCircle(offsets.last, 2.5, dotPaint);
+      canvas.drawCircle(offsets.last, 2.6, dotPaint);
     }
   }
 
@@ -281,6 +379,7 @@ class _ProgressSparklinePainter extends CustomPainter {
   bool shouldRepaint(covariant _ProgressSparklinePainter oldDelegate) {
     return oldDelegate.color != color ||
         oldDelegate.progress != progress ||
+        oldDelegate.inspectedIndex != inspectedIndex ||
         oldDelegate.points.length != points.length ||
         oldDelegate.points != points;
   }
@@ -1326,6 +1425,7 @@ class _AthleteTrainingLogScreenState
             ),
             child: ForgedSurfaceCard(
               key: const ValueKey<String>('new_personal_record_stamp'),
+              personality: CardPersonality.credential,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               borderColor: tokens.primaryAccent.withValues(alpha: 0.72),
               edgeAccentColor: tokens.primaryAccent,

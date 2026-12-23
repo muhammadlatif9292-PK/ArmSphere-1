@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../services/sensory_feedback_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
+import '../widgets/main_shell_screen.dart';
 import 'armsphere_motion.dart';
 
 /// Mechanical *Strap-Cinch* segmented toggle.
@@ -105,7 +105,8 @@ class StrapCinchToggle<T> extends StatelessWidget {
                         reduced: reduced,
                         onTap: () {
                           if (items[i] == selected) return;
-                          HapticFeedback.selectionClick();
+                          SensoryFeedbackService.instance
+                              .triggerHaptic(HapticFeedbackType.selection);
                           onChanged(items[i]);
                         },
                       ),
@@ -239,6 +240,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   late final AnimationController _errorNudgeController;
   late final AnimationController _checkController;
   Offset _pointerOffset = Offset.zero;
+  Offset? _hoverLocalPos;
   Offset? _touchLocalPos;
   bool _isPressed = false;
   bool _isHovered = false;
@@ -273,13 +275,13 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
       } else {
         _checkController.forward(from: 0.0);
       }
-      HapticFeedback.lightImpact();
+      SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.light);
     } else if (widget.state == ActionButtonState.error &&
         oldWidget.state != ActionButtonState.error) {
       if (!reduced) {
         _errorNudgeController.forward(from: 0.0);
       }
-      HapticFeedback.mediumImpact();
+      SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.medium);
     }
   }
 
@@ -301,6 +303,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
     final delta = (event.localPosition - center) * 0.08;
     setState(() {
       _isHovered = true;
+      _hoverLocalPos = event.localPosition;
       _pointerOffset = ArmSphereMotion.clampPointerMagnet(delta, maxShift: 3.5);
     });
   }
@@ -309,6 +312,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
     if (!_isHovered && _pointerOffset == Offset.zero) return;
     setState(() {
       _isHovered = false;
+      _hoverLocalPos = null;
       _pointerOffset = Offset.zero;
     });
   }
@@ -333,7 +337,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
       _pressController.reverse();
     }
     if (widget.onPressed != null && widget.state != ActionButtonState.loading) {
-      HapticFeedback.lightImpact();
+      SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.light);
       widget.onPressed!();
     }
   }
@@ -510,12 +514,27 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
+                          if (_isHovered &&
+                              _hoverLocalPos != null &&
+                              !_isPressed &&
+                              !reduced &&
+                              isInteractive)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _TouchLightWellPainter(
+                                    center: _hoverLocalPos!,
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (_isPressed && _touchLocalPos != null && !reduced)
                             Positioned.fill(
                               child: CustomPaint(
                                 painter: _TouchLightWellPainter(
                                   center: _touchLocalPos!,
-                                  color: Colors.black.withValues(alpha: 0.14),
+                                  color: Colors.black.withValues(alpha: 0.16),
                                 ),
                               ),
                             ),
@@ -648,7 +667,8 @@ class _TensionHoldRingState extends State<TensionHoldRing>
     _controller = AnimationController(vsync: this, duration: widget.duration);
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
-        HapticFeedback.selectionClick();
+        SensoryFeedbackService.instance
+            .triggerHaptic(HapticFeedbackType.selection);
         widget.onHoldComplete();
         _controller.reset();
       }
@@ -1813,6 +1833,367 @@ class _ReceiptSealCopyButtonState extends State<ReceiptSealCopyButton> {
           key: ValueKey<bool>(_copied),
           size: widget.size,
           color: activeColor,
+        ),
+      ),
+    );
+  }
+}
+
+/// Zero-flash **Foreground Tab Transition**.
+///
+/// Reads [MainShellScope.tabTransitionEpoch] & [MainShellScope.tabSlideDirection]
+/// and glides ONLY this tab's foreground content horizontally (`±22px -> 0`)
+/// over its OWN locked, 100%-opaque [MythicBackdropScaffold] — guaranteeing
+/// crisp directional continuity between tabs with ZERO background flashing.
+class TabForegroundTransition extends StatelessWidget {
+  final int tabIndex;
+  final Widget child;
+
+  const TabForegroundTransition({
+    super.key,
+    required this.tabIndex,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = MainShellScope.maybeOf(context);
+    final reduced = ReducedMotion.isReduced(context);
+    if (scope == null || reduced || scope.tabTransitionEpoch == 0) {
+      return child;
+    }
+    final bool isActive = scope.activeTabIndex == tabIndex;
+    if (!isActive) return child;
+
+    final int direction = scope.tabSlideDirection >= 0 ? 1 : -1;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<String>(
+        'tab_fg_${tabIndex}_${scope.tabTransitionEpoch}',
+      ),
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 240),
+      curve: ArmSphereMotion.knuckleAlignCurve,
+      builder: (context, t, inner) {
+        if (t >= 0.999) return inner!;
+        final dx = 22.0 * direction * (1.0 - t);
+        return Transform.translate(
+          offset: Offset(dx, 0.0),
+          child: Opacity(
+            opacity: (0.86 + (0.14 * t)).clamp(0.0, 1.0),
+            child: inner,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Single-shot expanding chalk-ring confirmation halo for key armwrestling
+/// moments (radar pin lock, PR stamped, live bout focus). Never loops.
+class ChalkGripRippleRing extends StatefulWidget {
+  final int triggerKey;
+  final Widget child;
+  final Color? color;
+  final double maxScale;
+
+  const ChalkGripRippleRing({
+    super.key,
+    required this.triggerKey,
+    required this.child,
+    this.color,
+    this.maxScale = 1.48,
+  });
+
+  @override
+  State<ChalkGripRippleRing> createState() => _ChalkGripRippleRingState();
+}
+
+class _ChalkGripRippleRingState extends State<ChalkGripRippleRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ChalkGripRippleRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.triggerKey != oldWidget.triggerKey &&
+        widget.triggerKey > 0 &&
+        !ReducedMotion.isReduced(context)) {
+      _controller.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ringColor =
+        widget.color ?? ArmSphereThemeTokens.of(context).primaryAccent;
+    if (ReducedMotion.isReduced(context)) return widget.child;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (_, __) {
+              final p = _controller.value;
+              if (p <= 0.0 || p >= 1.0) return const SizedBox.shrink();
+              final eased = Curves.easeOutCubic.transform(p);
+              return Transform.scale(
+                scale: 1.0 + (widget.maxScale - 1.0) * eased,
+                child: Opacity(
+                  opacity: ((1.0 - p) * 0.65).clamp(0.0, 0.65),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: ringColor,
+                        width: 1.8 * (1.0 - p * 0.5),
+                      ),
+                    ),
+                    child: Opacity(opacity: 0.0, child: widget.child),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        widget.child,
+      ],
+    );
+  }
+}
+
+/// Interactive central-pivot comparison row for **Tale of the Tape**.
+///
+/// Tapping or hovering highlights the selected row and surfaces the exact
+/// real numerical difference without fabricating or exaggerating values.
+class InteractiveTapeDeltaRow extends StatefulWidget {
+  final String label;
+  final String leftDisplay;
+  final String rightDisplay;
+  final double leftValue;
+  final double rightValue;
+  final Color leftColor;
+  final Color rightColor;
+  final bool isFocused;
+  final VoidCallback? onTap;
+  final String? deltaLabel;
+
+  const InteractiveTapeDeltaRow({
+    super.key,
+    required this.label,
+    required this.leftDisplay,
+    required this.rightDisplay,
+    required this.leftValue,
+    required this.rightValue,
+    required this.leftColor,
+    required this.rightColor,
+    this.isFocused = false,
+    this.onTap,
+    this.deltaLabel,
+  });
+
+  @override
+  State<InteractiveTapeDeltaRow> createState() =>
+      _InteractiveTapeDeltaRowState();
+}
+
+class _InteractiveTapeDeltaRowState extends State<InteractiveTapeDeltaRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final reduced = ReducedMotion.isReduced(context);
+    final double total = (widget.leftValue.abs() + widget.rightValue.abs());
+    final double leftShare =
+        total <= 0 ? 0.5 : (widget.leftValue.abs() / total).clamp(0.08, 0.92);
+    final double rightShare =
+        total <= 0 ? 0.5 : (widget.rightValue.abs() / total).clamp(0.08, 0.92);
+    final bool active = widget.isFocused || _hovered;
+    final bool leftLeads = widget.leftValue > widget.rightValue;
+    final bool rightLeads = widget.rightValue > widget.leftValue;
+
+    return MouseRegion(
+      cursor: widget.onTap != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (e) {
+        if (e.kind != PointerDeviceKind.touch) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                SensoryFeedbackService.instance
+                    .triggerHaptic(HapticFeedbackType.selection);
+                widget.onTap!();
+              },
+        child: AnimatedContainer(
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 180),
+          curve: ArmSphereMotion.knuckleAlignCurve,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: active
+                ? tokens.cardSurface.withValues(alpha: tokens.isLight ? 0.92 : 0.72)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? tokens.primaryAccent.withValues(alpha: 0.48)
+                  : Colors.transparent,
+              width: 1.0,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.leftDisplay,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: active ? 14 : 13,
+                        fontWeight:
+                            leftLeads ? FontWeight.w800 : FontWeight.w600,
+                        color: leftLeads ? widget.leftColor : tokens.textPure,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.label.toUpperCase(),
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                          color: active
+                              ? tokens.primaryAccent
+                              : tokens.textMuted,
+                        ),
+                      ),
+                      if (widget.isFocused &&
+                          widget.deltaLabel != null &&
+                          widget.deltaLabel!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Text(
+                            widget.deltaLabel!,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.textSecondary,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.rightDisplay,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: active ? 14 : 13,
+                        fontWeight:
+                            rightLeads ? FontWeight.w800 : FontWeight.w600,
+                        color:
+                            rightLeads ? widget.rightColor : tokens.textPure,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: active ? 6 : 4,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FractionallySizedBox(
+                          widthFactor: leftShare,
+                          child: AnimatedContainer(
+                            duration: reduced
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: ArmSphereMotion.torqueMassCurve,
+                            decoration: BoxDecoration(
+                              color: leftLeads
+                                  ? widget.leftColor
+                                  : widget.leftColor.withValues(alpha: 0.42),
+                              borderRadius: const BorderRadius.horizontal(
+                                left: Radius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 2,
+                      height: active ? 8 : 6,
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      color: tokens.cardBorder,
+                    ),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: rightShare,
+                          child: AnimatedContainer(
+                            duration: reduced
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: ArmSphereMotion.torqueMassCurve,
+                            decoration: BoxDecoration(
+                              color: rightLeads
+                                  ? widget.rightColor
+                                  : widget.rightColor.withValues(alpha: 0.42),
+                              borderRadius: const BorderRadius.horizontal(
+                                right: Radius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

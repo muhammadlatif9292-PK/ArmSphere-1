@@ -328,7 +328,9 @@ class _AthleteDashboardScreenState
           ),
           SafeArea(
             bottom: false,
-            child: Column(
+            child: TabForegroundTransition(
+              tabIndex: 0,
+              child: Column(
               children: [
                 // ========================================================
                 // TOP MINIMAL BRAND HEADER (Search, Inbox & Notifications)
@@ -641,6 +643,7 @@ class _AthleteDashboardScreenState
                   ),
                 ),
               ],
+            ),
             ),
           ),
         ],
@@ -3601,7 +3604,9 @@ class AthleteProfileScreen extends ConsumerWidget {
           const SizedBox(width: 8),
         ],
       ),
-      body: Padding(
+      body: TabForegroundTransition(
+        tabIndex: 4,
+        child: Padding(
         padding: EdgeInsets.only(top: topBarBottom),
         child: CrystalVaporDissolve(
           bottomMargin: passportDockBoundary,
@@ -3658,26 +3663,29 @@ class AthleteProfileScreen extends ConsumerWidget {
                                     ? true
                                     : null,
                           );
-                          return MythicFighterAvatar(
-                            key: const ValueKey<String>('passport_halo_avatar'),
-                            imageUrl: activeAvatarUrl,
-                            initial: displayName,
-                            size: 112,
-                            ringState: passportRingState,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.65),
-                                blurRadius: 20,
-                                spreadRadius: 2,
-                              ),
-                              BoxShadow(
-                                color: tokens.primaryAccent
-                                    .withValues(alpha: 0.18),
-                                blurRadius: 18,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                            semanticLabel: 'Athlete Avatar for $displayName',
+                          return Hero(
+                            tag: 'athlete_portrait_${myProfileId ?? 'self'}',
+                            child: MythicFighterAvatar(
+                              key: const ValueKey<String>('passport_halo_avatar'),
+                              imageUrl: activeAvatarUrl,
+                              initial: displayName,
+                              size: 112,
+                              ringState: passportRingState,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  blurRadius: 20,
+                                  spreadRadius: 2,
+                                ),
+                                BoxShadow(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.18),
+                                  blurRadius: 18,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                              semanticLabel: 'Athlete Avatar for $displayName',
+                            ),
                           );
                         },
                       ),
@@ -4214,6 +4222,7 @@ class AthleteProfileScreen extends ConsumerWidget {
               ),
             ),
           ),
+      ),
     );
   }
 

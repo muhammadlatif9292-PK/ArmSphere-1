@@ -317,7 +317,9 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
       ),
       body: SafeArea(
         bottom: false,
-        child: CrystalVaporDissolve(
+        child: TabForegroundTransition(
+          tabIndex: 2,
+          child: CrystalVaporDissolve(
           bottomMargin: bottomDockGap,
           child: tournamentsAsync.when(
             loading: () => const TournamentSkeletonLoadingWidget(),
@@ -551,6 +553,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
             },
           ),
         ),
+        ),
       ),
     );
   }
@@ -623,6 +626,7 @@ class _TournamentsListScreenState extends ConsumerState<TournamentsListScreen> {
 
     return ForgedSurfaceCard(
       padding: const EdgeInsets.all(16),
+      personality: CardPersonality.media,
       borderColor: registration != null
           ? tokens.primaryAccent.withValues(alpha: 0.58)
           : (isLive

@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
+import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
 import '../security/admin_permissions.dart';
 import '../theme/app_theme.dart';
-import '../widgets/ambient_particle_background.dart';
 import '../widgets/crystal_slash_painter.dart';
 import '../motion/armsphere_motion.dart';
 import '../widgets/crystal_toast.dart';
@@ -81,6 +81,8 @@ class MainShellScope extends InheritedWidget {
   final int activeTabIndex;
   final bool canStepBackTab;
   final int discoverResetEpoch;
+  final int tabTransitionEpoch;
+  final int tabSlideDirection;
   final List<ScrollController>? tabScrollControllers;
   final ValueChanged<int>? onNavigateToTab;
   final bool Function()? onStepBackTab;
@@ -95,6 +97,8 @@ class MainShellScope extends InheritedWidget {
     this.activeTabIndex = 0,
     this.canStepBackTab = false,
     this.discoverResetEpoch = 0,
+    this.tabTransitionEpoch = 0,
+    this.tabSlideDirection = 1,
     this.tabScrollControllers,
     this.onNavigateToTab,
     this.onStepBackTab,
@@ -236,7 +240,9 @@ class MainShellScope extends InheritedWidget {
       isDockVisible != oldWidget.isDockVisible ||
       activeTabIndex != oldWidget.activeTabIndex ||
       canStepBackTab != oldWidget.canStepBackTab ||
-      discoverResetEpoch != oldWidget.discoverResetEpoch;
+      discoverResetEpoch != oldWidget.discoverResetEpoch ||
+      tabTransitionEpoch != oldWidget.tabTransitionEpoch ||
+      tabSlideDirection != oldWidget.tabSlideDirection;
 }
 
 /// Primary Navigation Shell for ArmSphere
@@ -357,19 +363,11 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   bool _isResettingForRoleChange = false;
   bool _isSteppingBackTab = false;
   bool _isRedirectingPushedTab = false;
-  bool _didPrecacheStageAssets = false;
+  ArmSphereVisualTheme? _precachedVisualTheme;
   int _tabSlideDirection = 1;
   int _tabTransitionEpoch = 0;
 
-  static const List<String> _kStartupPrecacheAssets = <String>[
-    ArmSphereAssets.stageArena,
-    ArmSphereAssets.stageDiscover,
-    ArmSphereAssets.stageChampionshipBelts,
-    ArmSphereAssets.stageCommunity,
-    ArmSphereAssets.stagePassportVault,
-    ArmSphereAssets.stageReferee,
-    ArmSphereAssets.stageAdminGovernance,
-    ArmSphereAssets.stageAuthWalkout,
+  static const List<String> _kSharedPrecacheAssets = <String>[
     ArmSphereAssets.athleteDashboardHero,
     ArmSphereAssets.arenaRadarCard,
     ArmSphereAssets.cardStandbyTable,
@@ -378,9 +376,17 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   ];
 
   void _precachePrimaryAssets() {
-    if (_didPrecacheStageAssets) return;
-    _didPrecacheStageAssets = true;
-    for (final path in _kStartupPrecacheAssets) {
+    final activeTheme = ArmSphereThemeTokens.of(context).visualTheme;
+    if (_precachedVisualTheme == activeTheme) return;
+    _precachedVisualTheme = activeTheme;
+
+    final assetsToCache = <String>{
+      ..._kSharedPrecacheAssets,
+      for (final slot in ArmSphereVisualSlot.values)
+        if (ArmSphereAssetResolver.resolve(slot, activeTheme) != null)
+          ArmSphereAssetResolver.resolve(slot, activeTheme)!,
+    };
+    for (final path in assetsToCache) {
       precacheImage(AssetImage(path), context).catchError((_) {});
     }
   }
@@ -877,6 +883,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       activeTabIndex: effectiveTabIndex,
       canStepBackTab: canInterceptBack,
       discoverResetEpoch: _discoverResetEpoch,
+      tabTransitionEpoch: _tabTransitionEpoch,
+      tabSlideDirection: _tabSlideDirection,
       tabScrollControllers: _tabScrollControllers,
       onNavigateToTab: (index) => _navigateToTabInternal(
         index,
@@ -920,37 +928,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      AmbientParticleBackground(
-                        tabIndex: effectiveTabIndex,
-                        isAdminMode: isAdminMode,
-                      ),
-                      TweenAnimationBuilder<double>(
-                        key: ValueKey<int>(_tabTransitionEpoch),
-                        tween: Tween<double>(
-                          begin: MediaQuery.disableAnimationsOf(shellContext)
-                              ? 1.0
-                              : 0.0,
-                          end: 1.0,
-                        ),
-                        duration: MediaQuery.disableAnimationsOf(shellContext)
-                            ? Duration.zero
-                            : ArmSphereMotion.everyday,
-                        curve: ArmSphereMotion.knuckleAlignCurve,
-                        builder: (context, t, child) {
-                          if (t >= 0.999) return child!;
-                          return Opacity(
-                            opacity: (0.72 + (0.28 * t)).clamp(0.0, 1.0),
-                            child: Transform.translate(
-                              offset: Offset(
-                                12.0 * _tabSlideDirection * (1.0 - t),
-                                0.0,
-                              ),
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: widget.navigationShell,
-                      ),
+                      // Solid opaque canvas substrate — eliminates any unrelated
+                      // backdrop image flash during tab switches or route pops.
+                      ColoredBox(color: shellTokens.canvas),
+                      // Keep navigationShell 100% opaque at Offset.zero so every
+                      // tab's own MythicBackdropScaffold stays locked and steady.
+                      // Foreground glide happens inside each tab via
+                      // TabForegroundTransition reading MainShellScope.
+                      widget.navigationShell,
                     ],
                   ),
                 ),
@@ -1027,12 +1012,12 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                               BorderRadius.circular(27),
                                           child: Stack(
                                             children: [
-                                      // Subtle top metallic hairline along the capsule crown
+                                      // Subtle top metallic hairline + directional tab-switch glint along capsule crown
                                       Positioned(
                                         top: 0,
                                         left: 24,
                                         right: 24,
-                                        height: 1.0,
+                                        height: 1.2,
                                         child: DecoratedBox(
                                           decoration: BoxDecoration(
                                             gradient: LinearGradient(
@@ -1044,6 +1029,56 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                                     .withValues(alpha: 0.0),
                                               ],
                                             ),
+                                          ),
+                                          child: TweenAnimationBuilder<double>(
+                                            key: ValueKey<String>(
+                                                'dock_crown_sweep_$_tabTransitionEpoch'),
+                                            tween: Tween<double>(
+                                              begin: MediaQuery
+                                                      .disableAnimationsOf(
+                                                          dockContext)
+                                                  ? 1.0
+                                                  : 0.0,
+                                              end: 1.0,
+                                            ),
+                                            duration: MediaQuery
+                                                    .disableAnimationsOf(
+                                                        dockContext)
+                                                ? Duration.zero
+                                                : const Duration(
+                                                    milliseconds: 340),
+                                            curve: Curves.easeOutCubic,
+                                            builder: (_, t, __) {
+                                              if (t >= 0.999 ||
+                                                  _tabTransitionEpoch == 0) {
+                                                return const SizedBox.shrink();
+                                              }
+                                              final pos = (_tabSlideDirection >= 0
+                                                      ? -1.2 + (2.4 * t)
+                                                      : 1.2 - (2.4 * t));
+                                              return DecoratedBox(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment(
+                                                        pos - 0.35, 0),
+                                                    end: Alignment(
+                                                        pos + 0.35, 0),
+                                                    colors: [
+                                                      tokens.navActiveIcon
+                                                          .withValues(
+                                                              alpha: 0.0),
+                                                      tokens.navActiveIcon
+                                                          .withValues(
+                                                              alpha: (1.0 - t) *
+                                                                  0.95),
+                                                      tokens.navActiveIcon
+                                                          .withValues(
+                                                              alpha: 0.0),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ),
                                       ),
