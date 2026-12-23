@@ -691,6 +691,8 @@ void main() {
         // 1. Open Swap Blue modal picker
         final swapBlueFinder = find.byKey(const ValueKey('tape_swap_blue_button'));
         await tester.scrollUntilVisible(swapBlueFinder, 300);
+        await tester.ensureVisible(swapBlueFinder);
+        await tester.pumpAndSettle();
         await tester.tap(swapBlueFinder);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -705,6 +707,8 @@ void main() {
         // 2. Tap Message Opponent
         final msgBtn = find.byKey(const ValueKey('tape_message_opponent_button'));
         await tester.scrollUntilVisible(msgBtn, 200);
+        await tester.ensureVisible(msgBtn);
+        await tester.pumpAndSettle();
         await tester.tap(msgBtn);
         await tester.pumpAndSettle();
 

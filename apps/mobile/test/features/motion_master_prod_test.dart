@@ -290,7 +290,13 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(CustomPaint), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(TrainingLogProgressSparkline),
+          matching: find.byType(CustomPaint),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('draws sparkline when 2 or more records exist', (tester) async {
@@ -307,7 +313,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(CustomPaint), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(TrainingLogProgressSparkline),
+          matching: find.byType(CustomPaint),
+        ),
+        findsOneWidget,
+      );
     });
   });
 }
