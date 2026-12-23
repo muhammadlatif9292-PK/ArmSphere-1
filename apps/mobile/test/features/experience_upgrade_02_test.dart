@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/motion/armsphere_motion_primitives.dart';
@@ -62,9 +63,11 @@ void main() {
         addTearDown(router.dispose);
 
         await tester.pumpWidget(
-          MaterialApp.router(
-            routerConfig: router,
-            theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+          ProviderScope(
+            child: MaterialApp.router(
+              routerConfig: router,
+              theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -262,7 +265,7 @@ void main() {
         final center =
             tester.getCenter(find.byType(TrainingLogProgressSparkline));
         final drag = await tester.startGesture(center);
-        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
         expect(find.textContaining('45.0 kg'), findsOneWidget);
         await drag.up();
         await tester.pumpAndSettle();
