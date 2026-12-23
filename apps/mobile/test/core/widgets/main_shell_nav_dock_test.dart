@@ -129,9 +129,22 @@ void main() {
         expect(icon.color, AppTheme.forgedNavActiveIcon,
             reason: '${tab.label} icon');
 
+        // Active pill is now a shared Strap-Cinch gliding backdrop inside the dock.
+        final dockFinder = find.byKey(const ValueKey('crystal_floating_nav_dock'));
+        final pillAlign = tester.widget<AnimatedAlign>(
+          find.descendant(
+            of: dockFinder,
+            matching: find.byType(AnimatedAlign),
+          ),
+        );
+        expect(
+          (pillAlign.alignment as Alignment).x,
+          closeTo(-1.0 + (i.clamp(0, 4) * 0.5), 0.001),
+          reason: '${tab.label} gliding pill alignment',
+        );
         final pill = tester.widget<AnimatedContainer>(
-          find.ancestor(
-            of: find.byIcon(tab.activeIcon),
+          find.descendant(
+            of: dockFinder,
             matching: find.byType(AnimatedContainer),
           ),
         );

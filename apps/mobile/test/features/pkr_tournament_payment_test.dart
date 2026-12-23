@@ -252,7 +252,7 @@ void main() {
         expect(find.text('Cash at Venue'), findsOneWidget);
         expect(find.text('JazzCash'), findsNothing);
         expect(find.text('03001112222'), findsOneWidget);
-        expect(find.text('COPY'), findsOneWidget);
+        expect(find.byTooltip('Copy Raast ID'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
         // Switch to Cash at Venue -> zero TID / receipt inputs shown!

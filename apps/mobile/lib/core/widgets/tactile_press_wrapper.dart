@@ -191,6 +191,9 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
     );
 
     if (widget.enablePointerMagnetism && widget.onTap != null) {
+      // Capture an immutable reference so the LayoutBuilder closure never
+      // recurses into its own reassigned `detector` variable.
+      final Widget pressDetector = detector;
       detector = LayoutBuilder(
         builder: (context, constraints) => MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -204,7 +207,7 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
               _pointerOffset.dy,
               0,
             ),
-            child: detector,
+            child: pressDetector,
           ),
         ),
       );

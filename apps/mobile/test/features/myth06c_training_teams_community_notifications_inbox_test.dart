@@ -868,6 +868,15 @@ void main() {
           await tester.pumpAndSettle();
           expect(messagingRepo.sentMessages.length, 1);
           expect(messagingRepo.sentMessages.first['conversationId'], 'conv_9');
+          expect(find.text('Sent clip to Ermes Gasparini'), findsOneWidget);
+
+          // Clear the confirmation snackbar that overlays the bottom author bar.
+          ScaffoldMessenger.of(
+            tester.element(
+              find.byKey(const ValueKey<String>('community_reels_scaffold')),
+            ),
+          ).clearSnackBars();
+          await tester.pumpAndSettle();
 
           // Tapping author opens athlete dossier route
           await tester.tap(
