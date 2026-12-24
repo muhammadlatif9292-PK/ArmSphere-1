@@ -464,4 +464,50 @@ describe("ORG-CERT-02 — Organization Onboarding, Logo Upload & Profile Securit
       expect(evt.organizationLogoUrl).toBe("https://cdn.example.test/signed/existing-org-b.png");
     });
   });
+
+  describe("ARM-POLISH-10X — Organization Social Links Normalization & Security", () => {
+    it("normalizes handles and bare domains to strict https:// URLs on profile update", async () => {
+      const res = await request(app)
+        .patch(`/organizations/${orgBId}`)
+        .set("Authorization", orgBToken)
+        .send({
+          socialLinks: {
+            tiktok: "@pal_official",
+            youtube: "@pal_channel",
+            instagram: "instagram.com/pal_league",
+            facebook: "facebook.com/pal",
+            x: "@pal_x",
+            whatsapp: "https://whatsapp.com/channel/0029Va12345",
+            website: "armwrestling.pk",
+          },
+        });
+
+      expect(res.status).toBe(200);
+      const links = res.body.organization.socialLinks;
+      expect(links.tiktok).toBe("https://www.tiktok.com/@pal_official");
+      expect(links.youtube).toBe("https://www.youtube.com/@pal_channel");
+      expect(links.instagram).toBe("https://instagram.com/pal_league");
+      expect(links.facebook).toBe("https://facebook.com/pal");
+      expect(links.x).toBe("https://x.com/pal_x");
+      expect(links.whatsapp).toBe("https://whatsapp.com/channel/0029Va12345");
+      expect(links.website).toBe("https://armwrestling.pk");
+    });
+
+    it("rejects javascript:, data:, vbscript:, file:, and http:// schemes in socialLinks", async () => {
+      const unsafePayloads = [
+        { website: "javascript:alert(1)" },
+        { instagram: "data:text/html,<script>alert(1)</script>" },
+        { tiktok: "vbscript:msgbox(1)" },
+        { youtube: "file:///etc/passwd" },
+        { facebook: "http://insecure.example.com/page" },
+      ];
+      for (const socialLinks of unsafePayloads) {
+        const res = await request(app)
+          .patch(`/organizations/${orgBId}`)
+          .set("Authorization", orgBToken)
+          .send({ socialLinks });
+        expect(res.status).toBe(400);
+      }
+    });
+  });
 });

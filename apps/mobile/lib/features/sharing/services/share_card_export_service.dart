@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'share_card_web_download_stub.dart'
+    if (dart.library.html) 'share_card_web_download_web.dart';
 
 /// Computes a memory-safe [RenderRepaintBoundary.toImage] pixel ratio targeting
 /// 1080×1920 where device memory allows, while capping ratios cleanly on
@@ -135,6 +137,22 @@ class _MethodChannelShareCardDelegate implements ShareCardPlatformDelegate {
     required Uint8List pngBytes,
     required String fileName,
   }) async {
+    if (kIsWeb) {
+      final downloaded = await triggerWebPngDownload(
+        pngBytes: pngBytes,
+        fileName: fileName,
+      );
+      if (downloaded) {
+        return const ShareCardPlatformActionResult(
+          success: true,
+          message: 'Downloaded PNG card to your browser.',
+        );
+      }
+      return const ShareCardPlatformActionResult(
+        success: false,
+        message: 'Could not start browser download.',
+      );
+    }
     try {
       final ok = await _channel.invokeMethod<bool>(
         'saveCardImage',
@@ -152,6 +170,27 @@ class _MethodChannelShareCardDelegate implements ShareCardPlatformDelegate {
       return const ShareCardPlatformActionResult(
         success: false,
         message: 'Could not save card image to gallery.',
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'PERMISSION_DENIED') {
+        return ShareCardPlatformActionResult(
+          success: false,
+          message: e.message?.trim().isNotEmpty == true
+              ? e.message!.trim()
+              : 'Storage permission is required to save share cards. Allow Photos/Media access in device Settings.',
+        );
+      }
+      if (e.code == 'PERMISSION_PENDING') {
+        return const ShareCardPlatformActionResult(
+          success: false,
+          message: 'Please finish the current storage permission prompt first.',
+        );
+      }
+      return ShareCardPlatformActionResult(
+        success: false,
+        message: e.message?.trim().isNotEmpty == true
+            ? e.message!.trim()
+            : 'Could not save card image to gallery.',
       );
     } on MissingPluginException {
       return const ShareCardPlatformActionResult(

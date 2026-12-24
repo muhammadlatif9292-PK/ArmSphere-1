@@ -571,11 +571,11 @@ void main() {
                 StatefulShellBranch(
                   routes: [
                     GoRoute(
-                      path: '/community/feed',
+                      path: '/techniques',
                       builder: (context, _) => _TestTabScrollPage(
                         tabIndex: 3,
-                        storageKey: 'community_tab_scroll',
-                        prefix: 'Community Item',
+                        storageKey: 'techniques_tab_scroll',
+                        prefix: 'Techniques Item',
                       ),
                     ),
                   ],

@@ -192,8 +192,61 @@ class _OrganizationDeckScreenState
     final tokens = ArmSphereThemeTokens.of(context);
     final topPadding = MediaQuery.paddingOf(context).top;
 
+    Widget actionPill({
+      required Key key,
+      required IconData icon,
+      required String label,
+      required Color accent,
+      required VoidCallback onTap,
+      bool filled = false,
+    }) {
+      return Expanded(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+              decoration: BoxDecoration(
+                color: filled
+                    ? accent.withValues(alpha: 0.16)
+                    : tokens.denseCardSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: accent.withValues(alpha: filled ? 0.58 : 0.40),
+                  width: 0.9,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 14, color: accent),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: filled ? accent : tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
-      padding: EdgeInsets.fromLTRB(16, topPadding + 2, 12, 6),
+      padding: EdgeInsets.fromLTRB(16, topPadding + 8, 16, 10),
       decoration: BoxDecoration(
         color: tokens.appBarSurface,
         border: Border(
@@ -210,195 +263,135 @@ class _OrganizationDeckScreenState
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Compact Organization Crest Emblem (34x34)
-          OrganizationCrestAvatar(
-            key: const ValueKey('org_deck_header_crest'),
-            logoUrl: session.logoUrl,
-            organizationName: orgName,
-            abbreviation: session.abbreviation,
-            size: 34,
-            borderColor: tokens.primaryAccent.withValues(alpha: 0.75),
-            borderWidth: 1.25,
-          ),
-          const SizedBox(width: 10),
-
-          // Organization Name & Status subtitle
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  orgName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontSize: 13.5,
-                    height: 1.15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.2,
-                    color: tokens.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
+          // Row 1: Full untruncated Organization Name + Crest + Jurisdiction
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              OrganizationCrestAvatar(
+                key: const ValueKey('org_deck_header_crest'),
+                logoUrl: session.logoUrl,
+                organizationName: orgName,
+                abbreviation: session.abbreviation,
+                size: 40,
+                borderColor: tokens.primaryAccent.withValues(alpha: 0.8),
+                borderWidth: 1.35,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.verified_rounded,
-                      size: 11,
-                      color: tokens.primaryAccent,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        jurisdiction.isNotEmpty
-                            ? '$jurisdiction • Sanctioning Org'
-                            : (session.abbreviation?.isNotEmpty == true
-                                ? '${session.abbreviation} • Verified Org'
-                                : 'Verified Sanctioning Org'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontBody,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: tokens.textSecondary.withValues(alpha: 0.9),
-                        ),
+                    Text(
+                      orgName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 15.5,
+                        height: 1.15,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.15,
+                        color: tokens.textPure,
                       ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.verified_rounded,
+                          size: 12.5,
+                          color: tokens.primaryAccent,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            jurisdiction.isNotEmpty
+                                ? '$jurisdiction • Sanctioning Org'
+                                : (session.abbreviation?.isNotEmpty == true
+                                    ? '${session.abbreviation} • Verified Org'
+                                    : 'Verified Sanctioning Org'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontBody,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 6),
-
-          // Edit Organization Profile Entry (Logo, Short Code, Bio, Contact)
-          IconButton(
-            key: const ValueKey('org_deck_edit_profile_button'),
-            tooltip: 'Edit Profile',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            style: IconButton.styleFrom(
-              backgroundColor: tokens.denseCardSurface,
-              side: BorderSide(
-                color: tokens.primaryAccent.withValues(alpha: 0.45),
-                width: 0.9,
+          const SizedBox(height: 10),
+          // Row 2: Spaced Action Bar so header text never clips at 360dp
+          Row(
+            children: [
+              actionPill(
+                key: const ValueKey('org_deck_edit_profile_button'),
+                icon: Icons.edit_outlined,
+                label: 'Edit',
+                accent: tokens.primaryAccent,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push('/organization/edit');
+                },
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(width: 7),
+              actionPill(
+                key: const ValueKey('org_deck_certifications_button'),
+                icon: Icons.verified_user_rounded,
+                label: 'Referees',
+                accent: tokens.primaryAccent,
+                filled: true,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  context.push('/organization/certifications');
+                },
               ),
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              context.push('/organization/edit');
-            },
-            icon: Icon(
-              Icons.edit_outlined,
-              color: tokens.primaryAccent,
-              size: 16,
-            ),
-          ),
-          const SizedBox(width: 5),
-
-          // First-Class Organization Referee Certifications Entry
-          IconButton(
-            key: const ValueKey('org_deck_certifications_button'),
-            tooltip: 'Referee Certifications',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            style: IconButton.styleFrom(
-              backgroundColor: tokens.primaryAccent.withValues(alpha: 0.14),
-              side: BorderSide(
-                color: tokens.primaryAccent.withValues(alpha: 0.55),
-                width: 0.9,
+              const SizedBox(width: 7),
+              actionPill(
+                key: const ValueKey('org_deck_refresh_button'),
+                icon: Icons.sync_rounded,
+                label: 'Sync',
+                accent: tokens.semanticEmerald,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  try {
+                    ref.read(offlineSyncManagerProvider).syncQueue();
+                  } catch (_) {}
+                  ref
+                      .read(organizationSessionProvider.notifier)
+                      .refreshSessionFromServer();
+                  ref.invalidate(organizationsProvider);
+                  ref.invalidate(allOrganizationsProvider);
+                  if (orgId.isNotEmpty) {
+                    ref.invalidate(organizationDetailProvider(orgId));
+                  }
+                  ref.invalidate(tournamentProvider);
+                  CrystalToast.info(
+                    context,
+                    'Synced federation tournament desk.',
+                  );
+                },
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+              const SizedBox(width: 7),
+              actionPill(
+                key: const ValueKey('org_deck_lock_exit_button'),
+                icon: Icons.lock_outline_rounded,
+                label: 'Lock',
+                accent: tokens.combatCrimson,
+                onTap: () => _confirmExitWorkstation(context),
               ),
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              context.push('/organization/certifications');
-            },
-            icon: Icon(
-              Icons.verified_user_rounded,
-              color: tokens.primaryAccent,
-              size: 17,
-            ),
-          ),
-          const SizedBox(width: 6),
-
-          // Compact Sync / Refresh Action
-          IconButton(
-            key: const ValueKey('org_deck_refresh_button'),
-            tooltip: 'Sync & Refresh Events',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            style: IconButton.styleFrom(
-              backgroundColor: tokens.denseCardSurface,
-              side: BorderSide(
-                color: tokens.semanticEmerald.withValues(alpha: 0.4),
-                width: 0.9,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              try {
-                ref.read(offlineSyncManagerProvider).syncQueue();
-              } catch (_) {}
-              ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
-              ref.invalidate(organizationsProvider);
-              ref.invalidate(allOrganizationsProvider);
-              if (orgId.isNotEmpty) {
-                ref.invalidate(organizationDetailProvider(orgId));
-              }
-              ref.invalidate(tournamentProvider);
-              CrystalToast.info(
-                context,
-                'Synced federation tournament desk.',
-              );
-            },
-            icon: Icon(
-              Icons.sync_rounded,
-              color: tokens.semanticEmerald,
-              size: 17,
-            ),
-          ),
-          const SizedBox(width: 6),
-
-          // Compact Lock / Exit Action
-          IconButton(
-            key: const ValueKey('org_deck_lock_exit_button'),
-            tooltip: 'Lock & Exit Workstation',
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            style: IconButton.styleFrom(
-              backgroundColor: tokens.combatCrimson.withValues(alpha: 0.13),
-              side: BorderSide(
-                color: tokens.combatCrimson.withValues(alpha: 0.5),
-                width: 0.9,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            onPressed: () => _confirmExitWorkstation(context),
-            icon: Icon(
-              Icons.lock_outline_rounded,
-              color: tokens.combatCrimson,
-              size: 16,
-            ),
+            ],
           ),
         ],
       ),

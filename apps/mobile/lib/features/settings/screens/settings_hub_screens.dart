@@ -1440,11 +1440,9 @@ SmartAccountRolesTileSpec resolveSmartAccountRolesTile({
   final bool hasReferee = authorized.contains('REFEREE');
 
   if (isAdmin || authorized.length >= 3) {
-    return SmartAccountRolesTileSpec(
+    return const SmartAccountRolesTileSpec(
       mode: SmartAccountRolesTileMode.multiRolePicker,
       title: 'Switch Role',
-      subtitle: '${authorized.length} authorized roles',
-      badgeCountLabel: '${authorized.length}',
     );
   }
 

@@ -719,6 +719,12 @@ class _ArmSphereQrScannerScreenState<T>
                                 ),
                                 decoration: InputDecoration(
                                   hintText: widget.manualHint,
+                                  helperText:
+                                      'Paste QR code or enter full name (e.g. Muhammad Ali)',
+                                  helperStyle: const TextStyle(
+                                    color: AppTheme.textMuted,
+                                    fontSize: 11,
+                                  ),
                                   hintStyle: const TextStyle(
                                     color: AppTheme.textMuted,
                                     fontSize: 12.5,
@@ -1398,35 +1404,52 @@ class _ArmSphereQrScannerScreenState<T>
           ),
         ),
 
-        // Top Subtle Guidance Chip
+        // Top Subtle Guidance Chip (syncs dynamically with reticle error state)
         Positioned(
           top: 14,
           left: 20,
           right: 20,
           child: Center(
             child: Container(
+              key: const ValueKey('armsphere_qr_guidance_chip'),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               decoration: BoxDecoration(
                 color: AppTheme.obsidianGlassHeader,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppTheme.obsidianGlassBorder),
+                border: Border.all(
+                  color: _statusError != null
+                      ? AppTheme.crimson.withValues(alpha: 0.72)
+                      : AppTheme.obsidianGlassBorder,
+                ),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    Icons.center_focus_strong_rounded,
+                    _statusError != null
+                        ? Icons.error_outline_rounded
+                        : Icons.center_focus_strong_rounded,
                     size: 15,
-                    color: AppTheme.goldPrimary,
+                    color: _statusError != null
+                        ? AppTheme.crimson
+                        : AppTheme.goldPrimary,
                   ),
-                  SizedBox(width: 7),
-                  Text(
-                    'Center QR code inside the gold frame',
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.textPure,
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      _statusError != null
+                          ? 'Align QR code or try manual entry'
+                          : 'Center QR code inside the gold frame',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: _statusError != null
+                            ? AppTheme.crimson
+                            : AppTheme.textPure,
+                      ),
                     ),
                   ),
                 ],

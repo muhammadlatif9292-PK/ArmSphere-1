@@ -10,6 +10,7 @@ import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/image_upload_helper.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -81,6 +82,49 @@ String _extractFriendlyError(Object err, String fallback) {
   return text.isNotEmpty ? text : fallback;
 }
 
+/// Normalizes an optional organization social link/handle into a strict `https://`
+/// URL or returns `null` when invalid / using a disallowed scheme.
+String? normalizeOrganizationSocialInput(String platform, String rawInput) {
+  final trimmed = rawInput.trim();
+  if (trimmed.isEmpty) return '';
+  final lower = trimmed.toLowerCase();
+  if (lower.startsWith('javascript:') ||
+      lower.startsWith('data:') ||
+      lower.startsWith('vbscript:') ||
+      lower.startsWith('file:') ||
+      lower.startsWith('http://')) {
+    return null;
+  }
+  String candidate;
+  if (lower.startsWith('https://')) {
+    candidate = trimmed;
+  } else if (trimmed.contains('://')) {
+    return null;
+  } else if (trimmed.contains('.') && !trimmed.startsWith('@')) {
+    candidate = 'https://$trimmed';
+  } else {
+    final handle = trimmed.replaceFirst(RegExp(r'^@+'), '');
+    if (handle.isEmpty || handle.contains(' ')) return null;
+    candidate = switch (platform) {
+      'tiktok' => 'https://www.tiktok.com/@$handle',
+      'youtube' => 'https://www.youtube.com/@$handle',
+      'instagram' => 'https://www.instagram.com/$handle',
+      'facebook' => 'https://www.facebook.com/$handle',
+      'x' => 'https://x.com/$handle',
+      'whatsapp' => 'https://wa.me/${handle.replaceAll(RegExp(r'[^0-9+]'), '')}',
+      _ => 'https://$trimmed',
+    };
+  }
+  final uri = Uri.tryParse(candidate);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      !uri.host.contains('.')) {
+    return null;
+  }
+  return uri.toString();
+}
+
 /// Reusable dual-theme Organization Onboarding & Edit Profile screen.
 ///
 /// - When `isEditMode == false`: First-time setup after access-code unlock
@@ -109,7 +153,13 @@ class _OrganizationOnboardingScreenState
   final _bioCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _socialCtrl = TextEditingController();
+  final _tiktokCtrl = TextEditingController();
+  final _youtubeCtrl = TextEditingController();
+  final _instagramCtrl = TextEditingController();
+  final _facebookCtrl = TextEditingController();
+  final _xCtrl = TextEditingController();
+  final _whatsappCtrl = TextEditingController();
+  final _websiteCtrl = TextEditingController();
 
   DateTime? _foundationDate;
   String? _selectedProvince;
@@ -141,7 +191,14 @@ class _OrganizationOnboardingScreenState
     _bioCtrl.text = session.bio?.trim() ?? '';
     _emailCtrl.text = session.contactEmail?.trim() ?? '';
     _phoneCtrl.text = session.contactPhone?.trim() ?? '';
-    _socialCtrl.text = session.socialHandle?.trim() ?? '';
+    final links = session.socialLinks;
+    _tiktokCtrl.text = links['tiktok'] ?? '';
+    _youtubeCtrl.text = links['youtube'] ?? '';
+    _instagramCtrl.text = links['instagram'] ?? session.socialHandle?.trim() ?? '';
+    _facebookCtrl.text = links['facebook'] ?? '';
+    _xCtrl.text = links['x'] ?? '';
+    _whatsappCtrl.text = links['whatsapp'] ?? '';
+    _websiteCtrl.text = links['website'] ?? session.websiteUrl?.trim() ?? '';
     _currentLogoUrl = session.logoUrl?.trim();
     if (session.foundationDate != null && session.foundationDate!.isNotEmpty) {
       _foundationDate = DateTime.tryParse(session.foundationDate!);
@@ -156,7 +213,13 @@ class _OrganizationOnboardingScreenState
     _bioCtrl.dispose();
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
-    _socialCtrl.dispose();
+    _tiktokCtrl.dispose();
+    _youtubeCtrl.dispose();
+    _instagramCtrl.dispose();
+    _facebookCtrl.dispose();
+    _xCtrl.dispose();
+    _whatsappCtrl.dispose();
+    _websiteCtrl.dispose();
     super.dispose();
   }
 
@@ -252,59 +315,45 @@ class _OrganizationOnboardingScreenState
       final picker = ImagePicker();
       final picked = await picker.pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 960,
+        maxHeight: 960,
+        imageQuality: 80,
       );
       if (picked == null) {
         if (mounted) setState(() => _isUploadingLogo = false);
         return;
       }
 
-      final bytes = await picked.readAsBytes();
-      if (bytes.isEmpty) {
+      final rawBytes = await picked.readAsBytes();
+      final prepared = await prepareImageForUpload(
+        bytes: rawBytes,
+        fileName: picked.name,
+        fallbackStem: 'organization_logo',
+        maxBytes: _kMaxLogoBytes,
+      );
+      if (!prepared.success ||
+          prepared.bytes == null ||
+          prepared.mimeType == null ||
+          prepared.fileName == null) {
         if (mounted) {
           setState(() {
             _isUploadingLogo = false;
-            _logoError = 'Selected image appears to be empty.';
-          });
-        }
-        return;
-      }
-      if (bytes.length > _kMaxLogoBytes) {
-        if (mounted) {
-          setState(() {
-            _isUploadingLogo = false;
-            _logoError = 'Logo must be 2 MB or smaller.';
+            _logoError = prepared.errorMessage ??
+                'Only JPEG, PNG, or WebP images are supported.';
           });
         }
         return;
       }
 
-      final mimeType = detectOrganizationLogoMime(bytes, picked.name);
-      if (mimeType == null) {
-        if (mounted) {
-          setState(() {
-            _isUploadingLogo = false;
-            _logoError = 'Only JPEG, PNG, or WebP images are supported.';
-          });
-        }
-        return;
-      }
+      final bytes = prepared.bytes!;
+      final mimeType = prepared.mimeType!;
+      final fileName = prepared.fileName!;
 
       if (mounted) {
         setState(() {
           _localLogoPreviewBytes = bytes;
         });
       }
-
-      final fileName = picked.name.trim().isNotEmpty
-          ? picked.name.trim()
-          : (mimeType == 'image/png'
-              ? 'organization_logo.png'
-              : (mimeType == 'image/webp'
-                  ? 'organization_logo.webp'
-                  : 'organization_logo.jpg'));
 
       final updatedOrg = await ref.read(organizationRepositoryProvider).uploadOrganizationLogo(
             organizationId: orgId,
@@ -325,6 +374,15 @@ class _OrganizationOnboardingScreenState
           _logoError = null;
         });
         CrystalToast.success(context, 'Organization logo uploaded!');
+      }
+    } on PlatformException catch (err) {
+      if (mounted) {
+        setState(() {
+          _isUploadingLogo = false;
+          _localLogoPreviewBytes = null;
+          _logoError = formatImagePickerError(err);
+        });
+        CrystalToast.error(context, _logoError!);
       }
     } catch (err) {
       if (mounted) {
@@ -430,6 +488,31 @@ class _OrganizationOnboardingScreenState
     final token = session.token;
     final repo = ref.read(organizationRepositoryProvider);
 
+    final rawSocialEntries = <String, String>{
+      'tiktok': _tiktokCtrl.text,
+      'youtube': _youtubeCtrl.text,
+      'instagram': _instagramCtrl.text,
+      'facebook': _facebookCtrl.text,
+      'x': _xCtrl.text,
+      'whatsapp': _whatsappCtrl.text,
+      'website': _websiteCtrl.text,
+    };
+    final normalizedSocialLinks = <String, String>{};
+    for (final entry in rawSocialEntries.entries) {
+      final raw = entry.value.trim();
+      if (raw.isEmpty) continue;
+      final normalized = normalizeOrganizationSocialInput(entry.key, raw);
+      if (normalized == null || normalized.isEmpty) {
+        setState(() => _isSubmitting = false);
+        CrystalToast.error(
+          context,
+          'Please enter a valid https:// link or handle for ${entry.key.toUpperCase()}.',
+        );
+        return;
+      }
+      normalizedSocialLinks[entry.key] = normalized;
+    }
+
     final shortCode = _shortCodeCtrl.text.trim().toUpperCase();
     final payload = <String, dynamic>{
       'presidentName': _presidentNameCtrl.text.trim(),
@@ -442,7 +525,12 @@ class _OrganizationOnboardingScreenState
       'bio': _bioCtrl.text.trim(),
       'contactEmail': _emailCtrl.text.trim(),
       'contactPhone': _phoneCtrl.text.trim(),
-      'socialHandle': _socialCtrl.text.trim(),
+      'socialHandle': normalizedSocialLinks['instagram'] ??
+          normalizedSocialLinks['tiktok'] ??
+          normalizedSocialLinks['facebook'] ??
+          '',
+      'websiteUrl': normalizedSocialLinks['website'] ?? '',
+      'socialLinks': normalizedSocialLinks,
     };
 
     try {
@@ -1015,6 +1103,7 @@ class _OrganizationOnboardingScreenState
             TextFormField(
               key: const ValueKey('org_email_field'),
               controller: _emailCtrl,
+              scrollPadding: const EdgeInsets.only(bottom: 110),
               keyboardType: TextInputType.emailAddress,
               style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
@@ -1038,6 +1127,7 @@ class _OrganizationOnboardingScreenState
             TextFormField(
               key: const ValueKey('org_phone_field'),
               controller: _phoneCtrl,
+              scrollPadding: const EdgeInsets.only(bottom: 110),
               keyboardType: TextInputType.phone,
               style: TextStyle(color: tokens.textPure, fontSize: 14),
               decoration: _buildInputDecoration(
@@ -1048,21 +1138,59 @@ class _OrganizationOnboardingScreenState
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
 
-            TextFormField(
-              key: const ValueKey('org_social_field'),
-              controller: _socialCtrl,
-              style: TextStyle(color: tokens.textPure, fontSize: 14),
-              decoration: _buildInputDecoration(
-                tokens: tokens,
-                label: 'Social Handle / Page',
-                hint: '@yourleague or instagram.com/yourleague',
-                icon: Icons.alternate_email_rounded,
+            // 6. Optional Social & Web Links (strict https:// normalized)
+            _buildSectionHeader(
+              tokens,
+              'SOCIAL & WEB LINKS (OPTIONAL)',
+              Icons.public_rounded,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Only filled links appear as clickable badges on your public profile.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: tokens.textMuted,
               ),
             ),
+            const SizedBox(height: 12),
 
-            const SizedBox(height: 32),
+            for (final field in <(String, String, String, String, IconData, TextEditingController)>[
+              ('tiktok', 'TikTok', '@yourleague or https://tiktok.com/@...', 'org_social_tiktok_field', Icons.music_note_rounded, _tiktokCtrl),
+              ('youtube', 'YouTube', '@yourleague or https://youtube.com/@...', 'org_social_youtube_field', Icons.play_circle_outline_rounded, _youtubeCtrl),
+              ('instagram', 'Instagram', '@yourleague or https://instagram.com/...', 'org_social_instagram_field', Icons.camera_alt_outlined, _instagramCtrl),
+              ('facebook', 'Facebook', 'https://facebook.com/yourleague', 'org_social_facebook_field', Icons.thumb_up_outlined, _facebookCtrl),
+              ('x', 'X / Twitter', '@yourleague or https://x.com/...', 'org_social_x_field', Icons.alternate_email_rounded, _xCtrl),
+              ('whatsapp', 'WhatsApp Channel', 'https://whatsapp.com/channel/...', 'org_social_whatsapp_field', Icons.chat_outlined, _whatsappCtrl),
+              ('website', 'Official Website', 'https://yourorganization.org', 'org_social_website_field', Icons.language_rounded, _websiteCtrl),
+            ]) ...[
+              TextFormField(
+                key: ValueKey(field.$4),
+                controller: field.$6,
+                scrollPadding: const EdgeInsets.only(bottom: 110),
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                style: TextStyle(color: tokens.textPure, fontSize: 13.5),
+                decoration: _buildInputDecoration(
+                  tokens: tokens,
+                  label: field.$2,
+                  hint: field.$3,
+                  icon: field.$5,
+                ),
+                validator: (val) {
+                  final trimmed = (val ?? '').trim();
+                  if (trimmed.isEmpty) return null;
+                  if (normalizeOrganizationSocialInput(field.$1, trimmed) == null) {
+                    return 'Enter a valid https:// link or handle';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            const SizedBox(height: 20),
           ],
         ),
       ),
@@ -1110,7 +1238,8 @@ class _OrganizationOnboardingScreenState
       prefixIcon: Icon(icon, color: tokens.primaryAccent, size: 20),
       filled: true,
       fillColor: tokens.recessedSurface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      isDense: false,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(color: tokens.cardBorder),

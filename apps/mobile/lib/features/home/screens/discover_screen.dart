@@ -35,6 +35,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../radar/widgets/radar_entry_card.dart';
+import '../widgets/discover_bounded_list.dart';
 
 /// Canonical Pakistan provinces / regions supported by backend `/athletes/search`,
 /// `/rankings/leaderboard`, `/venues`, and `/organizations` query params.
@@ -251,7 +252,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   void _navigateFromDiscover(BuildContext context, String route) {
     if (route == '/tournaments' ||
-        route == '/community/feed' ||
         route == '/home' ||
         route == '/discover' ||
         route == '/athlete/profile') {
@@ -984,11 +984,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 title: 'Matching Athletes',
                 icon: Icons.person_outline,
                 accentColor: tokens.primaryAccent,
-                child: Column(
-                  children: athletes
-                      .map((athlete) =>
-                          _buildAthleteSearchCard(context, tokens, athlete))
-                      .toList(),
+                child: DiscoverBoundedSectionList(
+                  sectionKey: 'search_athletes',
+                  itemCount: athletes.length,
+                  maxVisibleItems: 3,
+                  estimatedItemHeight: 68.0,
+                  accentColor: tokens.primaryAccent,
+                  itemBuilder: (ctx, idx) => _buildAthleteSearchCard(
+                    ctx,
+                    tokens,
+                    athletes[idx],
+                    isLast: true,
+                  ),
                 ),
               ),
               const SizedBox(height: AppTheme.space16),
@@ -998,10 +1005,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 title: 'Matching Tournaments',
                 icon: Icons.emoji_events_outlined,
                 accentColor: tokens.combatCrimson,
-                child: Column(
-                  children: matchingTournaments
-                      .map((t) => _buildTournamentCard(context, tokens, t))
-                      .toList(),
+                child: DiscoverBoundedSectionList(
+                  sectionKey: 'search_tournaments',
+                  itemCount: matchingTournaments.length,
+                  maxVisibleItems: 3,
+                  estimatedItemHeight: 72.0,
+                  accentColor: tokens.combatCrimson,
+                  itemBuilder: (ctx, idx) => _buildTournamentCard(
+                    ctx,
+                    tokens,
+                    matchingTournaments[idx],
+                    isLast: true,
+                  ),
                 ),
               ),
               const SizedBox(height: AppTheme.space16),
@@ -1011,10 +1026,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 title: 'Matching Venues & Gyms',
                 icon: Icons.storefront_outlined,
                 accentColor: tokens.semanticEmerald,
-                child: Column(
-                  children: matchingVenues
-                      .map((v) => _buildVenueCard(context, tokens, v))
-                      .toList(),
+                child: DiscoverBoundedSectionList(
+                  sectionKey: 'search_venues',
+                  itemCount: matchingVenues.length,
+                  maxVisibleItems: 3,
+                  estimatedItemHeight: 70.0,
+                  accentColor: tokens.semanticEmerald,
+                  itemBuilder: (ctx, idx) => _buildVenueCard(
+                    ctx,
+                    tokens,
+                    matchingVenues[idx],
+                    isLast: true,
+                  ),
                 ),
               ),
             ],
@@ -1045,8 +1068,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   Widget _buildAthleteSearchCard(
     BuildContext context,
     ArmSphereThemeTokens tokens,
-    Map<String, dynamic> athlete,
-  ) {
+    Map<String, dynamic> athlete, {
+    bool isLast = false,
+  }) {
     final id = athlete['id'] ?? athlete['athleteId'];
     final name = athlete['displayName'] ?? athlete['fullName'] ?? 'Athlete';
     final elo =
@@ -1065,7 +1089,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
     return ForgedSurfaceCard(
       personality: CardPersonality.arenaTile,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
       borderRadius: AppTheme.radiusMedium,
       onTap: () {
         if (id != null) context.push('/athlete/$id');
@@ -1448,11 +1472,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               onAction: _clearAttributeFilters,
             );
           }
-          return Column(
-            children: athletes
-                .map((athlete) =>
-                    _buildAthleteSearchCard(context, tokens, athlete))
-                .toList(),
+          return DiscoverBoundedSectionList(
+            sectionKey: 'filtered_athletes',
+            itemCount: athletes.length,
+            maxVisibleItems: 3,
+            estimatedItemHeight: 68.0,
+            accentColor: tokens.combatSteelBlue,
+            itemBuilder: (ctx, idx) => _buildAthleteSearchCard(
+              ctx,
+              tokens,
+              athletes[idx],
+              isLast: true,
+            ),
           );
         },
       ),
@@ -1795,9 +1826,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       icon: Icons.sensors_rounded,
       accentColor: tokens.combatCrimson,
       leadingBadge: const PulseIndicator(),
-      child: Column(
-        children: liveMatches.map((m) {
-          final match = m as Map<String, dynamic>;
+      child: DiscoverBoundedSectionList(
+        sectionKey: 'live_matches',
+        itemCount: liveMatches.length,
+        maxVisibleItems: 3,
+        estimatedItemHeight: 88.0,
+        accentColor: tokens.combatCrimson,
+        itemBuilder: (ctx, idx) {
+          final match = liveMatches[idx] as Map<String, dynamic>;
           final matchId = match['id'];
           final status = match['status'] ?? 'LIVE';
           final rawA = (match['athleteAName'] ??
@@ -1819,11 +1855,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           final tableNumber = match['tableNumber'] ?? match['tableName'];
 
           return ForgedSurfaceCard(
-            margin: const EdgeInsets.only(bottom: 8),
+            margin: EdgeInsets.zero,
             borderRadius: AppTheme.radiusMedium,
             onTap: () {
               if (matchId != null) {
-                context.push('/matches/$matchId/live', extra: match);
+                ctx.push('/matches/$matchId/live', extra: match);
               }
             },
             semanticLabel:
@@ -1903,7 +1939,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               ],
             ),
           );
-        }).toList(),
+        },
       ),
     );
   }
@@ -1919,9 +1955,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     List<dynamic> announcements, {
     required bool showAll,
   }) {
-    final displayed =
-        showAll ? announcements : announcements.take(3).toList();
-
     return _FramedDirectorySection(
       title: 'Bulletins',
       icon: Icons.campaign_outlined,
@@ -1937,7 +1970,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           _selectCategory(DiscoverCategory.announcements);
         }
       },
-      child: displayed.isEmpty
+      child: announcements.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.campaign_outlined,
               accentColor: tokens.primaryAccent,
@@ -1945,95 +1978,100 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               actionLabel: 'All Bulletins',
               onAction: () => context.push('/announcements'),
             )
-          : Column(
-              children: [
-                ...displayed.map((a) {
-                  final ann = a as Map<String, dynamic>;
-                  final isPinned = ann['isPinned'] == true;
-                  final title = ann['title'] ?? 'Announcement';
-                  final body = ann['body'] ?? '';
-
-                  return ForgedSurfaceCard(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    borderRadius: AppTheme.radiusMedium,
-                    onTap: () =>
-                        _showAnnouncementDetailModal(context, tokens, ann),
-                    semanticLabel: 'Bulletin: $title',
-                    borderColor: isPinned
-                        ? tokens.primaryAccent.withValues(alpha: 0.45)
-                        : tokens.cardBorder,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              isPinned
-                                  ? Icons.push_pin
-                                  : Icons.campaign_outlined,
-                              color: isPinned
-                                  ? tokens.primaryAccent
-                                  : tokens.combatCrimson,
-                              size: 15,
+          : DiscoverBoundedSectionList(
+              sectionKey: 'announcements',
+              itemCount: announcements.length,
+              maxVisibleItems: showAll ? 6 : 3,
+              estimatedItemHeight: showAll ? 120.0 : 88.0,
+              accentColor: tokens.primaryAccent,
+              footer: showAll
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: () => context.push('/announcements'),
+                          icon: Icon(
+                            Icons.article_outlined,
+                            size: 15,
+                            color: tokens.primaryAccent,
+                          ),
+                          label: Text(
+                            'Full Bulletin Archive',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: tokens.primaryAccent,
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: StaticSafeNameText(
-                                title.toString(),
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  color: tokens.textPrimary,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
-                                ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
+              itemBuilder: (ctx, idx) {
+                final ann = announcements[idx] as Map<String, dynamic>;
+                final isPinned = ann['isPinned'] == true;
+                final title = ann['title'] ?? 'Announcement';
+                final body = ann['body'] ?? '';
+
+                return ForgedSurfaceCard(
+                  margin: EdgeInsets.zero,
+                  borderRadius: AppTheme.radiusMedium,
+                  onTap: () =>
+                      _showAnnouncementDetailModal(ctx, tokens, ann),
+                  semanticLabel: 'Bulletin: $title',
+                  borderColor: isPinned
+                      ? tokens.primaryAccent.withValues(alpha: 0.45)
+                      : tokens.cardBorder,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            isPinned
+                                ? Icons.push_pin
+                                : Icons.campaign_outlined,
+                            color: isPinned
+                                ? tokens.primaryAccent
+                                : tokens.combatCrimson,
+                            size: 15,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: StaticSafeNameText(
+                              title.toString(),
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                color: tokens.textPrimary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
                               ),
                             ),
-                            if (isPinned)
-                              const StatusChip.warning(label: 'PINNED'),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          body.toString(),
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontBody,
-                            color: tokens.textSecondary,
-                            fontSize: 12.5,
-                            height: 1.35,
                           ),
-                          maxLines: showAll ? 5 : 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-                if (showAll) ...[
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () => context.push('/announcements'),
-                      icon: Icon(
-                        Icons.article_outlined,
-                        size: 15,
-                        color: tokens.primaryAccent,
+                          if (isPinned)
+                            const StatusChip.warning(label: 'PINNED'),
+                        ],
                       ),
-                      label: Text(
-                        'Full Bulletin Archive',
+                      const SizedBox(height: 6),
+                      Text(
+                        body.toString(),
                         style: TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: tokens.primaryAccent,
+                          fontFamily: AppTheme.fontBody,
+                          color: tokens.textSecondary,
+                          fontSize: 12.5,
+                          height: 1.35,
                         ),
+                        maxLines: showAll ? 5 : 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ],
+                );
+              },
             ),
     );
   }
@@ -2076,8 +2114,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     List<dynamic> tournaments, {
     required bool showAll,
   }) {
-    final displayed = showAll ? tournaments : tournaments.take(3).toList();
-
     return _FramedDirectorySection(
       title: 'Tournaments',
       icon: Icons.emoji_events_outlined,
@@ -2085,7 +2121,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       actionLabel: 'All Events',
       actionKey: const ValueKey<String>('discover_tournaments_all_events_action'),
       onActionTap: () => _navigateFromDiscover(context, '/tournaments'),
-      child: displayed.isEmpty
+      child: tournaments.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.emoji_events_outlined,
               accentColor: tokens.primaryAccent,
@@ -2093,15 +2129,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               actionLabel: 'All Events',
               onAction: () => _navigateFromDiscover(context, '/tournaments'),
             )
-          : Column(
-              children: List.generate(
-                displayed.length,
-                (idx) => _buildTournamentCard(
-                  context,
-                  tokens,
-                  displayed[idx] as Map<String, dynamic>,
-                  isLast: idx == displayed.length - 1,
-                ),
+          : DiscoverBoundedSectionList(
+              sectionKey: 'tournaments',
+              itemCount: tournaments.length,
+              maxVisibleItems: 3,
+              estimatedItemHeight: 72.0,
+              accentColor: tokens.combatCrimson,
+              itemBuilder: (ctx, idx) => _buildTournamentCard(
+                ctx,
+                tokens,
+                tournaments[idx] as Map<String, dynamic>,
+                isLast: true,
               ),
             ),
     );
@@ -2206,7 +2244,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     required bool showAll,
     String? regionLabel,
   }) {
-    final displayed = showAll ? venues : venues.take(3).toList();
     final title = regionLabel != null && regionLabel.isNotEmpty
         ? 'Training Venues · $regionLabel'
         : 'Training Venues';
@@ -2218,7 +2255,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       actionLabel: 'Directory',
       actionKey: const ValueKey<String>('discover_venues_directory_action'),
       onActionTap: () => _navigateFromDiscover(context, '/venues'),
-      child: displayed.isEmpty
+      child: venues.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.storefront_outlined,
               accentColor: tokens.combatSteelBlue,
@@ -2233,10 +2270,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   ? _clearAttributeFilters
                   : () => _navigateFromDiscover(context, '/venues'),
             )
-          : Column(
-              children: displayed
-                  .map((v) => _buildVenueCard(context, tokens, v))
-                  .toList(),
+          : DiscoverBoundedSectionList(
+              sectionKey: 'venues',
+              itemCount: venues.length,
+              maxVisibleItems: showAll ? 6 : 3,
+              estimatedItemHeight: 70.0,
+              accentColor: tokens.combatSteelBlue,
+              itemBuilder: (ctx, idx) => _buildVenueCard(
+                ctx,
+                tokens,
+                venues[idx],
+                isLast: true,
+              ),
             ),
     );
   }
@@ -2244,8 +2289,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   Widget _buildVenueCard(
     BuildContext context,
     ArmSphereThemeTokens tokens,
-    Map<String, dynamic> venue,
-  ) {
+    Map<String, dynamic> venue, {
+    bool isLast = false,
+  }) {
     final id = venue['id'];
     final name = venue['name'] ?? 'Training Venue';
     final location = ArmSphereFormatters.formatPublicLocation(
@@ -2264,7 +2310,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
     return ForgedSurfaceCard(
       personality: CardPersonality.media,
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
       borderRadius: AppTheme.radiusMedium,
       onTap: () {
         if (id != null) {
@@ -2352,8 +2398,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     List<dynamic> topAthletes, {
     required bool showAll,
   }) {
-    final displayed = showAll ? topAthletes : topAthletes.take(3).toList();
-
     return _FramedDirectorySection(
       title: 'Top Rankings',
       icon: Icons.leaderboard_outlined,
@@ -2361,7 +2405,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       actionLabel: 'Full Rankings',
       actionKey: const ValueKey<String>('discover_rankings_full_action'),
       onActionTap: () => context.push('/rankings'),
-      child: displayed.isEmpty
+      child: topAthletes.isEmpty
           ? _CompactEmptyBanner(
               icon: Icons.leaderboard_outlined,
               accentColor: tokens.primaryAccent,
@@ -2369,16 +2413,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               actionLabel: 'Standings',
               onAction: () => context.push('/rankings'),
             )
-          : Column(
-              children: List.generate(
-                displayed.length,
-                (idx) => _buildAthleteRankingCard(
-                  context,
-                  tokens,
-                  displayed[idx] as Map<String, dynamic>,
-                  idx,
-                  isLast: idx == displayed.length - 1,
-                ),
+          : DiscoverBoundedSectionList(
+              sectionKey: 'top_rankings',
+              itemCount: topAthletes.length,
+              maxVisibleItems: 3,
+              estimatedItemHeight: 64.0,
+              accentColor: tokens.primaryAccent,
+              itemBuilder: (ctx, idx) => _buildAthleteRankingCard(
+                ctx,
+                tokens,
+                topAthletes[idx] as Map<String, dynamic>,
+                idx,
+                isLast: true,
               ),
             ),
     );
@@ -2534,9 +2580,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               accentColor: tokens.textSecondary,
               title: 'No recent match results',
             )
-          : Column(
-              children: recentMatches.map((m) {
-                final match = m as Map<String, dynamic>;
+          : DiscoverBoundedSectionList(
+              sectionKey: 'recent_matches',
+              itemCount: recentMatches.length,
+              maxVisibleItems: 3,
+              estimatedItemHeight: 76.0,
+              accentColor: tokens.semanticEmerald,
+              itemBuilder: (ctx, idx) {
+                final match = recentMatches[idx] as Map<String, dynamic>;
                 final matchId = match['id'];
                 final rawA = (match['athleteAName'] ??
                         match['challengerName'] ??
@@ -2579,11 +2630,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         : '${ArmSphereFormatters.formatArmLabel(arm)} • $teamSummary');
 
                 return ForgedSurfaceCard(
-                  margin: const EdgeInsets.only(bottom: 8),
+                  margin: EdgeInsets.zero,
                   borderRadius: AppTheme.radiusMedium,
                   onTap: () {
                     if (matchId != null) {
-                      context.push('/matches/$matchId/live', extra: match);
+                      ctx.push('/matches/$matchId/live', extra: match);
                     }
                   },
                   semanticLabel:
@@ -2675,7 +2726,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     ],
                   ),
                 );
-              }).toList(),
+              },
             ),
     );
   }

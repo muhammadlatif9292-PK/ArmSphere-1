@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import '../utils/image_upload_helper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/dio_client.dart';
 import '../cache/mythic_swr_cache.dart';
@@ -379,16 +380,16 @@ class AthleteProfileNotifier extends AutoDisposeAsyncNotifier<Map<String, dynami
 
     final canonicalMime =
         normalizedMime == 'image/jpg' ? 'image/jpeg' : normalizedMime;
-    final defaultExt = canonicalMime == 'image/png'
-        ? 'png'
-        : (canonicalMime == 'image/webp' ? 'webp' : 'jpg');
+    final safeFileName = canonicalUploadFileName(
+      fileName,
+      canonicalMime,
+      fallbackStem: 'avatar',
+    );
 
     try {
       final repo = ref.read(athleteRepositoryProvider);
       final uploaded = await repo.uploadAvatarDirect(
-        fileName: fileName.trim().isEmpty
-            ? 'avatar.$defaultExt'
-            : fileName.trim(),
+        fileName: safeFileName,
         mimeType: canonicalMime,
         base64Data: base64Encode(bytes),
       );

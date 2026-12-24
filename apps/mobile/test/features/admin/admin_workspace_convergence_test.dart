@@ -349,7 +349,7 @@ void main() {
                   '/home',
                   '/discover',
                   '/tournaments',
-                  '/community/feed',
+                  '/techniques',
                   '/athlete/profile',
                 ])
                   StatefulShellBranch(
@@ -374,7 +374,7 @@ void main() {
         expect(find.text('Arena'), findsOneWidget);
         expect(find.text('Discover'), findsOneWidget);
         expect(find.text('Events'), findsOneWidget);
-        expect(find.text('Community'), findsOneWidget);
+        expect(find.text('Techniques'), findsOneWidget);
         expect(find.text('Passport'), findsOneWidget);
         expect(find.text('Command'), findsNothing);
 

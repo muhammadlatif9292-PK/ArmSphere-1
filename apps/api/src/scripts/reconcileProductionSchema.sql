@@ -4111,3 +4111,6 @@ UPDATE organizations SET name = REPLACE( REPLACE( REPLACE(name, 'ARMWRESLING', '
 UPDATE "matches" SET "pair_fingerprint" = LEAST("challenger_id"::text, "opponent_id"::text) || ':' || GREATEST("challenger_id"::text, "opponent_id"::text) || ':' || UPPER("arm") WHERE "pair_fingerprint" IS NULL;
 
 COMMIT;
+
+-- ARM-POLISH-10X: Backward-compatible social links JSONB for organizations
+ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "social_links" jsonb;

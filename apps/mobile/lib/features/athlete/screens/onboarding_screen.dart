@@ -3,27 +3,35 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../core/config/map_config.dart';
+import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/error_formatter.dart';
 import '../../../core/widgets/armsphere_location_picker.dart';
+import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/elevated_action_card.dart';
+import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/step_header.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
-import '../../../core/widgets/elevated_action_card.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/utils/error_formatter.dart';
-import '../../../core/widgets/crystal_toast.dart';
 
-/// Guided athlete profile setup shown to every newly registered account.
-///
-/// Upgraded to Canonical Stage 2 Specification (Slice 6 / [P1-02]):
-/// - Directional animated PageView wizard with 280ms Curves.easeInOutCubic slide.
-/// - StickyBottomActionBar with automatic keyboard avoidance & 640dp constraints.
-/// - Normalized 8dp radiusSmall badges and Space Grotesk numeric typography.
-/// - Tactile haptic feedback on step transitions and slider updates.
+/// Resolves a truthful live ArmSphere competition weight division class label
+/// from the athlete's entered weight (kg) and gender division.
+String resolveOnboardingWeightClass(double weightKg, String gender) {
+  final isFemale = gender.trim().toUpperCase() == 'FEMALE';
+  final brackets = isFemale
+      ? const <int>[50, 55, 60, 65, 70, 75, 80, 90]
+      : const <int>[55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110];
+  for (final cap in brackets) {
+    if (weightKg <= cap) return '${cap}kg Class';
+  }
+  return '+${brackets.last}kg Super Heavy';
+}
+
+/// Guided 2-step athlete profile setup shown directly to every newly registered
+/// account (zero intermediate role-intent screen; every user begins as Athlete).
 ///
 /// Payload keys match the backend athlete contract exactly:
-///   1. Identity    — displayName, dateOfBirth, gender
-///   2. Location    — province, city
-///   3. Competition — weightKg, heightCm, reachCm, armDominance
+///   Step 1 — Identity & Home (displayName, dateOfBirth, gender, province, city, optional area pin)
+///   Step 2 — Competition Specs (weightKg, heightCm, reachCm, armDominance)
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -43,32 +51,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   ];
 
   static const _titles = [
-    ('Who are you on the table?', 'This is how athletes, referees and fans will see you in rankings.'),
-    ('Where do you compete?', 'We use your region to suggest local events and provincial rankings.'),
-    ('Your competition specs', 'Divisions and weight classes are automatically matched from these numbers.'),
+    (
+      'Identity & Home',
+      'How you appear in rankings and local events.'
+    ),
+    (
+      'Competition Specs',
+      'Calibrates your initial weight class and division.'
+    ),
   ];
 
   late final PageController _pageController;
   int _currentStep = 0;
   bool _isLoading = false;
 
-  final _identityFormKey = GlobalKey<FormState>();
-  final _locationFormKey = GlobalKey<FormState>();
+  final _identityHomeFormKey = GlobalKey<FormState>();
   final _specsFormKey = GlobalKey<FormState>();
 
-  // 1. Identity
+  // Step 1 — Identity & Home
   final _displayNameController = TextEditingController();
   DateTime _dob = DateTime(2000, 1, 1);
   String _gender = 'MALE';
-
-  // 2. Location
   final _cityController = TextEditingController();
   String _province = 'Punjab';
   double? _latitude;
   double? _longitude;
   String? _resolvedAddress;
 
-  // 3. Competition specs
+  // Step 2 — Competition specs
   double _weightKg = 75.0;
   double _heightCm = 175.0;
   double _reachCm = 175.0;
@@ -89,25 +99,26 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   bool _validateCurrentStep() {
-    switch (_currentStep) {
-      case 0:
-        return _identityFormKey.currentState?.validate() ?? false;
-      case 1:
-        return _locationFormKey.currentState?.validate() ?? false;
-      default:
-        return _specsFormKey.currentState?.validate() ?? false;
+    if (_currentStep == 0) {
+      return _identityHomeFormKey.currentState?.validate() ?? false;
     }
+    return _specsFormKey.currentState?.validate() ?? false;
   }
 
   Future<void> _next() async {
     if (!_validateCurrentStep()) return;
-    if (_currentStep < 2) {
+    if (_currentStep < 1) {
       HapticFeedback.selectionClick();
-      _pageController.animateToPage(
-        _currentStep + 1,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOutCubic,
-      );
+      final disableAnim = MediaQuery.disableAnimationsOf(context);
+      if (disableAnim) {
+        _pageController.jumpToPage(_currentStep + 1);
+      } else {
+        _pageController.animateToPage(
+          _currentStep + 1,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
       setState(() => _currentStep++);
       return;
     }
@@ -117,17 +128,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   void _prev() {
     if (_currentStep > 0) {
       HapticFeedback.selectionClick();
-      _pageController.animateToPage(
-        _currentStep - 1,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOutCubic,
-      );
+      final disableAnim = MediaQuery.disableAnimationsOf(context);
+      if (disableAnim) {
+        _pageController.jumpToPage(_currentStep - 1);
+      } else {
+        _pageController.animateToPage(
+          _currentStep - 1,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
       setState(() => _currentStep--);
     }
   }
 
   Future<void> _pickDateOfBirth() async {
     HapticFeedback.selectionClick();
+    final tokens = ArmSphereThemeTokens.of(context);
     final picked = await showDatePicker(
       context: context,
       initialDate: _dob,
@@ -137,11 +154,11 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: AppTheme.goldPrimary,
-              onPrimary: Colors.black,
-              surface: AppTheme.cardSurface,
-              onSurface: AppTheme.textPrimary,
+            colorScheme: ColorScheme.dark(
+              primary: tokens.primaryAccent,
+              onPrimary: const Color(0xFF0E0A06),
+              surface: tokens.modalSurface,
+              onSurface: tokens.textPure,
             ),
           ),
           child: child!,
@@ -173,7 +190,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       };
 
       await ref.read(authProvider.notifier).completeOnboarding(payload);
-      // Auth notifier advances the router once isOnboarded flips to true.
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -190,141 +206,152 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final isClassic = tokens.visualTheme == ArmSphereVisualTheme.classicArena;
+    final Color formGlassColor = isClassic
+        ? const Color(0xFF07070A).withValues(alpha: 0.72)
+        : const Color(0xFF0C0805).withValues(alpha: 0.74);
     final bool isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+
+    return MythicBackdropScaffold(
+      visualSlot: ArmSphereVisualSlot.arenaBackdrop,
+      backdropMode: MythicBackdropMode.section,
+      topScrimOpacity: 0.78,
+      midScrimOpacity: 0.62,
+      bottomScrimOpacity: 0.90,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          'Build Your Athlete Profile',
+        automaticallyImplyLeading: false,
+        title: Text(
+          'Complete Profile',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontFamily: 'Space Grotesk',
-            fontWeight: FontWeight.w700,
+            fontFamily: AppTheme.fontDisplay,
+            fontWeight: FontWeight.w900,
+            fontSize: 19,
+            color: tokens.textPure,
+            shadows: tokens.adaptiveTextShadows,
           ),
         ),
-        automaticallyImplyLeading: false,
         actions: [
           TextButton(
+            key: const ValueKey('onboarding_skip_to_tour_btn'),
             onPressed: () async {
               HapticFeedback.lightImpact();
               await ref.read(authProvider.notifier).skipOnboarding();
             },
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   'Skip to Tour',
                   style: TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    color: AppTheme.goldPrimary,
-                    fontWeight: FontWeight.w600,
+                    fontFamily: AppTheme.fontDisplay,
+                    color: tokens.primaryAccentLight,
+                    fontWeight: FontWeight.w700,
                     fontSize: 13,
                   ),
                 ),
-                SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Icon(
                   Icons.arrow_forward_ios_rounded,
-                  size: 12,
-                  color: AppTheme.goldPrimary,
+                  size: 11.5,
+                  color: tokens.primaryAccentLight,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 6),
               ],
             ),
           ),
         ],
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: CrystalStageBackdrop(domain: ArmSphereStageDomain.authWalkout),
-          ),
-          SafeArea(
-            child: Column(
-              children: [
-                // Keep top 38% open for the 3D fighter walkout tunnel showcase when keyboard is closed,
-                // and collapse spacer smoothly when keyboard opens so form fields have full room while the background stays locked
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  height: isKeyboardOpen
-                      ? 4.0
-                      : MediaQuery.sizeOf(context).height * 0.20,
-                ),
-                // Fixed top stepper bar in the lower 62% safe zone
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 540),
-                    child: StepHeader(
-                      step: _currentStep + 1,
-                      totalSteps: 3,
-                      title: _titles[_currentStep].$1,
-                      subtitle: _titles[_currentStep].$2,
-                    ),
-                  ),
-                ),
-
-                // Animated directional PageView
-                Expanded(
-                  child: PageView(
-                    controller: _pageController,
-                    physics: const NeverScrollableScrollPhysics(),
-                    onPageChanged: (index) => setState(() => _currentStep = index),
-                    children: [
-                      _buildPageWrapper(
-                        formKey: _identityFormKey,
-                        child: _buildIdentityStep(),
-                      ),
-                      _buildPageWrapper(
-                        formKey: _locationFormKey,
-                        child: _buildLocationStep(),
-                      ),
-                      _buildPageWrapper(
-                        formKey: _specsFormKey,
-                        child: _buildSpecsStep(),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+      body: SafeArea(
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: disableAnim
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              height: isKeyboardOpen ? 4.0 : 12.0,
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 540),
+                child: StepHeader(
+                  step: _currentStep + 1,
+                  totalSteps: 2,
+                  title: _titles[_currentStep].$1,
+                  subtitle: _titles[_currentStep].$2,
+                ),
+              ),
+            ),
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                physics: const NeverScrollableScrollPhysics(),
+                onPageChanged: (index) => setState(() => _currentStep = index),
+                children: [
+                  _buildPageWrapper(
+                    formKey: _identityHomeFormKey,
+                    glassColor: formGlassColor,
+                    tokens: tokens,
+                    child: _buildIdentityAndHomeStep(tokens),
+                  ),
+                  _buildPageWrapper(
+                    formKey: _specsFormKey,
+                    glassColor: formGlassColor,
+                    tokens: tokens,
+                    child: _buildSpecsStep(tokens),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: StickyBottomActionBar(
-        primaryActionLabel: _currentStep == 2 ? 'Complete Profile' : 'Continue',
-        primaryActionIcon: _currentStep == 2 ? Icons.check_circle_outline : Icons.arrow_forward,
+        primaryActionLabel: _currentStep == 1 ? 'Complete Profile' : 'Continue',
+        primaryActionIcon: _currentStep == 1
+            ? Icons.check_circle_outline_rounded
+            : Icons.arrow_forward_rounded,
         isLoading: _isLoading,
         onPrimaryAction: _isLoading ? null : _next,
         secondaryAction: _currentStep > 0
             ? OutlinedButton(
                 onPressed: _isLoading ? null : _prev,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.textPrimary,
-                  side: const BorderSide(color: AppTheme.border, width: 1.2),
+                  foregroundColor: tokens.textPure,
+                  side: BorderSide(color: tokens.cardBorder, width: 1.2),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                   ),
                   textStyle: const TextStyle(
-                    fontFamily: 'Space Grotesk',
-                    fontWeight: FontWeight.w600,
+                    fontFamily: AppTheme.fontDisplay,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 child: const Text('Back'),
               )
             : null,
         disclaimerText: _currentStep == 0
-            ? 'You can update your stats and details later from your profile.'
+            ? 'You can update stats and details anytime from your Passport.'
             : null,
       ),
     );
   }
 
-  Widget _buildPageWrapper({required GlobalKey<FormState> formKey, required Widget child}) {
+  Widget _buildPageWrapper({
+    required GlobalKey<FormState> formKey,
+    required Color glassColor,
+    required ArmSphereThemeTokens tokens,
+    required Widget child,
+  }) {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 540),
@@ -333,14 +360,22 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
           child: Container(
+            key: const ValueKey('onboarding_smoked_glass_card'),
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
+              color: glassColor,
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: const Color(0x38FFFFFF),
-                width: 1.0,
+                color: tokens.cardBorder.withValues(alpha: 0.9),
+                width: 1.1,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.48),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
+                ),
+              ],
             ),
             child: Form(
               key: formKey,
@@ -352,19 +387,58 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  // ── Step 1: Identity ────────────────────────────────────────────────
-  Widget _buildIdentityStep() {
+  InputDecoration _fieldDecoration({
+    required ArmSphereThemeTokens tokens,
+    required String label,
+    String? hint,
+    required IconData icon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: TextStyle(
+        color: tokens.textSecondary,
+        fontWeight: FontWeight.w600,
+        fontSize: 13.5,
+      ),
+      hintStyle: TextStyle(color: tokens.textMuted, fontSize: 13),
+      prefixIcon: Icon(icon, color: tokens.primaryAccent, size: 20),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: Colors.black.withValues(alpha: 0.34),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tokens.cardBorder),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tokens.cardBorder),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: tokens.primaryAccent, width: 1.4),
+      ),
+    );
+  }
+
+  // ── Step 1: Identity & Home ─────────────────────────────────────────
+  Widget _buildIdentityAndHomeStep(ArmSphereThemeTokens tokens) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextFormField(
+          key: const ValueKey('onboarding_display_name_field'),
           controller: _displayNameController,
           textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            labelText: 'Display / Ring Name',
-            hintText: 'e.g. Iron Grip Tariq',
-            prefixIcon: Icon(Icons.badge_outlined, color: AppTheme.goldPrimary),
+          textInputAction: TextInputAction.next,
+          style: TextStyle(color: tokens.textPure, fontSize: 15, fontWeight: FontWeight.w600),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Display / Ring Name',
+            hint: 'e.g. Iron Grip Tariq',
+            icon: Icons.badge_outlined,
           ),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
@@ -376,33 +450,37 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             return null;
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         InkWell(
           onTap: _pickDateOfBirth,
-          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          borderRadius: BorderRadius.circular(12),
           child: InputDecorator(
-            decoration: const InputDecoration(
-              labelText: 'Date of Birth',
-              prefixIcon: Icon(Icons.calendar_today_outlined, color: AppTheme.goldPrimary),
-              suffixIcon: Icon(Icons.arrow_drop_down, color: AppTheme.textMuted),
+            decoration: _fieldDecoration(
+              tokens: tokens,
+              label: 'Date of Birth',
+              icon: Icons.calendar_today_outlined,
+              suffixIcon: Icon(Icons.arrow_drop_down, color: tokens.textSecondary),
             ),
             child: Text(
               '${_dob.day.toString().padLeft(2, '0')} ${_monthName(_dob.month)} ${_dob.year}',
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontSize: 14,
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+                color: tokens.textPure,
               ),
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         DropdownButtonFormField<String>(
           initialValue: _gender,
-          dropdownColor: AppTheme.elevatedSurface,
-          decoration: const InputDecoration(
-            labelText: 'Gender Division',
-            prefixIcon: Icon(Icons.people_outline, color: AppTheme.goldPrimary),
+          dropdownColor: tokens.modalSurface,
+          style: TextStyle(color: tokens.textPure, fontSize: 14.5, fontWeight: FontWeight.w600),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Gender Division',
+            icon: Icons.people_outline,
           ),
           items: const [
             DropdownMenuItem(value: 'MALE', child: Text('Male')),
@@ -412,19 +490,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (val != null) setState(() => _gender = val);
           },
         ),
-      ],
-    );
-  }
-
-  // ── Step 2: Location ────────────────────────────────────────────────
-  Widget _buildLocationStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+        const SizedBox(height: 18),
+        Divider(color: tokens.cardBorder.withValues(alpha: 0.7), height: 1),
+        const SizedBox(height: 16),
         ArmSphereLocationFieldCard(
           title: 'Pin Your Training Area (Optional)',
-          subtitle:
-              'Auto-fill province & city. Exact coordinates are fuzzed ~1 km on Radar for privacy.',
+          subtitle: 'Location fuzzed ~1 km for privacy',
           latitude: _latitude,
           longitude: _longitude,
           resolvedAddress: _resolvedAddress,
@@ -461,13 +532,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             });
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         DropdownButtonFormField<String>(
           initialValue: _province,
-          dropdownColor: AppTheme.elevatedSurface,
-          decoration: const InputDecoration(
-            labelText: 'Province / Territory',
-            prefixIcon: Icon(Icons.map_outlined, color: AppTheme.goldPrimary),
+          dropdownColor: tokens.modalSurface,
+          style: TextStyle(color: tokens.textPure, fontSize: 14.5, fontWeight: FontWeight.w600),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Province / Territory',
+            icon: Icons.map_outlined,
           ),
           items: _provinces
               .map((p) => DropdownMenuItem(value: p, child: Text(p)))
@@ -476,14 +549,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (val != null) setState(() => _province = val);
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         TextFormField(
+          key: const ValueKey('onboarding_city_field'),
           controller: _cityController,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
-            labelText: 'City / Municipality',
-            hintText: 'e.g. Lahore, Karachi, Rawalpindi',
-            prefixIcon: Icon(Icons.location_city_outlined, color: AppTheme.goldPrimary),
+          textInputAction: TextInputAction.done,
+          style: TextStyle(color: tokens.textPure, fontSize: 15, fontWeight: FontWeight.w600),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'City / Municipality',
+            hint: 'e.g. Lahore, Karachi, Rawalpindi',
+            icon: Icons.location_city_outlined,
           ),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
@@ -496,8 +573,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  // ── Step 3: Competition specs ───────────────────────────────────────
-  Widget _buildSpecsStep() {
+  // ── Step 2: Competition specs ───────────────────────────────────────
+  Widget _buildSpecsStep(ArmSphereThemeTokens tokens) {
+    final divisionBadge = resolveOnboardingWeightClass(_weightKg, _gender);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -508,9 +587,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           max: 180,
           suffix: 'kg',
           decimals: 0,
+          liveBadgeLabel: '${_weightKg.round()} kg → $divisionBadge',
           onChanged: (v) => setState(() => _weightKg = v),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _SpecSlider(
           label: 'Standing Height',
           value: _heightCm,
@@ -520,7 +600,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           decimals: 0,
           onChanged: (v) => setState(() => _heightCm = v),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         _SpecSlider(
           label: 'Arm Reach (Wingspan)',
           value: _reachCm,
@@ -530,13 +610,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           decimals: 0,
           onChanged: (v) => setState(() => _reachCm = v),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         DropdownButtonFormField<String>(
           initialValue: _armDominance,
-          dropdownColor: AppTheme.elevatedSurface,
-          decoration: const InputDecoration(
-            labelText: 'Dominant Pulling Arm',
-            prefixIcon: Icon(Icons.sports_kabaddi, color: AppTheme.goldPrimary),
+          dropdownColor: tokens.modalSurface,
+          style: TextStyle(color: tokens.textPure, fontSize: 14.5, fontWeight: FontWeight.w600),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Dominant Pulling Arm',
+            icon: Icons.sports_kabaddi,
           ),
           items: const [
             DropdownMenuItem(value: 'RIGHT', child: Text('Right Arm')),
@@ -547,17 +629,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             if (val != null) setState(() => _armDominance = val);
           },
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
         ElevatedActionCard(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, size: 18, color: AppTheme.goldPrimary),
+              Icon(Icons.info_outline, size: 18, color: tokens.primaryAccent),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Officials verify weight and metrics at official tournament weigh-in. Estimates calibrate your initial division.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4),
+                  'Officials verify weight at tournament weigh-in. Self-reported metrics calibrate your initial division.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: tokens.textSecondary,
+                    height: 1.4,
+                  ),
                 ),
               ),
             ],
@@ -583,6 +669,7 @@ class _SpecSlider extends StatelessWidget {
   final double max;
   final String suffix;
   final int decimals;
+  final String? liveBadgeLabel;
   final ValueChanged<double> onChanged;
 
   const _SpecSlider({
@@ -592,52 +679,105 @@ class _SpecSlider extends StatelessWidget {
     required this.max,
     required this.suffix,
     required this.decimals,
+    this.liveBadgeLabel,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
+    final tokens = ArmSphereThemeTokens.of(context);
+    final int currentTick = value.round();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              label,
-              style: const TextStyle(
-                fontFamily: 'Space Grotesk',
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textPrimary,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: tokens.textPure,
+                ),
               ),
             ),
+            const SizedBox(width: 10),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.transparent,
+                color: tokens.primaryAccent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                border: Border.all(color: const Color(0x73D4AF5A)),
+                border: Border.all(
+                  color: tokens.primaryAccent.withValues(alpha: 0.72),
+                  width: 1.0,
+                ),
               ),
               child: Text(
                 '${value.toStringAsFixed(decimals)} $suffix',
-                style: const TextStyle(
-                  fontFamily: 'Space Grotesk',
-                  color: AppTheme.goldPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  color: tokens.primaryAccentLight,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
           ],
         ),
+        if (liveBadgeLabel != null) ...[
+          const SizedBox(height: 6),
+          Container(
+            key: const ValueKey('onboarding_live_weight_class_badge'),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFD4AF5A).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: const Color(0xFFD4AF5A).withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.emoji_events_outlined,
+                  size: 13,
+                  color: tokens.primaryAccentLight,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  liveBadgeLabel!,
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.25,
+                    color: tokens.primaryAccentLight,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         SliderTheme(
           data: SliderTheme.of(context).copyWith(
-            activeTrackColor: AppTheme.goldPrimary,
-            inactiveTrackColor: AppTheme.borderSubtle,
-            thumbColor: AppTheme.goldPrimary,
-            overlayColor: AppTheme.goldPrimary.withValues(alpha: 0.15),
-            trackHeight: 4,
+            activeTrackColor: const Color(0xFFD4AF5A),
+            inactiveTrackColor: Colors.white.withValues(alpha: 0.16),
+            thumbColor: const Color(0xFFE8C46A),
+            overlayColor: const Color(0xFFD4AF5A).withValues(alpha: 0.18),
+            trackHeight: 5,
+            thumbShape: const RoundSliderThumbShape(
+              enabledThumbRadius: 9,
+              elevation: 3,
+            ),
           ),
           child: Slider(
             value: value.clamp(min, max),
@@ -645,7 +785,9 @@ class _SpecSlider extends StatelessWidget {
             max: max,
             divisions: (max - min).round(),
             onChanged: (v) {
-              HapticFeedback.selectionClick();
+              if (v.round() != currentTick) {
+                HapticFeedback.selectionClick();
+              }
               onChanged(v);
             },
           ),

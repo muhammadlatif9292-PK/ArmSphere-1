@@ -77,6 +77,17 @@ const onboardSchema = z.object({
   contactEmail: z.string().trim().email("Invalid email address").optional().or(z.literal("")),
   contactPhone: z.string().trim().min(6, "Phone must be at least 6 characters").max(50).optional().or(z.literal("")),
   socialHandle: z.string().trim().max(160).optional().or(z.literal("")),
+  socialLinks: z
+    .object({
+      tiktok: z.string().trim().max(300).optional().or(z.literal("")),
+      youtube: z.string().trim().max(300).optional().or(z.literal("")),
+      instagram: z.string().trim().max(300).optional().or(z.literal("")),
+      facebook: z.string().trim().max(300).optional().or(z.literal("")),
+      x: z.string().trim().max(300).optional().or(z.literal("")),
+      whatsapp: z.string().trim().max(300).optional().or(z.literal("")),
+      website: z.string().trim().max(500).optional().or(z.literal("")),
+    })
+    .optional(),
   websiteUrl: optionalSafeWebsiteSchema,
 });
 
@@ -96,6 +107,17 @@ const updateProfileSchema = z.object({
   contactEmail: z.string().trim().email("Invalid email address").optional().or(z.literal("")),
   contactPhone: z.string().trim().max(50).optional().or(z.literal("")),
   socialHandle: z.string().trim().max(160).optional().or(z.literal("")),
+  socialLinks: z
+    .object({
+      tiktok: z.string().trim().max(300).optional().or(z.literal("")),
+      youtube: z.string().trim().max(300).optional().or(z.literal("")),
+      instagram: z.string().trim().max(300).optional().or(z.literal("")),
+      facebook: z.string().trim().max(300).optional().or(z.literal("")),
+      x: z.string().trim().max(300).optional().or(z.literal("")),
+      whatsapp: z.string().trim().max(300).optional().or(z.literal("")),
+      website: z.string().trim().max(500).optional().or(z.literal("")),
+    })
+    .optional(),
   websiteUrl: optionalSafeWebsiteSchema,
 });
 
@@ -172,6 +194,7 @@ export class OrganizationController {
           contactEmail: validated.contactEmail,
           contactPhone: validated.contactPhone,
           socialHandle: validated.socialHandle,
+          socialLinks: validated.socialLinks,
           websiteUrl: validated.websiteUrl,
         },
         req.user!
@@ -199,6 +222,7 @@ export class OrganizationController {
           contactEmail: validated.contactEmail,
           contactPhone: validated.contactPhone,
           socialHandle: validated.socialHandle,
+          socialLinks: validated.socialLinks,
           websiteUrl: validated.websiteUrl,
         },
         req.user!

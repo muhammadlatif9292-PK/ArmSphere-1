@@ -12,6 +12,7 @@ import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
+import '../../../core/utils/image_upload_helper.dart';
 import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
@@ -53,6 +54,7 @@ import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/championship_name_marquee.dart';
 import '../models/arena_athlete_summary.dart';
 import '../models/physical_biometrics.dart';
+import '../widgets/arena_upcoming_carousel.dart';
 import '../widgets/next_competition_card.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../verification/models/verification_models.dart';
@@ -291,9 +293,19 @@ class _AthleteDashboardScreenState
       registrations: registrations,
       tournaments: tournaments,
     );
-    final nextCompetitionSummary = resolveNextCompetitionSummary(
-      registrations: registrations,
+    final List<Map<String, dynamic>> myTeamChallenges = <Map<String, dynamic>>[];
+    for (final team in myTeams) {
+      final teamId = team['id']?.toString().trim() ?? '';
+      if (teamId.isEmpty) continue;
+      final challenges =
+          ref.watch(teamChallengesProvider(teamId)).valueOrNull ??
+              const <Map<String, dynamic>>[];
+      myTeamChallenges.addAll(challenges);
+    }
+    final carouselSlides = buildArenaCarouselSlides(
+      activeRegistrations: activeRegistrations,
       tournaments: tournaments,
+      teamChallenges: myTeamChallenges,
     );
 
     final ArenaTrainingPreviewSummary trainingPreview =
@@ -493,12 +505,100 @@ class _AthleteDashboardScreenState
                                       const SizedBox(height: AppTheme.space16),
 
                                       // ========================================================
-                                      // 3. CONTEXTUAL NEXT COMPETITION HUB
+                                      // 2B. QUICK COMMANDS RAIL
                                       // ========================================================
-                                      ArenaNextCompetitionCard(
-                                        summary: nextCompetitionSummary,
-                                        activeRegistrations:
-                                            activeRegistrations,
+                                      Text(
+                                        'QUICK COMMANDS',
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.fontDisplay,
+                                          letterSpacing: 0.8,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 10.5,
+                                          color: tokens.textMuted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _QuickCommandTile(
+                                              key: const ValueKey(
+                                                  'quick_cmd_teams'),
+                                              icon: Icons.groups_outlined,
+                                              label: 'Teams &\nClubs',
+                                              accentColor:
+                                                  tokens.combatSteelBlue,
+                                              tokens: tokens,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                context.push('/teams');
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _QuickCommandTile(
+                                              key: const ValueKey(
+                                                  'quick_cmd_community'),
+                                              icon: Icons.forum_outlined,
+                                              label: 'Community\nFeed',
+                                              accentColor: tokens.primaryAccent,
+                                              tokens: tokens,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                context.push('/community/feed');
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _QuickCommandTile(
+                                              key: const ValueKey(
+                                                  'quick_cmd_training'),
+                                              icon:
+                                                  Icons.fitness_center_rounded,
+                                              label: 'Training\n& PRs',
+                                              accentColor:
+                                                  tokens.semanticEmerald,
+                                              tokens: tokens,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                if (myProfileId != null &&
+                                                    myProfileId.isNotEmpty) {
+                                                  context.push(
+                                                      '/athlete/$myProfileId/training-log');
+                                                } else {
+                                                  context.push(
+                                                      '/athlete/profile');
+                                                }
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: _QuickCommandTile(
+                                              key: const ValueKey(
+                                                  'quick_cmd_events'),
+                                              icon: Icons.event_note_rounded,
+                                              label: 'My\nEvents',
+                                              accentColor: tokens.semanticAmber,
+                                              tokens: tokens,
+                                              onTap: () {
+                                                HapticFeedback.selectionClick();
+                                                context.push(
+                                                    '/athlete/competitions');
+                                              },
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppTheme.space16),
+
+                                      // ========================================================
+                                      // 3. SMART UPCOMING EVENTS & TEAM WARS CAROUSEL
+                                      // ========================================================
+                                      ArenaUpcomingCarousel(
+                                        slides: carouselSlides,
                                         ref: ref,
                                       ),
                                       const SizedBox(height: AppTheme.space16),
@@ -1906,18 +2006,51 @@ class _AthleteDashboardScreenState
                           children: [
                             PronationAxisRoll(
                               isRightArm: _isRightArm,
-                              child: TabularRollText(
-                                currentElo != null ? '$currentElo' : '--',
-                                direction: _isRightArm ? 1 : -1,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontSize: 29,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.6,
-                                  color: tokens.textPrimary,
-                                  height: 1.0,
-                                ),
-                              ),
+                              child: currentElo != null
+                                  ? TabularRollText(
+                                      '$currentElo',
+                                      direction: _isRightArm ? 1 : -1,
+                                      style: TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 29,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.6,
+                                        color: tokens.textPrimary,
+                                        height: 1.0,
+                                      ),
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          'UNRATED',
+                                          key: const ValueKey(
+                                              'arena_elo_unrated_badge'),
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.9,
+                                            color: tokens.primaryAccentLight,
+                                            height: 1.05,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Win a sanctioned bout to rank',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: tokens.textMuted,
+                                            height: 1.15,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                             ),
                             if (eloDelta != null) ...[
                               Container(
@@ -4175,6 +4308,19 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ),
                     Divider(height: 1, thickness: 1, color: tokens.cardBorder),
                     _WorkspaceTile(
+                      key: const ValueKey<String>('passport_community_feed_tile'),
+                      rowIndex: 4,
+                      icon: Icons.forum_outlined,
+                      iconColor: tokens.primaryAccent,
+                      title: 'Community Feed',
+                      subtitle: null,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        context.push('/community/feed');
+                      },
+                    ),
+                    Divider(height: 1, thickness: 1, color: tokens.cardBorder),
+                    _WorkspaceTile(
                       rowIndex: 4,
                       icon: Icons.emoji_events_outlined,
                       iconColor: tokens.primaryAccent,
@@ -5138,9 +5284,9 @@ class AthleteProfileScreen extends ConsumerWidget {
                 final picker = ImagePicker();
                 final picked = await picker.pickImage(
                   source: source,
-                  maxWidth: 1080,
-                  maxHeight: 1080,
-                  imageQuality: 85,
+                  maxWidth: 960,
+                  maxHeight: 960,
+                  imageQuality: 80,
                 );
                 if (picked == null) {
                   if (ctx.mounted) {
@@ -5148,50 +5294,32 @@ class AthleteProfileScreen extends ConsumerWidget {
                   }
                   return;
                 }
-                final bytes = await picked.readAsBytes();
-                final lowerName = picked.name.toLowerCase();
-                final String mimeType;
-                if (bytes.length >= 8 &&
-                    bytes[0] == 0x89 &&
-                    bytes[1] == 0x50 &&
-                    bytes[2] == 0x4E &&
-                    bytes[3] == 0x47) {
-                  mimeType = 'image/png';
-                } else if (bytes.length >= 12 &&
-                    bytes[0] == 0x52 &&
-                    bytes[1] == 0x49 &&
-                    bytes[2] == 0x46 &&
-                    bytes[3] == 0x46 &&
-                    bytes[8] == 0x57 &&
-                    bytes[9] == 0x45 &&
-                    bytes[10] == 0x42 &&
-                    bytes[11] == 0x50) {
-                  mimeType = 'image/webp';
-                } else if (bytes.length >= 3 &&
-                    bytes[0] == 0xFF &&
-                    bytes[1] == 0xD8 &&
-                    bytes[2] == 0xFF) {
-                  mimeType = 'image/jpeg';
-                } else if (lowerName.endsWith('.png')) {
-                  mimeType = 'image/png';
-                } else if (lowerName.endsWith('.webp')) {
-                  mimeType = 'image/webp';
-                } else {
-                  mimeType = 'image/jpeg';
+                final rawBytes = await picked.readAsBytes();
+                final prepared = await prepareImageForUpload(
+                  bytes: rawBytes,
+                  fileName: picked.name,
+                  fallbackStem: 'athlete_avatar',
+                );
+                if (!prepared.success ||
+                    prepared.bytes == null ||
+                    prepared.mimeType == null ||
+                    prepared.fileName == null) {
+                  if (ctx.mounted) {
+                    setSheetState(() {
+                      uploadingPhoto = false;
+                      photoError = prepared.errorMessage ??
+                          'Please choose a valid JPEG, PNG, or WebP photo.';
+                    });
+                  }
+                  return;
                 }
                 final result = await ref
                     .read(athleteProfileProvider.notifier)
                     .uploadAndSaveProfilePhoto(
                       athleteId: athleteId,
-                      fileName: picked.name.isNotEmpty
-                          ? picked.name
-                          : (mimeType == 'image/png'
-                              ? 'athlete_avatar.png'
-                              : (mimeType == 'image/webp'
-                                  ? 'athlete_avatar.webp'
-                                  : 'athlete_avatar.jpg')),
-                      mimeType: mimeType,
-                      bytes: bytes,
+                      fileName: prepared.fileName!,
+                      mimeType: prepared.mimeType!,
+                      bytes: prepared.bytes!,
                     );
                 if (!ctx.mounted) return;
                 if (result.success) {
@@ -5215,7 +5343,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                 if (!ctx.mounted) return;
                 setSheetState(() {
                   uploadingPhoto = false;
-                  photoError = 'Could not access photo picker: $e';
+                  photoError = formatImagePickerError(e);
                 });
               }
             }
@@ -6694,3 +6822,75 @@ class AthleteAchievementsScreen extends ConsumerWidget {
     );
   }
 }
+
+class _QuickCommandTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accentColor;
+  final ArmSphereThemeTokens tokens;
+  final VoidCallback onTap;
+
+  const _QuickCommandTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.accentColor,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TactilePressWrapper(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+        decoration: BoxDecoration(
+          color: tokens.cardSurface,
+          gradient: tokens.cardGlassGradient,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: tokens.cardBorder,
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: accentColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: accentColor.withValues(alpha: 0.34),
+                ),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: accentColor,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+                color: tokens.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

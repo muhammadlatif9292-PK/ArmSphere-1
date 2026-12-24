@@ -13,7 +13,6 @@ import '../../features/auth/screens/reset_password_screen.dart';
 import '../../features/auth/screens/mfa_setup_screen.dart';
 import '../../features/auth/screens/mfa_verification_screen.dart';
 import '../../features/auth/screens/recovery_codes_screen.dart';
-import '../../features/auth/screens/role_intent_screen.dart';
 import '../../features/athlete/screens/onboarding_screen.dart';
 import '../../features/athlete/screens/athlete_screens.dart';
 import '../../features/athlete/screens/public_profile_screen.dart';
@@ -75,6 +74,7 @@ import '../../features/verification/screens/phone_verification_screen.dart';
 import '../../features/verification/screens/identity_verification_screen.dart';
 import '../../features/dev_motion_lab/motion_lab_models.dart';
 import '../../features/dev_motion_lab/motion_lab_screen.dart';
+import '../../features/training/screens/techniques_coming_soon_screen.dart';
 import '../providers/organization_session_provider.dart';
 import '../security/admin_permissions.dart';
 import '../widgets/main_shell_screen.dart';
@@ -169,7 +169,21 @@ class RoleAwareTournamentsScreen extends ConsumerWidget {
   }
 }
 
-/// Role-aware Tab 3 (`/community/feed`): `AdminGovernanceScreen` in Admin Mode, `CommunityFeedScreen` in Athlete Mode.
+/// Role-aware Tab 3 (`/techniques`): `AdminGovernanceScreen` in Admin Mode, `TechniquesComingSoonScreen` in Athlete Mode.
+class RoleAwareTechniquesScreen extends ConsumerWidget {
+  const RoleAwareTechniquesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userRole = _resolveEffectiveUserRole(ref.watch(authProvider));
+    if (AdminPermissions.isAdminWorkspaceRole(userRole)) {
+      return const AdminGovernanceScreen();
+    }
+    return const TechniquesComingSoonScreen();
+  }
+}
+
+/// Legacy alias kept so any external references to Tab 3 resolve cleanly.
 class RoleAwareCommunityScreen extends ConsumerWidget {
   const RoleAwareCommunityScreen({super.key});
 
@@ -312,8 +326,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           return path.startsWith('/mfa/verify') ? null : '/mfa/verify';
 
         case AuthStatus.onboardingRequired:
-          const setupRoutes = <String>{'/role-intent', '/onboarding'};
-          return setupRoutes.contains(path) ? null : '/role-intent';
+          return path == '/onboarding' ? null : '/onboarding';
 
         case AuthStatus.authenticated:
           const entryRoutes = <String>{
@@ -490,10 +503,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/role-intent',
         name: 'role_intent',
-        pageBuilder: (context, state) => AppTransitionPage(
-          key: state.pageKey,
-          child: const RoleIntentScreen(),
-        ),
+        redirect: (_, __) => '/onboarding',
       ),
       GoRoute(
         path: '/onboarding',
@@ -548,9 +558,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             navigatorKey: shellBranchNavigatorKeys[3],
             routes: [
               GoRoute(
-                path: '/community/feed',
-                name: 'community_feed',
-                builder: (context, state) => const RoleAwareCommunityScreen(),
+                path: '/techniques',
+                name: 'techniques',
+                builder: (context, state) => const RoleAwareTechniquesScreen(),
               ),
             ],
           ),
@@ -565,6 +575,22 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/community/feed',
+        name: 'community_feed',
+        pageBuilder: (context, state) => AppTransitionPage(
+          key: state.pageKey,
+          child: const CommunityFeedScreen(),
+        ),
+      ),
+      GoRoute(
+        path: '/community',
+        name: 'community',
+        pageBuilder: (context, state) => AppTransitionPage(
+          key: state.pageKey,
+          child: const CommunityFeedScreen(),
+        ),
       ),
       GoRoute(
         path: '/athlete/dashboard',

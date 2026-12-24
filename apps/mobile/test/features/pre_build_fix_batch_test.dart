@@ -72,7 +72,8 @@ void main() {
       );
       expect(adminMulti.mode, SmartAccountRolesTileMode.multiRolePicker);
       expect(adminMulti.title, 'Switch Role');
-      expect(adminMulti.badgeCountLabel, '3');
+      expect(adminMulti.subtitle, isNull);
+      expect(adminMulti.badgeCountLabel, isNull);
     });
 
     test('isSystemAdminAuth detects SYSTEM_ADMIN and ADMIN across active/profile/verified roles', () {

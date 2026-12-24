@@ -81,6 +81,83 @@ export class OrganizationService {
   }
 
   /**
+   * Normalizes organization social links from either handles (`@league`) or full URLs
+   * into safe `https://` links, strictly rejecting unsafe schemes (`javascript:`, `data:`, etc.).
+   */
+  static normalizeOrganizationSocialLinks(
+    raw: Record<string, any> | null | undefined
+  ): Record<string, string> {
+    if (!raw || typeof raw !== "object") return {};
+    const platformBases: Record<string, string> = {
+      tiktok: "https://www.tiktok.com/@",
+      youtube: "https://www.youtube.com/@",
+      instagram: "https://www.instagram.com/",
+      facebook: "https://www.facebook.com/",
+      x: "https://x.com/",
+      whatsapp: "https://whatsapp.com/channel/",
+      website: "https://",
+    };
+
+    const out: Record<string, string> = {};
+    for (const [key, base] of Object.entries(platformBases)) {
+      const value = raw[key];
+      if (typeof value !== "string") continue;
+      const trimmed = value.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (
+        lower.startsWith("javascript:") ||
+        lower.startsWith("data:") ||
+        lower.startsWith("vbscript:") ||
+        lower.startsWith("file:") ||
+        lower.startsWith("http://")
+      ) {
+        throw new BadRequestError(`Unsafe URL scheme rejected for ${key}.`);
+      }
+
+      let candidate: string;
+      if (/^https:\/\//i.test(trimmed)) {
+        candidate = trimmed;
+      } else if (trimmed.includes("://")) {
+        throw new BadRequestError(`Unsafe URL scheme rejected for ${key}.`);
+      } else if (
+        key === "website" ||
+        lower.includes("tiktok.com") ||
+        lower.includes("youtube.com") ||
+        lower.includes("youtu.be") ||
+        lower.includes("instagram.com") ||
+        lower.includes("facebook.com") ||
+        lower.includes("fb.com") ||
+        lower.includes("twitter.com") ||
+        lower.includes("x.com") ||
+        lower.includes("whatsapp.com") ||
+        lower.includes("wa.me")
+      ) {
+        candidate = `https://${trimmed.replace(/^\/+/, "")}`;
+      } else {
+        const cleanedHandle = trimmed.replace(/^@+/, "").replace(/\s+/g, "");
+        if (!cleanedHandle) continue;
+        candidate = `${base}${cleanedHandle}`;
+      }
+
+      let parsed: URL;
+      try {
+        parsed = new URL(candidate);
+      } catch {
+        throw new BadRequestError(`Invalid URL or handle for ${key}.`);
+      }
+      if (parsed.protocol !== "https:" || !parsed.hostname.includes(".")) {
+        throw new BadRequestError(`Invalid URL or handle for ${key}.`);
+      }
+      out[key] =
+        parsed.pathname === "/" && !parsed.search && !parsed.hash
+          ? parsed.origin
+          : parsed.toString();
+    }
+    return out;
+  }
+
+  /**
    * Safely formats an organization record for API responses without ever leaking accessCodeHash.
    */
   static async serializeOrganization<T extends Record<string, any>>(org: T): Promise<
@@ -91,6 +168,7 @@ export class OrganizationService {
       bio: string | null;
       description: string | null;
       socialHandle: string | null;
+      socialLinks: Record<string, string>;
       onboardingCompletedAt: any;
       isOnboarded: boolean;
       promoterName: any;
@@ -110,6 +188,17 @@ export class OrganizationService {
       safe.onboardingCompletedAt ??
       (safe.isOnboarded === true ? safe.updatedAt ?? safe.createdAt ?? null : null);
 
+    let normalizedLinks: Record<string, string> = {};
+    try {
+      normalizedLinks = OrganizationService.normalizeOrganizationSocialLinks(
+        safe.socialLinks && typeof safe.socialLinks === "object"
+          ? safe.socialLinks
+          : null
+      );
+    } catch {
+      normalizedLinks = {};
+    }
+
     return {
       ...safe,
       logoUrl: hydratedLogoUrl,
@@ -121,6 +210,7 @@ export class OrganizationService {
         typeof safe.socialHandle === "string" && safe.socialHandle.trim().length > 0
           ? safe.socialHandle.trim()
           : null,
+      socialLinks: normalizedLinks,
       onboardingCompletedAt,
       isOnboarded: safe.isOnboarded === true || onboardingCompletedAt != null,
       promoterName: safe.presidentName || null,
@@ -266,6 +356,7 @@ export class OrganizationService {
         abbreviation: organizations.abbreviation,
         bio: organizations.bio,
         socialHandle: organizations.socialHandle,
+        socialLinks: organizations.socialLinks,
         contactEmail: organizations.contactEmail,
         contactPhone: organizations.contactPhone,
         websiteUrl: organizations.websiteUrl,
@@ -464,6 +555,7 @@ export class OrganizationService {
       contactEmail?: string;
       contactPhone?: string;
       socialHandle?: string;
+      socialLinks?: Record<string, string>;
       websiteUrl?: string;
     },
     actor?: OrganizationActor
@@ -489,6 +581,13 @@ export class OrganizationService {
     if (data.contactEmail !== undefined) patch.contactEmail = data.contactEmail.trim() || null;
     if (data.contactPhone !== undefined) patch.contactPhone = data.contactPhone.trim() || null;
     if (data.socialHandle !== undefined) patch.socialHandle = data.socialHandle.trim() || null;
+    if (data.socialLinks !== undefined) {
+      const normalizedSocials = OrganizationService.normalizeOrganizationSocialLinks(data.socialLinks);
+      patch.socialLinks = Object.keys(normalizedSocials).length > 0 ? normalizedSocials : null;
+      if (normalizedSocials.website) {
+        patch.websiteUrl = normalizedSocials.website;
+      }
+    }
     if (data.websiteUrl !== undefined) patch.websiteUrl = data.websiteUrl.trim() || null;
 
     const [updated] = await db
@@ -519,6 +618,7 @@ export class OrganizationService {
       contactEmail?: string;
       contactPhone?: string;
       socialHandle?: string;
+      socialLinks?: Record<string, string>;
       websiteUrl?: string;
     },
     actor: OrganizationActor
@@ -539,6 +639,13 @@ export class OrganizationService {
     if (data.contactEmail !== undefined) patch.contactEmail = data.contactEmail.trim() || null;
     if (data.contactPhone !== undefined) patch.contactPhone = data.contactPhone.trim() || null;
     if (data.socialHandle !== undefined) patch.socialHandle = data.socialHandle.trim() || null;
+    if (data.socialLinks !== undefined) {
+      const normalizedSocials = OrganizationService.normalizeOrganizationSocialLinks(data.socialLinks);
+      patch.socialLinks = Object.keys(normalizedSocials).length > 0 ? normalizedSocials : null;
+      if (normalizedSocials.website) {
+        patch.websiteUrl = normalizedSocials.website;
+      }
+    }
     if (data.websiteUrl !== undefined) patch.websiteUrl = data.websiteUrl.trim() || null;
 
     const [updated] = await db
@@ -664,6 +771,7 @@ export class OrganizationService {
         abbreviation: organizations.abbreviation,
         bio: organizations.bio,
         socialHandle: organizations.socialHandle,
+        socialLinks: organizations.socialLinks,
         sanctioningBody: organizations.sanctioningBody,
         status: organizations.status,
         isOnboarded: organizations.isOnboarded,

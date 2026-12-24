@@ -2982,9 +2982,6 @@ class _TournamentOperatorDashboardScreenState
         locationSummary.isNotEmpty ? locationSummary : 'Venue & City Pending';
     final dateText = _formatDateReadable(t['startDate']).split(' • ').first;
 
-    final Color accentColor = isCompleted
-        ? tokens.textSecondary
-        : (isReleased ? tokens.semanticEmerald : tokens.primaryAccent);
     final String rawStatus = (t['status'] ?? '').toString().trim().toUpperCase();
     final String canonicalStatus = isCompleted
         ? 'COMPLETED'
@@ -3026,26 +3023,9 @@ class _TournamentOperatorDashboardScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Top Row: Bold 17sp title + compact status badge
+            // Row 1: Status pill + delete action
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: AppTheme.fontDisplay,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                      color: tokens.textPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Flexible: the wide compact badge must be shrinkable here — its
-                // intrinsic width plus the fixed delete IconButton exceeds the
-                // card row at 360px/1.25 text scale, overflowing the Row by 9.4px.
                 Flexible(
                   child: EventStatusBadge(
                     status: canonicalStatus,
@@ -3053,14 +3033,14 @@ class _TournamentOperatorDashboardScreenState
                     compact: true,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const Spacer(),
                 IconButton(
                   key: ValueKey('delete_tournament_${t['id']}'),
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: Icon(
                     Icons.delete_outline_rounded,
-                    size: 18,
+                    size: 19,
                     color: tokens.combatCrimson,
                   ),
                   tooltip: 'Delete Tournament',
@@ -3068,9 +3048,24 @@ class _TournamentOperatorDashboardScreenState
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
 
-            // Middle Row (8px below): Compact icon-pill metadata row
+            // Row 2: Full untruncated 2-line event title
+            Text(
+              displayName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTheme.fontDisplay,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                height: 1.18,
+                color: tokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Row 3: Compact metadata pills
             Wrap(
               spacing: 8,
               runSpacing: 6,
@@ -3092,51 +3087,71 @@ class _TournamentOperatorDashboardScreenState
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
 
-            // Bottom Action Strip (10px below): Full-width crystal action bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    accentColor.withValues(alpha: 0.14),
-                    tokens.recessedSurface,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: accentColor.withValues(alpha: 0.42),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Flexible(
-                    child: Text(
-                      stagesText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontMono,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: tokens.textPrimary,
-                      ),
+            // Row 4: Stages progress + solid Champagne Gold Manage Hub CTA
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    stagesText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontMono,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: tokens.textSecondary,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: isCompleted
+                          ? [
+                              tokens.cardSurface,
+                              tokens.recessedSurface,
+                            ]
+                          : [
+                              tokens.primaryAccentLight,
+                              tokens.primaryAccent,
+                            ],
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isCompleted
+                          ? tokens.cardBorder
+                          : tokens.primaryAccentLight.withValues(alpha: 0.75),
+                    ),
+                    boxShadow: isCompleted
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: tokens.primaryAccent.withValues(alpha: 0.25),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                  ),
+                  child: Text(
                     'Manage Hub →',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
-                      color: accentColor,
+                      color: isCompleted
+                          ? tokens.textPrimary
+                          : const Color(0xFF14110B),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
@@ -4026,6 +4041,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
   bool _isSearchingReferees = false;
   List<Map<String, String>> _dynamicRefereeSearchResults = [];
 
+  bool _hasUnsavedChanges = false;
   final List<GlobalKey> _stepKeys = List.generate(8, (_) => GlobalKey());
 
   @override
@@ -4130,6 +4146,11 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
   }
 
   void _emitPatch(Map<String, dynamic> patch) {
+    if (mounted && !_hasUnsavedChanges) {
+      setState(() => _hasUnsavedChanges = true);
+    } else {
+      _hasUnsavedChanges = true;
+    }
     final next = <String, dynamic>{
       ...widget.tournament,
       ...patch,
@@ -4248,12 +4269,16 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
     return '$h12:$mm $suffix';
   }
 
+  DateTime _toPkt(DateTime dt) =>
+      dt.isUtc ? dt.add(const Duration(hours: 5)) : dt;
+
   String _formatMilestoneDate(DateTime dt) {
+    final pkt = _toPkt(dt);
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
     ];
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+    return '${months[pkt.month - 1]} ${pkt.day}, ${pkt.year}';
   }
 
   Map<String, dynamic> _currentMilestones() {
@@ -4857,56 +4882,10 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                         },
                       ),
                       const SizedBox(height: 10),
+                      // Competition Start is edited once in 02. EVENT SCHEDULE & MILESTONES (PKT source of truth).
                       Row(
                         children: [
                           Expanded(
-                            flex: 5,
-                            child: Builder(
-                              builder: (context) {
-                                final rawStart = t['startDate']?.toString() ?? '';
-                                final parsedDt = DateTime.tryParse(rawStart);
-                                final scheduleText = parsedDt != null
-                                    ? '${parsedDt.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parsedDt.month - 1]} • ${parsedDt.hour.toString().padLeft(2, '0')}:${parsedDt.minute.toString().padLeft(2, '0')}'
-                                    : (rawStart.length >= 16
-                                        ? rawStart.substring(0, 16).replaceAll('T', ' ')
-                                        : 'Schedule Date/Time');
-                                return HoldToInspectText(
-                                  title: 'Event Schedule Date & Time',
-                                  fullText: parsedDt != null
-                                      ? '${parsedDt.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parsedDt.month - 1]} ${parsedDt.year} • ${parsedDt.hour.toString().padLeft(2, '0')}:${parsedDt.minute.toString().padLeft(2, '0')}'
-                                      : scheduleText,
-                                  child: SizedBox(
-                                    height: 50,
-                                    child: OutlinedButton.icon(
-                                      onPressed: _pickScheduleDateTime,
-                                      icon: Icon(
-                                        Icons.calendar_month_outlined,
-                                        size: 16,
-                                        color: tokens.primaryAccent,
-                                      ),
-                                      label: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          scheduleText,
-                                          maxLines: 1,
-                                          style: TextStyle(
-                                            fontFamily: AppTheme.fontMono,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: tokens.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 5,
                             child: HoldToInspectText(
                               title: 'Maximum Athletes Capacity',
                               fullText:
@@ -5414,25 +5393,44 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                             (2500, 'PKR 2,500'),
                             (5000, 'PKR 5,000'),
                           ])
-                            ChoiceChip(
-                              label: Text(
-                                preset.$2,
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontMono,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  color: tokens.textPrimary,
-                                ),
-                              ),
-                              selected: t['entryFeeConfigured'] == true &&
-                                  t['entryFeePkr'] == preset.$1,
-                              onSelected: (_) {
-                                FocusManager.instance.primaryFocus?.unfocus();
-                                _entryFeeCtrl.text = preset.$1.toString();
-                                _emitPatch({
-                                  'entryFeePkr': preset.$1,
-                                  'entryFeeConfigured': true,
-                                });
+                            Builder(
+                              builder: (context) {
+                                final bool isSelected =
+                                    t['entryFeeConfigured'] == true &&
+                                        t['entryFeePkr'] == preset.$1;
+                                return ChoiceChip(
+                                  showCheckmark: isSelected,
+                                  checkmarkColor: tokens.primaryAccentLight,
+                                  backgroundColor: tokens.recessedSurface,
+                                  selectedColor: tokens.primaryAccent
+                                      .withValues(alpha: 0.22),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? tokens.primaryAccentLight
+                                        : tokens.cardBorder,
+                                    width: isSelected ? 1.4 : 1.0,
+                                  ),
+                                  label: Text(
+                                    preset.$2,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontMono,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: isSelected
+                                          ? tokens.primaryAccentLight
+                                          : tokens.textPrimary,
+                                    ),
+                                  ),
+                                  selected: isSelected,
+                                  onSelected: (_) {
+                                    FocusManager.instance.primaryFocus?.unfocus();
+                                    _entryFeeCtrl.text = preset.$1.toString();
+                                    _emitPatch({
+                                      'entryFeePkr': preset.$1,
+                                      'entryFeeConfigured': true,
+                                    });
+                                  },
+                                );
                               },
                             ),
                         ],
@@ -5622,29 +5620,83 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-
-              // FORGED 24K GOLD CRYSTAL RELEASE / UPDATE BUTTON
-              _ForgedGoldCrystalButton(
-                key: const ValueKey('card1_release_schedule_button'),
-                label: isReleased
-                    ? 'Save & Update Tournament'
-                    : (isComplete
-                        ? 'Release Tournament'
-                        : '${v['doneCount']}/${v['totalCount']} Ready • Missing Info'),
-                icon: isReleased
-                    ? Icons.verified_rounded
-                    : (isComplete
-                        ? Icons.rocket_launch_rounded
-                        : Icons.lock_clock_outlined),
-                height: 54,
-                isDimmed: !isComplete && !isReleased,
-                onTap: () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  widget.onReleaseTournament();
-                },
-              ),
+              const SizedBox(height: 16),
             ],
+          ),
+        ),
+
+        // Sticky always-visible footer outside the scroll view
+        Container(
+          key: const ValueKey('card1_sticky_footer'),
+          padding: const EdgeInsets.fromLTRB(
+            AppTheme.space16,
+            10,
+            AppTheme.space16,
+            12,
+          ),
+          decoration: BoxDecoration(
+            color: tokens.appBarSurface.withValues(alpha: 0.96),
+            border: Border(
+              top: BorderSide(
+                color: _hasUnsavedChanges
+                    ? tokens.primaryAccent.withValues(alpha: 0.55)
+                    : tokens.cardBorder,
+              ),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_hasUnsavedChanges) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tokens.primaryAccentLight,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Unsaved schedule & setup changes',
+                        style: TextStyle(
+                          fontFamily: AppTheme.fontMono,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: tokens.primaryAccentLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                ],
+                _ForgedGoldCrystalButton(
+                  key: const ValueKey('card1_release_schedule_button'),
+                  label: isReleased
+                      ? 'Save & Update Tournament'
+                      : (isComplete
+                          ? 'Release Tournament'
+                          : '${v['doneCount']}/${v['totalCount']} Ready • Missing Info'),
+                  icon: isReleased
+                      ? Icons.verified_rounded
+                      : (isComplete
+                          ? Icons.rocket_launch_rounded
+                          : Icons.lock_clock_outlined),
+                  height: 52,
+                  isDimmed: !isComplete && !isReleased,
+                  onTap: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    setState(() => _hasUnsavedChanges = false);
+                    widget.onReleaseTournament();
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -5708,8 +5760,9 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
       required DateTime value,
       required ValueChanged<DateTime> onPicked,
     }) {
-      final dateStr = _formatMilestoneDate(value);
-      final timeStr = _formatCompact12Hour(TimeOfDay.fromDateTime(value));
+      final pktValue = _toPkt(value);
+      final dateStr = _formatMilestoneDate(pktValue);
+      final timeStr = _formatCompact12Hour(TimeOfDay.fromDateTime(pktValue));
       return InkWell(
         onTap: () async {
           final picked = await _showG6DateTimePicker(
@@ -5854,7 +5907,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
             icon: Icons.how_to_reg_rounded,
             accent: tokens.semanticEmerald,
             title: 'Registration Opens',
-            subtitle: 'Athletes can apply & select division',
+            subtitle: 'Athlete entries open',
             value: regOpens,
             onPicked: (dt) => _updateMilestoneField({
               'registrationOpensAt': dt.toIso8601String(),
@@ -5867,7 +5920,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
             icon: Icons.event_busy_rounded,
             accent: tokens.primaryAccent,
             title: 'Registration Closes',
-            subtitle: 'Final online registration & weight lock',
+            subtitle: 'Entry & division lock',
             value: regCloses,
             onPicked: (dt) => _updateMilestoneField({
               'registrationClosesAt': dt.toIso8601String(),
@@ -5920,7 +5973,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Official scale check via ArmSphere Profile QR',
+                            'QR scale verification',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -6069,7 +6122,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
             icon: Icons.sports_mma_rounded,
             accent: tokens.textSecondary,
             title: 'Competition Start',
-            subtitle: 'Main bracket pull rounds across tables',
+            subtitle: 'Main bracket bouts begin',
             value: compStart,
             onPicked: (dt) => _updateMilestoneField({
               'competitionStartAt': dt.toIso8601String(),
@@ -6082,7 +6135,7 @@ class _Card1BasicDetailsViewState extends ConsumerState<_Card1BasicDetailsView> 
             icon: Icons.emoji_events_rounded,
             accent: tokens.primaryAccent,
             title: 'Finals & Awards',
-            subtitle: 'Championship bouts, podium & ranking points',
+            subtitle: 'Championship & podium',
             value: finalsAt,
             onPicked: (dt) => _updateMilestoneField({
               'finalsAwardsAt': dt.toIso8601String(),

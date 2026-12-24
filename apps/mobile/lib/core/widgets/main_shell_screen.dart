@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/crystal_slash_painter.dart';
 import '../motion/armsphere_motion.dart';
 import '../widgets/crystal_toast.dart';
+import '../widgets/hybrid_cradle_dock_painter.dart';
 
 /// Dimensions and footprint metrics for the floating bottom navigation dock.
 const double kFloatingDockHeight = 64.0;
@@ -264,12 +265,11 @@ class MainShellScreen extends ConsumerStatefulWidget {
     '/home',
     '/discover',
     '/tournaments',
-    '/community/feed',
+    '/techniques',
     '/athlete/profile',
     // Test harness & secondary alias root tab paths:
     '/arena',
     '/events',
-    '/community',
     '/passport',
     '/profile',
   };
@@ -289,8 +289,7 @@ class MainShellScreen extends ConsumerStatefulWidget {
       case '/events':
       case '/tournament/dashboard':
         return 2;
-      case '/community/feed':
-      case '/community':
+      case '/techniques':
         return 3;
       case '/athlete/profile':
       case '/passport':
@@ -311,7 +310,7 @@ class MainShellScreen extends ConsumerStatefulWidget {
       case 2:
         return '/tournaments';
       case 3:
-        return '/community/feed';
+        return '/techniques';
       case 4:
         return '/athlete/profile';
       default:
@@ -869,9 +868,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
     final bool isRootTab = _isRootTabRoute(context);
     final int effectiveTabIndex = _resolveEffectiveTabIndex(context);
-    final bool isCommunityReelsFullscreen =
-        isRootTab && !isAdminMode && effectiveTabIndex == 3;
-    final bool showDock = isRootTab && !isCommunityReelsFullscreen;
+    final bool showDock = isRootTab;
     final double systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final bool canInterceptBack =
         _tabHistory.isNotEmpty || widget.navigationShell.currentIndex != 0;
@@ -981,142 +978,50 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                     builder: (dockContext) {
                                       final tokens =
                                           ArmSphereThemeTokens.of(dockContext);
-                                      return Container(
+                                      final disableAnim =
+                                          MediaQuery.disableAnimationsOf(dockContext);
+                                      final targetIndex =
+                                          effectiveTabIndex.clamp(0, 4).toDouble();
+                                      return SizedBox(
                                         key: const ValueKey(
                                             'crystal_floating_nav_dock'),
                                         height: kFloatingDockHeight,
-                                        decoration: BoxDecoration(
-                                          color: tokens.navCapsuleFill,
-                                          borderRadius:
-                                              BorderRadius.circular(28),
-                                          border: Border.all(
-                                            color: tokens.navCapsuleBorder,
-                                            width: 1.0,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: (tokens.isLight
-                                                      ? const Color(0xFF3A2D1D)
-                                                      : Colors.black)
-                                                  .withValues(
-                                                alpha:
-                                                    tokens.isLight ? 0.14 : 0.58,
-                                              ),
-                                              blurRadius: 20,
-                                              offset: const Offset(0, 8),
-                                            ),
-                                          ],
-                                        ),
-                                        child: ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(27),
-                                          child: Stack(
-                                            children: [
-                                      // Subtle top metallic hairline + directional tab-switch glint along capsule crown
-                                      Positioned(
-                                        top: 0,
-                                        left: 24,
-                                        right: 24,
-                                        height: 1.2,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            gradient: LinearGradient(
-                                              colors: [
-                                                tokens.navTopHairline
-                                                    .withValues(alpha: 0.0),
-                                                tokens.navTopHairline,
-                                                tokens.navTopHairline
-                                                    .withValues(alpha: 0.0),
-                                              ],
-                                            ),
-                                          ),
-                                          child: TweenAnimationBuilder<double>(
-                                            key: ValueKey<String>(
-                                                'dock_crown_sweep_$_tabTransitionEpoch'),
-                                            tween: Tween<double>(
-                                              begin: MediaQuery
-                                                      .disableAnimationsOf(
-                                                          dockContext)
-                                                  ? 1.0
-                                                  : 0.0,
-                                              end: 1.0,
-                                            ),
-                                            duration: MediaQuery
-                                                    .disableAnimationsOf(
-                                                        dockContext)
-                                                ? Duration.zero
-                                                : const Duration(
-                                                    milliseconds: 340),
-                                            curve: Curves.easeOutCubic,
-                                            builder: (_, t, __) {
-                                              if (t >= 0.999 ||
-                                                  _tabTransitionEpoch == 0) {
-                                                return const SizedBox.shrink();
-                                              }
-                                              final pos = (_tabSlideDirection >= 0
-                                                      ? -1.2 + (2.4 * t)
-                                                      : 1.2 - (2.4 * t));
-                                              return DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  gradient: LinearGradient(
-                                                    begin: Alignment(
-                                                        pos - 0.35, 0),
-                                                    end: Alignment(
-                                                        pos + 0.35, 0),
-                                                    colors: [
-                                                      tokens.navActiveIcon
-                                                          .withValues(
-                                                              alpha: 0.0),
-                                                      tokens.navActiveIcon
-                                                          .withValues(
-                                                              alpha: (1.0 - t) *
-                                                                  0.95),
-                                                      tokens.navActiveIcon
-                                                          .withValues(
-                                                              alpha: 0.0),
-                                                    ],
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      ),
-                                        // Strap-Cinch gliding active pill backdrop
-                                        AnimatedAlign(
-                                          alignment: Alignment(
-                                            -1.0 + (effectiveTabIndex.clamp(0, 4) * 0.5),
-                                            -0.36,
-                                          ),
-                                          duration: MediaQuery.disableAnimationsOf(dockContext)
+                                        child: TweenAnimationBuilder<double>(
+                                          key: const ValueKey(
+                                              'hybrid_cradle_dock_animator'),
+                                          tween: Tween<double>(end: targetIndex),
+                                          duration: disableAnim
                                               ? Duration.zero
-                                              : ArmSphereMotion.everyday,
-                                          curve: ArmSphereMotion.knuckleAlignCurve,
-                                          child: FractionallySizedBox(
-                                            widthFactor: 0.2,
-                                            child: Center(
-                                              child: AnimatedContainer(
-                                                duration: MediaQuery.disableAnimationsOf(dockContext)
-                                                    ? Duration.zero
-                                                    : ArmSphereMotion.everyday,
-                                                curve: ArmSphereMotion.knuckleAlignCurve,
-                                                width: 48,
-                                                height: 30,
-                                                decoration: BoxDecoration(
-                                                  color: tokens.navActiveFill,
-                                                  borderRadius: BorderRadius.circular(12),
-                                                  border: Border.all(
-                                                    color: tokens.navActiveBorder,
-                                                    width: 1.2,
-                                                  ),
+                                              : const Duration(milliseconds: 240),
+                                          curve: Curves.easeOutCubic,
+                                          builder: (_, animatedIndex, child) {
+                                            return CustomPaint(
+                                              painter: HybridCradleDockPainter(
+                                                normalizedIndex: animatedIndex,
+                                                tabCount: 5,
+                                                capsuleFill: tokens.navCapsuleFill,
+                                                capsuleBorder:
+                                                    tokens.navCapsuleBorder,
+                                                topHairline: tokens.navTopHairline,
+                                                dotColor: tokens.navActiveIcon,
+                                                shadowColor: (tokens.isLight
+                                                        ? const Color(0xFF3A2D1D)
+                                                        : Colors.black)
+                                                    .withValues(
+                                                  alpha: tokens.isLight
+                                                      ? 0.24
+                                                      : 0.65,
                                                 ),
+                                                isLight: tokens.isLight,
                                               ),
-                                            ),
-                                          ),
-                                        ),
-                                      Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceAround,
+                                              child: child,
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(top: 7.0),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.spaceAround,
                                     children: isAdminMode
                                       ? [
                                           _buildNavItem(
@@ -1195,9 +1100,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                             context,
                                             index: 3,
                                             activeTabIndex: effectiveTabIndex,
-                                            icon: Icons.forum_outlined,
-                                            activeIcon: Icons.forum_rounded,
-                                            label: 'Community',
+                                            icon: Icons.fitness_center_outlined,
+                                            activeIcon:
+                                                Icons.fitness_center_rounded,
+                                            label: 'Techniques',
                                           ),
                                           _buildNavItem(
                                             context,
@@ -1208,11 +1114,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                                             label: 'Passport',
                                           ),
                                     ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
+                                          ),
+                                        ),
+                                        ),
+                                      );
                                     },
                                   ),
                                 ),
@@ -1257,31 +1162,21 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             children: [
               SizedBox(
                 width: 48,
-                height: 30,
+                height: 28,
                 child: Center(
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey<String>('${index}_$isSelected'),
-                    tween: Tween<double>(
-                      begin: (isSelected &&
-                              !MediaQuery.disableAnimationsOf(context))
-                          ? 0.0
-                          : 1.0,
-                      end: 1.0,
-                    ),
+                  child: AnimatedContainer(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
                         : const Duration(milliseconds: 220),
-                    curve: ArmSphereMotion.knuckleAlignCurve,
-                    builder: (_, t, iconChild) {
-                      // 1.0 -> 1.07 -> 1.0 crisp settle without elastic bounce
-                      final double scale = isSelected
-                          ? 1.0 + (0.07 * (1.0 - (2.0 * t - 1.0).abs()))
-                          : 1.0;
-                      return Transform.scale(scale: scale, child: iconChild);
-                    },
+                    curve: Curves.easeOutCubic,
+                    transform: Matrix4.translationValues(
+                      0.0,
+                      isSelected ? -2.5 : 0.0,
+                      0.0,
+                    ),
                     child: Icon(
                       isSelected ? activeIcon : icon,
-                      size: 22,
+                      size: isSelected ? 22.5 : 21.0,
                       color: isSelected
                           ? tokens.navActiveIcon
                           : tokens.navInactiveIcon,

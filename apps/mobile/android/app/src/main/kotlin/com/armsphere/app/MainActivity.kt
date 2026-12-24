@@ -1,7 +1,9 @@
 package com.armsphere.app
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -10,6 +12,8 @@ import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -33,7 +37,12 @@ class MainActivity : FlutterFragmentActivity() {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS_PREFIX = "armsphere_applock_v1_"
         private const val AES_TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val REQUEST_STORAGE_PERMISSION_FOR_SAVE = 4108
     }
+
+    private var pendingSaveBytes: ByteArray? = null
+    private var pendingSaveFileName: String? = null
+    private var pendingSaveResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -114,8 +123,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     /**
      * Saves a PNG share card to `Pictures/ArmSphere` using Android 10-15 Scoped Storage
-     * MediaStore (`RELATIVE_PATH` + `IS_PENDING`), with a legacy public-pictures fallback
-     * for Android 9 and below.
+     * MediaStore (`RELATIVE_PATH` + `IS_PENDING`), with runtime `WRITE_EXTERNAL_STORAGE`
+     * permission prompt + legacy public-pictures fallback for Android 9 and below.
+     * Runs disk I/O off the UI thread so large share cards never block rendering.
      */
     private fun saveCardImageToGallery(
         bytes: ByteArray?,
@@ -128,90 +138,191 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         val safeName = sanitizeCardFileName(rawFileName)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val resolver = applicationContext.contentResolver
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(
-                        MediaStore.Images.Media.RELATIVE_PATH,
-                        "${Environment.DIRECTORY_PICTURES}/ArmSphere"
-                    )
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
 
-                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                if (uri == null) {
-                    result.error("SAVE_FAILED", "Could not allocate gallery entry.", null)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                if (pendingSaveResult != null) {
+                    result.error(
+                        "PERMISSION_PENDING",
+                        "A storage permission request is already active.",
+                        null
+                    )
                     return
                 }
+                pendingSaveBytes = bytes
+                pendingSaveFileName = safeName
+                pendingSaveResult = result
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                    REQUEST_STORAGE_PERMISSION_FOR_SAVE
+                )
+                return
+            }
+        }
 
-                try {
-                    val out = resolver.openOutputStream(uri)
-                    if (out == null) {
-                        resolver.delete(uri, null, null)
-                        result.error("SAVE_FAILED", "Could not open gallery stream.", null)
-                        return
-                    }
-                    out.use { stream ->
-                        stream.write(bytes)
-                        stream.flush()
-                    }
-                    val finishValues = ContentValues().apply {
-                        put(MediaStore.Images.Media.IS_PENDING, 0)
-                    }
-                    resolver.update(uri, finishValues, null, null)
-                    result.success(true)
-                } catch (exc: Exception) {
-                    resolver.delete(uri, null, null)
-                    result.error(
-                        "SAVE_FAILED",
-                        exc.localizedMessage ?: "Failed to write card image to gallery.",
+        performGallerySaveAsync(bytes, safeName, result)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        if (requestCode == REQUEST_STORAGE_PERMISSION_FOR_SAVE) {
+            val bytes = pendingSaveBytes
+            val fileName = pendingSaveFileName
+            val pendingResult = pendingSaveResult
+            pendingSaveBytes = null
+            pendingSaveFileName = null
+            pendingSaveResult = null
+
+            val granted = grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (pendingResult != null) {
+                if (granted && bytes != null && fileName != null) {
+                    performGallerySaveAsync(bytes, fileName, pendingResult)
+                } else {
+                    pendingResult.error(
+                        "PERMISSION_DENIED",
+                        "Storage permission is required to save share cards on this Android version. Please allow Storage access in App Settings.",
                         null
                     )
                 }
-            } else {
-                @Suppress("DEPRECATION")
-                val picturesRoot = Environment.getExternalStoragePublicDirectory(
-                    Environment.DIRECTORY_PICTURES
-                )
-                val targetDir = File(picturesRoot, "ArmSphere")
-                if (!targetDir.exists() && !targetDir.mkdirs()) {
-                    result.error("SAVE_FAILED", "Could not create Pictures/ArmSphere folder.", null)
-                    return
-                }
-                val outFile = File(targetDir, safeName)
-                val dirCanonical = targetDir.canonicalPath
-                val fileCanonical = outFile.canonicalPath
-                if (!fileCanonical.startsWith("$dirCanonical${File.separator}")) {
-                    result.error("INVALID_FILENAME", "Invalid destination file path.", null)
-                    return
-                }
-                FileOutputStream(outFile).use { stream ->
-                    stream.write(bytes)
-                    stream.flush()
-                }
-                MediaScannerConnection.scanFile(
-                    applicationContext,
-                    arrayOf(outFile.absolutePath),
-                    arrayOf("image/png"),
-                    null
-                )
-                result.success(true)
             }
-        } catch (exc: Exception) {
-            result.error(
-                "SAVE_FAILED",
-                exc.localizedMessage ?: "Could not save card image to gallery.",
-                null
-            )
+            return
         }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    private fun performGallerySaveAsync(
+        bytes: ByteArray,
+        safeName: String,
+        result: MethodChannel.Result
+    ) {
+        Thread {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val resolver = applicationContext.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            "${Environment.DIRECTORY_PICTURES}/ArmSphere"
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+
+                    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    if (uri == null) {
+                        runOnUiThread {
+                            result.error("SAVE_FAILED", "Could not allocate gallery entry.", null)
+                        }
+                        return@Thread
+                    }
+
+                    try {
+                        val out = resolver.openOutputStream(uri)
+                        if (out == null) {
+                            resolver.delete(uri, null, null)
+                            runOnUiThread {
+                                result.error("SAVE_FAILED", "Could not open gallery stream.", null)
+                            }
+                            return@Thread
+                        }
+                        out.use { stream ->
+                            stream.write(bytes)
+                            stream.flush()
+                        }
+                        val finishValues = ContentValues().apply {
+                            put(MediaStore.Images.Media.IS_PENDING, 0)
+                        }
+                        resolver.update(uri, finishValues, null, null)
+                        runOnUiThread { result.success(true) }
+                    } catch (sec: SecurityException) {
+                        resolver.delete(uri, null, null)
+                        runOnUiThread {
+                            result.error(
+                                "PERMISSION_DENIED",
+                                "Gallery access was denied by Android. Please allow Photos/Media access in App Settings.",
+                                null
+                            )
+                        }
+                    } catch (exc: Exception) {
+                        resolver.delete(uri, null, null)
+                        runOnUiThread {
+                            result.error(
+                                "SAVE_FAILED",
+                                exc.localizedMessage ?: "Failed to write card image to gallery.",
+                                null
+                            )
+                        }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val picturesRoot = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_PICTURES
+                    )
+                    val targetDir = File(picturesRoot, "ArmSphere")
+                    if (!targetDir.exists() && !targetDir.mkdirs()) {
+                        runOnUiThread {
+                            result.error(
+                                "SAVE_FAILED",
+                                "Could not create Pictures/ArmSphere folder.",
+                                null
+                            )
+                        }
+                        return@Thread
+                    }
+                    val outFile = File(targetDir, safeName)
+                    val dirCanonical = targetDir.canonicalPath
+                    val fileCanonical = outFile.canonicalPath
+                    if (!fileCanonical.startsWith("$dirCanonical${File.separator}")) {
+                        runOnUiThread {
+                            result.error("INVALID_FILENAME", "Invalid destination file path.", null)
+                        }
+                        return@Thread
+                    }
+                    FileOutputStream(outFile).use { stream ->
+                        stream.write(bytes)
+                        stream.flush()
+                    }
+                    MediaScannerConnection.scanFile(
+                        applicationContext,
+                        arrayOf(outFile.absolutePath),
+                        arrayOf("image/png"),
+                        null
+                    )
+                    runOnUiThread { result.success(true) }
+                }
+            } catch (sec: SecurityException) {
+                runOnUiThread {
+                    result.error(
+                        "PERMISSION_DENIED",
+                        "Storage permission is required to save share cards. Please allow access in App Settings.",
+                        null
+                    )
+                }
+            } catch (exc: Exception) {
+                runOnUiThread {
+                    result.error(
+                        "SAVE_FAILED",
+                        exc.localizedMessage ?: "Could not save card image to gallery.",
+                        null
+                    )
+                }
+            }
+        }.start()
     }
 
     /**
      * Writes a PNG share card to `cacheDir/shared_cards/` (mapped by `@xml/share_file_paths`)
-     * and launches the native Android share sheet with temporary read permission.
+     * off the UI thread and launches the native Android share sheet with temporary read permission.
      */
     private fun shareCardImage(
         bytes: ByteArray?,
@@ -226,52 +337,73 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         val safeName = sanitizeCardFileName(rawFileName)
-        try {
-            val shareDir = File(applicationContext.cacheDir, "shared_cards")
-            if (!shareDir.exists() && !shareDir.mkdirs()) {
-                result.error("SHARE_FAILED", "Could not prepare share cache directory.", null)
-                return
-            }
-            val targetFile = File(shareDir, safeName)
-            val dirCanonical = shareDir.canonicalPath
-            val fileCanonical = targetFile.canonicalPath
-            if (!fileCanonical.startsWith("$dirCanonical${File.separator}")) {
-                result.error("INVALID_FILENAME", "Invalid share file path.", null)
-                return
-            }
-            FileOutputStream(targetFile).use { stream ->
-                stream.write(bytes)
-                stream.flush()
-            }
-
-            val contentUri = FileProvider.getUriForFile(
-                applicationContext,
-                "${applicationContext.packageName}.fileprovider",
-                targetFile
-            )
-
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, contentUri)
-                if (text.isNotEmpty()) {
-                    putExtra(Intent.EXTRA_TEXT, text)
+        Thread {
+            try {
+                val shareDir = File(applicationContext.cacheDir, "shared_cards")
+                if (!shareDir.exists() && !shareDir.mkdirs()) {
+                    runOnUiThread {
+                        result.error("SHARE_FAILED", "Could not prepare share cache directory.", null)
+                    }
+                    return@Thread
                 }
-                if (!subject.isNullOrEmpty()) {
-                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                val targetFile = File(shareDir, safeName)
+                val dirCanonical = shareDir.canonicalPath
+                val fileCanonical = targetFile.canonicalPath
+                if (!fileCanonical.startsWith("$dirCanonical${File.separator}")) {
+                    runOnUiThread {
+                        result.error("INVALID_FILENAME", "Invalid share file path.", null)
+                    }
+                    return@Thread
                 }
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                FileOutputStream(targetFile).use { stream ->
+                    stream.write(bytes)
+                    stream.flush()
+                }
+
+                val contentUri = FileProvider.getUriForFile(
+                    applicationContext,
+                    "${applicationContext.packageName}.fileprovider",
+                    targetFile
+                )
+
+                runOnUiThread {
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, contentUri)
+                            if (text.isNotEmpty()) {
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            if (!subject.isNullOrEmpty()) {
+                                putExtra(Intent.EXTRA_SUBJECT, subject)
+                            }
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(
+                            shareIntent,
+                            subject ?: "Share ArmSphere Card"
+                        )
+                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        startActivity(chooser)
+                        result.success(true)
+                    } catch (exc: Exception) {
+                        result.error(
+                            "SHARE_FAILED",
+                            exc.localizedMessage ?: "Could not open native share sheet.",
+                            null
+                        )
+                    }
+                }
+            } catch (exc: Exception) {
+                runOnUiThread {
+                    result.error(
+                        "SHARE_FAILED",
+                        exc.localizedMessage ?: "Could not prepare share card image.",
+                        null
+                    )
+                }
             }
-            val chooser = Intent.createChooser(shareIntent, subject ?: "Share ArmSphere Card")
-            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(chooser)
-            result.success(true)
-        } catch (exc: Exception) {
-            result.error(
-                "SHARE_FAILED",
-                exc.localizedMessage ?: "Could not open native share sheet.",
-                null
-            )
-        }
+        }.start()
     }
 
     /**

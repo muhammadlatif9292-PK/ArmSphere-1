@@ -18,6 +18,7 @@ class OrganizationSessionState {
   final String? contactPhone;
   final String? socialHandle;
   final String? websiteUrl;
+  final Map<String, String> socialLinks;
   final String? logoUrl;
   final String? foundationDate;
   final String? token;
@@ -38,6 +39,7 @@ class OrganizationSessionState {
     this.contactPhone,
     this.socialHandle,
     this.websiteUrl,
+    this.socialLinks = const <String, String>{},
     this.logoUrl,
     this.foundationDate,
     this.token,
@@ -68,6 +70,7 @@ class OrganizationSessionState {
     String? contactPhone,
     String? socialHandle,
     String? websiteUrl,
+    Map<String, String>? socialLinks,
     String? logoUrl,
     bool clearLogoUrl = false,
     String? foundationDate,
@@ -89,6 +92,7 @@ class OrganizationSessionState {
       contactPhone: contactPhone ?? this.contactPhone,
       socialHandle: socialHandle ?? this.socialHandle,
       websiteUrl: websiteUrl ?? this.websiteUrl,
+      socialLinks: socialLinks ?? this.socialLinks,
       logoUrl: clearLogoUrl ? null : (logoUrl ?? this.logoUrl),
       foundationDate: foundationDate ?? this.foundationDate,
       token: token ?? this.token,
@@ -112,6 +116,7 @@ class OrganizationSessionState {
         'contactPhone': contactPhone,
         'socialHandle': socialHandle,
         'websiteUrl': websiteUrl,
+        'socialLinks': socialLinks,
         'logoUrl': logoUrl,
         'foundationDate': foundationDate,
         'token': token,
@@ -125,6 +130,19 @@ class OrganizationSessionState {
     if (value == null) return null;
     final s = value.toString().trim();
     return s.isEmpty ? null : s;
+  }
+
+  static Map<String, String> _cleanSocialLinks(dynamic value) {
+    if (value is! Map) return const <String, String>{};
+    final result = <String, String>{};
+    value.forEach((k, v) {
+      final key = k.toString().trim().toLowerCase();
+      final val = v?.toString().trim() ?? '';
+      if (key.isNotEmpty && val.isNotEmpty && val.startsWith('https://')) {
+        result[key] = val;
+      }
+    });
+    return Map<String, String>.unmodifiable(result);
   }
 
   factory OrganizationSessionState.fromJson(Map<String, dynamic> json) {
@@ -141,6 +159,7 @@ class OrganizationSessionState {
       contactPhone: _cleanString(json['contactPhone']),
       socialHandle: _cleanString(json['socialHandle']),
       websiteUrl: _cleanString(json['websiteUrl']),
+      socialLinks: _cleanSocialLinks(json['socialLinks']),
       logoUrl: _cleanString(json['logoUrl']),
       foundationDate: _cleanString(json['foundationDate']),
       token: _cleanString(json['token']),
@@ -226,6 +245,9 @@ class OrganizationSessionNotifier
       websiteUrl: org.containsKey('websiteUrl')
           ? clean(org['websiteUrl'])
           : base.websiteUrl,
+      socialLinks: org.containsKey('socialLinks')
+          ? OrganizationSessionState._cleanSocialLinks(org['socialLinks'])
+          : base.socialLinks,
       logoUrl: (preserveLogoIfMissing && incomingLogo == null)
           ? base.logoUrl
           : incomingLogo,
@@ -301,6 +323,7 @@ class OrganizationSessionNotifier
     String? contactPhone,
     String? socialHandle,
     String? websiteUrl,
+    Map<String, String>? socialLinks,
     String? logoUrl,
     String? onboardingCompletedAt,
   }) async {
@@ -319,6 +342,7 @@ class OrganizationSessionNotifier
       contactPhone: contactPhone,
       socialHandle: socialHandle,
       websiteUrl: websiteUrl,
+      socialLinks: socialLinks,
       logoUrl: logoUrl,
     );
     await _hiveStorage.cacheData(_kCacheKey, state.toJson());

@@ -477,6 +477,7 @@ export const organizations = pgTable("organizations", {
   abbreviation: varchar("abbreviation", { length: 16 }),
   bio: text("bio"),
   socialHandle: varchar("social_handle", { length: 160 }),
+  socialLinks: jsonb("social_links").$type<Record<string, string>>(),
   sanctioningBody: varchar("sanctioning_body", { length: 255 }).default("WAF / IFA Affiliated"),
   status: varchar("status", { length: 50 }).notNull().default("APPROVED"),
   isOnboarded: boolean("is_onboarded").notNull().default(false),

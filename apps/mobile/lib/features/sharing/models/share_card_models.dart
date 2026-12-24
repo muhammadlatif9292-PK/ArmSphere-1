@@ -13,7 +13,7 @@ extension ShareCardVisualStyleLabel on ShareCardVisualStyle {
   String get label => switch (this) {
         ShareCardVisualStyle.forgedGold => 'Forged Gold',
         ShareCardVisualStyle.noirAura => 'Noir Aura',
-        ShareCardVisualStyle.classicTitanium => 'Classic Titanium',
+        ShareCardVisualStyle.classicTitanium => 'Classic',
       };
 }
 

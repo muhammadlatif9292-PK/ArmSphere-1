@@ -202,54 +202,52 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(AppTheme.space10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryRed.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                      border: Border.all(
-                        color: AppTheme.primaryRed.withValues(alpha: 0.3),
-                        width: 1,
+              if (_isGym) ...[
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.space10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryRed.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                        border: Border.all(
+                          color: AppTheme.primaryRed.withValues(alpha: 0.3),
+                          width: 1,
+                        ),
+                      ),
+                      child: const ArmSphereImage(
+                        assetPath: ArmSphereAssets.sealFed,
+                        width: 22,
+                        height: 22,
+                        semanticLabel: 'Federation Submission Seal',
                       ),
                     ),
-                    child: const ArmSphereImage(
-                      assetPath: ArmSphereAssets.sealFed,
-                      width: 22,
-                      height: 22,
-                      semanticLabel: 'Federation Submission Seal',
-                    ),
-                  ),
-                  const SizedBox(width: AppTheme.space12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _isGym
-                              ? 'Training Log & Personal Record (PR)'
-                              : 'Combat Sports Feed Submission',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: AppTheme.textPrimary,
+                    const SizedBox(width: AppTheme.space12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Training Log & Personal Record (PR)',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: AppTheme.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: AppTheme.space2),
-                        Text(
-                          _isGym
-                              ? 'Video URL is optional (good to have). Latest PRs appear in your top carousel.'
-                              : 'Supported platforms: YouTube, TikTok, Facebook Reel',
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                        ),
-                      ],
+                          SizedBox(height: AppTheme.space2),
+                          Text(
+                            'Video URL is optional (good to have). Latest PRs appear in your top carousel.',
+                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppTheme.space20),
+                  ],
+                ),
+                const SizedBox(height: AppTheme.space20),
+              ],
               TextFormField(
                 controller: _urlController,
                 keyboardType: TextInputType.url,
@@ -262,7 +260,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
                       : 'https://youtube.com/shorts/...',
                   helperText: _isGym
                       ? 'Optional — good to have a video URL for lift proof, not compulsory'
-                      : null,
+                      : 'YouTube, TikTok, or Facebook Reel',
                   helperMaxLines: 2,
                   prefixIcon: const Icon(Icons.link, color: AppTheme.textSecondary),
                 ),

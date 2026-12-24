@@ -6,6 +6,7 @@ import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/crystal_glass_nav_controls.dart';
 import 'package:mobile/core/widgets/crystal_modal_sheet.dart';
 import 'package:mobile/core/widgets/crystal_toast.dart';
+import 'package:mobile/core/widgets/hybrid_cradle_dock_painter.dart';
 import 'package:mobile/core/widgets/main_shell_screen.dart';
 import 'package:mobile/core/widgets/skeleton_placeholder.dart';
 
@@ -22,9 +23,9 @@ const _tabs = <({String label, IconData icon, IconData activeIcon})>[
     activeIcon: Icons.emoji_events_rounded
   ),
   (
-    label: 'Community',
-    icon: Icons.forum_outlined,
-    activeIcon: Icons.forum_rounded
+    label: 'Techniques',
+    icon: Icons.fitness_center_outlined,
+    activeIcon: Icons.fitness_center_rounded
   ),
   (
     label: 'Passport',
@@ -120,7 +121,6 @@ void main() {
       );
 
       for (var i = 0; i < _tabs.length; i++) {
-        if (i == 3) continue; // Community is fullscreen Reels (dock hidden).
         final tab = _tabs[i];
         await tester.tap(find.text(tab.label));
         await tester.pumpAndSettle();
@@ -129,53 +129,36 @@ void main() {
         expect(icon.color, AppTheme.forgedNavActiveIcon,
             reason: '${tab.label} icon');
 
-        // Active pill is now a shared Strap-Cinch gliding backdrop inside the dock.
+        // Active indicator uses the Hybrid Curved-Cradle + Luminous Dot painter.
         final dockFinder = find.byKey(const ValueKey('crystal_floating_nav_dock'));
-        final pillAlign = tester.widget<AnimatedAlign>(
+        final customPaint = tester.widget<CustomPaint>(
           find.descendant(
             of: dockFinder,
-            matching: find.byType(AnimatedAlign),
+            matching: find.byWidgetPredicate(
+              (w) => w is CustomPaint && w.painter is HybridCradleDockPainter,
+            ),
           ),
         );
+        final painter = customPaint.painter! as HybridCradleDockPainter;
         expect(
-          (pillAlign.alignment as Alignment).x,
-          closeTo(-1.0 + (i.clamp(0, 4) * 0.5), 0.001),
-          reason: '${tab.label} gliding pill alignment',
-        );
-        final pill = tester.widget<AnimatedContainer>(
-          find.descendant(
-            of: dockFinder,
-            matching: find.byType(AnimatedContainer),
-          ),
-        );
-        final deco = pill.decoration! as BoxDecoration;
-        expect(
-          deco.color,
-          AppTheme.forgedNavActiveFill,
-          reason: '${tab.label} pill fill',
+          painter.normalizedIndex,
+          closeTo(i.toDouble(), 0.001),
+          reason: '${tab.label} curved-cradle normalizedIndex',
         );
         expect(
-          deco.gradient,
-          isNull,
-          reason: '${tab.label} pill gradient',
-        );
-        final topBorder = (deco.border! as Border).top;
-        expect(
-          topBorder.color,
-          AppTheme.forgedNavActiveBorder,
-          reason: '${tab.label} pill border',
+          painter.dotColor,
+          AppTheme.forgedNavActiveIcon,
+          reason: '${tab.label} luminous dot color',
         );
         expect(
-          topBorder.width,
-          1.2,
-          reason: '${tab.label} pill border width',
+          painter.tabCount,
+          5,
+          reason: '${tab.label} tabCount',
         );
       }
 
-      // Entering Community hides the floating dock cleanly for fullscreen Reels.
-      await tester.tap(find.text('Community'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsNothing);
+      // Techniques keeps the floating dock visible (Community Reels is now standalone).
+      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsOneWidget);
     });
 
     testWidgets('active label is white, inactive labels are high-contrast ice-slate',
@@ -251,7 +234,6 @@ void main() {
       await _pumpShell(tester);
 
       for (var i = 0; i < _tabs.length; i++) {
-        if (i == 3) continue; // Community enters fullscreen Reels (dock hidden).
         await tester.tap(find.text(_tabs[i].label));
         await tester.pumpAndSettle();
 
@@ -265,9 +247,7 @@ void main() {
               findsOneWidget);
         }
       }
-      await tester.tap(find.text('Community'));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsNothing);
+      expect(find.byKey(const ValueKey('crystal_floating_nav_dock')), findsOneWidget);
       handle.dispose();
     });
 
@@ -298,12 +278,9 @@ void main() {
 
       await _pumpShell(tester, textScale: 1.5);
       for (var i = 0; i < _tabs.length; i++) {
-        if (i == 3) continue; // Tap Community last since it hides the dock.
         await tester.tap(find.text(_tabs[i].label));
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('Community'));
-      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
 
@@ -620,8 +597,8 @@ void main() {
               StatefulShellBranch(
                 routes: [
                   GoRoute(
-                    path: '/community/feed',
-                    builder: (context, state) => const Text('Community root'),
+                    path: '/techniques',
+                    builder: (context, state) => const Text('Techniques root'),
                   ),
                 ],
               ),
@@ -836,8 +813,8 @@ void main() {
               StatefulShellBranch(
                 routes: [
                   GoRoute(
-                    path: '/community/feed',
-                    builder: (context, state) => const Center(child: Text('Community Root')),
+                    path: '/techniques',
+                    builder: (context, state) => const Center(child: Text('Techniques Root')),
                   ),
                 ],
               ),

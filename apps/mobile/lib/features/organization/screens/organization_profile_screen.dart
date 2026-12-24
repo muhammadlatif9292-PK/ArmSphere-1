@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
@@ -685,6 +686,25 @@ class _OrganizationProfileScreenState
                       (org['bio'] ?? org['description'] ?? '').toString().trim();
                   final socialHandle =
                       (org['socialHandle'] ?? '').toString().trim();
+                  final rawSocialLinks = org['socialLinks'];
+                  final socialLinks = <MapEntry<String, String>>[];
+                  if (rawSocialLinks is Map) {
+                    const orderedKeys = <String>[
+                      'tiktok',
+                      'youtube',
+                      'instagram',
+                      'facebook',
+                      'x',
+                      'whatsapp',
+                      'website',
+                    ];
+                    for (final key in orderedKeys) {
+                      final url = rawSocialLinks[key]?.toString().trim() ?? '';
+                      if (url.startsWith('https://')) {
+                        socialLinks.add(MapEntry(key, url));
+                      }
+                    }
+                  }
                   final status =
                       (org['status'] ?? 'VERIFIED').toString().toUpperCase();
                   final isVerified =
@@ -693,7 +713,7 @@ class _OrganizationProfileScreenState
                   return ListView(
                     padding: EdgeInsets.fromLTRB(16, 10, 16, listBottomPadding),
                     children: [
-                      // 1. Sleek Single Metadata Line
+                      // 1. Sleek Single Metadata Line + Optional Verified Social Badges
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -728,7 +748,9 @@ class _OrganizationProfileScreenState
                                       isVerified
                                           ? 'Verified Authority'
                                           : 'Pending Verification',
-                                      if (socialHandle.isNotEmpty) socialHandle,
+                                      if (socialLinks.isEmpty &&
+                                          socialHandle.isNotEmpty)
+                                        socialHandle,
                                     ].join(' • '),
                                     label: 'Leadership',
                                     maxLines: 1,
@@ -753,6 +775,94 @@ class _OrganizationProfileScreenState
                                   color: tokens.textMuted,
                                   height: 1.35,
                                 ),
+                              ),
+                            ],
+                            if (socialLinks.isNotEmpty) ...[
+                              const SizedBox(height: 9),
+                              Wrap(
+                                key: const ValueKey('org_public_social_badges'),
+                                spacing: 7,
+                                runSpacing: 7,
+                                children: [
+                                  for (final entry in socialLinks)
+                                    InkWell(
+                                      key: ValueKey(
+                                        'org_social_badge_${entry.key}',
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () async {
+                                        final uri = Uri.tryParse(entry.value);
+                                        if (uri == null ||
+                                            uri.scheme != 'https') {
+                                          return;
+                                        }
+                                        HapticFeedback.selectionClick();
+                                        await launchUrl(
+                                          uri,
+                                          mode: LaunchMode.externalApplication,
+                                        );
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: tokens.cardSurface
+                                              .withValues(alpha: 0.85),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border: Border.all(
+                                            color: tokens.primaryAccent
+                                                .withValues(alpha: 0.42),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              switch (entry.key) {
+                                                'tiktok' =>
+                                                  Icons.music_note_rounded,
+                                                'youtube' => Icons
+                                                    .play_circle_outline_rounded,
+                                                'instagram' =>
+                                                  Icons.camera_alt_outlined,
+                                                'facebook' =>
+                                                  Icons.thumb_up_outlined,
+                                                'x' =>
+                                                  Icons.alternate_email_rounded,
+                                                'whatsapp' =>
+                                                  Icons.chat_outlined,
+                                                _ => Icons.language_rounded,
+                                              },
+                                              size: 13,
+                                              color: tokens.primaryAccentLight,
+                                            ),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              switch (entry.key) {
+                                                'tiktok' => 'TikTok',
+                                                'youtube' => 'YouTube',
+                                                'instagram' => 'Instagram',
+                                                'facebook' => 'Facebook',
+                                                'x' => 'X',
+                                                'whatsapp' => 'WhatsApp',
+                                                _ => 'Website',
+                                              },
+                                              style: TextStyle(
+                                                fontFamily:
+                                                    AppTheme.fontDisplay,
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: tokens.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ],
                           ],

@@ -599,7 +599,9 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       divisionLabel: divisionLabel,
       redElo: redElo,
       blueElo: blueElo,
-      favorabilityHeadline: favorability.headline,
+      favorabilityHeadline: favorability.isEven
+          ? 'EVEN MATCHUP'
+          : '${favorability.headline} +${favorability.eloDiff} ELO',
       metrics: metrics.take(4).toList(),
     );
 
@@ -617,7 +619,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       fileBaseName: 'armsphere_matchup_${redName}_vs_$blueName',
       shareCaption: caption,
       copyableUrl: publicUrl,
-      fallbackCopyLabel: 'Copy Matchup',
+      fallbackCopyLabel: 'Copy Link',
       fallbackCopyText: caption,
       cardBuilder: (style) => ShareableMatchupCardWidget(
         data: cardData,
@@ -1955,6 +1957,38 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   ),
                 );
 
+            final selfId = (ref.watch(authProvider).userProfile?['id'] ??
+                        ref.watch(authProvider).userProfile?['userId'])
+                    ?.toString()
+                    .trim() ??
+                '';
+            final redUserId =
+                (red['userId'] ?? red['id'] ?? '').toString().trim();
+            final blueUserId =
+                (blue['userId'] ?? blue['id'] ?? '').toString().trim();
+            final bool selfIsRed = selfId.isNotEmpty && selfId == redUserId;
+            final bool selfIsBlue = selfId.isNotEmpty && selfId == blueUserId;
+
+            String formatCaliperTitle(String rawLabel) {
+              return rawLabel
+                  .toLowerCase()
+                  .split(RegExp(r'\s+'))
+                  .where((w) => w.isNotEmpty)
+                  .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
+                  .join(' ');
+            }
+
+            String formatCaliperValue(double? val, TapeMetricRow m) {
+              if (val == null || val <= 0) return '—';
+              final numStr = m.isInteger
+                  ? val.round().toString()
+                  : val.toStringAsFixed(1);
+              return '$numStr ${m.unit}';
+            }
+
+            final reduceMotion =
+                MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
             return <Widget>[
               for (final m in primaryRows) renderMetricRow(m),
               if (partitioned.unrecorded.isNotEmpty) ...[
@@ -1963,9 +1997,13 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                   key: const ValueKey('tape_unrecorded_drawer'),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: tokens.canvas.withValues(alpha: 0.72),
+                    color: tokens.canvas.withValues(alpha: 0.76),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: tokens.cardBorder),
+                    border: Border.all(
+                      color: _showUnrecordedMetrics
+                          ? tokens.primaryAccent.withValues(alpha: 0.42)
+                          : tokens.cardBorder,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1985,17 +2023,19 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                               Icon(
                                 Icons.straighten_rounded,
                                 size: 15,
-                                color: tokens.textMuted,
+                                color: tokens.primaryAccentLight,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '${partitioned.unrecorded.length} Unrecorded Measurements',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 11.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w700,
-                                    color: tokens.textSecondary,
+                                    color: tokens.textPrimary,
                                   ),
                                 ),
                               ),
@@ -2010,25 +2050,161 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              Icon(
-                                _showUnrecordedMetrics
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                                size: 18,
-                                color: tokens.primaryAccent,
+                              AnimatedRotation(
+                                turns: _showUnrecordedMetrics ? 0.5 : 0.0,
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                child: Icon(
+                                  Icons.expand_more_rounded,
+                                  size: 18,
+                                  color: tokens.primaryAccent,
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                      if (_showUnrecordedMetrics) ...[
-                        const SizedBox(height: 12),
-                        Divider(color: tokens.cardBorder, height: 1),
-                        const SizedBox(height: 12),
-                        for (final m in partitioned.unrecorded)
-                          renderMetricRow(m),
-                      ],
-                      const SizedBox(height: 8),
+                      AnimatedSize(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: _showUnrecordedMetrics
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    height: 1,
+                                    color: tokens.primaryAccent
+                                        .withValues(alpha: 0.25),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  for (int i = 0;
+                                      i < partitioned.unrecorded.length;
+                                      i++) ...[
+                                    () {
+                                      final m = partitioned.unrecorded[i];
+                                      final bool canSelfAdd = (selfIsRed &&
+                                              (m.redVal == null ||
+                                                  m.redVal! <= 0)) ||
+                                          (selfIsBlue &&
+                                              (m.blueVal == null ||
+                                                  m.blueVal! <= 0));
+                                      return Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    formatCaliperTitle(m.label),
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontDisplay,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: tokens.textPrimary,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (canSelfAdd) ...[
+                                                  const SizedBox(width: 8),
+                                                  InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                    onTap: () {
+                                                      HapticFeedback
+                                                          .selectionClick();
+                                                      context.go(
+                                                          '/athlete/profile');
+                                                    },
+                                                    child: Padding(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                      child: Text(
+                                                        '+ Add',
+                                                        style: TextStyle(
+                                                          fontFamily: AppTheme
+                                                              .fontDisplay,
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          color: tokens
+                                                              .primaryAccentLight,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    'Red: ${formatCaliperValue(m.redVal, m)}',
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontMono,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: tokens.combatCrimson
+                                                          .withValues(
+                                                              alpha: 0.85),
+                                                    ),
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Text(
+                                                    'Blue: ${formatCaliperValue(m.blueVal, m)}',
+                                                    textAlign: TextAlign.right,
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          AppTheme.fontMono,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: tokens
+                                                          .combatSteelBlue
+                                                          .withValues(
+                                                              alpha: 0.9),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }(),
+                                    if (i < partitioned.unrecorded.length - 1)
+                                      Divider(
+                                        color: tokens.cardBorder
+                                            .withValues(alpha: 0.55),
+                                        height: 1,
+                                      ),
+                                  ],
+                                ],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      const SizedBox(height: 6),
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
