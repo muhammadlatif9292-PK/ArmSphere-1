@@ -227,6 +227,11 @@ void main() {
     testWidgets(
       'keeps outer page scrolling separate from inner bounded block scrolling',
       (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
         final outerController = ScrollController();
         addTearDown(outerController.dispose);
 
@@ -250,7 +255,16 @@ void main() {
                         child: Text('Ranked #$idx'),
                       ),
                     ),
-                    const SizedBox(height: 900, child: Text('Outside Area')),
+                    const SizedBox(
+                      height: 900,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 24),
+                          child: Text('Outside Area'),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

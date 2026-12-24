@@ -444,7 +444,10 @@ class _ArenaUpcomingCarouselState extends State<ArenaUpcomingCarousel> {
           _buildSlideCard(context, slides.first, tokens)
         else
           SizedBox(
-            height: 222,
+            height: (() {
+              final double scale = MediaQuery.textScalerOf(context).scale(1.0);
+              return scale > 1.0 ? 222.0 + (scale - 1.0) * 140.0 : 222.0;
+            })(),
             child: PageView.builder(
               key: const ValueKey('arena_carousel_pageview'),
               controller: _pageController,

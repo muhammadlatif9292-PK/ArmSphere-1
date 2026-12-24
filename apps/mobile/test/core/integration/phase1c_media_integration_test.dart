@@ -162,7 +162,7 @@ void main() {
       expect(find.text('Tariq Iron Grip'), findsOneWidget);
       expect(find.text('COMPETITIVE STANDING'), findsOneWidget);
       expect(find.text('SANCTIONED ARENA RADAR'), findsNothing);
-      expect(find.text('QUICK COMMANDS'), findsNothing);
+      expect(find.text('QUICK COMMANDS'), findsOneWidget);
       expect(find.text('Switch to Referee Mode'), findsNothing);
 
       // 2. Forged Mythic activates MythicAssetImage slots (bg_arena_mythic_obsidian.webp + defaultFighterAvatar)

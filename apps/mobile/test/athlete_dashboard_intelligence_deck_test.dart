@@ -355,7 +355,7 @@ void main() {
         expect(tester.takeException(), isNull);
 
         expect(find.text('SANCTIONED ARENA RADAR'), findsNothing);
-        expect(find.text('QUICK COMMANDS'), findsNothing);
+        expect(find.text('QUICK COMMANDS'), findsOneWidget);
         expect(find.text('Switch to Referee Mode'), findsNothing);
 
         await _disposeDashboard(tester);
