@@ -2066,13 +2066,11 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                           ),
                         ),
                       ),
-                      AnimatedSize(
-                        duration: reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _showUnrecordedMetrics
+                      // Skip AnimatedSize under reduced motion: Flutter 3.50's
+                      // RenderAnimatedSize with Duration.zero completes
+                      // synchronously inside performLayout and asserts.
+                      () {
+                        final Widget drawerBody = _showUnrecordedMetrics
                             ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -2202,8 +2200,15 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                   ],
                                 ],
                               )
-                            : const SizedBox.shrink(),
-                      ),
+                            : const SizedBox.shrink();
+                        if (reduceMotion) return drawerBody;
+                        return AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: drawerBody,
+                        );
+                      }(),
                       const SizedBox(height: 6),
                       Align(
                         alignment: Alignment.centerRight,

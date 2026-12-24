@@ -212,7 +212,8 @@ void main() {
             (widget.semanticLabel == 'Official Federation Seal' ||
                 widget.semanticLabel == 'Federation Submission Seal'),
       );
-      expect(headerSealsFinder, findsNWidgets(2));
+      // 8f30ce3 shows the body federation seal only for gym/PR submissions.
+      expect(headerSealsFinder, findsOneWidget);
 
       // 2. Enter a YouTube URL and verify dynamic preview renders
       final urlField = find.byType(TextFormField).first;
