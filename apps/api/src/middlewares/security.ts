@@ -123,7 +123,7 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
   // which validates an HMAC-signed OAuth state token instead of browser CSRF cookies).
   const normalizedPath = (req.baseUrl ? req.baseUrl + req.path : req.path).replace(/^\/api\/v1/, "");
   const credentialEndpoint =
-    /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?|waitlist(\/verify\/confirm)?)$/;
+    /^\/(auth\/(register|login|refresh|apple\/callback|mfa\/verify|mfa\/recovery|password-reset\/request|password-reset\/reset|verify-email\/confirm)|organizations(\/verify-access)?|launch-interest|waitlist(\/verify\/confirm)?)$/;
   if (credentialEndpoint.test(normalizedPath) || credentialEndpoint.test(req.path.replace(/^\/api\/v1/, ""))) {
     return next();
   }

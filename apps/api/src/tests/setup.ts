@@ -83,6 +83,7 @@ import {
   phoneOtpChallenges,
   userDeviceBindings,
   launchCampaigns,
+  launchInterestSubmissions,
   waitlistEntries,
   waitlistPositions,
   waitlistClaims,
@@ -183,6 +184,7 @@ export const testDbStore = {
   phoneOtpChallenges: [] as any[],
   userDeviceBindings: [] as any[],
   launchCampaigns: [] as any[],
+  launchInterestSubmissions: [] as any[],
   waitlistEntries: [] as any[],
   waitlistPositions: [] as any[],
   waitlistClaims: [] as any[],
@@ -290,6 +292,7 @@ beforeEach(() => {
   testDbStore.phoneOtpChallenges = [];
   testDbStore.userDeviceBindings = [];
   testDbStore.launchCampaigns = [];
+  testDbStore.launchInterestSubmissions = [];
   testDbStore.waitlistEntries = [];
   testDbStore.waitlistPositions = [];
   testDbStore.waitlistClaims = [];
@@ -661,6 +664,10 @@ const mockDrizzle = {
         results = testDbStore.userDeviceBindings;
       } else if (table === launchCampaigns) {
         results = testDbStore.launchCampaigns;
+      } else if (table === launchInterestSubmissions) {
+        results = fieldsObj && "total" in fieldsObj
+          ? [{ total: testDbStore.launchInterestSubmissions.length }]
+          : testDbStore.launchInterestSubmissions;
       } else if (table === waitlistEntries) {
         results = testDbStore.waitlistEntries;
       } else if (table === waitlistPositions) {
@@ -1197,6 +1204,17 @@ const mockDrizzle = {
             launchWindowDays: 30,
             enabled: false,
             nextPosition: 1,
+            ...record,
+          });
+        } else if (table === launchInterestSubmissions) {
+          if (testDbStore.launchInterestSubmissions.some((s: any) => s.email === record.email)) {
+            const err: any = new Error('duplicate key value violates unique constraint "launch_interest_submissions_email_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.launchInterestSubmissions.push({
+            id: record.id ?? crypto.randomUUID(),
+            createdAt: record.createdAt ?? new Date(),
             ...record,
           });
         } else if (table === waitlistEntries) {
@@ -1931,6 +1949,15 @@ const mockDrizzle = {
             }
             return c;
           });
+        } else if (table === launchInterestSubmissions) {
+          testDbStore.launchInterestSubmissions = testDbStore.launchInterestSubmissions.map((s) => {
+            if (checkMatch(s, expression)) {
+              const updated = { ...s, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return s;
+          });
         } else if (table === waitlistEntries) {
           testDbStore.waitlistEntries = testDbStore.waitlistEntries.map((e) => {
             if (checkMatch(e, expression)) {
@@ -2102,6 +2129,8 @@ const mockDrizzle = {
         testDbStore.teamChallengeBouts = filterFn(testDbStore.teamChallengeBouts);
       } else if (table === launchCampaigns) {
         testDbStore.launchCampaigns = filterFn(testDbStore.launchCampaigns);
+      } else if (table === launchInterestSubmissions) {
+        testDbStore.launchInterestSubmissions = filterFn(testDbStore.launchInterestSubmissions);
       } else if (table === waitlistEntries) {
         testDbStore.waitlistEntries = filterFn(testDbStore.waitlistEntries);
       } else if (table === waitlistPositions) {
@@ -2182,6 +2211,7 @@ const mockDrizzle = {
       phoneOtpChallenges: [...testDbStore.phoneOtpChallenges],
       userDeviceBindings: [...testDbStore.userDeviceBindings],
       launchCampaigns: [...testDbStore.launchCampaigns],
+      launchInterestSubmissions: [...testDbStore.launchInterestSubmissions],
       waitlistEntries: [...testDbStore.waitlistEntries],
       waitlistPositions: [...testDbStore.waitlistPositions],
       waitlistClaims: [...testDbStore.waitlistClaims],
@@ -2243,6 +2273,7 @@ const mockDrizzle = {
       testDbStore.teamChallenges = snapshot.teamChallenges;
       testDbStore.teamChallengeBouts = snapshot.teamChallengeBouts;
       testDbStore.launchCampaigns = snapshot.launchCampaigns;
+      testDbStore.launchInterestSubmissions = snapshot.launchInterestSubmissions;
       testDbStore.waitlistEntries = snapshot.waitlistEntries;
       testDbStore.waitlistPositions = snapshot.waitlistPositions;
       testDbStore.waitlistClaims = snapshot.waitlistClaims;

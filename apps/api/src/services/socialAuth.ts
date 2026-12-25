@@ -476,7 +476,10 @@ export class SocialAuthService {
         const [newUser] = await db.insert(users).values(insertData).returning();
         user = newUser;
 
-        await WaitlistService.grantLaunchWaveForNewUserIfEligible(user.id);
+        await WaitlistService.grantLaunchWaveForNewUserIfEligible(
+          user.id,
+          user.createdAt ? new Date(user.createdAt) : new Date()
+        );
 
         await auditLedgerService.logEvent({
           actorId: user.id,

@@ -332,7 +332,23 @@ adminRouter.post(
   OrganizationController.adminRotateCode
 );
 
-// 14. Launch Hub Waitlist & Theme Entitlement Administration
+// 14. Launch Hub Interest List, Campaign Config & Theme Entitlement Administration
+adminRouter.get(
+  "/launch-interest",
+  rateLimiter(60 * 1000, 60, "admin:launch-interest-list"),
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  WaitlistController.adminListLaunchInterest
+);
+
+adminRouter.get(
+  "/launch-interest/export",
+  rateLimiter(60 * 1000, 20, "admin:launch-interest-export"),
+  authenticate,
+  requireRole(UserRole.SYSTEM_ADMIN),
+  WaitlistController.adminExportLaunchInterestCsv
+);
+
 adminRouter.get(
   "/waitlist/summary",
   rateLimiter(60 * 1000, 60, "admin:waitlist-summary"),
