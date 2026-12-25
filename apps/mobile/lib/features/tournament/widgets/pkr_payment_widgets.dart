@@ -1315,46 +1315,25 @@ class _PkrPaymentSubmissionPanelState extends State<PkrPaymentSubmissionPanel> {
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
-                  child: ElevatedButton.icon(
+                  child: BiomechanicalPrimaryButton(
+                    label: widget.isSubmitting
+                        ? 'SUBMITTING...'
+                        : isCashSelected
+                            ? 'CONFIRM CASH AT VENUE ($feeText)'
+                            : isRejected
+                                ? 'RESUBMIT PAYMENT PROOF'
+                                : 'SUBMIT PAYMENT PROOF ($feeText)',
+                    icon: isCashSelected
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.send_rounded,
+                    state: widget.isSubmitting
+                        ? ActionButtonState.loading
+                        : ActionButtonState.idle,
+                    height: 48,
+                    useGoldMetallic: false,
+                    backgroundColor: tokens.primaryAccent,
+                    foregroundColor: Colors.black,
                     onPressed: widget.isSubmitting ? null : _handleSubmit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: tokens.primaryAccent,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: widget.isSubmitting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.black,
-                            ),
-                          )
-                        : Icon(
-                            isCashSelected
-                                ? Icons.check_circle_outline_rounded
-                                : Icons.send_rounded,
-                            size: 18,
-                          ),
-                    label: Text(
-                      widget.isSubmitting
-                          ? 'SUBMITTING...'
-                          : isCashSelected
-                              ? 'CONFIRM CASH AT VENUE ($feeText)'
-                              : isRejected
-                                  ? 'RESUBMIT PAYMENT PROOF'
-                                  : 'SUBMIT PAYMENT PROOF ($feeText)',
-                      style: const TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.7,
-                      ),
-                    ),
                   ),
                 ),
               ],

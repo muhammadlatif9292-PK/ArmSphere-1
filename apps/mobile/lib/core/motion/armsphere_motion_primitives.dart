@@ -317,8 +317,13 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
     });
   }
 
+  bool get _isInteractive =>
+      widget.onPressed != null &&
+      (widget.state == ActionButtonState.idle ||
+          widget.state == ActionButtonState.error);
+
   void _handleDown(TapDownDetails details) {
-    if (widget.onPressed == null || widget.state == ActionButtonState.loading) {
+    if (!_isInteractive) {
       return;
     }
     final reduced = ReducedMotion.isReduced(context);
@@ -332,11 +337,12 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   }
 
   void _handleUp(TapUpDetails details) {
+    final bool wasPressed = _isPressed;
     if (_isPressed) {
       setState(() => _isPressed = false);
       _pressController.reverse();
     }
-    if (widget.onPressed != null && widget.state != ActionButtonState.loading) {
+    if (wasPressed && _isInteractive) {
       SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.light);
       widget.onPressed!();
     }
@@ -353,8 +359,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final reduced = ReducedMotion.isReduced(context);
-    final bool isInteractive =
-        widget.onPressed != null && widget.state != ActionButtonState.loading;
+    final bool isInteractive = _isInteractive;
     final bool isError = widget.state == ActionButtonState.error;
     final bool isSuccess = widget.state == ActionButtonState.success;
 
@@ -405,9 +410,10 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
           height: 20,
           child: CircularProgressIndicator(
             strokeWidth: 2.2,
-            color: widget.useGoldMetallic
-                ? const Color(0xFF0E0A06)
-                : tokens.primaryAccent,
+            color: widget.foregroundColor ??
+                (widget.useGoldMetallic
+                    ? const Color(0xFF0E0A06)
+                    : tokens.primaryAccent),
           ),
         );
         break;

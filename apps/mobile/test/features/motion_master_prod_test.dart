@@ -154,6 +154,66 @@ void main() {
       expect(find.text('TRY AGAIN'), findsOneWidget);
     });
 
+    testWidgets(
+      'blocks taps in loading and success states to prevent double submission',
+      (tester) async {
+        int taps = 0;
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            SizedBox(
+              width: 240,
+              child: BiomechanicalPrimaryButton(
+                label: 'SUBMIT',
+                state: ActionButtonState.loading,
+                onPressed: () => taps++,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byType(BiomechanicalPrimaryButton));
+        await tester.pump();
+        expect(taps, 0);
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            SizedBox(
+              width: 240,
+              child: BiomechanicalPrimaryButton(
+                label: 'SUBMIT',
+                state: ActionButtonState.success,
+                onPressed: () => taps++,
+              ),
+            ),
+            disableAnimations: true,
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byType(BiomechanicalPrimaryButton));
+        await tester.pump();
+        expect(taps, 0);
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            SizedBox(
+              width: 240,
+              child: BiomechanicalPrimaryButton(
+                label: 'RETRY',
+                state: ActionButtonState.error,
+                onPressed: () => taps++,
+              ),
+            ),
+            disableAnimations: true,
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('RETRY'));
+        await tester.pump();
+        expect(taps, 1);
+      },
+    );
+
     testWidgets('ignores touch pointer events for magnetic offset',
         (tester) async {
       await tester.pumpWidget(

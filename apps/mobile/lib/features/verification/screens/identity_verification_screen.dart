@@ -3,13 +3,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/motion/armsphere_interaction_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -73,6 +73,9 @@ class _IdentityVerificationScreenState
   bool _duplicatePhoneConflict = false;
   String? _phoneErrorMessage;
   int _phoneCooldownSeconds = 0;
+  int _phoneCooldownTotalSeconds = 60;
+  int _otpErrorShakeCount = 0;
+  bool _otpHasError = false;
   Timer? _phoneCooldownTimer;
 
   // Tier 2 CNIC + Selfie state
@@ -111,7 +114,10 @@ class _IdentityVerificationScreenState
 
   void _startPhoneCooldown(int seconds) {
     _phoneCooldownTimer?.cancel();
-    setState(() => _phoneCooldownSeconds = seconds);
+    setState(() {
+      _phoneCooldownSeconds = seconds;
+      _phoneCooldownTotalSeconds = seconds > 0 ? seconds : 60;
+    });
     _phoneCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -192,6 +198,8 @@ class _IdentityVerificationScreenState
     if (normalized == null || !RegExp(r'^\d{6}$').hasMatch(code)) {
       setState(() {
         _phoneErrorMessage = 'Enter the 6-digit code sent to your WhatsApp.';
+        _otpHasError = true;
+        _otpErrorShakeCount += 1;
       });
       return;
     }
@@ -199,6 +207,7 @@ class _IdentityVerificationScreenState
     setState(() {
       _isVerifyingPhoneOtp = true;
       _phoneErrorMessage = null;
+      _otpHasError = false;
     });
 
     try {
@@ -230,6 +239,8 @@ class _IdentityVerificationScreenState
       setState(() {
         _isVerifyingPhoneOtp = false;
         _phoneErrorMessage = e.message;
+        _otpHasError = true;
+        _otpErrorShakeCount += 1;
         _duplicatePhoneConflict =
             e.code == 'PHONE_ALREADY_VERIFIED_ON_ANOTHER_ACCOUNT';
       });
@@ -238,6 +249,8 @@ class _IdentityVerificationScreenState
       setState(() {
         _isVerifyingPhoneOtp = false;
         _phoneErrorMessage = e.toString();
+        _otpHasError = true;
+        _otpErrorShakeCount += 1;
       });
     }
   }
@@ -862,44 +875,15 @@ class _IdentityVerificationScreenState
                     ),
                   ),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      key: const Key('inline_send_whatsapp_otp_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: tokens.primaryAccent,
-                        foregroundColor: primaryForeground,
-                        padding: const EdgeInsets.symmetric(vertical: 12.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      onPressed:
-                          (_isSendingPhoneOtp || _phoneCooldownSeconds > 0)
-                              ? null
-                              : _requestInlinePhoneOtp,
-                      icon: _isSendingPhoneOtp
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: primaryForeground,
-                              ),
-                            )
-                          : const Icon(Icons.send_rounded, size: 17),
-                      label: Text(
-                        _phoneCooldownSeconds > 0
-                            ? 'Resend in ${_phoneCooldownSeconds}s'
-                            : (_phoneChallenge == null
-                                ? 'Send WhatsApp Code'
-                                : 'Resend WhatsApp Code'),
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                  ArmOtpResendRing(
+                    buttonKey: const Key('inline_send_whatsapp_otp_button'),
+                    remainingSeconds: _phoneCooldownSeconds,
+                    totalSeconds: _phoneCooldownTotalSeconds,
+                    isSending: _isSendingPhoneOtp,
+                    hasRequestedOnce: _phoneChallenge != null,
+                    sendLabel: 'Send WhatsApp Code',
+                    resendLabel: 'Resend WhatsApp Code',
+                    onPressed: _requestInlinePhoneOtp,
                   ),
 
                   if (_phoneChallenge != null) ...[
@@ -915,29 +899,18 @@ class _IdentityVerificationScreenState
                       ),
                     ),
                     const SizedBox(height: 8),
-                    TextField(
-                      key: const Key('inline_whatsapp_otp_field'),
+                    ArmOtpDigitInput(
+                      fieldKey: const Key('inline_whatsapp_otp_field'),
                       controller: _otpCtrl,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: TextStyle(
-                        color: tokens.textPure,
-                        fontSize: 19,
-                        letterSpacing: 8,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: '000000',
-                        counterText: '',
-                        filled: true,
-                        fillColor: tokens.recessedSurface,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
+                      enabled: !_isVerifyingPhoneOtp,
+                      hasError: _otpHasError,
+                      errorTrigger: _otpErrorShakeCount,
+                      semanticLabel: 'Enter 6-digit WhatsApp verification code',
+                      onChanged: (_) {
+                        if (_otpHasError) {
+                          setState(() => _otpHasError = false);
+                        }
+                      },
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
