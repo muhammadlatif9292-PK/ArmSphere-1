@@ -62,11 +62,8 @@ describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
     expect(screen.getByText(/EARNED AT THE PAD\./i)).toBeTruthy();
     expect(screen.getByText(/A SPORT\. A COMMUNITY\. A NEW HOME\./i)).toBeTruthy();
 
-    // Muted by default + honest audio note when clicked before final film exists
-    const soundBtn = screen.getByRole('button', { name: /sound muted/i });
-    expect(soundBtn.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(soundBtn);
-    expect(screen.getByText(/audio arrives with the final film/i)).toBeTruthy();
+    // Audio control stays hidden while no audio track is bundled
+    expect(screen.queryByRole('button', { name: /sound muted/i })).toBeNull();
 
     // Fail-closed default: form paused and no count request when VITE_LAUNCH_INTEREST_ENABLED is unset
     expect(screen.getByRole('heading', { name: /armsphere is coming\./i })).toBeTruthy();
@@ -84,10 +81,10 @@ describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
     expect(screen.queryByTestId('interest-counter')).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
 
-    // Scope guardrails: no web login, no /preview route, honest concept imagery note
+    // Scope guardrails: no web login, no /preview route, no film disclaimer
     expect(screen.queryByRole('link', { name: /preview/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /sign in|log in/i })).toBeNull();
-    expect(screen.getByText(/concept imagery shown/i)).toBeTruthy();
+    expect(screen.queryByText(/concept imagery shown/i)).toBeNull();
   });
 
   it('falls back to a stacked static storyboard when prefers-reduced-motion is enabled', () => {

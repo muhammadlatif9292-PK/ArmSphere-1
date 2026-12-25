@@ -63,35 +63,29 @@ export function CinematicHeader({
         aria-label="Page controls"
         className="pointer-events-auto relative flex shrink-0 items-center gap-1.5 sm:gap-3"
       >
-        <button
-          type="button"
-          onClick={handleSoundClick}
-          aria-pressed={audioAvailable ? soundEnabled : false}
-          aria-label={
-            audioAvailable
-              ? soundEnabled
+        {audioAvailable ? (
+          <button
+            type="button"
+            onClick={handleSoundClick}
+            aria-pressed={soundEnabled}
+            aria-label={
+              soundEnabled
                 ? 'Mute referee audio cue'
                 : 'Enable referee audio cue'
-              : 'Sound muted — referee audio arrives with the final film'
-          }
-          title={
-            audioAvailable
-              ? soundEnabled
-                ? 'Mute sound'
-                : 'Enable sound'
-              : 'Sound arrives with the final film'
-          }
-          className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-[#D4AF5A]/25 bg-[#090705]/75 px-2.5 text-xs font-medium tracking-[0.08em] text-[#D0C5B6] backdrop-blur-md transition-colors hover:border-[#F2CE7E]/55 hover:text-[#F7F2EA] sm:px-3"
-        >
-          {soundEnabled && audioAvailable ? (
-            <Volume2 className="h-4 w-4 text-[#F2CE7E]" aria-hidden="true" />
-          ) : (
-            <VolumeX className="h-4 w-4 text-[#A99D8E]" aria-hidden="true" />
-          )}
-          <span className="hidden uppercase sm:inline">
-            {soundEnabled && audioAvailable ? 'Sound On' : 'Muted'}
-          </span>
-        </button>
+            }
+            title={soundEnabled ? 'Mute sound' : 'Enable sound'}
+            className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-[#D4AF5A]/25 bg-[#090705]/75 px-2.5 text-xs font-medium tracking-[0.08em] text-[#D0C5B6] backdrop-blur-md transition-colors hover:border-[#F2CE7E]/55 hover:text-[#F7F2EA] sm:px-3"
+          >
+            {soundEnabled ? (
+              <Volume2 className="h-4 w-4 text-[#F2CE7E]" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-4 w-4 text-[#A99D8E]" aria-hidden="true" />
+            )}
+            <span className="hidden uppercase sm:inline">
+              {soundEnabled ? 'Sound On' : 'Muted'}
+            </span>
+          </button>
+        ) : null}
 
         {showAudioNote ? (
           <span
