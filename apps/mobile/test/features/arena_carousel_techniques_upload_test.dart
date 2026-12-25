@@ -159,6 +159,14 @@ void main() {
 
       expect(find.text('02 / 02'), findsOneWidget);
       expect(find.text('National Qualifier'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('arena_carousel_prev')));
+      await tester.pumpAndSettle();
+      expect(find.text('01 / 02'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('arena_carousel_next')));
+      await tester.pumpAndSettle();
+      expect(find.text('02 / 02'), findsOneWidget);
     });
   });
 

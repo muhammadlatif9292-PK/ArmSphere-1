@@ -28,7 +28,6 @@ import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
 import '../../../core/widgets/mythic_typography.dart';
-import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/pulse_indicator.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
@@ -36,6 +35,7 @@ import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../radar/widgets/radar_entry_card.dart';
 import '../widgets/discover_bounded_list.dart';
+import '../widgets/federations_carousel.dart';
 
 /// Canonical Pakistan provinces / regions supported by backend `/athletes/search`,
 /// `/rankings/leaderboard`, `/venues`, and `/organizations` query params.
@@ -1505,116 +1505,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         HapticFeedback.selectionClick();
         context.push('/organizations');
       },
-      child: SizedBox(
-        height: 146,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: orgs.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (context, index) {
-            final org = orgs[index];
-            final id = (org['id'] ?? '').toString();
-            final name = ArmSphereFormatters.formatOrganizationName(
-              org['name']?.toString(),
-              fallback: 'Organization',
-            );
-            final country = (org['country'] ?? 'PK').toString();
-            final city = (org['city'] ?? '').toString();
-            final locationMeta = [city, country]
-                .where((p) => p.trim().isNotEmpty)
-                .join(' • ');
-            final activeCount =
-                (org['activeEventsCount'] as num?)?.toInt() ?? 0;
-
-            return SizedBox(
-              width: 244,
-              child: ForgedSurfaceCard(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  context.push('/organizations/$id');
-                },
-                borderColor: tokens.primaryAccent.withValues(alpha: 0.42),
-                borderRadius: AppTheme.radiusMedium,
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        OrganizationCrestAvatar(
-                          logoUrl: org['logoUrl']?.toString(),
-                          organizationName: name,
-                          abbreviation: (org['abbreviation'] ?? org['shortCode'])?.toString(),
-                          size: 36,
-                          borderColor: tokens.primaryAccent.withValues(alpha: 0.65),
-                          borderWidth: 1.25,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: StaticSafeNameText(
-                                      name,
-                                      maxLines: 2,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 12.5,
-                                        color: tokens.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.verified_rounded,
-                                    color: tokens.primaryAccent,
-                                    size: 14,
-                                  ),
-                                ],
-                              ),
-                              if (locationMeta.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  locationMeta,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: tokens.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        StatusChip(
-                          label: '$activeCount ACTIVE EVENTS',
-                          color: tokens.semanticEmerald,
-                          icon: Icons.emoji_events_outlined,
-                        ),
-                        Icon(
-                          Icons.arrow_forward_ios_rounded,
-                          size: 12,
-                          color: tokens.primaryAccent,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
+      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+      child: FederationsCarousel(
+        organizations: orgs,
+        onOpenOrganization: (id) {
+          HapticFeedback.selectionClick();
+          context.push('/organizations/$id');
+        },
       ),
     );
   }
@@ -2889,6 +2786,7 @@ class _FramedDirectorySection extends StatelessWidget {
   final Key? actionKey;
   final VoidCallback? onActionTap;
   final Widget? leadingBadge;
+  final EdgeInsetsGeometry contentPadding;
   final Widget child;
 
   const _FramedDirectorySection({
@@ -2899,6 +2797,7 @@ class _FramedDirectorySection extends StatelessWidget {
     this.actionKey,
     this.onActionTap,
     this.leadingBadge,
+    this.contentPadding = const EdgeInsets.all(12),
     required this.child,
   });
 
@@ -3007,7 +2906,7 @@ class _FramedDirectorySection extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: contentPadding,
             child: child,
           ),
         ],
