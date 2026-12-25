@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../motion/armsphere_interaction_primitives.dart';
 import '../theme/app_theme.dart';
+import '../utils/reduced_motion.dart';
 import 'crystal_toast.dart';
 
 /// Result returned by a QR payload validation callback inside [ArmSphereQrScannerScreen].
@@ -130,9 +132,11 @@ class _ArmSphereQrScannerScreenState<T>
 
   _CameraPermissionState _permissionState = _CameraPermissionState.checking;
   bool _isValidating = false;
+  bool _isScanLocked = false;
   bool _isClosing = false;
   bool _isDisposed = false;
   bool _showManualEntry = false;
+  int _errorShakeCount = 0;
   String _athleteSearchQuery = '';
   String? _statusError;
   String? _lastRejectedPayload;
@@ -408,7 +412,16 @@ class _ArmSphereQrScannerScreenState<T>
       if (result.isValid) {
         _isClosing = true;
         HapticFeedback.mediumImpact();
+        setState(() {
+          _isValidating = false;
+          _isScanLocked = true;
+          _statusError = null;
+        });
         await _safeStopCamera();
+        if (!mounted) return;
+        if (!ReducedMotion.isReduced(context)) {
+          await Future<void>.delayed(const Duration(milliseconds: 220));
+        }
         if (mounted) {
           Navigator.of(context).pop<T>(result.data);
         }
@@ -423,6 +436,8 @@ class _ArmSphereQrScannerScreenState<T>
       });
       setState(() {
         _isValidating = false;
+        _isScanLocked = false;
+        _errorShakeCount += 1;
         _statusError =
             result.errorMessage ?? 'QR code not recognized for this event.';
       });
@@ -436,6 +451,8 @@ class _ArmSphereQrScannerScreenState<T>
       });
       setState(() {
         _isValidating = false;
+        _isScanLocked = false;
+        _errorShakeCount += 1;
         _statusError = e.toString().replaceFirst('Exception: ', '').trim();
       });
     }
@@ -1389,19 +1406,17 @@ class _ArmSphereQrScannerScreenState<T>
           },
         ),
 
-        // Subtle Obsidian Cutout + Gold Reticle Brackets. Static reticle:
-        // an always-animating scan line never lets pumpAndSettle settle and
-        // is decorative only, so it renders at a fixed midpoint.
-        IgnorePointer(
-          child: CustomPaint(
-            painter: _QrReticleOverlayPainter(
-              scanProgress: 0.5,
-              accentColor: _statusError != null
-                  ? AppTheme.crimson
-                  : AppTheme.goldPrimary,
-            ),
-            size: Size.infinite,
-          ),
+        // State-reactive corner-bracket reticle (finite transitions only so
+        // pumpAndSettle() always settles deterministically in widget tests).
+        ArmQrScanReticle(
+          state: _isScanLocked
+              ? ArmQrReticleState.locked
+              : (_statusError != null
+                  ? ArmQrReticleState.error
+                  : (_isValidating
+                      ? ArmQrReticleState.validating
+                      : ArmQrReticleState.scanning)),
+          errorTrigger: _errorShakeCount,
         ),
 
         // Top Subtle Guidance Chip (syncs dynamically with reticle error state)
@@ -1583,137 +1598,4 @@ class _ScannerControlButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _QrReticleOverlayPainter extends CustomPainter {
-  final double scanProgress;
-  final Color accentColor;
-
-  _QrReticleOverlayPainter({
-    required this.scanProgress,
-    required this.accentColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double boxSize =
-        (size.shortestSide * 0.68).clamp(180.0, 290.0);
-    final Rect scanRect = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height / 2),
-      width: boxSize,
-      height: boxSize,
-    );
-    final RRect scanRRect =
-        RRect.fromRectAndRadius(scanRect, const Radius.circular(20));
-
-    // Dark obsidian surround with crisp transparent cutout
-    final Path overlayPath = Path()
-      ..addRect(Offset.zero & size)
-      ..addRRect(scanRRect)
-      ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(
-      overlayPath,
-      Paint()..color = const Color(0x9E070A11),
-    );
-
-    // Subtle hairline border around scan square
-    canvas.drawRRect(
-      scanRRect,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.16)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
-    );
-
-    // Refined Gold L-Corner Brackets
-    final Paint bracketPaint = Paint()
-      ..color = accentColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round;
-
-    const double cornerLen = 28.0;
-    const double r = 20.0;
-
-    // Top-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(scanRect.left, scanRect.top + cornerLen)
-        ..lineTo(scanRect.left, scanRect.top + r)
-        ..quadraticBezierTo(
-          scanRect.left,
-          scanRect.top,
-          scanRect.left + r,
-          scanRect.top,
-        )
-        ..lineTo(scanRect.left + cornerLen, scanRect.top),
-      bracketPaint,
-    );
-    // Top-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(scanRect.right - cornerLen, scanRect.top)
-        ..lineTo(scanRect.right - r, scanRect.top)
-        ..quadraticBezierTo(
-          scanRect.right,
-          scanRect.top,
-          scanRect.right,
-          scanRect.top + r,
-        )
-        ..lineTo(scanRect.right, scanRect.top + cornerLen),
-      bracketPaint,
-    );
-    // Bottom-left
-    canvas.drawPath(
-      Path()
-        ..moveTo(scanRect.left, scanRect.bottom - cornerLen)
-        ..lineTo(scanRect.left, scanRect.bottom - r)
-        ..quadraticBezierTo(
-          scanRect.left,
-          scanRect.bottom,
-          scanRect.left + r,
-          scanRect.bottom,
-        )
-        ..lineTo(scanRect.left + cornerLen, scanRect.bottom),
-      bracketPaint,
-    );
-    // Bottom-right
-    canvas.drawPath(
-      Path()
-        ..moveTo(scanRect.right - cornerLen, scanRect.bottom)
-        ..lineTo(scanRect.right - r, scanRect.bottom)
-        ..quadraticBezierTo(
-          scanRect.right,
-          scanRect.bottom,
-          scanRect.right,
-          scanRect.bottom - r,
-        )
-        ..lineTo(scanRect.right, scanRect.bottom - cornerLen),
-      bracketPaint,
-    );
-
-    // Subtle Animated Gold Scan Sweep Line
-    final double lineY =
-        scanRect.top + 16 + (scanRect.height - 32) * scanProgress;
-    final Rect lineRect = Rect.fromLTWH(
-      scanRect.left + 16,
-      lineY,
-      scanRect.width - 32,
-      2.0,
-    );
-    final Paint linePaint = Paint()
-      ..shader = LinearGradient(
-        colors: [
-          accentColor.withValues(alpha: 0.0),
-          accentColor.withValues(alpha: 0.85),
-          accentColor.withValues(alpha: 0.0),
-        ],
-      ).createShader(lineRect);
-    canvas.drawRect(lineRect, linePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _QrReticleOverlayPainter oldDelegate) =>
-      oldDelegate.scanProgress != scanProgress ||
-      oldDelegate.accentColor != accentColor;
 }
