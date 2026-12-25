@@ -226,14 +226,17 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
         (await request(app).get("/api/v1/admin/launch-interest/export").set("Authorization", `Bearer ${athleteToken}`)).status
       ).toBe(403);
       expect(
+        (await request(app).get("/api/v1/admin/launch-interest").set("Authorization", `Bearer ${nationalDirToken}`)).status
+      ).toBe(403);
+      expect(
         (await request(app).get("/api/v1/admin/launch-interest/export").set("Authorization", `Bearer ${nationalDirToken}`)).status
       ).toBe(403);
     });
 
-    it("allows authorized admin to view submissions and owner to export formula-safe CSV", async () => {
+    it("allows owner (SYSTEM_ADMIN) to view submissions and export formula-safe CSV", async () => {
       const listRes = await request(app)
         .get("/api/v1/admin/launch-interest?search=alpha")
-        .set("Authorization", `Bearer ${nationalDirToken}`);
+        .set("Authorization", `Bearer ${adminToken}`);
       expect(listRes.status).toBe(200);
       expect(listRes.body.data.total).toBe(1);
       expect(listRes.body.data.items[0].email).toBe("alpha@armsphere.test");

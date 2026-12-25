@@ -337,7 +337,7 @@ adminRouter.get(
   "/launch-interest",
   rateLimiter(60 * 1000, 60, "admin:launch-interest-list"),
   authenticate,
-  requireRole(UserRole.SYSTEM_ADMIN, UserRole.NATIONAL_DIRECTOR),
+  requireRole(UserRole.SYSTEM_ADMIN),
   WaitlistController.adminListLaunchInterest
 );
 
