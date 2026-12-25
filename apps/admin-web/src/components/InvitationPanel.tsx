@@ -347,7 +347,8 @@ export function InvitationPanel({
   const isErrorResult = result !== null && result.kind !== 'recorded';
 
   useEffect(() => {
-    if (showDownloadCentre) {
+    if (showDownloadCentre || isComingSoon) {
+      setInterestCount(null);
       setCountStatus('unavailable');
       return;
     }
@@ -366,7 +367,7 @@ export function InvitationPanel({
     return () => {
       cancelled = true;
     };
-  }, [showDownloadCentre]);
+  }, [showDownloadCentre, isComingSoon]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

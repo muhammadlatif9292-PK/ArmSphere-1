@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config/release.json', () => ({
@@ -68,25 +68,21 @@ describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
     fireEvent.click(soundBtn);
     expect(screen.getByText(/audio arrives with the final film/i)).toBeTruthy();
 
-    // Simplified single-field interest form (no Founder 50, no cap, no password)
+    // Fail-closed default: form paused and no count request when VITE_LAUNCH_INTEREST_ENABLED is unset
     expect(screen.getByRole('heading', { name: /armsphere is coming\./i })).toBeTruthy();
     const emailInput = screen.getByLabelText(/your email address/i) as HTMLInputElement;
     const submitBtn = screen.getByRole('button', {
       name: /notify me when armsphere launches/i,
     }) as HTMLButtonElement;
-    expect(emailInput.disabled).toBe(false);
-    expect(submitBtn.disabled).toBe(false);
+    expect(emailInput.disabled).toBe(true);
+    expect(submitBtn.disabled).toBe(true);
+    expect(screen.getByText(/paused temporarily/i)).toBeTruthy();
     expect(screen.queryByText(/001 — 050/i)).toBeNull();
     expect(screen.queryByText(/founder 50/i)).toBeNull();
     expect(screen.queryByText(/founding list/i)).toBeNull();
     expect(screen.getByText(/early launch period/i)).toBeTruthy();
-
-    // Privacy-safe approximate counter hides exact counts below 5
-    await waitFor(() => {
-      expect(screen.getByTestId('interest-counter')).toBeTruthy();
-      expect(screen.getByText('< 5')).toBeTruthy();
-      expect(screen.getByText(/expressions of interest so far/i)).toBeTruthy();
-    });
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
 
     // Scope guardrails: no web login, no /preview route, honest concept imagery note
     expect(screen.queryByRole('link', { name: /preview/i })).toBeNull();

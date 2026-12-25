@@ -63,7 +63,7 @@ describe('Phase D1.1 — Static Release Metadata Validation', () => {
         channel: 'production',
       });
       expect(APPROVED_RELEASE_VALIDATION.valid).toBe(false);
-      expect(CURRENT_LAUNCH_MODE).toBe('open');
+      expect(CURRENT_LAUNCH_MODE).toBe('coming_soon');
     }
   });
 

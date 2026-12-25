@@ -69,12 +69,12 @@ export const MEDIA_SLOT: MediaSlotConfig = {
 };
 
 /**
- * Pre-launch Hub mode defaults to `'open'` so visitors can express interest
- * (single email, no password, no email verification, no Resend dependency).
- * Set `VITE_LAUNCH_INTEREST_ENABLED=false` to temporarily pause submissions.
+ * Pre-launch Hub mode fails closed to `'coming_soon'` unless the owner
+ * explicitly sets `VITE_LAUNCH_INTEREST_ENABLED=true`.
+ * Unset or unexpected values keep both the form and public count fetch paused.
  */
 export const INITIAL_LAUNCH_MODE: LaunchHubMode =
-  import.meta.env.VITE_LAUNCH_INTEREST_ENABLED === 'false' ? 'coming_soon' : 'open';
+  import.meta.env.VITE_LAUNCH_INTEREST_ENABLED === 'true' ? 'open' : 'coming_soon';
 
 /**
  * Guarantees `'launched'` can only activate when valid official release metadata

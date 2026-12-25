@@ -114,10 +114,10 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     expect(screen.queryByText(/you're on the armsphere interest list\./i)).toBeNull();
   });
 
-  it('keeps form disabled when mode is coming_soon', () => {
+  it('keeps form disabled and skips count fetch when mode is coming_soon', () => {
     const fetchSpy = vi
       .fn()
-      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 0 } }, 200));
+      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 0, approximate: true, threshold: 5 } }, 200));
     vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="coming_soon" onOpenPrivacy={vi.fn()} />);
@@ -126,5 +126,7 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     expect(input.disabled).toBe(true);
     expect(submit.disabled).toBe(true);
     expect(screen.getByText(/paused temporarily/i)).toBeTruthy();
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
