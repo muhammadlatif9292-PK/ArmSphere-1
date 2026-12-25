@@ -109,9 +109,6 @@ export default function App() {
             <p className="font-display font-bold uppercase tracking-[0.2em] text-[#D0C5B6]">
               ArmSphere
             </p>
-            <p className="text-[11px] text-[#A99D8E]">
-              Concept imagery shown — original film in production.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
