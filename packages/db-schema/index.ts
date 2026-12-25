@@ -1366,6 +1366,14 @@ export const waitlistClaims = pgTable("waitlist_claims", {
     .where(sql`${table.claimTokenHash} IS NOT NULL`),
 }));
 
+export const launchInterestSubmissions = pgTable("launch_interest_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  createdAtIdx: index("idx_launch_interest_submissions_created_at").on(table.createdAt),
+}));
+
 export const themeEntitlements = pgTable("theme_entitlements", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => users.id).notNull(),

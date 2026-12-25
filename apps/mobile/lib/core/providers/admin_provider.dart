@@ -332,6 +332,45 @@ class AdminRepository extends BaseRepository {
     );
   }
 
+  /// Owner-only (`SYSTEM_ADMIN`) pre-launch interest submissions list + exact total.
+  ///
+  /// Privacy invariant: calls `dioClient.dio.get` directly to completely bypass
+  /// `executeRequest` and persistent `HiveStorage` caching. Private subscriber
+  /// emails must NEVER be persisted to disk or available offline.
+  Future<Map<String, dynamic>> getLaunchInterestSubmissions({
+    String? search,
+    int limit = 200,
+    String? cursor,
+    CancelToken? cancelToken,
+  }) async {
+    final trimmed = search?.trim() ?? '';
+    final trimmedCursor = cursor?.trim() ?? '';
+    final response = await dioClient.dio.get<dynamic>(
+      '/admin/launch-interest',
+      queryParameters: {
+        if (trimmed.isNotEmpty) 'search': trimmed,
+        'limit': limit,
+        if (trimmedCursor.isNotEmpty) 'cursor': trimmedCursor,
+      },
+      cancelToken: cancelToken,
+    );
+    return _unwrapMap(response.data);
+  }
+
+  /// Owner-only (`SYSTEM_ADMIN`) formula-safe CSV export of launch interest emails.
+  ///
+  /// Privacy invariant: explicit owner action only; bypasses `executeRequest`
+  /// and persistent `HiveStorage` caching completely.
+  Future<String> exportLaunchInterestCsv({CancelToken? cancelToken}) async {
+    final response = await dioClient.dio.get<dynamic>(
+      '/admin/launch-interest/export',
+      options: Options(responseType: ResponseType.plain),
+      cancelToken: cancelToken,
+    );
+    final data = response.data;
+    return data is String ? data : data?.toString() ?? '';
+  }
+
   Future<Map<String, dynamic>> exportReport({
     required String reportType, // 'athletes' | 'referees' | 'matches' | 'financial' | 'governance'
     required String format, // 'csv' | 'xlsx' | 'pdf'

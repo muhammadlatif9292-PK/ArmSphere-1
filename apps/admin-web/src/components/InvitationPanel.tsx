@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -18,8 +18,10 @@ import {
   type ValidatedReleaseMetadata,
 } from '@/config/releaseMetadata';
 import {
-  submitWaitlistEmail,
-  type WaitlistSubmitResult,
+  fetchInterestCount,
+  submitInterestEmail,
+  type InterestCountData,
+  type InterestSubmitResult,
 } from '@/services/waitlistApi';
 
 interface InvitationPanelProps {
@@ -286,44 +288,26 @@ function DownloadCentreContent({
         </details>
       </div>
 
-      {/* Launch Wave & Founder 50 eligibility summary */}
+      {/* Early launch reward summary — no cap, no Founder numbers */}
       <div
-        aria-label="Early member rewards"
-        className="mx-auto mt-10 max-w-xl border-y border-[#D4AF5A]/22 text-left"
+        aria-label="Early launch benefit"
+        className="mx-auto mt-10 max-w-xl border-y border-[#D4AF5A]/22 py-5 text-left"
       >
-        <div className="grid gap-1 border-b border-[#D4AF5A]/15 py-4 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-6">
+        <div className="grid gap-1 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-6">
           <span className="font-display text-sm font-bold uppercase tracking-[0.16em] text-[#D4AF5A]">
-            30 Days
+            Early Launch
           </span>
           <div>
             <h3 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-[#F7F2EA]">
-              Launch Wave
+              Permanent Forged Mythic
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-[#A99D8E]">
-              Eligible new accounts created inside the Android app during the
-              first 30 days after official launch receive permanent{' '}
+              Everyone who joins ArmSphere during the early launch period
+              receives permanent access to the{' '}
               <strong className="font-medium text-[#D0C5B6]">
                 Forged Mythic
               </strong>{' '}
-              (Warm Mythic Edition) access and a Launch Wave badge. No Founder
-              number is assigned.
-            </p>
-          </div>
-        </div>
-        <div className="grid gap-1 py-4 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-6">
-          <span className="font-display text-sm font-bold uppercase tracking-[0.16em] text-[#F2CE7E]">
-            001 — 050
-          </span>
-          <div>
-            <h3 className="font-display text-sm font-bold uppercase tracking-[0.08em] text-[#F7F2EA]">
-              Founding Members
-            </h3>
-            <p className="mt-1 text-xs leading-relaxed text-[#A99D8E]">
-              Verified Founding List members (cap 50) can claim their permanent{' '}
-              <strong className="font-medium text-[#D0C5B6]">
-                Forged Mythic
-              </strong>{' '}
-              access and numbered Founder identity inside the Android app.
+              theme. No cap and no waitlist claim required.
             </p>
           </div>
         </div>
@@ -349,16 +333,41 @@ export function InvitationPanel({
   release = RAW_RELEASE_METADATA,
 }: InvitationPanelProps) {
   const [email, setEmail] = useState('');
-  const [consentMarketing, setConsentMarketing] = useState(false);
+  const [website, setWebsite] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [result, setResult] = useState<WaitlistSubmitResult | null>(null);
+  const [result, setResult] = useState<InterestSubmitResult | null>(null);
+  const [interestCount, setInterestCount] = useState<InterestCountData | null>(null);
+  const [countStatus, setCountStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   const releaseValidation = validateReleaseMetadata(release);
   const showDownloadCentre = mode === 'launched' && releaseValidation.valid;
   const releaseUnavailableFallback = mode === 'launched' && !releaseValidation.valid;
   const isComingSoon = mode === 'coming_soon' || releaseUnavailableFallback;
-  const isPending = result?.kind === 'pending_verification';
-  const isErrorResult = result !== null && result.kind !== 'pending_verification';
+  const isRecorded = result?.kind === 'recorded';
+  const isErrorResult = result !== null && result.kind !== 'recorded';
+
+  useEffect(() => {
+    if (showDownloadCentre || isComingSoon) {
+      setInterestCount(null);
+      setCountStatus('unavailable');
+      return;
+    }
+    let cancelled = false;
+    setCountStatus('loading');
+    fetchInterestCount().then((value) => {
+      if (cancelled) return;
+      if (value === null) {
+        setInterestCount(null);
+        setCountStatus('unavailable');
+      } else {
+        setInterestCount(value);
+        setCountStatus('ready');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showDownloadCentre, isComingSoon]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -375,13 +384,20 @@ export function InvitationPanel({
 
     setIsSubmitting(true);
     setResult(null);
-    const outcome = await submitWaitlistEmail({
+    const outcome = await submitInterestEmail({
       email: trimmed,
-      consentMarketing,
-      publicDisplayOptIn: false,
+      website,
     });
     setResult(outcome);
     setIsSubmitting(false);
+
+    if (outcome.kind === 'recorded') {
+      const updated = await fetchInterestCount();
+      if (updated !== null) {
+        setInterestCount(updated);
+        setCountStatus('ready');
+      }
+    }
   };
 
   return (
@@ -425,63 +441,27 @@ export function InvitationPanel({
           tabIndex={-1}
           className="text-forged-gold font-display text-4xl font-bold uppercase tracking-[0.06em] outline-none sm:text-6xl"
         >
-          The First 50.
+          ArmSphere is coming.
         </h2>
 
         <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[#D0C5B6] sm:text-lg">
-          Be part of the beginning. Reserve your place on the ArmSphere Founding
-          List when registration opens.
+          A new home for armwrestling is on its way. Be among the people looking
+          forward to it.
         </p>
 
-        {/* Quiet editorial hairline reward ledger — intentionally NOT generic SaaS cards */}
-        <div
-          aria-label="Early member rewards"
-          className="mx-auto mt-12 border-y border-[#D4AF5A]/22 text-left"
-        >
-          <div className="grid gap-1 border-b border-[#D4AF5A]/15 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-6">
-            <span className="font-display text-sm font-bold uppercase tracking-[0.16em] text-[#F2CE7E]">
-              001 — 050
-            </span>
-            <div>
-              <h3 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[#F7F2EA]">
-                Founding Members
-              </h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#A99D8E]">
-                The first 50 unique verified pre-launch emails receive permanent{' '}
-                <strong className="font-medium text-[#D0C5B6]">
-                  Forged Mythic
-                </strong>{' '}
-                (Warm Mythic Edition) access and a numbered Founder identity.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid gap-1 py-5 sm:grid-cols-[120px_1fr] sm:items-baseline sm:gap-6">
-            <span className="font-display text-sm font-bold uppercase tracking-[0.16em] text-[#D4AF5A]">
-              30 Days
-            </span>
-            <div>
-              <h3 className="font-display text-base font-bold uppercase tracking-[0.08em] text-[#F7F2EA]">
-                Launch Wave
-              </h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#A99D8E]">
-                Eligible new accounts created within the first 30 days after
-                official launch receive permanent{' '}
-                <strong className="font-medium text-[#D0C5B6]">
-                  Forged Mythic
-                </strong>{' '}
-                access and a Launch Wave badge. No Founder number is assigned.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <p className="mt-4 text-xs text-[#A99D8E]">
-          Classic Arena (Original Titanium Luxe) remains available to every
-          member. Launch date will be announced here — no countdown.
+        <p className="mx-auto mt-6 max-w-lg text-sm leading-relaxed text-[#D0C5B6]">
+          Everyone who joins ArmSphere during the early launch period receives
+          permanent access to the{' '}
+          <strong className="font-medium text-[#F2CE7E]">Forged Mythic</strong>{' '}
+          theme.
         </p>
 
-        {/* Pre-launch waitlist panel — honestly disabled when coming_soon, API-wired when open */}
+        <p className="mt-2 text-xs text-[#A99D8E]">
+          Classic Arena remains available to everyone. Joining this list does
+          not create an account or grant the theme.
+        </p>
+
+        {/* Simple one-field pre-launch interest form */}
         <div
           className="mx-auto mt-10 max-w-md rounded-2xl border border-[#D4AF5A]/22 bg-[#140E0A]/85 p-5 sm:p-6"
           data-testid="waitlist-shell"
@@ -493,21 +473,24 @@ export function InvitationPanel({
             />
             <span className="font-display text-[11px] font-medium uppercase tracking-[0.18em] text-[#F2CE7E]">
               {isComingSoon
-                ? 'Opening Soon'
-                : isPending
-                  ? 'Check Your Inbox'
-                  : 'Join the Founding List'}
+                ? 'Paused Temporarily'
+                : isRecorded
+                  ? 'Interest Recorded'
+                  : 'Join the Interest List'}
             </span>
           </div>
 
-          {isPending ? (
-            <div className="space-y-4 text-center" role="status" aria-live="polite">
+          {isRecorded ? (
+            <div className="space-y-3 text-center" role="status" aria-live="polite">
               <CheckCircle2
                 className="mx-auto h-8 w-8 text-[#7CD4AE]"
                 aria-hidden="true"
               />
-              <p className="text-sm leading-relaxed text-[#F7F2EA]">
-                {result.message}
+              <p className="font-display text-sm font-bold uppercase tracking-[0.06em] text-[#F7F2EA]">
+                You&apos;re on the ArmSphere interest list.
+              </p>
+              <p className="text-sm leading-relaxed text-[#D0C5B6]">
+                We&apos;ll let you know when the app is ready.
               </p>
               <button
                 type="button"
@@ -527,15 +510,15 @@ export function InvitationPanel({
               aria-busy={isSubmitting}
               className="space-y-3"
             >
-              <label htmlFor="waitlist-email" className="sr-only">
-                Email address
+              <label htmlFor="interest-email" className="sr-only">
+                Your email address
               </label>
               <input
-                id="waitlist-email"
+                id="interest-email"
                 type="email"
                 inputMode="email"
                 autoComplete="email"
-                placeholder="you@example.com"
+                placeholder="Your email address"
                 value={email}
                 disabled={isComingSoon || isSubmitting}
                 onChange={(event) => {
@@ -543,36 +526,40 @@ export function InvitationPanel({
                   if (result) setResult(null);
                 }}
                 aria-invalid={result?.kind === 'validation_error'}
-                aria-describedby="waitlist-status-note"
+                aria-describedby="interest-status-note"
                 className="min-h-[48px] w-full rounded-xl border border-[#D4AF5A]/25 bg-[#090705] px-4 text-sm text-[#F7F2EA] placeholder:text-[#A99D8E]/70 transition-colors focus:border-[#F2CE7E] disabled:cursor-not-allowed disabled:opacity-60"
               />
 
-              {!isComingSoon ? (
-                <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-left text-xs text-[#A99D8E]">
-                  <input
-                    type="checkbox"
-                    checked={consentMarketing}
-                    disabled={isSubmitting}
-                    onChange={(event) => setConsentMarketing(event.target.checked)}
-                    className="h-4 w-4 rounded border-[#D4AF5A]/40 bg-[#090705] accent-[#D4AF5A]"
-                  />
-                  <span>Optional: send me ArmSphere launch updates</span>
-                </label>
-              ) : null}
+              {/* Honeypot anti-spam field (hidden from users and assistive tech) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden"
+              >
+                <label htmlFor="interest-website">Leave this field empty</label>
+                <input
+                  id="interest-website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={website}
+                  onChange={(event) => setWebsite(event.target.value)}
+                />
+              </div>
 
               <button
                 type="submit"
                 disabled={isComingSoon || isSubmitting}
-                className="btn-forged-gold min-h-[48px] w-full rounded-xl px-6 font-display text-xs font-bold uppercase tracking-[0.16em] transition-all disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm"
+                className="btn-forged-gold min-h-[48px] w-full rounded-xl px-6 font-display text-xs font-bold uppercase tracking-[0.14em] transition-all disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm"
               >
-                {isSubmitting ? 'Sending…' : 'Join the Founding List'}
+                {isSubmitting ? 'Saving…' : 'Notify me when ArmSphere launches'}
               </button>
             </form>
           )}
 
-          {!isPending ? (
+          {!isRecorded ? (
             <p
-              id="waitlist-status-note"
+              id="interest-status-note"
               role={isErrorResult ? 'alert' : 'status'}
               aria-live="polite"
               className={`mt-4 flex items-start justify-center gap-2 text-xs leading-relaxed ${
@@ -590,14 +577,13 @@ export function InvitationPanel({
                   (releaseUnavailableFallback
                     ? 'Android release coming soon. No official APK is published yet.'
                     : isComingSoon
-                      ? 'Waitlist opens once live email verification is enabled. No spots are being recorded yet.'
-                      : 'Email verification is required. Spots are never assigned before confirmation.')}
+                      ? 'Interest submissions are temporarily paused. Please check back soon.'
+                      : "No account creation. No password. We'll use your email for the launch availability announcement you requested.")}
               </span>
             </p>
           ) : null}
 
           <p className="mt-3 text-[11px] text-[#A99D8E]">
-            Used strictly for launch access and verification.{' '}
             <button
               type="button"
               onClick={onOpenPrivacy}
@@ -607,6 +593,29 @@ export function InvitationPanel({
             </button>
           </p>
         </div>
+
+        {/* Privacy-preserving approximate interest counter — hidden gracefully if unavailable */}
+        {countStatus === 'ready' && interestCount !== null ? (
+          <div
+            className="mx-auto mt-8 max-w-sm border-t border-[#D4AF5A]/15 pt-6 text-center"
+            data-testid="interest-counter"
+            aria-live="polite"
+          >
+            <p className="font-display text-[11px] font-medium uppercase tracking-[0.26em] text-[#D4AF5A]">
+              Interest so far
+            </p>
+            <p className="mt-1.5 font-display text-3xl font-bold tabular-nums text-[#F7F2EA] sm:text-4xl">
+              {interestCount.count >= interestCount.threshold
+                ? `${interestCount.count.toLocaleString('en-US')}+`
+                : `< ${interestCount.threshold}`}
+            </p>
+            <p className="mt-1 text-xs text-[#A99D8E]">
+              {interestCount.count >= interestCount.threshold
+                ? 'expressions of interest'
+                : 'expressions of interest so far'}
+            </p>
+          </div>
+        ) : null}
         </>
         )}
       </div>

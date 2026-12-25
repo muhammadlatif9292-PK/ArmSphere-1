@@ -138,7 +138,7 @@ class _ArenaThemeSwitcherCardState
                         HapticFeedback.lightImpact();
                         final msg = entitlements.isLoading
                             ? 'Checking theme access…'
-                            : 'Unlocked for Founder 50 & Launch Wave members.';
+                            : 'Unlocked for accounts created during the early launch period.';
                         ScaffoldMessenger.of(context)
                           ..hideCurrentSnackBar()
                           ..showSnackBar(

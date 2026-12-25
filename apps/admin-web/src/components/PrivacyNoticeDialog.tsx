@@ -86,26 +86,25 @@ export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps)
           id="privacy-dialog-title"
           className="mt-2 font-display text-2xl font-bold uppercase tracking-[0.04em] text-[#F7F2EA]"
         >
-          Founding List Privacy Notice
+          Interest List Privacy Notice
         </h2>
 
         <div className="mt-5 space-y-3.5 text-sm leading-relaxed text-[#D0C5B6]">
           <p>
-            When the ArmSphere Founding List opens, we collect only your email
-            address (and optional display details you choose to share during
-            verification) to confirm your spot, issue a one-time claim token at
-            launch, and prevent duplicate or automated entries.
+            When you join the ArmSphere interest list, we store only your
+            normalized email address and submission time so we can count genuine
+            interest and send the launch-availability announcement you requested.
           </p>
           <p>
-            Your email address is never displayed publicly, never sold, and
-            never shared with third parties outside transactional email
-            delivery. Founder names are never published automatically — any
-            public recognition remains strictly opt-in.
+            Joining the interest list does not create an ArmSphere account,
+            require a password, or subscribe you to promotional newsletters. Your
+            email address is never displayed publicly, never sold, and is
+            accessible only to the ArmSphere owner privately.
           </p>
           <p>
-            While the campaign is closed, this page does not record or transmit
-            email addresses. Accounts and authentication live exclusively inside
-            the ArmSphere Android app.
+            Only the aggregate count of unique expressions of interest is shown
+            publicly. App accounts and authentication live exclusively inside the
+            ArmSphere Android app.
           </p>
         </div>
 

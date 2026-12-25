@@ -3,32 +3,46 @@ import { WaitlistController } from "../controllers/waitlist.js";
 import { authenticate } from "../middlewares/auth.js";
 import { rateLimiter } from "../middlewares/security.js";
 
-export const waitlistRouter = Router();
+/**
+ * Simplified pre-launch interest endpoints (no email verification, no account creation).
+ */
+export const launchInterestRouter = Router();
 
-// Public waitlist signup (strictly rate-limited, anti-enumeration 202)
-waitlistRouter.post("/", rateLimiter(60 * 1000, 10, "waitlist:join"), WaitlistController.join);
-
-// Email-scanner-safe verification: GET renders confirmation page only; POST consumes token.
-waitlistRouter.get("/verify", rateLimiter(60 * 1000, 30, "waitlist:verify-preview"), WaitlistController.previewVerification);
-waitlistRouter.post(
-  "/verify/confirm",
-  rateLimiter(60 * 1000, 20, "waitlist:verify-confirm"),
-  express.urlencoded({ extended: false, limit: "32kb" }),
-  WaitlistController.confirmVerification
+launchInterestRouter.post(
+  "/",
+  rateLimiter(60 * 1000, 10, "launch-interest:submit"),
+  WaitlistController.submitLaunchInterest
 );
 
-// Authenticated claim endpoints (requires valid one-time claim token sent to verified email)
+launchInterestRouter.get(
+  "/count",
+  rateLimiter(60 * 1000, 60, "launch-interest:count"),
+  WaitlistController.getLaunchInterestCount
+);
+
+/**
+ * Legacy public waitlist verification/claim endpoints — safely deactivated (410 Gone)
+ * following the owner-approved Launch Strategy Simplification.
+ */
+export const waitlistRouter = Router();
+
+waitlistRouter.post("/", rateLimiter(60 * 1000, 20, "waitlist:deprecated-join"), WaitlistController.deprecatedWaitlistFlow);
+waitlistRouter.get("/verify", rateLimiter(60 * 1000, 20, "waitlist:deprecated-verify"), WaitlistController.deprecatedWaitlistFlow);
+waitlistRouter.post(
+  "/verify/confirm",
+  rateLimiter(60 * 1000, 20, "waitlist:deprecated-confirm"),
+  express.urlencoded({ extended: false, limit: "32kb" }),
+  WaitlistController.deprecatedWaitlistFlow
+);
 waitlistRouter.post(
   "/claim/request",
-  rateLimiter(60 * 1000, 5, "waitlist:claim-request"),
-  authenticate,
-  WaitlistController.requestClaim
+  rateLimiter(60 * 1000, 20, "waitlist:deprecated-claim-request"),
+  WaitlistController.deprecatedWaitlistFlow
 );
 waitlistRouter.post(
   "/claim",
-  rateLimiter(60 * 1000, 10, "waitlist:claim"),
-  authenticate,
-  WaitlistController.claim
+  rateLimiter(60 * 1000, 20, "waitlist:deprecated-claim"),
+  WaitlistController.deprecatedWaitlistFlow
 );
 
 export const meThemeEntitlementsRouter = Router();

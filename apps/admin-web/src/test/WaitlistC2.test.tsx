@@ -1,144 +1,132 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InvitationPanel } from '@/components/InvitationPanel';
 
-function mockJsonResponse(status: number, body: Record<string, unknown>) {
+function mockJsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
 }
 
-describe('InvitationPanel — Phase C2 Waitlist API Integration', () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
+describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
-  it('rejects invalid email locally without calling POST /api/v1/waitlist', () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
+  it('rejects invalid email locally without calling POST /api/v1/launch-interest', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 4 } }, 200));
+    vi.stubGlobal('fetch', fetchSpy);
 
-    fireEvent.change(screen.getByLabelText(/email address/i), {
+    render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('interest-counter')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText(/your email address/i), {
       target: { value: 'not-an-email' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /join the founding list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /notify me when armsphere launches/i }));
 
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toMatch(/valid email address/i);
+    expect(screen.getByText(/please enter a valid email address\./i)).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(1); // count GET only
   });
 
-  it('shows anti-enumeration pending verification copy on HTTP 202', async () => {
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      mockJsonResponse(202, {
-        success: true,
-        data: {
-          status: 'verification_pending',
-          message:
-            'If this email is eligible, a verification link has been sent. Please check your inbox.',
-        },
-      })
-    );
+  it('submits email, shows simple confirmation copy, and displays rounded 5+ approximate count', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(
+        mockJsonResponse({ success: true, data: { count: 0, approximate: true, threshold: 5 } }, 200)
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            success: true,
+            data: {
+              status: 'recorded',
+              message: "You're on the ArmSphere interest list. We'll let you know when the app is ready.",
+            },
+          },
+          202
+        )
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({ success: true, data: { count: 5, approximate: true, threshold: 5 } }, 200)
+      );
+    vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: 'puller@example.com' },
+    await waitFor(() => expect(screen.getByText('< 5')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText(/your email address/i), {
+      target: { value: '  Athlete@Example.COM  ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /join the founding list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /notify me when armsphere launches/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/^check your inbox$/i)).toBeTruthy();
+      expect(screen.getByText(/you're on the armsphere interest list\./i)).toBeTruthy();
+      expect(screen.getByText(/we'll let you know when the app is ready\./i)).toBeTruthy();
+      expect(screen.getByText('5+')).toBeTruthy();
+      expect(screen.getByText(/^expressions of interest$/i)).toBeTruthy();
     });
 
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/v1/waitlist',
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      '/api/v1/launch-interest',
       expect.objectContaining({
         method: 'POST',
         credentials: 'same-origin',
-        body: JSON.stringify({
-          email: 'puller@example.com',
-          consentMarketing: false,
-          publicDisplayOptIn: false,
-        }),
+        body: JSON.stringify({ email: 'Athlete@Example.COM' }),
       })
-    );
-    expect(screen.getByRole('status').textContent).toMatch(
-      /if this email is eligible/i
     );
   });
 
-  it('fails closed on 503 WAITLIST_DISABLED and never shows success', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      mockJsonResponse(503, {
-        success: false,
-        code: 'WAITLIST_DISABLED',
-        detail: 'An internal server error occurred.',
-      })
-    );
+  it('hides counter gracefully when count endpoint fails without breaking the form', async () => {
+    const fetchSpy = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: 'puller@example.com' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /join the founding list/i }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toMatch(/currently closed/i);
-    });
-    expect(screen.queryByText(/check your inbox/i)).toBeNull();
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
+    expect(
+      (screen.getByRole('button', { name: /notify me when armsphere launches/i }) as HTMLButtonElement).disabled
+    ).toBe(false);
   });
 
-  it('fails closed on 503 EMAIL_PROVIDER_UNCONFIGURED / EMAIL_DELIVERY_FAILED', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      mockJsonResponse(503, {
-        success: false,
-        code: 'EMAIL_PROVIDER_UNCONFIGURED',
-        detail: 'An internal server error occurred.',
-      })
-    );
-
-    render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/email address/i), {
-      target: { value: 'puller@example.com' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /join the founding list/i }));
-
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toMatch(
-        /delivery is temporarily unavailable/i
-      );
-    });
-    expect(screen.queryByText(/check your inbox/i)).toBeNull();
-  });
-
-  it('handles HTTP 429 rate limiting and network errors gracefully without fake success', async () => {
+  it('surfaces rate limit cleanly without showing success', async () => {
     const fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(mockJsonResponse(429, { success: false }))
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      .fn()
+      .mockResolvedValueOnce(mockJsonResponse({ success: true, data: { count: 3 } }, 200))
+      .mockResolvedValueOnce(mockJsonResponse({ success: false }, 429));
+    vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    const input = screen.getByLabelText(/email address/i);
-    const submit = screen.getByRole('button', { name: /join the founding list/i });
-
-    fireEvent.change(input, { target: { value: 'puller@example.com' } });
-    fireEvent.click(submit);
+    fireEvent.change(screen.getByLabelText(/your email address/i), {
+      target: { value: 'fast@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /notify me when armsphere launches/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toMatch(/too many requests/i);
+      expect(screen.getByText(/too many requests\./i)).toBeTruthy();
     });
+    expect(screen.queryByText(/you're on the armsphere interest list\./i)).toBeNull();
+  });
 
-    fireEvent.click(submit);
-    await waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toMatch(
-        /unable to reach armsphere/i
-      );
-    });
+  it('keeps form disabled and skips count fetch when mode is coming_soon', () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 0, approximate: true, threshold: 5 } }, 200));
+    vi.stubGlobal('fetch', fetchSpy);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText(/check your inbox/i)).toBeNull();
+    render(<InvitationPanel mode="coming_soon" onOpenPrivacy={vi.fn()} />);
+    const input = screen.getByLabelText(/your email address/i) as HTMLInputElement;
+    const submit = screen.getByRole('button', { name: /notify me when armsphere launches/i }) as HTMLButtonElement;
+    expect(input.disabled).toBe(true);
+    expect(submit.disabled).toBe(true);
+    expect(screen.getByText(/paused temporarily/i)).toBeTruthy();
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -10,10 +10,11 @@
   "scripts": {
     "dev": "vite",
     "dev:api": "npm run dev --workspace=@armsphere/api",
-    "build": "npm run build --workspace=@armsphere/types && npm run build --workspace=@armsphere/core && npm run build --workspace=@armsphere/cryptography && npm run build --workspace=@armsphere/db-schema && npm run build --workspace=@armsphere/api && vite build",
+    "build": "npm run build:packages && npm run build --workspace=@armsphere/api && npm run build:api:bundle:only && vite build",
     "build:web": "vite build",
     "build:packages": "npm run build --workspace=@armsphere/types && npm run build --workspace=@armsphere/core && npm run build --workspace=@armsphere/cryptography && npm run build --workspace=@armsphere/db-schema",
-    "build:api:bundle": "npm run build:packages && npx esbuild apps/api/src/app.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'module'; import { fileURLToPath } from 'url'; import { dirname } from 'path'; const require = createRequire(import.meta.url); const __filename = fileURLToPath(import.meta.url); const __dirname = dirname(__filename);\" --outfile=api/index.js",
+    "build:api:bundle:only": "npx esbuild apps/api/src/app.ts --bundle --platform=node --target=node22 --format=esm --banner:js=\"import { createRequire } from 'module'; import { fileURLToPath } from 'url'; import { dirname } from 'path'; const require = createRequire(import.meta.url); const __filename = fileURLToPath(import.meta.url); const __dirname = dirname(__filename);\" --outfile=api/index.js",
+    "build:api:bundle": "npm run build:packages && npm run build:api:bundle:only",
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "start": "node server.mjs",
     "test": "npm run test --workspace=@armsphere/api",

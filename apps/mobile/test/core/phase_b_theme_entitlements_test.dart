@@ -486,7 +486,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(store.readSync(), equals(ArmSphereVisualTheme.classicArena));
-      expect(find.textContaining('Founder 50'), findsOneWidget);
+      expect(find.textContaining('early launch period'), findsOneWidget);
       expect(
         OfflineQrPassCache.load(null, expectedUserId: 'std_1')?.qrPayload,
         equals('ARMSPHERE:ATHLETE:std_1'),

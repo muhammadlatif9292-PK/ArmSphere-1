@@ -237,8 +237,11 @@ export class AuthService {
       userAgent: context?.userAgent,
     });
 
-    // Grant permanent Launch Wave theme entitlement if server-side signup falls inside the window.
-    await WaitlistService.grantLaunchWaveForNewUserIfEligible(newUser.id);
+    // Grant permanent early-launch theme entitlement if server-assigned signup falls inside the window.
+    await WaitlistService.grantLaunchWaveForNewUserIfEligible(
+      newUser.id,
+      newUser.createdAt ? new Date(newUser.createdAt) : new Date()
+    );
 
     const { passwordHash, ...userResponse } = newUser;
     return userResponse;

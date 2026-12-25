@@ -38,10 +38,16 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 ## Current state
 
 - **Active project: Launch Hub** —
-  - **Public website scope:** single-page, dark-mythic, scroll-controlled **React/Vite cinematic Launch Hub** ending in the Founding List (pre-launch) or approved signed Android APK Download Centre (post-launch). **Not** a Flutter Web preview, app-feature showcase, web login, or web admin panel.
+  - **Public website scope:** single-page, dark-mythic, scroll-controlled **React/Vite cinematic Launch Hub** ending in the simple one-field **Launch Interest List** with an honest live aggregate counter (pre-launch) or approved signed Android APK Download Centre (post-launch). **Not** a Flutter Web preview, app-feature showcase, web login, or web admin panel.
+  - **Simplified launch strategy (supersedes Founder 50 / Resend waitlist verification):**
+    - Public Hub launches before the Flutter app with **one email field**, **no account creation**, **no password**, **no email verification / Resend dependency**, and a public aggregate count (`GET /api/v1/launch-interest/count` — unique normalized emails, zero PII).
+    - **No Founder 50 or 100-user cap**, no numbered Founder positions, no claim tokens.
+    - Everyone who creates an ArmSphere app account during `[launch_at_utc, launch_at_utc + launch_window_days)` (initial default `30` days, owner-configurable, while campaign is `enabled = true`) receives permanent `forged_mythic` entitlement automatically. Hub submission alone grants nothing.
+    - Private owner access to submitted emails lives strictly under existing authenticated admin API routes (`GET /admin/launch-interest`, `GET /admin/launch-interest/export`).
+    - Public APK downloads stay disabled (`release.json` `{ "available": false, "channel": "production" }`) and `launch_at_utc` stays `NULL` until owner approval.
   - **Authoritative docs:**
-    - `docs/launch-hub-plan-v0.4.md` — backend, database schema, waitlist, Founder 50, Launch Wave, theme-entitlement, and security invariants (old `/preview` and feature-showcase sections are superseded).
-    - `docs/launch-hub-addendum-v0.5.md` — current public website presentation and scope.
+    - `docs/launch-hub-plan-v0.4.md` — backend/DB history & security invariants (old `/preview`, feature-showcase, Founder 50, and email-verification waitlist instructions are superseded).
+    - `docs/launch-hub-addendum-v0.5.md` — cinematic public website presentation and scope (Founder 50 copy superseded by the simplified interest list).
     - `docs/android-release-procedure.md` — official signed APK release procedure, verification, and rollback.
 - **Merged milestones (on `main`):**
   - Phases **A** (waitlist backend), **B** (Flutter theme entitlements), **C1** (cinematic shell), **C2** (fail-closed waitlist API UI), **C3** (image refinement & motion polish), **C3.1** (forced-colors accessibility fallback), and **D1.1** (Download Centre, static release metadata validator, and draft-only `release-android-apk.yml` pipeline) are merged.
@@ -50,7 +56,7 @@ ArmSphere is a competitive armwrestling ecosystem: Flutter mobile app + public w
 - **Outstanding before launch:**
   - **D1.4** owner-controlled signing & GitHub release setup remains outstanding: confirm offline encrypted keystore backup, pin `EXPECTED_SIGNING_CERT_SHA256`, create protected `production-release` GitHub Environment with required reviewer and `main` branch restriction, consider `main` branch protection, build the first real official draft APK, and complete physical-device fresh + in-place upgrade verification.
   - Public waitlist remains disabled (`VITE_WAITLIST_FORM_ENABLED` defaults to `false`; `release.json` remains `{ "available": false, "channel": "production" }`) until Resend is configured/verified and the owner approves launch.
-- **Locked decisions:** launch = "Coming soon" (`launch_at_utc` NULL, no countdown); Founder cap **50**; Launch Wave = first 30 days post-launch, permanent `forged_mythic`; existing accounts are owner test accounts only (no grandfathering — grant via `admin_grant`); APK via GitHub Releases (APK only, zero AAB); email = Resend (key NOT yet configured — waitlist stays disabled until it is).
+- **Locked decisions:** launch = "Coming soon" (`launch_at_utc` NULL, no countdown); **no numeric cap** (Founder 50/100 retired); early-launch period = initially 30 days post-launch (owner-configurable via `launch_window_days`), permanent `forged_mythic`; only 2 themes (`classicArena` / `forgedMythic`); existing accounts remain owner test accounts (manual `admin_grant`); APK via GitHub Releases (APK only, zero AAB); Hub interest list does **not** require Resend or email verification.
 - **Flutter Web separation:** `.github/workflows/flutter-web-preview.yml` (GitHub Pages) remains untouched and separate from the Launch Hub. Any `/preview` URL decision is deferred.
 - **Media hygiene:** root `vite.config.ts` sets `publicDir: false` so `public/assets/aistudio/` (119.94 MB internal working artifacts) is never copied into `dist/`, without deleting or modifying those files.
 

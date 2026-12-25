@@ -1,9 +1,10 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import {
   auditLogs,
   launchCampaigns,
+  launchInterestSubmissions,
   themeEntitlements,
   users,
   waitlistClaims,
@@ -98,7 +99,7 @@ export function deriveLaunchMode(
   let launchMode: LaunchMode;
   if (nowMs < launchMs) {
     launchMode = "scheduled";
-  } else if (nowMs <= windowEndDate.getTime()) {
+  } else if (nowMs < windowEndDate.getTime()) {
     launchMode = "launch_wave_open";
   } else {
     launchMode = "post_launch";
@@ -162,7 +163,191 @@ export interface AdminListEntriesFilter {
   offset?: number;
 }
 
+export const GENERIC_INTEREST_RESPONSE = {
+  status: "recorded" as const,
+  message: "You're on the ArmSphere interest list. We'll let you know when the app is ready.",
+};
+
+function escapeCsvCell(value: string): string {
+  const needsFormulaGuard = /^[=+\-@\t\r]/.test(value);
+  const safe = needsFormulaGuard ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+const CURSOR_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function encodeLaunchInterestCursor(createdAt: Date, id: string): string {
+  return Buffer.from(
+    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
+    "utf8"
+  ).toString("base64url");
+}
+
+export function decodeLaunchInterestCursor(raw: string): { createdAt: Date; id: string } {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.createdAt !== "string" ||
+      typeof parsed.id !== "string" ||
+      !CURSOR_UUID_REGEX.test(parsed.id)
+    ) {
+      throw new Error("Invalid cursor shape");
+    }
+    const createdAt = new Date(parsed.createdAt);
+    if (Number.isNaN(createdAt.getTime())) {
+      throw new Error("Invalid cursor timestamp");
+    }
+    return { createdAt, id: parsed.id };
+  } catch {
+    throw new BadRequestError("Invalid pagination cursor.");
+  }
+}
+
 export class WaitlistService {
+  /**
+   * Simplified pre-launch interest submission (POST /api/v1/launch-interest).
+   *
+   * Security & privacy invariants:
+   * - Requires ONLY a normalized email address (no password, no account creation, no Resend dependency).
+   * - Deduplicates strictly at the database level via UNIQUE(email).
+   * - Honeypot field (`website`) silently returns generic 202 without inserting or counting.
+   * - Never logs raw emails. Never sends confirmation/verification emails.
+   * - Returns identical generic response for both new and duplicate submissions.
+   */
+  static async submitLaunchInterest(input: { email: string; website?: string | null }) {
+    if (typeof input.website === "string" && input.website.trim().length > 0) {
+      return GENERIC_INTEREST_RESPONSE;
+    }
+
+    const email = normalizeWaitlistEmail(input.email);
+    const now = new Date();
+
+    try {
+      await db.insert(launchInterestSubmissions).values({
+        email,
+        createdAt: now,
+      });
+    } catch (err) {
+      if (!isUniqueViolation(err)) {
+        throw err;
+      }
+      // Duplicate normalized email — silently preserve generic privacy-safe response.
+    }
+
+    return GENERIC_INTEREST_RESPONSE;
+  }
+
+  /**
+   * Public aggregate interest count (GET /api/v1/launch-interest/count).
+   *
+   * Privacy safeguard: rounds DOWN to increments of 5 (values 0..4 return 0) so
+   * individual submissions cannot be probed via before/after count checks.
+   * Exact totals remain strictly available to SYSTEM_ADMIN via adminListLaunchInterest().
+   */
+  static async getLaunchInterestCount(): Promise<{
+    count: number;
+    approximate: true;
+    threshold: number;
+  }> {
+    const rows = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(launchInterestSubmissions);
+    const total = rows[0]?.total;
+    const exact = typeof total === "number" && Number.isFinite(total) ? Math.max(0, total) : 0;
+    const threshold = 5;
+    const bucket = Math.floor(exact / threshold) * threshold;
+    return { count: bucket, approximate: true, threshold };
+  }
+
+  /**
+   * Owner-only (`SYSTEM_ADMIN`) keyset cursor-paginated list of pre-launch interest submissions.
+   * Ordered stably by (created_at DESC, id DESC) so new signups arriving during browsing
+   * never shift page boundaries, duplicate rows, or strand Load More.
+   * Fetches limit + 1 rows to compute a server-authoritative `hasMore` flag.
+   */
+  static async adminListLaunchInterest(filter: { search?: string; limit?: number; cursor?: string } = {}) {
+    const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
+    const search = filter.search?.trim() ?? "";
+
+    const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
+    const searchClause = search
+      ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`)
+      : undefined;
+
+    const decodedCursor = filter.cursor ? decodeLaunchInterestCursor(filter.cursor) : null;
+    const cursorClause = decodedCursor
+      ? or(
+          lt(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+          and(
+            eq(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+            lt(launchInterestSubmissions.id, decodedCursor.id)
+          )
+        )
+      : undefined;
+
+    const pageWhere =
+      searchClause && cursorClause
+        ? and(searchClause, cursorClause)
+        : searchClause ?? cursorClause;
+
+    const countQuery = db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(launchInterestSubmissions);
+    const dataQuery = db
+      .select({
+        id: launchInterestSubmissions.id,
+        email: launchInterestSubmissions.email,
+        createdAt: launchInterestSubmissions.createdAt,
+      })
+      .from(launchInterestSubmissions);
+
+    const [countRows, rawRows] = await Promise.all([
+      searchClause ? countQuery.where(searchClause) : countQuery,
+      (pageWhere ? dataQuery.where(pageWhere) : dataQuery)
+        .orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id))
+        .limit(limit + 1),
+    ]);
+
+    const hasMore = rawRows.length > limit;
+    const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+    const lastRow = pageRows.length > 0 ? pageRows[pageRows.length - 1] : null;
+    const nextCursor =
+      hasMore && lastRow
+        ? encodeLaunchInterestCursor(new Date(lastRow.createdAt), lastRow.id)
+        : null;
+
+    const total = Number(countRows[0]?.total ?? 0);
+    const items = pageRows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      createdAt: new Date(row.createdAt).toISOString(),
+    }));
+
+    return { items, total, limit, hasMore, nextCursor };
+  }
+
+  /**
+   * Owner-only CSV export of pre-launch interest submissions.
+   */
+  static async adminExportLaunchInterestCsv(): Promise<string> {
+    const rows = await db
+      .select({
+        email: launchInterestSubmissions.email,
+        createdAt: launchInterestSubmissions.createdAt,
+      })
+      .from(launchInterestSubmissions)
+      .orderBy(asc(launchInterestSubmissions.createdAt));
+
+    const lines = ["email,submitted_at_utc"];
+    for (const row of rows) {
+      lines.push(`${escapeCsvCell(row.email)},${escapeCsvCell(new Date(row.createdAt).toISOString())}`);
+    }
+    return lines.join("\n") + "\n";
+  }
+
   private static async getDefaultCampaign() {
     const [campaign] = await db
       .select()
@@ -1416,19 +1601,32 @@ export class WaitlistService {
 
   /**
    * Grants permanent `forged_mythic` (source: `launch_wave`) to a newly created account
-   * when server-side signup time falls inside `[launch_at_utc, launch_at_utc + launch_window_days]`.
-   * Immediate no-op when `launch_at_utc` is NULL ("Coming soon" mode) or outside the window.
+   * when the campaign is enabled AND server-assigned account creation time falls strictly inside:
+   *   launch_at_utc <= account_created_at < launch_at_utc + launch_window_days
+   *
+   * Rules:
+   * - No numerical cap (no Founder 50/100 limit).
+   * - No Hub interest submission required; Hub submission alone grants nothing.
+   * - Immediate no-op when campaign is missing, disabled, or `launch_at_utc` is NULL.
+   * - Permanent once granted and idempotent across retries.
+   * - Preserves active `admin_grant` and legacy `founder_50` entitlements.
    */
-  static async grantLaunchWaveForNewUserIfEligible(userId: string, now: Date = new Date()): Promise<boolean> {
+  static async grantLaunchWaveForNewUserIfEligible(
+    userId: string,
+    accountCreatedAt: Date = new Date()
+  ): Promise<boolean> {
     const campaign = await this.getDefaultCampaign();
-    if (!campaign || !campaign.launchAtUtc) {
+    if (!campaign || !campaign.enabled || !campaign.launchAtUtc) {
       return false;
     }
 
     const launchMs = new Date(campaign.launchAtUtc).getTime();
     const windowEndMs = launchMs + campaign.launchWindowDays * 24 * 60 * 60 * 1000;
-    const nowMs = now.getTime();
-    if (nowMs < launchMs || nowMs > windowEndMs) {
+    const createdMs = new Date(accountCreatedAt).getTime();
+    if (Number.isNaN(launchMs) || Number.isNaN(createdMs)) {
+      return false;
+    }
+    if (createdMs < launchMs || createdMs >= windowEndMs) {
       return false;
     }
 
@@ -1442,13 +1640,14 @@ export class WaitlistService {
       return false;
     }
 
+    const now = new Date();
     if (existing) {
       await db
         .update(themeEntitlements)
         .set({
           source: "launch_wave",
           founderNumber: null,
-          reason: "Launch Wave new account signup",
+          reason: "Early launch period new account signup",
           revokedAt: null,
           grantedAt: now,
           updatedAt: now,
@@ -1462,7 +1661,7 @@ export class WaitlistService {
         founderNumber: null,
         waitlistEntryId: null,
         grantedByUserId: null,
-        reason: "Launch Wave new account signup",
+        reason: "Early launch period new account signup",
         revokedAt: null,
         grantedAt: now,
         updatedAt: now,
@@ -1472,7 +1671,11 @@ export class WaitlistService {
     await db.insert(auditLogs).values({
       userId,
       action: "THEME_ENTITLEMENT_LAUNCH_WAVE_GRANTED",
-      details: { themeId: PREMIUM_THEME_ID, source: "launch_wave" },
+      details: {
+        themeId: PREMIUM_THEME_ID,
+        source: "launch_wave",
+        launchWindowDays: campaign.launchWindowDays,
+      },
     });
 
     return true;

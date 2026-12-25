@@ -9,6 +9,18 @@ import {
   WaitlistService,
 } from "../services/waitlist.js";
 
+const LaunchInterestSubmitSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address.").max(320),
+  // Honeypot anti-spam field — legitimate users never fill this.
+  website: z.string().max(200).optional().nullable(),
+});
+
+const AdminListLaunchInterestQuerySchema = z.object({
+  search: z.string().trim().max(120).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  cursor: z.string().trim().min(1).max(256).optional(),
+});
+
 const JoinWaitlistSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(320),
   displayName: z.string().trim().max(120).optional().nullable(),
@@ -130,7 +142,89 @@ function renderHtmlPage(title: string, bodyHtml: string): string {
 
 export class WaitlistController {
   /**
-   * POST /waitlist (public)
+   * POST /api/v1/launch-interest (public, no email verification, no account creation)
+   */
+  static async submitLaunchInterest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsed = LaunchInterestSubmitSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw parsed.error;
+      }
+      const data = await WaitlistService.submitLaunchInterest(parsed.data);
+      return res.status(202).json({ success: true, data });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  /**
+   * GET /api/v1/launch-interest/count (public, rounded-down increments of 5, 15m cache — zero PII)
+   */
+  static async getLaunchInterestCount(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
+      const data = await WaitlistService.getLaunchInterestCount();
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  /**
+   * GET /admin/launch-interest (owner/admin only)
+   */
+  static async adminListLaunchInterest(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const parsed = AdminListLaunchInterestQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        throw parsed.error;
+      }
+      const data = await WaitlistService.adminListLaunchInterest(parsed.data);
+      return res.status(200).json({ success: true, data });
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  /**
+   * GET /admin/launch-interest/export (owner-only CSV export)
+   */
+  static async adminExportLaunchInterestCsv(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", 'attachment; filename="armsphere-launch-interest.csv"');
+      const csv = await WaitlistService.adminExportLaunchInterestCsv();
+      return res.status(200).send(csv);
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  /**
+   * Deprecated legacy public waitlist endpoint (410 Gone).
+   * Preserves service internals for historical records while deactivating the public cohort/verification flow.
+   */
+  static async deprecatedWaitlistFlow(req: Request, res: Response) {
+    setTokenPageHeaders(res);
+    const message =
+      "This waitlist verification flow has been retired. Express interest directly at POST /api/v1/launch-interest.";
+    if (wantsJson(req) || req.method === "POST") {
+      return res.status(410).json({
+        success: false,
+        code: "WAITLIST_FLOW_DEPRECATED",
+        message,
+      });
+    }
+    return res
+      .status(410)
+      .type("html")
+      .send(renderHtmlPage("Waitlist Simplified", `<h1>Waitlist simplified</h1><p>${escapeHtml(message)}</p>`));
+  }
+
+  /**
+   * POST /waitlist (legacy public)
    */
   static async join(req: Request, res: Response, next: NextFunction) {
     try {

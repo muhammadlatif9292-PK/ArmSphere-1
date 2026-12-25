@@ -84,7 +84,7 @@ export default function App() {
         href="#join"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#F2CE7E] focus:px-4 focus:py-2 focus:font-display focus:text-xs focus:font-bold focus:uppercase focus:text-[#090705]"
       >
-        {isLaunched ? 'Skip to Android Download' : 'Skip to Founding List'}
+        {isLaunched ? 'Skip to Android Download' : 'Skip to Interest List'}
       </a>
 
       <CinematicHeader

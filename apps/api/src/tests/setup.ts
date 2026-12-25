@@ -83,6 +83,7 @@ import {
   phoneOtpChallenges,
   userDeviceBindings,
   launchCampaigns,
+  launchInterestSubmissions,
   waitlistEntries,
   waitlistPositions,
   waitlistClaims,
@@ -183,6 +184,7 @@ export const testDbStore = {
   phoneOtpChallenges: [] as any[],
   userDeviceBindings: [] as any[],
   launchCampaigns: [] as any[],
+  launchInterestSubmissions: [] as any[],
   waitlistEntries: [] as any[],
   waitlistPositions: [] as any[],
   waitlistClaims: [] as any[],
@@ -290,6 +292,7 @@ beforeEach(() => {
   testDbStore.phoneOtpChallenges = [];
   testDbStore.userDeviceBindings = [];
   testDbStore.launchCampaigns = [];
+  testDbStore.launchInterestSubmissions = [];
   testDbStore.waitlistEntries = [];
   testDbStore.waitlistPositions = [];
   testDbStore.waitlistClaims = [];
@@ -445,9 +448,20 @@ function checkMatch(item: any, expr: any): boolean {
     if ((f === "endsAt" || f === "ends_at") && (itemVal === undefined || itemVal === null)) {
       itemVal = item.expiresAt || item.expires_at || item.endsAt || item.ends_at;
     }
-    const valCompare = typeof expr.value === "string" || expr.value instanceof Date ? new Date(expr.value) : expr.value;
-    const itemValParsed = typeof itemVal === "string" || itemVal instanceof Date ? new Date(itemVal) : itemVal;
-    return itemValParsed < valCompare;
+    const isDateField =
+      f === "createdAt" ||
+      f === "created_at" ||
+      f === "endsAt" ||
+      f === "ends_at" ||
+      f === "expiresAt" ||
+      f === "expires_at" ||
+      expr.value instanceof Date;
+    if (isDateField) {
+      const valCompare = typeof expr.value === "string" || expr.value instanceof Date ? new Date(expr.value).getTime() : expr.value;
+      const itemValParsed = typeof itemVal === "string" || itemVal instanceof Date ? new Date(itemVal).getTime() : itemVal;
+      return itemValParsed < valCompare;
+    }
+    return itemVal < expr.value;
   }
   if (expr.operator === "gt") {
     const f = expr.field;
@@ -470,7 +484,10 @@ function checkMatch(item: any, expr: any): boolean {
     return itemValParsed <= compareVal;
   }
   if (expr.operator === "like" || expr.operator === "ilike") {
-    const cleanPattern = (expr.value || "").replace(/%/g, "").toLowerCase();
+    const cleanPattern = (expr.value || "")
+      .replace(/^%|%$/g, "")
+      .replace(/\\([%_\\])/g, "$1")
+      .toLowerCase();
     const fieldVal = expr.field === "display_name" ? item.displayName : getFieldVal(item, expr.field);
     return typeof fieldVal === "string" && fieldVal.toLowerCase().includes(cleanPattern);
   }
@@ -479,6 +496,11 @@ function checkMatch(item: any, expr: any): boolean {
     if (expr.field === "email") return item.email === val;
     if (expr.field === "username") return item.username === val;
     if (expr.field === "id") return item.id === val;
+    if (expr.field === "created_at" || expr.field === "createdAt") {
+      const itemDate = new Date(item.createdAt ?? item.created_at).getTime();
+      const targetDate = new Date(val).getTime();
+      return !Number.isNaN(itemDate) && !Number.isNaN(targetDate) && itemDate === targetDate;
+    }
     if (expr.field === "user_id" || expr.field === "userId") return (item.userId || item.user_id) === val;
     if (expr.field === "athlete_id" || expr.field === "athleteId") return (item.athleteId || item.athlete_id) === val;
     if (expr.field === "title_id" || expr.field === "titleId") return (item.titleId || item.title_id) === val;
@@ -557,6 +579,9 @@ const mockDrizzle = {
   select: (fieldsObj?: any) => ({
     from: (table: any) => {
       let results: any[] = [];
+      let isLaunchInterestCount = false;
+      let pendingLimit: number | null = null;
+      let pendingOffset: number | null = null;
       if (table === users) {
         results = testDbStore.users;
       } else if (table === userSessions) {
@@ -661,6 +686,9 @@ const mockDrizzle = {
         results = testDbStore.userDeviceBindings;
       } else if (table === launchCampaigns) {
         results = testDbStore.launchCampaigns;
+      } else if (table === launchInterestSubmissions) {
+        results = testDbStore.launchInterestSubmissions;
+        isLaunchInterestCount = Boolean(fieldsObj && "total" in fieldsObj);
       } else if (table === waitlistEntries) {
         results = testDbStore.waitlistEntries;
       } else if (table === waitlistPositions) {
@@ -848,7 +876,7 @@ const mockDrizzle = {
           return chain;
         },
         limit: (n: number) => {
-          results = results.slice(0, n);
+          pendingLimit = n;
           return chain;
         },
         // Mock-only no-op: this single-threaded, single-process in-memory
@@ -865,7 +893,7 @@ const mockDrizzle = {
           return chain;
         },
         offset: (n: number) => {
-          results = results.slice(n);
+          pendingOffset = n;
           return chain;
         },
         orderBy: (...args: any[]) => {
@@ -875,19 +903,37 @@ const mockDrizzle = {
               const field = firstArg.field;
               const camelField = field.replace(/_([a-z])/g, (g: any) => g[1].toUpperCase());
               const isDesc = firstArg.direction === "desc";
+              const secondArg = args.length > 1 ? args[1] : null;
+              const secondIsDesc = secondArg && typeof secondArg === "object" && secondArg.direction === "desc";
               results = [...results].sort((a, b) => {
-                const valA = a[camelField] ?? a[field] ?? 0;
-                const valB = b[camelField] ?? b[field] ?? 0;
+                const rawA = a[camelField] ?? a[field] ?? 0;
+                const rawB = b[camelField] ?? b[field] ?? 0;
+                const valA = rawA instanceof Date ? rawA.getTime() : rawA;
+                const valB = rawB instanceof Date ? rawB.getTime() : rawB;
                 if (valA === valB) {
+                  if (a.id === b.id) return 0;
+                  if (secondIsDesc) return b.id > a.id ? 1 : -1;
                   return a.id > b.id ? 1 : -1;
                 }
-                return isDesc ? valB - valA : valA - valB;
+                return isDesc ? (valB > valA ? 1 : -1) : (valA > valB ? 1 : -1);
               });
             }
           }
           return chain;
         },
-        then: (resolve: any) => Promise.resolve(results).then(resolve),
+        then: (resolve: any) => {
+          if (isLaunchInterestCount) {
+            return Promise.resolve([{ total: results.length }]).then(resolve);
+          }
+          let sliced = results;
+          if (pendingOffset !== null) {
+            sliced = sliced.slice(pendingOffset);
+          }
+          if (pendingLimit !== null) {
+            sliced = sliced.slice(0, pendingLimit);
+          }
+          return Promise.resolve(sliced).then(resolve);
+        },
       };
 
       return chain;
@@ -1197,6 +1243,17 @@ const mockDrizzle = {
             launchWindowDays: 30,
             enabled: false,
             nextPosition: 1,
+            ...record,
+          });
+        } else if (table === launchInterestSubmissions) {
+          if (testDbStore.launchInterestSubmissions.some((s: any) => s.email === record.email)) {
+            const err: any = new Error('duplicate key value violates unique constraint "launch_interest_submissions_email_unique"');
+            err.code = "23505";
+            throw err;
+          }
+          testDbStore.launchInterestSubmissions.push({
+            id: record.id ?? crypto.randomUUID(),
+            createdAt: record.createdAt ?? new Date(),
             ...record,
           });
         } else if (table === waitlistEntries) {
@@ -1931,6 +1988,15 @@ const mockDrizzle = {
             }
             return c;
           });
+        } else if (table === launchInterestSubmissions) {
+          testDbStore.launchInterestSubmissions = testDbStore.launchInterestSubmissions.map((s) => {
+            if (checkMatch(s, expression)) {
+              const updated = { ...s, ...updateValues };
+              matched.push(updated);
+              return updated;
+            }
+            return s;
+          });
         } else if (table === waitlistEntries) {
           testDbStore.waitlistEntries = testDbStore.waitlistEntries.map((e) => {
             if (checkMatch(e, expression)) {
@@ -2102,6 +2168,8 @@ const mockDrizzle = {
         testDbStore.teamChallengeBouts = filterFn(testDbStore.teamChallengeBouts);
       } else if (table === launchCampaigns) {
         testDbStore.launchCampaigns = filterFn(testDbStore.launchCampaigns);
+      } else if (table === launchInterestSubmissions) {
+        testDbStore.launchInterestSubmissions = filterFn(testDbStore.launchInterestSubmissions);
       } else if (table === waitlistEntries) {
         testDbStore.waitlistEntries = filterFn(testDbStore.waitlistEntries);
       } else if (table === waitlistPositions) {
@@ -2182,6 +2250,7 @@ const mockDrizzle = {
       phoneOtpChallenges: [...testDbStore.phoneOtpChallenges],
       userDeviceBindings: [...testDbStore.userDeviceBindings],
       launchCampaigns: [...testDbStore.launchCampaigns],
+      launchInterestSubmissions: [...testDbStore.launchInterestSubmissions],
       waitlistEntries: [...testDbStore.waitlistEntries],
       waitlistPositions: [...testDbStore.waitlistPositions],
       waitlistClaims: [...testDbStore.waitlistClaims],
@@ -2243,6 +2312,7 @@ const mockDrizzle = {
       testDbStore.teamChallenges = snapshot.teamChallenges;
       testDbStore.teamChallengeBouts = snapshot.teamChallengeBouts;
       testDbStore.launchCampaigns = snapshot.launchCampaigns;
+      testDbStore.launchInterestSubmissions = snapshot.launchInterestSubmissions;
       testDbStore.waitlistEntries = snapshot.waitlistEntries;
       testDbStore.waitlistPositions = snapshot.waitlistPositions;
       testDbStore.waitlistClaims = snapshot.waitlistClaims;

@@ -74,5 +74,8 @@ jobs:
       - name: Execute Live Real PostgreSQL Integration Verification
         run: npx tsx apps/api/src/scripts/realPostgresProof.ts
 
+      - name: Verify Built Vercel Serverless Bundle (api/index.js) Against Real PostgreSQL
+        run: node scripts/verify-api-bundle.mjs --live-db
+
       - name: Test Safe Staging Reset & Cleanup
         run: npm --prefix apps/api run db:reset:staging
