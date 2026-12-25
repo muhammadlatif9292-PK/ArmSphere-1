@@ -273,7 +273,7 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
       expect(csvRes.text).toContain('"\'=cmd|calc@evil.test"');
     });
 
-    it("supports DB-side pagination beyond 200 submissions with stable newest-first ordering", async () => {
+    it("supports (created_at, id) keyset cursor pagination beyond 200 rows, handles mid-browse signups, and breaks timestamp ties by id DESC", async () => {
       const baseTime = new Date("2026-12-01T00:00:00.000Z").getTime();
       for (let i = 0; i < 205; i++) {
         testDbStore.launchInterestSubmissions.push({
@@ -284,31 +284,80 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
       }
       // Total = 205 seeded + 2 from beforeEach = 207
       const page1 = await request(app)
-        .get("/api/v1/admin/launch-interest?limit=200&offset=0")
+        .get("/api/v1/admin/launch-interest?limit=200")
         .set("Authorization", `Bearer ${adminToken}`);
       expect(page1.status).toBe(200);
       expect(page1.body.data.total).toBe(207);
       expect(page1.body.data.items).toHaveLength(200);
+      expect(page1.body.data.hasMore).toBe(true);
+      expect(typeof page1.body.data.nextCursor).toBe("string");
+
+      // Simulate a brand-new signup arriving between page 1 and page 2!
+      const arrivalEmail = "midbrowse_new@armsphere.test";
+      testDbStore.launchInterestSubmissions.push({
+        id: "92000000-0000-0000-0000-000000000001",
+        email: arrivalEmail,
+        createdAt: new Date("2026-12-30T00:00:00.000Z"),
+      });
 
       const page2 = await request(app)
-        .get("/api/v1/admin/launch-interest?limit=200&offset=200")
+        .get(`/api/v1/admin/launch-interest?limit=200&cursor=${encodeURIComponent(page1.body.data.nextCursor)}`)
         .set("Authorization", `Bearer ${adminToken}`);
       expect(page2.status).toBe(200);
-      expect(page2.body.data.total).toBe(207);
-      expect(page2.body.data.items).toHaveLength(7);
+      expect(page2.body.data.total).toBe(208); // exact total includes new signup
+      expect(page2.body.data.items).toHaveLength(7); // exact remaining older rows, NO duplicate shift!
+      expect(page2.body.data.hasMore).toBe(false);
+      expect(page2.body.data.nextCursor).toBeNull();
 
       const ids1 = new Set(page1.body.data.items.map((r: any) => r.id));
       for (const row of page2.body.data.items) {
         expect(ids1.has(row.id)).toBe(false);
+        expect(row.email).not.toBe(arrivalEmail);
       }
+
+      // Fresh refresh (no cursor) includes the new signup at the top
+      const refreshed = await request(app)
+        .get("/api/v1/admin/launch-interest?limit=5")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(refreshed.body.data.items[0].email).toBe(arrivalEmail);
+
+      // Equal created_at values break ties deterministically by id DESC across cursor boundary
+      const tieTime = new Date("2027-01-01T00:00:00.000Z");
+      testDbStore.launchInterestSubmissions.push(
+        { id: "93000000-0000-0000-0000-000000000001", email: "tie_1@armsphere.test", createdAt: tieTime },
+        { id: "93000000-0000-0000-0000-000000000002", email: "tie_2@armsphere.test", createdAt: tieTime },
+        { id: "93000000-0000-0000-0000-000000000003", email: "tie_3@armsphere.test", createdAt: tieTime }
+      );
+      const tie1 = await request(app)
+        .get("/api/v1/admin/launch-interest?search=tie_&limit=2")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(tie1.body.data.items.map((r: any) => r.email)).toEqual([
+        "tie_3@armsphere.test",
+        "tie_2@armsphere.test",
+      ]);
+      expect(tie1.body.data.hasMore).toBe(true);
+
+      const tie2 = await request(app)
+        .get(`/api/v1/admin/launch-interest?search=tie_&limit=2&cursor=${encodeURIComponent(tie1.body.data.nextCursor)}`)
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(tie2.body.data.items.map((r: any) => r.email)).toEqual(["tie_1@armsphere.test"]);
+      expect(tie2.body.data.hasMore).toBe(false);
+      expect(tie2.body.data.nextCursor).toBeNull();
+
+      // Malformed cursor returns clean HTTP 400
+      const badCursor = await request(app)
+        .get("/api/v1/admin/launch-interest?cursor=not-a-valid-cursor")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(badCursor.status).toBe(400);
 
       // Filtered query counts only matching rows
       const filtered = await request(app)
-        .get("/api/v1/admin/launch-interest?search=paged_00&limit=5&offset=0")
+        .get("/api/v1/admin/launch-interest?search=paged_00&limit=5")
         .set("Authorization", `Bearer ${adminToken}`);
       expect(filtered.status).toBe(200);
       expect(filtered.body.data.total).toBe(10); // paged_000..paged_009
       expect(filtered.body.data.items).toHaveLength(5);
+      expect(filtered.body.data.hasMore).toBe(true);
     });
   });
 

@@ -216321,6 +216321,28 @@ function escapeCsvCell(value) {
   const safe = needsFormulaGuard ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
 }
+var CURSOR_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function encodeLaunchInterestCursor(createdAt, id) {
+  return Buffer.from(
+    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
+    "utf8"
+  ).toString("base64url");
+}
+function decodeLaunchInterestCursor(raw) {
+  try {
+    const parsed2 = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (!parsed2 || typeof parsed2 !== "object" || typeof parsed2.createdAt !== "string" || typeof parsed2.id !== "string" || !CURSOR_UUID_REGEX.test(parsed2.id)) {
+      throw new Error("Invalid cursor shape");
+    }
+    const createdAt = new Date(parsed2.createdAt);
+    if (Number.isNaN(createdAt.getTime())) {
+      throw new Error("Invalid cursor timestamp");
+    }
+    return { createdAt, id: parsed2.id };
+  } catch {
+    throw new BadRequestError("Invalid pagination cursor.");
+  }
+}
 var WaitlistService = class {
   /**
    * Simplified pre-launch interest submission (POST /api/v1/launch-interest).
@@ -216366,33 +216388,46 @@ var WaitlistService = class {
     return { count: bucket, approximate: true, threshold };
   }
   /**
-   * Owner-only (`SYSTEM_ADMIN`) DB-side paginated list of pre-launch interest submissions.
-   * Uses SQL WHERE + COUNT(*) + ORDER BY created_at DESC, id DESC + LIMIT/OFFSET
-   * so large lists never load the entire table into application memory.
+   * Owner-only (`SYSTEM_ADMIN`) keyset cursor-paginated list of pre-launch interest submissions.
+   * Ordered stably by (created_at DESC, id DESC) so new signups arriving during browsing
+   * never shift page boundaries, duplicate rows, or strand Load More.
+   * Fetches limit + 1 rows to compute a server-authoritative `hasMore` flag.
    */
   static async adminListLaunchInterest(filter = {}) {
     const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
-    const offset = Math.max(filter.offset ?? 0, 0);
     const search = filter.search?.trim() ?? "";
     const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
-    const whereClause = search ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`) : void 0;
+    const searchClause = search ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`) : void 0;
+    const decodedCursor = filter.cursor ? decodeLaunchInterestCursor(filter.cursor) : null;
+    const cursorClause = decodedCursor ? or(
+      lt(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+      and(
+        eq(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+        lt(launchInterestSubmissions.id, decodedCursor.id)
+      )
+    ) : void 0;
+    const pageWhere = searchClause && cursorClause ? and(searchClause, cursorClause) : searchClause ?? cursorClause;
     const countQuery = db.select({ total: sql`count(*)::int` }).from(launchInterestSubmissions);
     const dataQuery = db.select({
       id: launchInterestSubmissions.id,
       email: launchInterestSubmissions.email,
       createdAt: launchInterestSubmissions.createdAt
     }).from(launchInterestSubmissions);
-    const [countRows, pageRows] = await Promise.all([
-      whereClause ? countQuery.where(whereClause) : countQuery,
-      (whereClause ? dataQuery.where(whereClause) : dataQuery).orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id)).limit(limit).offset(offset)
+    const [countRows, rawRows] = await Promise.all([
+      searchClause ? countQuery.where(searchClause) : countQuery,
+      (pageWhere ? dataQuery.where(pageWhere) : dataQuery).orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id)).limit(limit + 1)
     ]);
+    const hasMore = rawRows.length > limit;
+    const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+    const lastRow = pageRows.length > 0 ? pageRows[pageRows.length - 1] : null;
+    const nextCursor = hasMore && lastRow ? encodeLaunchInterestCursor(new Date(lastRow.createdAt), lastRow.id) : null;
     const total = Number(countRows[0]?.total ?? 0);
     const items = pageRows.map((row) => ({
       id: row.id,
       email: row.email,
       createdAt: new Date(row.createdAt).toISOString()
     }));
-    return { items, total, limit, offset };
+    return { items, total, limit, hasMore, nextCursor };
   }
   /**
    * Owner-only CSV export of pre-launch interest submissions.
@@ -228848,7 +228883,7 @@ var LaunchInterestSubmitSchema = external_exports.object({
 var AdminListLaunchInterestQuerySchema = external_exports.object({
   search: external_exports.string().trim().max(120).optional(),
   limit: external_exports.coerce.number().int().min(1).max(200).optional(),
-  offset: external_exports.coerce.number().int().min(0).optional()
+  cursor: external_exports.string().trim().min(1).max(256).optional()
 });
 var JoinWaitlistSchema = external_exports.object({
   email: external_exports.string().trim().email("Please enter a valid email address.").max(320),

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, ilike, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import {
   auditLogs,
@@ -174,6 +174,38 @@ function escapeCsvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+const CURSOR_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function encodeLaunchInterestCursor(createdAt: Date, id: string): string {
+  return Buffer.from(
+    JSON.stringify({ createdAt: createdAt.toISOString(), id }),
+    "utf8"
+  ).toString("base64url");
+}
+
+export function decodeLaunchInterestCursor(raw: string): { createdAt: Date; id: string } {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      typeof parsed.createdAt !== "string" ||
+      typeof parsed.id !== "string" ||
+      !CURSOR_UUID_REGEX.test(parsed.id)
+    ) {
+      throw new Error("Invalid cursor shape");
+    }
+    const createdAt = new Date(parsed.createdAt);
+    if (Number.isNaN(createdAt.getTime())) {
+      throw new Error("Invalid cursor timestamp");
+    }
+    return { createdAt, id: parsed.id };
+  } catch {
+    throw new BadRequestError("Invalid pagination cursor.");
+  }
+}
+
 export class WaitlistService {
   /**
    * Simplified pre-launch interest submission (POST /api/v1/launch-interest).
@@ -231,19 +263,35 @@ export class WaitlistService {
   }
 
   /**
-   * Owner-only (`SYSTEM_ADMIN`) DB-side paginated list of pre-launch interest submissions.
-   * Uses SQL WHERE + COUNT(*) + ORDER BY created_at DESC, id DESC + LIMIT/OFFSET
-   * so large lists never load the entire table into application memory.
+   * Owner-only (`SYSTEM_ADMIN`) keyset cursor-paginated list of pre-launch interest submissions.
+   * Ordered stably by (created_at DESC, id DESC) so new signups arriving during browsing
+   * never shift page boundaries, duplicate rows, or strand Load More.
+   * Fetches limit + 1 rows to compute a server-authoritative `hasMore` flag.
    */
-  static async adminListLaunchInterest(filter: { search?: string; limit?: number; offset?: number } = {}) {
+  static async adminListLaunchInterest(filter: { search?: string; limit?: number; cursor?: string } = {}) {
     const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
-    const offset = Math.max(filter.offset ?? 0, 0);
     const search = filter.search?.trim() ?? "";
 
     const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
-    const whereClause = search
+    const searchClause = search
       ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`)
       : undefined;
+
+    const decodedCursor = filter.cursor ? decodeLaunchInterestCursor(filter.cursor) : null;
+    const cursorClause = decodedCursor
+      ? or(
+          lt(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+          and(
+            eq(launchInterestSubmissions.createdAt, decodedCursor.createdAt),
+            lt(launchInterestSubmissions.id, decodedCursor.id)
+          )
+        )
+      : undefined;
+
+    const pageWhere =
+      searchClause && cursorClause
+        ? and(searchClause, cursorClause)
+        : searchClause ?? cursorClause;
 
     const countQuery = db
       .select({ total: sql<number>`count(*)::int` })
@@ -256,13 +304,20 @@ export class WaitlistService {
       })
       .from(launchInterestSubmissions);
 
-    const [countRows, pageRows] = await Promise.all([
-      whereClause ? countQuery.where(whereClause) : countQuery,
-      (whereClause ? dataQuery.where(whereClause) : dataQuery)
+    const [countRows, rawRows] = await Promise.all([
+      searchClause ? countQuery.where(searchClause) : countQuery,
+      (pageWhere ? dataQuery.where(pageWhere) : dataQuery)
         .orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id))
-        .limit(limit)
-        .offset(offset),
+        .limit(limit + 1),
     ]);
+
+    const hasMore = rawRows.length > limit;
+    const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+    const lastRow = pageRows.length > 0 ? pageRows[pageRows.length - 1] : null;
+    const nextCursor =
+      hasMore && lastRow
+        ? encodeLaunchInterestCursor(new Date(lastRow.createdAt), lastRow.id)
+        : null;
 
     const total = Number(countRows[0]?.total ?? 0);
     const items = pageRows.map((row) => ({
@@ -271,7 +326,7 @@ export class WaitlistService {
       createdAt: new Date(row.createdAt).toISOString(),
     }));
 
-    return { items, total, limit, offset };
+    return { items, total, limit, hasMore, nextCursor };
   }
 
   /**

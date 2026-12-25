@@ -448,9 +448,20 @@ function checkMatch(item: any, expr: any): boolean {
     if ((f === "endsAt" || f === "ends_at") && (itemVal === undefined || itemVal === null)) {
       itemVal = item.expiresAt || item.expires_at || item.endsAt || item.ends_at;
     }
-    const valCompare = typeof expr.value === "string" || expr.value instanceof Date ? new Date(expr.value) : expr.value;
-    const itemValParsed = typeof itemVal === "string" || itemVal instanceof Date ? new Date(itemVal) : itemVal;
-    return itemValParsed < valCompare;
+    const isDateField =
+      f === "createdAt" ||
+      f === "created_at" ||
+      f === "endsAt" ||
+      f === "ends_at" ||
+      f === "expiresAt" ||
+      f === "expires_at" ||
+      expr.value instanceof Date;
+    if (isDateField) {
+      const valCompare = typeof expr.value === "string" || expr.value instanceof Date ? new Date(expr.value).getTime() : expr.value;
+      const itemValParsed = typeof itemVal === "string" || itemVal instanceof Date ? new Date(itemVal).getTime() : itemVal;
+      return itemValParsed < valCompare;
+    }
+    return itemVal < expr.value;
   }
   if (expr.operator === "gt") {
     const f = expr.field;
@@ -485,6 +496,11 @@ function checkMatch(item: any, expr: any): boolean {
     if (expr.field === "email") return item.email === val;
     if (expr.field === "username") return item.username === val;
     if (expr.field === "id") return item.id === val;
+    if (expr.field === "created_at" || expr.field === "createdAt") {
+      const itemDate = new Date(item.createdAt ?? item.created_at).getTime();
+      const targetDate = new Date(val).getTime();
+      return !Number.isNaN(itemDate) && !Number.isNaN(targetDate) && itemDate === targetDate;
+    }
     if (expr.field === "user_id" || expr.field === "userId") return (item.userId || item.user_id) === val;
     if (expr.field === "athlete_id" || expr.field === "athleteId") return (item.athleteId || item.athlete_id) === val;
     if (expr.field === "title_id" || expr.field === "titleId") return (item.titleId || item.title_id) === val;
@@ -887,13 +903,19 @@ const mockDrizzle = {
               const field = firstArg.field;
               const camelField = field.replace(/_([a-z])/g, (g: any) => g[1].toUpperCase());
               const isDesc = firstArg.direction === "desc";
+              const secondArg = args.length > 1 ? args[1] : null;
+              const secondIsDesc = secondArg && typeof secondArg === "object" && secondArg.direction === "desc";
               results = [...results].sort((a, b) => {
-                const valA = a[camelField] ?? a[field] ?? 0;
-                const valB = b[camelField] ?? b[field] ?? 0;
+                const rawA = a[camelField] ?? a[field] ?? 0;
+                const rawB = b[camelField] ?? b[field] ?? 0;
+                const valA = rawA instanceof Date ? rawA.getTime() : rawA;
+                const valB = rawB instanceof Date ? rawB.getTime() : rawB;
                 if (valA === valB) {
+                  if (a.id === b.id) return 0;
+                  if (secondIsDesc) return b.id > a.id ? 1 : -1;
                   return a.id > b.id ? 1 : -1;
                 }
-                return isDesc ? valB - valA : valA - valB;
+                return isDesc ? (valB > valA ? 1 : -1) : (valA > valB ? 1 : -1);
               });
             }
           }

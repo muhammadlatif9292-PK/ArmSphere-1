@@ -340,16 +340,17 @@ class AdminRepository extends BaseRepository {
   Future<Map<String, dynamic>> getLaunchInterestSubmissions({
     String? search,
     int limit = 200,
-    int offset = 0,
+    String? cursor,
     CancelToken? cancelToken,
   }) async {
     final trimmed = search?.trim() ?? '';
+    final trimmedCursor = cursor?.trim() ?? '';
     final response = await dioClient.dio.get<dynamic>(
       '/admin/launch-interest',
       queryParameters: {
         if (trimmed.isNotEmpty) 'search': trimmed,
         'limit': limit,
-        'offset': offset,
+        if (trimmedCursor.isNotEmpty) 'cursor': trimmedCursor,
       },
       cancelToken: cancelToken,
     );

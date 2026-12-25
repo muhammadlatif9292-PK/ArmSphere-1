@@ -31,7 +31,7 @@ class _FakeAdminRepository implements AdminRepository {
   final Future<Map<String, dynamic>> Function(
     String? search,
     int limit,
-    int offset,
+    String? cursor,
   ) onList;
   final Future<String> Function() onExport;
 
@@ -39,10 +39,10 @@ class _FakeAdminRepository implements AdminRepository {
   Future<Map<String, dynamic>> getLaunchInterestSubmissions({
     String? search,
     int limit = 200,
-    int offset = 0,
+    String? cursor,
     CancelToken? cancelToken,
   }) {
-    return onList(search, limit, offset);
+    return onList(search, limit, cursor);
   }
 
   @override
@@ -125,7 +125,8 @@ void main() {
           'data': {
             'total': 1,
             'limit': 200,
-            'offset': 0,
+            'hasMore': false,
+            'nextCursor': null,
             'items': [
               {
                 'id': 'id-1',
@@ -148,7 +149,7 @@ void main() {
       hiveStorage: hive,
     );
 
-    final listPayload = await repo.getLaunchInterestSubmissions(limit: 200, offset: 0);
+    final listPayload = await repo.getLaunchInterestSubmissions(limit: 200);
     final csv = await repo.exportLaunchInterestCsv();
 
     expect(listPayload['total'], equals(1));
@@ -175,6 +176,8 @@ void main() {
     final fakeRepo = _FakeAdminRepository(
       onList: (_, __, ___) async => {
         'total': 2,
+        'hasMore': false,
+        'nextCursor': null,
         'items': [
           {
             'id': '1',
@@ -226,28 +229,43 @@ void main() {
     expect(find.text('Launch interest CSV copied to clipboard.'), findsOneWidget);
   });
 
-  testWidgets('paginates beyond 200 submissions and resets offset when search changes', (tester) async {
+  testWidgets('cursor paginates beyond 200 rows, handles mid-browse signup, refreshes cleanly, and resets cursor on search', (tester) async {
     final allRows = List<Map<String, dynamic>>.generate(
       205,
       (i) => {
-        'id': 'row-$i',
-        'email': 'puller_${i.toString().padLeft(3, '0')}@armsphere.test',
-        'createdAt': '2026-12-25T00:00:00.000Z',
+        'id': 'row-${(204 - i).toString().padLeft(3, '0')}',
+        'email': 'puller_${(204 - i).toString().padLeft(3, '0')}@armsphere.test',
+        'createdAt': DateTime.utc(2026, 12, 25).add(Duration(seconds: 204 - i)).toIso8601String(),
       },
     );
     final recordedCalls = <String>[];
+    var insertedMidBrowse = false;
 
     final fakeRepo = _FakeAdminRepository(
-      onList: (search, limit, offset) async {
-        recordedCalls.add('${search ?? ""}|$limit|$offset');
+      onList: (search, limit, cursor) async {
+        recordedCalls.add('${search ?? ""}|$limit|${cursor ?? "null"}');
         final q = (search ?? '').trim().toLowerCase();
         final filtered = q.isEmpty
             ? allRows
             : allRows
                 .where((r) => r['email'].toString().toLowerCase().contains(q))
                 .toList();
-        final page = filtered.skip(offset).take(limit).toList();
-        return {'total': filtered.length, 'items': page};
+
+        int startIndex = 0;
+        if (cursor != null && cursor.isNotEmpty) {
+          final idx = filtered.indexWhere((r) => r['id'] == cursor);
+          startIndex = idx >= 0 ? idx + 1 : filtered.length;
+        }
+
+        final page = filtered.skip(startIndex).take(limit).toList();
+        final hasMore = startIndex + page.length < filtered.length;
+        final nextCursor = hasMore && page.isNotEmpty ? page.last['id']?.toString() : null;
+        return {
+          'total': filtered.length,
+          'hasMore': hasMore,
+          'nextCursor': nextCursor,
+          'items': page,
+        };
       },
       onExport: () async => 'email,submitted_at_utc\n',
     );
@@ -277,27 +295,51 @@ void main() {
     final loadMore = find.byKey(const ValueKey('admin_launch_interest_load_more'));
     expect(loadMore, findsOneWidget);
 
+    // Insert a brand-new signup at the top between page 1 and page 2
+    if (!insertedMidBrowse) {
+      insertedMidBrowse = true;
+      allRows.insert(0, {
+        'id': 'row-new-top',
+        'email': 'midbrowse_new@armsphere.test',
+        'createdAt': DateTime.utc(2026, 12, 30).toIso8601String(),
+      });
+    }
+
     await tester.ensureVisible(loadMore);
     await tester.pumpAndSettle();
     await tester.tap(loadMore);
     await tester.pumpAndSettle();
 
-    expect(recordedCalls, contains('|200|0'));
-    expect(recordedCalls, contains('|200|200'));
-    expect(find.textContaining('Showing 205 of 205'), findsOneWidget);
-    expect(find.text('puller_204@armsphere.test'), findsOneWidget);
+    // Server returned remaining 5 older rows and hasMore=false -> Load More disappears!
+    expect(recordedCalls, contains('|200|null'));
+    expect(recordedCalls, contains('|200|row-005'));
+    expect(find.textContaining('Showing 205 of 206'), findsOneWidget);
+    expect(find.text('puller_000@armsphere.test'), findsOneWidget);
     expect(find.byKey(const ValueKey('admin_launch_interest_load_more')), findsNothing);
+    expect(
+      find.text('New submissions arrived during browsing. Tap Refresh to include them.'),
+      findsOneWidget,
+    );
 
-    // Search resets pagination cleanly to offset 0
+    // Refresh loads from top and includes the new signup
+    final refreshBtn = find.byKey(const ValueKey('admin_launch_interest_refresh'));
+    await tester.ensureVisible(refreshBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(refreshBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('midbrowse_new@armsphere.test'), findsOneWidget);
+
+    // Search resets pagination cleanly back to cursor=null
     await tester.enterText(
       find.byKey(const ValueKey('admin_launch_interest_search')),
-      'puller_204',
+      'puller_000',
     );
     await tester.pumpAndSettle();
 
-    expect(recordedCalls.last, equals('puller_204|200|0'));
+    expect(recordedCalls.last, equals('puller_000|200|null'));
     expect(find.textContaining('1 exact submission'), findsOneWidget);
-    expect(find.text('puller_204@armsphere.test'), findsOneWidget);
+    expect(find.text('puller_000@armsphere.test'), findsOneWidget);
   });
 
   testWidgets('clears loaded emails immediately when authenticated user changes', (tester) async {
@@ -311,6 +353,8 @@ void main() {
     final fakeRepo = _FakeAdminRepository(
       onList: (_, __, ___) async => {
         'total': 1,
+        'hasMore': false,
+        'nextCursor': null,
         'items': [
           {
             'id': '1',
@@ -345,7 +389,12 @@ void main() {
 
   testWidgets('renders empty state cleanly', (tester) async {
     final fakeRepo = _FakeAdminRepository(
-      onList: (_, __, ___) async => {'total': 0, 'items': <Map<String, dynamic>>[]},
+      onList: (_, __, ___) async => {
+        'total': 0,
+        'hasMore': false,
+        'nextCursor': null,
+        'items': <Map<String, dynamic>>[],
+      },
       onExport: () async => 'email,submitted_at_utc\n',
     );
 

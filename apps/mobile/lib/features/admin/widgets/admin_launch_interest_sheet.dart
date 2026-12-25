@@ -13,11 +13,12 @@ import '../../auth/providers/auth_provider.dart';
 /// submissions (`GET /api/v1/admin/launch-interest`) and copying the
 /// formula-safe CSV export (`GET /api/v1/admin/launch-interest/export`).
 ///
-/// Privacy invariants:
+/// Privacy & reliability invariants:
 /// - Never writes email addresses or timestamps to Hive or any persistent storage.
 /// - Holds rows strictly in transient widget memory while this sheet is open.
 /// - Clears all loaded data immediately on dispose or authenticated user change.
-/// - Paginates cleanly beyond 200 records using server `limit` and `offset`.
+/// - Uses `(created_at, id)` keyset cursor pagination with server-authoritative
+///   `hasMore` so new signups arriving mid-browse never strand Load More or shift pages.
 class AdminLaunchInterestSheet extends ConsumerStatefulWidget {
   final int pageSize;
 
@@ -39,7 +40,8 @@ class _AdminLaunchInterestSheetState
 
   String _searchQuery = '';
   int _total = 0;
-  int _offset = 0;
+  String? _nextCursor;
+  bool _hasMore = false;
   bool _isLoadingInitial = true;
   bool _isLoadingMore = false;
   bool _isExporting = false;
@@ -59,6 +61,8 @@ class _AdminLaunchInterestSheetState
     _activeCancelToken?.cancel('sheet_disposed');
     _items.clear();
     _seenKeys.clear();
+    _nextCursor = null;
+    _hasMore = false;
     _searchController.dispose();
     super.dispose();
   }
@@ -69,7 +73,8 @@ class _AdminLaunchInterestSheetState
     _items.clear();
     _seenKeys.clear();
     _total = 0;
-    _offset = 0;
+    _nextCursor = null;
+    _hasMore = false;
     _error = null;
     _isLoadingInitial = false;
     _isLoadingMore = false;
@@ -83,11 +88,16 @@ class _AdminLaunchInterestSheetState
   }
 
   Future<void> _loadPage({required bool reset}) async {
-    if (!reset && (_isLoadingMore || _isLoadingInitial || _items.length >= _total)) {
+    if (!reset &&
+        (_isLoadingMore ||
+            _isLoadingInitial ||
+            !_hasMore ||
+            _nextCursor == null ||
+            _nextCursor!.isEmpty)) {
       return;
     }
 
-    final int requestOffset = reset ? 0 : _offset;
+    final String? requestCursor = reset ? null : _nextCursor;
     final String query = _searchQuery;
     final int generation = ++_requestGeneration;
 
@@ -100,7 +110,8 @@ class _AdminLaunchInterestSheetState
         _items.clear();
         _seenKeys.clear();
         _total = 0;
-        _offset = 0;
+        _nextCursor = null;
+        _hasMore = false;
         _isLoadingInitial = true;
       } else {
         _isLoadingMore = true;
@@ -113,7 +124,7 @@ class _AdminLaunchInterestSheetState
           await ref.read(adminRepositoryProvider).getLaunchInterestSubmissions(
                 search: query,
                 limit: widget.pageSize,
-                offset: requestOffset,
+                cursor: requestCursor,
                 cancelToken: cancelToken,
               );
 
@@ -128,6 +139,10 @@ class _AdminLaunchInterestSheetState
           : const <Map<String, dynamic>>[];
 
       final parsedTotal = (payload['total'] as num?)?.toInt();
+      final serverNextCursor = payload['nextCursor']?.toString().trim();
+      final serverHasMore = payload['hasMore'] == true &&
+          serverNextCursor != null &&
+          serverNextCursor.isNotEmpty;
 
       setState(() {
         for (final row in incoming) {
@@ -136,7 +151,8 @@ class _AdminLaunchInterestSheetState
             _items.add(row);
           }
         }
-        _offset = requestOffset + incoming.length;
+        _nextCursor = serverHasMore ? serverNextCursor : null;
+        _hasMore = serverHasMore;
         _total = parsedTotal ?? _items.length;
         _isLoadingInitial = false;
         _isLoadingMore = false;
@@ -226,7 +242,8 @@ class _AdminLaunchInterestSheetState
     );
 
     final tokens = ArmSphereThemeTokens.of(context);
-    final bool hasMore = _items.length < _total;
+    final bool hasNewSinceOpen =
+        !_isLoadingInitial && _error == null && _total > _items.length && !_hasMore;
 
     final String subtitle = (!_isLoadingInitial && _error == null)
         ? 'Owner-only · $_total exact ${_total == 1 ? "submission" : "submissions"} · Showing ${_items.length} of $_total'
@@ -245,33 +262,61 @@ class _AdminLaunchInterestSheetState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            key: const ValueKey('admin_launch_interest_search'),
-            controller: _searchController,
-            onChanged: _onSearchChanged,
-            style: TextStyle(
-              color: tokens.textPure,
-              fontSize: 13.5,
-            ),
-            decoration: CrystalModalSheet.inputDecoration(
-              labelText: 'Filter by email',
-              hintText: 'Search submitted emails...',
-              prefixIcon: Icon(
-                Icons.search_rounded,
-                size: 18,
-                color: tokens.primaryAccent,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('admin_launch_interest_search'),
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  style: TextStyle(
+                    color: tokens.textPure,
+                    fontSize: 13.5,
+                  ),
+                  decoration: CrystalModalSheet.inputDecoration(
+                    labelText: 'Filter by email',
+                    hintText: 'Search submitted emails...',
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: tokens.primaryAccent,
+                    ),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onSearchChanged('');
+                            },
+                          )
+                        : null,
+                  ),
+                ),
               ),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        _onSearchChanged('');
-                      },
-                    )
-                  : null,
-            ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const ValueKey('admin_launch_interest_refresh'),
+                tooltip: 'Refresh list',
+                onPressed: _isLoadingInitial
+                    ? null
+                    : () => _loadPage(reset: true),
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  color: tokens.primaryAccent,
+                ),
+              ),
+            ],
           ),
+          if (hasNewSinceOpen) ...[
+            const SizedBox(height: 8),
+            Text(
+              'New submissions arrived during browsing. Tap Refresh to include them.',
+              style: TextStyle(
+                color: tokens.primaryAccent,
+                fontSize: 12,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           if (_isLoadingInitial)
             const Padding(
@@ -366,7 +411,7 @@ class _AdminLaunchInterestSheetState
                 ),
               ),
             ],
-            if (hasMore) ...[
+            if (_hasMore) ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 key: const ValueKey('admin_launch_interest_load_more'),
