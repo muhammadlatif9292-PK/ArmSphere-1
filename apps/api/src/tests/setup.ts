@@ -473,7 +473,10 @@ function checkMatch(item: any, expr: any): boolean {
     return itemValParsed <= compareVal;
   }
   if (expr.operator === "like" || expr.operator === "ilike") {
-    const cleanPattern = (expr.value || "").replace(/%/g, "").toLowerCase();
+    const cleanPattern = (expr.value || "")
+      .replace(/^%|%$/g, "")
+      .replace(/\\([%_\\])/g, "$1")
+      .toLowerCase();
     const fieldVal = expr.field === "display_name" ? item.displayName : getFieldVal(item, expr.field);
     return typeof fieldVal === "string" && fieldVal.toLowerCase().includes(cleanPattern);
   }
@@ -560,6 +563,9 @@ const mockDrizzle = {
   select: (fieldsObj?: any) => ({
     from: (table: any) => {
       let results: any[] = [];
+      let isLaunchInterestCount = false;
+      let pendingLimit: number | null = null;
+      let pendingOffset: number | null = null;
       if (table === users) {
         results = testDbStore.users;
       } else if (table === userSessions) {
@@ -665,9 +671,8 @@ const mockDrizzle = {
       } else if (table === launchCampaigns) {
         results = testDbStore.launchCampaigns;
       } else if (table === launchInterestSubmissions) {
-        results = fieldsObj && "total" in fieldsObj
-          ? [{ total: testDbStore.launchInterestSubmissions.length }]
-          : testDbStore.launchInterestSubmissions;
+        results = testDbStore.launchInterestSubmissions;
+        isLaunchInterestCount = Boolean(fieldsObj && "total" in fieldsObj);
       } else if (table === waitlistEntries) {
         results = testDbStore.waitlistEntries;
       } else if (table === waitlistPositions) {
@@ -855,7 +860,7 @@ const mockDrizzle = {
           return chain;
         },
         limit: (n: number) => {
-          results = results.slice(0, n);
+          pendingLimit = n;
           return chain;
         },
         // Mock-only no-op: this single-threaded, single-process in-memory
@@ -872,7 +877,7 @@ const mockDrizzle = {
           return chain;
         },
         offset: (n: number) => {
-          results = results.slice(n);
+          pendingOffset = n;
           return chain;
         },
         orderBy: (...args: any[]) => {
@@ -894,7 +899,19 @@ const mockDrizzle = {
           }
           return chain;
         },
-        then: (resolve: any) => Promise.resolve(results).then(resolve),
+        then: (resolve: any) => {
+          if (isLaunchInterestCount) {
+            return Promise.resolve([{ total: results.length }]).then(resolve);
+          }
+          let sliced = results;
+          if (pendingOffset !== null) {
+            sliced = sliced.slice(pendingOffset);
+          }
+          if (pendingLimit !== null) {
+            sliced = sliced.slice(0, pendingLimit);
+          }
+          return Promise.resolve(sliced).then(resolve);
+        },
       };
 
       return chain;

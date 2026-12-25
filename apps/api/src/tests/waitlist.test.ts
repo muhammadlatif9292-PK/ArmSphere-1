@@ -272,6 +272,44 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
       // Formula-injection guard prefixes leading "=" with single quote.
       expect(csvRes.text).toContain('"\'=cmd|calc@evil.test"');
     });
+
+    it("supports DB-side pagination beyond 200 submissions with stable newest-first ordering", async () => {
+      const baseTime = new Date("2026-12-01T00:00:00.000Z").getTime();
+      for (let i = 0; i < 205; i++) {
+        testDbStore.launchInterestSubmissions.push({
+          id: `91000000-0000-0000-0000-${String(i).padStart(12, "0")}`,
+          email: `paged_${String(i).padStart(3, "0")}@armsphere.test`,
+          createdAt: new Date(baseTime + i * 1000),
+        });
+      }
+      // Total = 205 seeded + 2 from beforeEach = 207
+      const page1 = await request(app)
+        .get("/api/v1/admin/launch-interest?limit=200&offset=0")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(page1.status).toBe(200);
+      expect(page1.body.data.total).toBe(207);
+      expect(page1.body.data.items).toHaveLength(200);
+
+      const page2 = await request(app)
+        .get("/api/v1/admin/launch-interest?limit=200&offset=200")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(page2.status).toBe(200);
+      expect(page2.body.data.total).toBe(207);
+      expect(page2.body.data.items).toHaveLength(7);
+
+      const ids1 = new Set(page1.body.data.items.map((r: any) => r.id));
+      for (const row of page2.body.data.items) {
+        expect(ids1.has(row.id)).toBe(false);
+      }
+
+      // Filtered query counts only matching rows
+      const filtered = await request(app)
+        .get("/api/v1/admin/launch-interest?search=paged_00&limit=5&offset=0")
+        .set("Authorization", `Bearer ${adminToken}`);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.data.total).toBe(10); // paged_000..paged_009
+      expect(filtered.body.data.items).toHaveLength(5);
+    });
   });
 
   describe("Early-launch Forged Mythic entitlement rules (no cap)", () => {

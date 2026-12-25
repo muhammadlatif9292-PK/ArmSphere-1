@@ -333,43 +333,41 @@ class AdminRepository extends BaseRepository {
   }
 
   /// Owner-only (`SYSTEM_ADMIN`) pre-launch interest submissions list + exact total.
+  ///
+  /// Privacy invariant: calls `dioClient.dio.get` directly to completely bypass
+  /// `executeRequest` and persistent `HiveStorage` caching. Private subscriber
+  /// emails must NEVER be persisted to disk or available offline.
   Future<Map<String, dynamic>> getLaunchInterestSubmissions({
     String? search,
     int limit = 200,
     int offset = 0,
     CancelToken? cancelToken,
-  }) {
+  }) async {
     final trimmed = search?.trim() ?? '';
-    return executeRequest(
-      cacheKey: 'admin_launch_interest_${trimmed}_${limit}_$offset',
+    final response = await dioClient.dio.get<dynamic>(
+      '/admin/launch-interest',
+      queryParameters: {
+        if (trimmed.isNotEmpty) 'search': trimmed,
+        'limit': limit,
+        'offset': offset,
+      },
       cancelToken: cancelToken,
-      request: (token) => dioClient.dio.get(
-        '/admin/launch-interest',
-        queryParameters: {
-          if (trimmed.isNotEmpty) 'search': trimmed,
-          'limit': limit,
-          'offset': offset,
-        },
-        cancelToken: token,
-      ),
-      parse: _unwrapMap,
     );
+    return _unwrapMap(response.data);
   }
 
   /// Owner-only (`SYSTEM_ADMIN`) formula-safe CSV export of launch interest emails.
-  Future<String> exportLaunchInterestCsv({CancelToken? cancelToken}) {
-    return executeRequest(
-      cacheKey:
-          'admin_launch_interest_csv_${DateTime.now().millisecondsSinceEpoch}',
-      isMutation: true,
+  ///
+  /// Privacy invariant: explicit owner action only; bypasses `executeRequest`
+  /// and persistent `HiveStorage` caching completely.
+  Future<String> exportLaunchInterestCsv({CancelToken? cancelToken}) async {
+    final response = await dioClient.dio.get<dynamic>(
+      '/admin/launch-interest/export',
+      options: Options(responseType: ResponseType.plain),
       cancelToken: cancelToken,
-      request: (token) => dioClient.dio.get(
-        '/admin/launch-interest/export',
-        options: Options(responseType: ResponseType.plain),
-        cancelToken: token,
-      ),
-      parse: (data) => data is String ? data : data?.toString() ?? '',
     );
+    final data = response.data;
+    return data is String ? data : data?.toString() ?? '';
   }
 
   Future<Map<String, dynamic>> exportReport({
@@ -1476,14 +1474,6 @@ final adminAuditEventsProvider = FutureProvider.autoDispose
 final adminAuditVerificationProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
   return ref.watch(adminRepositoryProvider).verifyAuditHashChain();
-});
-
-/// Owner-only (`SYSTEM_ADMIN`) Launch Interest submissions provider.
-final adminLaunchInterestProvider = FutureProvider.autoDispose
-    .family<Map<String, dynamic>, String>((ref, search) async {
-  return ref
-      .watch(adminRepositoryProvider)
-      .getLaunchInterestSubmissions(search: search);
 });
 
 /// Comprehensive Dual Client + Server Cryptographic Ledger Verification Provider.

@@ -216366,23 +216366,28 @@ var WaitlistService = class {
     return { count: bucket, approximate: true, threshold };
   }
   /**
-   * Owner/admin-only list of pre-launch interest submissions.
+   * Owner-only (`SYSTEM_ADMIN`) DB-side paginated list of pre-launch interest submissions.
+   * Uses SQL WHERE + COUNT(*) + ORDER BY created_at DESC, id DESC + LIMIT/OFFSET
+   * so large lists never load the entire table into application memory.
    */
   static async adminListLaunchInterest(filter = {}) {
     const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
     const offset = Math.max(filter.offset ?? 0, 0);
-    const allRows = await db.select({
+    const search = filter.search?.trim() ?? "";
+    const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
+    const whereClause = search ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`) : void 0;
+    const countQuery = db.select({ total: sql`count(*)::int` }).from(launchInterestSubmissions);
+    const dataQuery = db.select({
       id: launchInterestSubmissions.id,
       email: launchInterestSubmissions.email,
       createdAt: launchInterestSubmissions.createdAt
-    }).from(launchInterestSubmissions).orderBy(desc(launchInterestSubmissions.createdAt));
-    let filtered = allRows;
-    if (filter.search?.trim()) {
-      const q3 = filter.search.trim().toLowerCase();
-      filtered = allRows.filter((row) => row.email.toLowerCase().includes(q3));
-    }
-    const total = filtered.length;
-    const items = filtered.slice(offset, offset + limit).map((row) => ({
+    }).from(launchInterestSubmissions);
+    const [countRows, pageRows] = await Promise.all([
+      whereClause ? countQuery.where(whereClause) : countQuery,
+      (whereClause ? dataQuery.where(whereClause) : dataQuery).orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id)).limit(limit).offset(offset)
+    ]);
+    const total = Number(countRows[0]?.total ?? 0);
+    const items = pageRows.map((row) => ({
       id: row.id,
       email: row.email,
       createdAt: new Date(row.createdAt).toISOString()

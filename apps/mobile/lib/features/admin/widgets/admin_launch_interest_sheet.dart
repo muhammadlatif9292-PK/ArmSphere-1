@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,12 +7,24 @@ import '../../../core/providers/admin_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_modal_sheet.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../auth/providers/auth_provider.dart';
 
 /// Read-only `SYSTEM_ADMIN` modal sheet for reviewing pre-launch interest
 /// submissions (`GET /api/v1/admin/launch-interest`) and copying the
 /// formula-safe CSV export (`GET /api/v1/admin/launch-interest/export`).
+///
+/// Privacy invariants:
+/// - Never writes email addresses or timestamps to Hive or any persistent storage.
+/// - Holds rows strictly in transient widget memory while this sheet is open.
+/// - Clears all loaded data immediately on dispose or authenticated user change.
+/// - Paginates cleanly beyond 200 records using server `limit` and `offset`.
 class AdminLaunchInterestSheet extends ConsumerStatefulWidget {
-  const AdminLaunchInterestSheet({super.key});
+  final int pageSize;
+
+  const AdminLaunchInterestSheet({
+    super.key,
+    this.pageSize = 200,
+  });
 
   @override
   ConsumerState<AdminLaunchInterestSheet> createState() =>
@@ -21,13 +34,136 @@ class AdminLaunchInterestSheet extends ConsumerStatefulWidget {
 class _AdminLaunchInterestSheetState
     extends ConsumerState<AdminLaunchInterestSheet> {
   final TextEditingController _searchController = TextEditingController();
+  final List<Map<String, dynamic>> _items = <Map<String, dynamic>>[];
+  final Set<String> _seenKeys = <String>{};
+
   String _searchQuery = '';
+  int _total = 0;
+  int _offset = 0;
+  bool _isLoadingInitial = true;
+  bool _isLoadingMore = false;
   bool _isExporting = false;
+  String? _error;
+  int _requestGeneration = 0;
+  CancelToken? _activeCancelToken;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPage(reset: true);
+  }
 
   @override
   void dispose() {
+    _requestGeneration++;
+    _activeCancelToken?.cancel('sheet_disposed');
+    _items.clear();
+    _seenKeys.clear();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _clearInMemoryState() {
+    _requestGeneration++;
+    _activeCancelToken?.cancel('session_changed');
+    _items.clear();
+    _seenKeys.clear();
+    _total = 0;
+    _offset = 0;
+    _error = null;
+    _isLoadingInitial = false;
+    _isLoadingMore = false;
+  }
+
+  String _rowKey(Map<String, dynamic> row) {
+    final id = row['id']?.toString().trim() ?? '';
+    if (id.isNotEmpty) return 'id:$id';
+    final email = row['email']?.toString().trim().toLowerCase() ?? '';
+    return 'email:$email';
+  }
+
+  Future<void> _loadPage({required bool reset}) async {
+    if (!reset && (_isLoadingMore || _isLoadingInitial || _items.length >= _total)) {
+      return;
+    }
+
+    final int requestOffset = reset ? 0 : _offset;
+    final String query = _searchQuery;
+    final int generation = ++_requestGeneration;
+
+    _activeCancelToken?.cancel('superseded');
+    final cancelToken = CancelToken();
+    _activeCancelToken = cancelToken;
+
+    setState(() {
+      if (reset) {
+        _items.clear();
+        _seenKeys.clear();
+        _total = 0;
+        _offset = 0;
+        _isLoadingInitial = true;
+      } else {
+        _isLoadingMore = true;
+      }
+      _error = null;
+    });
+
+    try {
+      final payload =
+          await ref.read(adminRepositoryProvider).getLaunchInterestSubmissions(
+                search: query,
+                limit: widget.pageSize,
+                offset: requestOffset,
+                cancelToken: cancelToken,
+              );
+
+      if (!mounted || generation != _requestGeneration) return;
+
+      final rawItems = payload['items'];
+      final incoming = rawItems is List
+          ? rawItems
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const <Map<String, dynamic>>[];
+
+      final parsedTotal = (payload['total'] as num?)?.toInt();
+
+      setState(() {
+        for (final row in incoming) {
+          final key = _rowKey(row);
+          if (_seenKeys.add(key)) {
+            _items.add(row);
+          }
+        }
+        _offset = requestOffset + incoming.length;
+        _total = parsedTotal ?? _items.length;
+        _isLoadingInitial = false;
+        _isLoadingMore = false;
+      });
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) return;
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _error = e.message ?? e.toString();
+        _isLoadingInitial = false;
+        _isLoadingMore = false;
+      });
+    } catch (e) {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _error = e.toString();
+        _isLoadingInitial = false;
+        _isLoadingMore = false;
+      });
+    }
+  }
+
+  void _onSearchChanged(String raw) {
+    final next = raw.trim();
+    if (next == _searchQuery) return;
+    _searchQuery = next;
+    _loadPage(reset: true);
   }
 
   String _formatTimestamp(dynamic raw) {
@@ -76,13 +212,24 @@ class _AdminLaunchInterestSheetState
 
   @override
   Widget build(BuildContext context) {
-    final tokens = ArmSphereThemeTokens.of(context);
-    final submissionsAsync =
-        ref.watch(adminLaunchInterestProvider(_searchQuery));
+    // Discard sensitive in-memory emails immediately if the authenticated user changes.
+    ref.listen<String?>(
+      authProvider.select((s) => s.userProfile?['id']?.toString()),
+      (prev, next) {
+        if (prev != next) {
+          setState(_clearInMemoryState);
+          if (next != null && next.isNotEmpty) {
+            _loadPage(reset: true);
+          }
+        }
+      },
+    );
 
-    final exactTotal = (submissionsAsync.valueOrNull?['total'] as num?)?.toInt();
-    final subtitle = exactTotal != null
-        ? 'Owner-only · $exactTotal exact ${exactTotal == 1 ? "submission" : "submissions"}'
+    final tokens = ArmSphereThemeTokens.of(context);
+    final bool hasMore = _items.length < _total;
+
+    final String subtitle = (!_isLoadingInitial && _error == null)
+        ? 'Owner-only · $_total exact ${_total == 1 ? "submission" : "submissions"} · Showing ${_items.length} of $_total'
         : 'Owner-only · Private pre-launch email list';
 
     return CrystalModalSheet(
@@ -101,9 +248,7 @@ class _AdminLaunchInterestSheetState
           TextField(
             key: const ValueKey('admin_launch_interest_search'),
             controller: _searchController,
-            onChanged: (value) {
-              setState(() => _searchQuery = value.trim());
-            },
+            onChanged: _onSearchChanged,
             style: TextStyle(
               color: tokens.textPure,
               fontSize: 13.5,
@@ -121,26 +266,27 @@ class _AdminLaunchInterestSheetState
                       icon: const Icon(Icons.clear_rounded, size: 18),
                       onPressed: () {
                         _searchController.clear();
-                        setState(() => _searchQuery = '');
+                        _onSearchChanged('');
                       },
                     )
                   : null,
             ),
           ),
           const SizedBox(height: 12),
-          submissionsAsync.when(
-            loading: () => const Padding(
+          if (_isLoadingInitial)
+            const Padding(
               padding: EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: CircularProgressIndicator(),
               ),
-            ),
-            error: (err, _) => Padding(
+            )
+          else if (_error != null && _items.isEmpty)
+            Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Column(
                 children: [
                   Text(
-                    'Unable to load launch interest list: $err',
+                    'Unable to load launch interest list: $_error',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: tokens.combatCrimson,
@@ -149,80 +295,94 @@ class _AdminLaunchInterestSheetState
                   ),
                   const SizedBox(height: 10),
                   TextButton.icon(
-                    onPressed: () => ref.invalidate(
-                      adminLaunchInterestProvider(_searchQuery),
-                    ),
+                    onPressed: () => _loadPage(reset: true),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Retry'),
                   ),
                 ],
               ),
-            ),
-            data: (payload) {
-              final rawItems = payload['items'];
-              final items = rawItems is List
-                  ? rawItems
-                      .whereType<Map>()
-                      .map((e) => Map<String, dynamic>.from(e))
-                      .toList()
-                  : const <Map<String, dynamic>>[];
-
-              if (items.isEmpty) {
+            )
+          else if (_items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Text(
+                _searchQuery.isEmpty
+                    ? 'No interest submissions yet.'
+                    : 'No submissions match "$_searchQuery".',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: tokens.textPure.withValues(alpha: 0.72),
+                  fontSize: 13,
+                ),
+              ),
+            )
+          else ...[
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _items.length,
+              separatorBuilder: (_, __) => Divider(
+                height: 1,
+                color: Colors.white.withValues(alpha: 0.1),
+              ),
+              itemBuilder: (_, index) {
+                final row = _items[index];
+                final email = row['email']?.toString() ?? '—';
+                final submittedAt = _formatTimestamp(row['createdAt']);
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: Text(
-                    _searchQuery.isEmpty
-                        ? 'No interest submissions yet.'
-                        : 'No submissions match "$_searchQuery".',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: tokens.textPure.withValues(alpha: 0.72),
-                      fontSize: 13,
-                    ),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        email,
+                        style: TextStyle(
+                          color: tokens.textPure,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        submittedAt,
+                        style: TextStyle(
+                          color: tokens.textPure.withValues(alpha: 0.65),
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
                   ),
                 );
-              }
-
-              return ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: items.length,
-                separatorBuilder: (_, __) => Divider(
-                  height: 1,
-                  color: Colors.white.withValues(alpha: 0.1),
+              },
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Failed to load more records: $_error',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: tokens.combatCrimson,
+                  fontSize: 12,
                 ),
-                itemBuilder: (_, index) {
-                  final row = items[index];
-                  final email = row['email']?.toString() ?? '—';
-                  final submittedAt = _formatTimestamp(row['createdAt']);
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          email,
-                          style: TextStyle(
-                            color: tokens.textPure,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          submittedAt,
-                          style: TextStyle(
-                            color: tokens.textPure.withValues(alpha: 0.65),
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          ),
+              ),
+            ],
+            if (hasMore) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                key: const ValueKey('admin_launch_interest_load_more'),
+                onPressed: _isLoadingMore ? null : () => _loadPage(reset: false),
+                child: _isLoadingMore
+                    ? const SizedBox(
+                        height: 16,
+                        width: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        'Load More (${_items.length} of $_total)',
+                      ),
+              ),
+            ],
+          ],
         ],
       ),
     );

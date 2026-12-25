@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, isNull, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import {
   auditLogs,
@@ -231,29 +231,41 @@ export class WaitlistService {
   }
 
   /**
-   * Owner/admin-only list of pre-launch interest submissions.
+   * Owner-only (`SYSTEM_ADMIN`) DB-side paginated list of pre-launch interest submissions.
+   * Uses SQL WHERE + COUNT(*) + ORDER BY created_at DESC, id DESC + LIMIT/OFFSET
+   * so large lists never load the entire table into application memory.
    */
   static async adminListLaunchInterest(filter: { search?: string; limit?: number; offset?: number } = {}) {
     const limit = Math.min(Math.max(filter.limit ?? 50, 1), 200);
     const offset = Math.max(filter.offset ?? 0, 0);
+    const search = filter.search?.trim() ?? "";
 
-    const allRows = await db
+    const escapedSearch = search.replace(/[\\%_]/g, "\\$&");
+    const whereClause = search
+      ? ilike(launchInterestSubmissions.email, `%${escapedSearch}%`)
+      : undefined;
+
+    const countQuery = db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(launchInterestSubmissions);
+    const dataQuery = db
       .select({
         id: launchInterestSubmissions.id,
         email: launchInterestSubmissions.email,
         createdAt: launchInterestSubmissions.createdAt,
       })
-      .from(launchInterestSubmissions)
-      .orderBy(desc(launchInterestSubmissions.createdAt));
+      .from(launchInterestSubmissions);
 
-    let filtered = allRows;
-    if (filter.search?.trim()) {
-      const q = filter.search.trim().toLowerCase();
-      filtered = allRows.filter((row) => row.email.toLowerCase().includes(q));
-    }
+    const [countRows, pageRows] = await Promise.all([
+      whereClause ? countQuery.where(whereClause) : countQuery,
+      (whereClause ? dataQuery.where(whereClause) : dataQuery)
+        .orderBy(desc(launchInterestSubmissions.createdAt), desc(launchInterestSubmissions.id))
+        .limit(limit)
+        .offset(offset),
+    ]);
 
-    const total = filtered.length;
-    const items = filtered.slice(offset, offset + limit).map((row) => ({
+    const total = Number(countRows[0]?.total ?? 0);
+    const items = pageRows.map((row) => ({
       id: row.id,
       email: row.email,
       createdAt: new Date(row.createdAt).toISOString(),
