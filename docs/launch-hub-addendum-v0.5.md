@@ -1,5 +1,11 @@
 # ArmSphere Cinematic Launch Hub — Scope & Implementation Addendum v0.5
 
+> **Strategy update (superseded cohort/waitlist sections):** The owner has simplified pre-launch registration and theme entitlements:
+> - The public Hub uses a **one-field interest list** (`POST /api/v1/launch-interest`, no password, no account creation, no email verification / Resend dependency) plus an **honest aggregate counter** (`GET /api/v1/launch-interest/count`, unique normalized emails only, zero PII).
+> - **Founder 50 / 100 caps, numbered Founder positions, and waitlist claim tokens are retired.**
+> - Everyone who creates an ArmSphere app account within `launch_at_utc <= account_created_at < launch_at_utc + launch_window_days` (default `30` days, owner-configurable, campaign `enabled = true`) receives permanent `forged_mythic`. Hub interest submission alone grants nothing.
+> - Cinematic 6-beat direction, `publicDir: false`, two themes only, and fail-closed `release.json` remain unchanged.
+
 **Date:** 20 December 2026  
 **Status:** Owner-directed product-scope correction for Phase C and later Launch Hub work.  
 **Controlling project brief:** `ARMSPHERE_CONTEXT_AND_LAUNCH_PLAN_v0.4.md`  
