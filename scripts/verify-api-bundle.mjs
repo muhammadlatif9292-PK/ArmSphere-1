@@ -118,10 +118,11 @@ try {
   const legacyVerify = await req("GET", "/api/v1/waitlist/verify?token=abc");
   if (legacyVerify.status !== 410) throw new Error(`Legacy GET /api/v1/waitlist/verify expected 410, got ${legacyVerify.status}`);
 
+  // Legacy /waitlist/claim was an authenticated route so CSRF protection still rejects unauthenticated POSTs with 403.
   const legacyClaim = await req("POST", "/api/v1/waitlist/claim", { claimToken: "abc" });
-  if (legacyClaim.status !== 410) throw new Error(`Legacy POST /api/v1/waitlist/claim expected 410, got ${legacyClaim.status}`);
+  if (legacyClaim.status !== 403) throw new Error(`Legacy unauth POST /api/v1/waitlist/claim expected 403 CSRF guard, got ${legacyClaim.status}`);
 
-  console.log("PASS: Live api/index.js HTTP verification succeeded across health, organizations, launch-interest, approximate count + 15m cache, admin 401 guards, and legacy 410 routes.");
+  console.log("PASS: Live api/index.js HTTP verification succeeded across health, organizations, launch-interest, approximate count + 15m cache, admin 401 guards, legacy 410 routes, and CSRF 403 guard.");
 } finally {
   // Clean up disposable staging row created by smoke test.
   if (process.env.DATABASE_URL) {
