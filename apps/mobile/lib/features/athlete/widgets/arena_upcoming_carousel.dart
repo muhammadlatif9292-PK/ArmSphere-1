@@ -362,7 +362,10 @@ class _ArenaUpcomingCarouselState extends State<ArenaUpcomingCarousel> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: _kViewportFraction);
+    _pageController = PageController(
+      viewportFraction: _kViewportFraction,
+      keepPage: false,
+    );
   }
 
   @override
