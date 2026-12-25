@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/motion/armsphere_interaction_primitives.dart';
 import 'package:mobile/core/theme/app_theme.dart';
@@ -79,6 +80,18 @@ void main() {
         await tester.enterText(fieldFinder, '123459');
         await tester.pumpAndSettle();
         expect(completed, equals(<String>['123456', '123459']));
+
+        // Replacing one complete 6-digit code directly with another fires onCompleted
+        await tester.enterText(fieldFinder, '654321');
+        await tester.pumpAndSettle();
+        expect(completed, equals(<String>['123456', '123459', '654321']));
+
+        // Tapping a middle digit box snaps selection to that box
+        final rect = tester.getRect(find.byType(ArmOtpDigitInput));
+        await tester.tapAt(Offset(rect.left + rect.width * 0.42, rect.center.dy));
+        await tester.pumpAndSettle();
+        expect(controller.selection.isCollapsed, isTrue);
+        expect(controller.selection.baseOffset, inInclusiveRange(2, 4));
       },
     );
 
@@ -266,6 +279,49 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.byType(ArmHoldToConfirmButton));
+        await tester.pump();
+        expect(accessibleConfirms, 1);
+      },
+    );
+
+    testWidgets(
+      'supports Tab focus and Enter activation when enabled, skipped when disabled',
+      (tester) async {
+        int accessibleConfirms = 0;
+
+        await tester.pumpWidget(
+          _wrap(
+            child: ArmHoldToConfirmButton(
+              label: 'HOLD TO CERTIFY',
+              isEnabled: false,
+              onConfirmed: () {},
+              onAccessibleConfirm: () => accessibleConfirms++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(accessibleConfirms, 0);
+
+        await tester.pumpWidget(
+          _wrap(
+            child: ArmHoldToConfirmButton(
+              label: 'HOLD TO CERTIFY',
+              isEnabled: true,
+              onConfirmed: () {},
+              onAccessibleConfirm: () => accessibleConfirms++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
         expect(accessibleConfirms, 1);
       },

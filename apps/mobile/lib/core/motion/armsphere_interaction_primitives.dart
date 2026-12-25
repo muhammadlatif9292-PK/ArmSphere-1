@@ -121,6 +121,9 @@ class ArmOtpDigitInput extends StatefulWidget {
 class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
   FocusNode? _ownedFocusNode;
   String _lastText = '';
+  int _lastSelectionOffset = 0;
+  Offset? _tapDownLocal;
+  Duration? _tapDownTime;
 
   FocusNode get _focusNode => widget.focusNode ?? _ownedFocusNode!;
 
@@ -170,17 +173,54 @@ class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
 
   void _handleControllerChange() {
     final String text = widget.controller.text;
-    if (text == _lastText) return;
+    final TextSelection sel = widget.controller.selection;
+    final int nextOffset = (sel.isValid && sel.baseOffset >= 0)
+        ? sel.baseOffset.clamp(0, text.length)
+        : text.length;
+    if (text == _lastText) {
+      if (nextOffset != _lastSelectionOffset) {
+        _lastSelectionOffset = nextOffset;
+        if (mounted) setState(() {});
+      }
+      return;
+    }
     final int previousLength = _lastText.length;
     _lastText = text;
+    _lastSelectionOffset = nextOffset;
     if (mounted) setState(() {});
     widget.onChanged?.call(text);
-    if (text.length == widget.length && previousLength < widget.length) {
+    if (text.length == widget.length) {
       SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.selection);
       widget.onCompleted?.call(text);
     } else if (text.length > previousLength) {
       SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.selection);
     }
+  }
+
+  void _snapSelectionForTap(
+    Offset localPos,
+    double maxWidth,
+    double gap,
+  ) {
+    if (!widget.enabled) return;
+    final double totalGaps = gap * (widget.length - 1);
+    final double slotWidth = ((maxWidth - totalGaps) / widget.length)
+        .clamp(1.0, double.infinity);
+    final int tappedIndex = (localPos.dx / (slotWidth + gap))
+        .floor()
+        .clamp(0, widget.length - 1);
+    final String text = widget.controller.text;
+    final int targetOffset = tappedIndex < text.length
+        ? (tappedIndex + 1).clamp(0, text.length)
+        : text.length;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.enabled) return;
+      _focusNode.requestFocus();
+      if (widget.controller.text == text) {
+        widget.controller.selection =
+            TextSelection.collapsed(offset: targetOffset);
+      }
+    });
   }
 
   @override
@@ -198,73 +238,111 @@ class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
           final double gap = constraints.maxWidth < 310 ? 5.0 : 8.0;
           final double boxHeight =
               (MediaQuery.textScalerOf(context).scale(1.0) > 1.3) ? 62.0 : 56.0;
+          final TextSelection sel = widget.controller.selection;
+          final int caretOffset = (sel.isValid && sel.baseOffset >= 0)
+              ? sel.baseOffset.clamp(0, value.length)
+              : value.length;
+          final int activeIndex = value.isEmpty
+              ? 0
+              : (caretOffset == value.length && value.length < widget.length
+                  ? value.length
+                  : (caretOffset > 0
+                      ? (caretOffset - 1).clamp(0, widget.length - 1)
+                      : 0));
 
-          return SizedBox(
-            height: boxHeight,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Animated visual digit cells (decorative; semantics live on the TextField)
-                ExcludeSemantics(
-                  child: Row(
-                    children: [
-                      for (int i = 0; i < widget.length; i++) ...[
-                        if (i > 0) SizedBox(width: gap),
-                        Expanded(
-                          child: _OtpDigitCell(
-                            digit: i < value.length ? value[i] : '',
-                            isActive: hasFocus &&
-                                widget.enabled &&
-                                (i == value.length ||
-                                    (value.length == widget.length &&
-                                        i == widget.length - 1)),
-                            isFilled: i < value.length,
-                            isComplete: isComplete,
-                            hasError: widget.hasError,
-                            tokens: tokens,
-                            reduced: reduced,
+          return Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: (event) {
+              _tapDownLocal = event.localPosition;
+              _tapDownTime = event.timeStamp;
+            },
+            onPointerUp: (event) {
+              final Offset? downPos = _tapDownLocal;
+              final Duration? downTime = _tapDownTime;
+              _tapDownLocal = null;
+              _tapDownTime = null;
+              if (downPos == null || downTime == null) return;
+              final double dist = (event.localPosition - downPos).distance;
+              final int elapsedMs = (event.timeStamp - downTime).inMilliseconds;
+              if (dist < 12.0 && elapsedMs < 400) {
+                _snapSelectionForTap(
+                  event.localPosition,
+                  constraints.maxWidth,
+                  gap,
+                );
+              }
+            },
+            onPointerCancel: (_) {
+              _tapDownLocal = null;
+              _tapDownTime = null;
+            },
+            child: SizedBox(
+              height: boxHeight,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  // Animated visual digit cells (decorative; semantics live on the TextField)
+                  ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        for (int i = 0; i < widget.length; i++) ...[
+                          if (i > 0) SizedBox(width: gap),
+                          Expanded(
+                            child: _OtpDigitCell(
+                              digit: i < value.length ? value[i] : '',
+                              isActive: hasFocus &&
+                                  widget.enabled &&
+                                  i == activeIndex,
+                              isFilled: i < value.length,
+                              isComplete: isComplete,
+                              hasError: widget.hasError,
+                              tokens: tokens,
+                              reduced: reduced,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                // Single invisible real TextField keeping TalkBack/VoiceOver,
-                // paste, backspace, and SMS/WhatsApp autofill intact.
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: 0.0,
-                    alwaysIncludeSemantics: true,
-                    child: TextField(
-                      key: widget.fieldKey,
-                      controller: widget.controller,
-                      focusNode: _focusNode,
-                      enabled: widget.enabled,
-                      autofocus: widget.autofocus,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.oneTimeCode],
-                      enableSuggestions: false,
-                      autocorrect: false,
-                      showCursor: false,
-                      enableInteractiveSelection: true,
-                      maxLength: widget.length,
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(widget.length),
-                      ],
-                      textAlignVertical: TextAlignVertical.center,
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        counterText: '',
-                        labelText: widget.semanticLabel,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 16),
+                  // Single invisible real TextField keeping TalkBack/VoiceOver,
+                  // paste, backspace, and SMS/WhatsApp autofill intact.
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: 0.0,
+                      alwaysIncludeSemantics: true,
+                      child: TextField(
+                        key: widget.fieldKey,
+                        controller: widget.controller,
+                        focusNode: _focusNode,
+                        enabled: widget.enabled,
+                        autofocus: widget.autofocus,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const <String>[
+                          AutofillHints.oneTimeCode,
+                        ],
+                        enableSuggestions: false,
+                        autocorrect: false,
+                        showCursor: false,
+                        enableInteractiveSelection: true,
+                        maxLength: widget.length,
+                        inputFormatters: <TextInputFormatter>[
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(widget.length),
+                        ],
+                        textAlignVertical: TextAlignVertical.center,
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          counterText: '',
+                          labelText: widget.semanticLabel,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 16),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -626,6 +704,7 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
   final GlobalKey _boxKey = GlobalKey();
   int? _activePointerId;
   bool _locallyConfirmed = false;
+  bool _isFocused = false;
 
   bool get _effectiveConfirmed => widget.isConfirmed || _locallyConfirmed;
   bool get _canInteract =>
@@ -740,9 +819,11 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
     final bool busy = widget.isBusy;
     final bool enabled = widget.isEnabled;
 
-    final Color borderColor = confirmed
-        ? tokens.semanticEmerald
-        : (enabled ? accent.withValues(alpha: 0.8) : tokens.cardBorder);
+    final Color borderColor = _isFocused && _canInteract
+        ? tokens.primaryAccentLight
+        : confirmed
+            ? tokens.semanticEmerald
+            : (enabled ? accent.withValues(alpha: 0.8) : tokens.cardBorder);
     final String activeText = confirmed
         ? widget.confirmedLabel
         : busy
@@ -765,7 +846,10 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
           decoration: BoxDecoration(
             color: tokens.recessedSurface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor, width: 1.25),
+            border: Border.all(
+              color: borderColor,
+              width: _isFocused && _canInteract ? 2.2 : 1.25,
+            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -840,34 +924,55 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
 
     final Map<CustomSemanticsAction, VoidCallback> actions = _canInteract
         ? <CustomSemanticsAction, VoidCallback>{
-            CustomSemanticsAction(label: 'Confirm'): _triggerAccessibleConfirm,
+            const CustomSemanticsAction(label: 'Confirm'):
+                _triggerAccessibleConfirm,
           }
         : const <CustomSemanticsAction, VoidCallback>{};
 
-    return Semantics(
-      button: true,
+    return FocusableActionDetector(
       enabled: _canInteract,
-      label: activeText,
-      hint: _canInteract
-          ? (reduced
-              ? 'Double tap to confirm'
-              : 'Press and hold to confirm, or use the Confirm accessibility action')
-          : null,
-      customSemanticsActions: actions,
-      child: reduced
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _canInteract ? _triggerAccessibleConfirm : null,
-              child: surface,
-            )
-          : Listener(
-              behavior: HitTestBehavior.opaque,
-              onPointerDown: _handlePointerDown,
-              onPointerMove: _handlePointerMove,
-              onPointerUp: _handlePointerUp,
-              onPointerCancel: _handlePointerCancel,
-              child: surface,
-            ),
+      mouseCursor:
+          _canInteract ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onShowFocusHighlight: (focused) {
+        if (_isFocused != focused && mounted) {
+          setState(() => _isFocused = focused);
+        }
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _triggerAccessibleConfirm();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        enabled: _canInteract,
+        focusable: _canInteract,
+        focused: _isFocused,
+        label: activeText,
+        hint: _canInteract
+            ? (reduced
+                ? 'Double tap or press Enter to confirm'
+                : 'Press and hold to confirm, press Enter, or use the Confirm accessibility action')
+            : null,
+        customSemanticsActions: actions,
+        child: reduced
+            ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _canInteract ? _triggerAccessibleConfirm : null,
+                child: surface,
+              )
+            : Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _handlePointerDown,
+                onPointerMove: _handlePointerMove,
+                onPointerUp: _handlePointerUp,
+                onPointerCancel: _handlePointerCancel,
+                child: surface,
+              ),
+      ),
     );
   }
 }

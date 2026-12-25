@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/motion/armsphere_motion.dart';
 import 'package:mobile/core/motion/armsphere_motion_primitives.dart';
@@ -153,6 +154,51 @@ void main() {
       await tester.pump();
       expect(find.text('TRY AGAIN'), findsOneWidget);
     });
+
+    testWidgets(
+      'supports Tab focus and Enter keyboard activation only when interactive',
+      (tester) async {
+        int taps = 0;
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            SizedBox(
+              width: 240,
+              child: BiomechanicalPrimaryButton(
+                label: 'SUBMIT',
+                onPressed: () => taps++,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(taps, 1);
+
+        // Keyboard Enter must NOT fire while in success state
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            SizedBox(
+              width: 240,
+              child: BiomechanicalPrimaryButton(
+                label: 'SUBMIT',
+                state: ActionButtonState.success,
+                onPressed: () => taps++,
+              ),
+            ),
+            disableAnimations: true,
+          ),
+        );
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(taps, 1);
+      },
+    );
 
     testWidgets(
       'blocks taps in loading and success states to prevent double submission',
