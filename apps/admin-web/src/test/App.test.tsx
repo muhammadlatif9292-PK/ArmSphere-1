@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/config/release.json', () => ({
@@ -26,17 +26,27 @@ function mockReducedMotion(matches: boolean) {
   });
 }
 
-describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
+describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
     mockReducedMotion(false);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ success: true, data: { count: 0 } }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+    );
   });
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
-  it('renders the cinematic opening, all 6 semantic chapters, and honest coming-soon waitlist shell', () => {
+  it('renders the 6-beat cinematic opening, simplified one-field interest form, and zero Founder 50 copy', async () => {
     render(<App />);
 
     expect(screen.getByTestId('cinematic-film-track')).toBeTruthy();
@@ -55,21 +65,24 @@ describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
     fireEvent.click(soundBtn);
     expect(screen.getByText(/audio arrives with the final film/i)).toBeTruthy();
 
-    // Honest disabled pre-launch waitlist shell (no fake success, no countdown, no fake counts)
-    const emailInput = screen.getByLabelText(/email address/i) as HTMLInputElement;
+    // Simplified single-field interest form (no Founder 50, no cap, no password)
+    expect(screen.getByRole('heading', { name: /armsphere is coming\./i })).toBeTruthy();
+    const emailInput = screen.getByLabelText(/your email address/i) as HTMLInputElement;
     const submitBtn = screen.getByRole('button', {
-      name: /join the founding list/i,
+      name: /notify me when armsphere launches/i,
     }) as HTMLButtonElement;
-    expect(emailInput.disabled).toBe(true);
-    expect(submitBtn.disabled).toBe(true);
-    expect(screen.getByText(/opening soon/i)).toBeTruthy();
-    expect(screen.getByText(/no countdown/i)).toBeTruthy();
+    expect(emailInput.disabled).toBe(false);
+    expect(submitBtn.disabled).toBe(false);
+    expect(screen.queryByText(/001 — 050/i)).toBeNull();
+    expect(screen.queryByText(/founder 50/i)).toBeNull();
+    expect(screen.queryByText(/founding list/i)).toBeNull();
+    expect(screen.getByText(/early launch period/i)).toBeTruthy();
 
-    // Accurate Founder 50 + Launch Wave + theme naming
-    expect(screen.getByText(/001 — 050/i)).toBeTruthy();
-    expect(screen.getAllByText(/30 Days/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Classic Arena \(Original Titanium Luxe\)/i)).toBeTruthy();
-    expect(screen.getAllByText(/Warm Mythic Edition/i).length).toBeGreaterThanOrEqual(1);
+    // Honest aggregate counter renders zero accurately when API returns 0
+    await waitFor(() => {
+      expect(screen.getByTestId('interest-counter')).toBeTruthy();
+      expect(screen.getByText(/expressions of interest/i)).toBeTruthy();
+    });
 
     // Scope guardrails: no web login, no /preview route, honest concept imagery note
     expect(screen.queryByRole('link', { name: /preview/i })).toBeNull();
@@ -100,11 +113,10 @@ describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^privacy$/i }));
     expect(
-      screen.getByRole('dialog', { name: /founding list privacy notice/i })
+      screen.getByRole('dialog', { name: /interest list privacy notice/i })
     ).toBeTruthy();
     expect(window.location.pathname).toBe('/privacy');
 
-    // Shift+Tab from first close button wraps to the bottom Close button
     const topClose = screen.getByRole('button', { name: /close privacy notice/i });
     const bottomClose = screen.getByRole('button', { name: /^close$/i });
     expect(document.activeElement).toBe(topClose);
@@ -113,30 +125,28 @@ describe('ArmSphere Launch Hub — Phase C1 Cinematic Shell', () => {
     fireEvent.keyDown(window, { key: 'Tab' });
     expect(document.activeElement).toBe(topClose);
 
-    // Escape closes in-page open via history.back() (no extra history entry)
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(backSpy).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/');
     backSpy.mockRestore();
 
-    // Direct /privacy load replaces entry with /
     cleanup();
     window.history.replaceState({}, '', '/privacy');
     render(<App />);
     expect(
-      screen.getByRole('dialog', { name: /founding list privacy notice/i })
+      screen.getByRole('dialog', { name: /interest list privacy notice/i })
     ).toBeTruthy();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(window.location.pathname).toBe('/');
   });
 
-  it('respects reduced motion and moves focus when jumping to Founding List', () => {
+  it('respects reduced motion and moves focus when jumping to Interest List', () => {
     mockReducedMotion(true);
     const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
     render(<App />);
 
-    const headerButtons = screen.getAllByRole('button', { name: /founding list/i });
+    const headerButtons = screen.getAllByRole('button', { name: /interest list/i });
     fireEvent.click(headerButtons[0]);
     expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
     expect(document.activeElement?.id).toBe('invitation-heading');

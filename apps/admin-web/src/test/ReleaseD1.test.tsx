@@ -63,7 +63,7 @@ describe('Phase D1.1 — Static Release Metadata Validation', () => {
         channel: 'production',
       });
       expect(APPROVED_RELEASE_VALIDATION.valid).toBe(false);
-      expect(CURRENT_LAUNCH_MODE).toBe('coming_soon');
+      expect(CURRENT_LAUNCH_MODE).toBe('open');
     }
   });
 
@@ -258,9 +258,10 @@ describe('Phase D1.1 — Download Centre UI & Routing', () => {
     expect(screen.getAllByText(/Install unknown apps/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Google Play Protect/i)).toBeTruthy();
 
-    // Launch Wave & Founder 50 rules intact, no web login
-    expect(screen.getAllByText(/30 Days/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/001 — 050/i)).toBeTruthy();
+    // Simplified Early Launch reward rule intact, zero Founder 50, no web login
+    expect(screen.getAllByText(/early launch/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/permanent forged mythic/i)).toBeTruthy();
+    expect(screen.queryByText(/001 — 050/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /sign in|log in/i })).toBeNull();
 
     // Copy Checksum button writes exact SHA-256

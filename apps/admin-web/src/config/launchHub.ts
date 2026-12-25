@@ -69,11 +69,12 @@ export const MEDIA_SLOT: MediaSlotConfig = {
 };
 
 /**
- * Defaults strictly to `'coming_soon'` (fail-closed) until production Resend
- * delivery and campaign settings are enabled by the owner.
+ * Pre-launch Hub mode defaults to `'open'` so visitors can express interest
+ * (single email, no password, no email verification, no Resend dependency).
+ * Set `VITE_LAUNCH_INTEREST_ENABLED=false` to temporarily pause submissions.
  */
 export const INITIAL_LAUNCH_MODE: LaunchHubMode =
-  import.meta.env.VITE_WAITLIST_FORM_ENABLED === 'true' ? 'open' : 'coming_soon';
+  import.meta.env.VITE_LAUNCH_INTEREST_ENABLED === 'false' ? 'coming_soon' : 'open';
 
 /**
  * Guarantees `'launched'` can only activate when valid official release metadata
@@ -87,7 +88,7 @@ export function resolveLaunchHubMode(
 }
 
 export const CURRENT_LAUNCH_MODE: LaunchHubMode = resolveLaunchHubMode(
-  import.meta.env.VITE_WAITLIST_FORM_ENABLED === 'true' ? 'open' : 'coming_soon',
+  INITIAL_LAUNCH_MODE,
   APPROVED_RELEASE_VALIDATION
 );
 

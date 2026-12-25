@@ -1,19 +1,17 @@
-export type WaitlistSubmitResult =
-  | { kind: 'pending_verification'; message: string }
-  | { kind: 'disabled'; message: string }
-  | { kind: 'email_unavailable'; message: string }
+export type InterestSubmitResult =
+  | { kind: 'recorded'; message: string }
   | { kind: 'rate_limited'; message: string }
   | { kind: 'validation_error'; message: string }
   | { kind: 'error'; message: string };
 
-export interface WaitlistJoinPayload {
+export interface InterestSubmitPayload {
   email: string;
-  consentMarketing?: boolean;
-  publicDisplayOptIn?: boolean;
+  /** Honeypot anti-spam field — always empty for real visitors. */
+  website?: string;
 }
 
-const DEFAULT_PENDING_MESSAGE =
-  'If this email is eligible, a verification link has been sent. Please check your inbox.';
+const DEFAULT_RECORDED_MESSAGE =
+  "You're on the ArmSphere interest list. We'll let you know when the app is ready.";
 
 interface ApiResponseBody {
   success?: boolean;
@@ -23,32 +21,31 @@ interface ApiResponseBody {
   data?: {
     status?: string;
     message?: string;
+    count?: number;
   };
   errors?: Record<string, string>;
 }
 
 /**
- * Calls the existing Phase A same-origin waitlist endpoint (`POST /api/v1/waitlist`).
+ * Calls the simplified pre-launch interest endpoint (`POST /api/v1/launch-interest`).
  *
  * Security invariants:
- * - Fails closed: only HTTP 202 with `success: true` produces `pending_verification`.
- * - Switches on machine-readable `code` because production error responses sanitize 5xx `detail`.
- * - Preserves backend anti-enumeration messaging (never distinguishes existing vs new emails).
- * - Never logs emails or tokens.
+ * - Fails closed: only HTTP 202 with `success: true` produces `recorded`.
+ * - Preserves generic privacy-safe messaging (never distinguishes new vs duplicate emails).
+ * - Requires no email verification, no account creation, and no Resend dependency.
  */
-export async function submitWaitlistEmail(
-  payload: WaitlistJoinPayload
-): Promise<WaitlistSubmitResult> {
+export async function submitInterestEmail(
+  payload: InterestSubmitPayload
+): Promise<InterestSubmitResult> {
   const email = payload.email.trim();
   const body = JSON.stringify({
     email,
-    consentMarketing: Boolean(payload.consentMarketing),
-    publicDisplayOptIn: Boolean(payload.publicDisplayOptIn),
+    ...(payload.website ? { website: payload.website } : {}),
   });
 
   let response: Response;
   try {
-    response = await fetch('/api/v1/waitlist', {
+    response = await fetch('/api/v1/launch-interest', {
       method: 'POST',
       credentials: 'same-origin',
       headers: {
@@ -73,34 +70,11 @@ export async function submitWaitlistEmail(
 
   if (response.status === 202 && parsed?.success === true) {
     return {
-      kind: 'pending_verification',
+      kind: 'recorded',
       message:
         typeof parsed.data?.message === 'string' && parsed.data.message.trim().length > 0
           ? parsed.data.message
-          : DEFAULT_PENDING_MESSAGE,
-    };
-  }
-
-  if (response.status === 503) {
-    if (parsed?.code === 'WAITLIST_DISABLED') {
-      return {
-        kind: 'disabled',
-        message: 'Waitlist registration is currently closed. Please check back soon.',
-      };
-    }
-    if (
-      parsed?.code === 'EMAIL_PROVIDER_UNCONFIGURED' ||
-      parsed?.code === 'EMAIL_DELIVERY_FAILED'
-    ) {
-      return {
-        kind: 'email_unavailable',
-        message:
-          'Verification email delivery is temporarily unavailable. No spot has been recorded — please try again later.',
-      };
-    }
-    return {
-      kind: 'error',
-      message: 'Waitlist registration is temporarily unavailable. Please try again later.',
+          : DEFAULT_RECORDED_MESSAGE,
     };
   }
 
@@ -124,6 +98,52 @@ export async function submitWaitlistEmail(
 
   return {
     kind: 'error',
-    message: 'Something went wrong while submitting your request. Please try again later.',
+    message: 'Something went wrong while saving your interest. Please try again later.',
   };
 }
+
+/**
+ * Fetches the public aggregate count of unique pre-launch interest submissions
+ * (`GET /api/v1/launch-interest/count`).
+ *
+ * Returns `null` when unavailable or invalid so the Hub hides the counter gracefully
+ * instead of fabricating or displaying stale numbers.
+ */
+export async function fetchInterestCount(): Promise<number | null> {
+  let response: Response;
+  try {
+    response = await fetch('/api/v1/launch-interest/count', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+  } catch {
+    return null;
+  }
+
+  if (!response.ok) {
+    return null;
+  }
+
+  try {
+    const parsed = (await response.json()) as ApiResponseBody;
+    const rawCount = parsed?.data?.count;
+    if (
+      parsed?.success === true &&
+      typeof rawCount === 'number' &&
+      Number.isInteger(rawCount) &&
+      rawCount >= 0
+    ) {
+      return rawCount;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// Legacy export aliases kept only to avoid surprising external tooling during migration.
+export type WaitlistSubmitResult = InterestSubmitResult;
+export const submitWaitlistEmail = submitInterestEmail;

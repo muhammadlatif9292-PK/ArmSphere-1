@@ -113,7 +113,7 @@ export function CinematicHeader({
           ) : (
             <>
               <span className="sm:hidden">Join List</span>
-              <span className="hidden sm:inline">Founding List</span>
+              <span className="hidden sm:inline">Interest List</span>
             </>
           )}
         </button>
