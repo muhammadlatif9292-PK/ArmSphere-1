@@ -4109,8 +4109,7 @@ UPDATE event_registrations er SET profile_qr_code = COALESCE(NULLIF(btrim(er.pro
 CREATE INDEX IF NOT EXISTS idx_event_registrations_profile_qr_code ON event_registrations(profile_qr_code);
 UPDATE organizations SET name = REPLACE( REPLACE( REPLACE(name, 'ARMWRESLING', 'ARMWRESTLING'), 'Armwresling', 'Armwrestling' ), 'armwresling', 'armwrestling' ) WHERE name ILIKE '%ARMWRESLING%';
 UPDATE "matches" SET "pair_fingerprint" = LEAST("challenger_id"::text, "opponent_id"::text) || ':' || GREATEST("challenger_id"::text, "opponent_id"::text) || ':' || UPPER("arm") WHERE "pair_fingerprint" IS NULL;
-
-COMMIT;
-
 -- ARM-POLISH-10X: Backward-compatible social links JSONB for organizations
 ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "social_links" jsonb;
+
+COMMIT;

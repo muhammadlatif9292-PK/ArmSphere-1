@@ -288,6 +288,13 @@
       "when": 1787432519289,
       "tag": "0040_issuer_based_certifications",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1787432519290,
+      "tag": "0041_organization_social_links",
+      "breakpoints": true
     }
   ]
 }
