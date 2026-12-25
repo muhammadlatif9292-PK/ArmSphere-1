@@ -492,6 +492,12 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
                 return null;
               },
             ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                _activateFromKeyboard();
+                return null;
+              },
+            ),
           },
           child: MouseRegion(
             cursor: isInteractive

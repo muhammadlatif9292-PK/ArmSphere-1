@@ -40,58 +40,72 @@ void main() {
       'accepts paste with separators, exposes semantics, and fires onCompleted once',
       (tester) async {
         final semanticsHandle = tester.ensureSemantics();
-        addTearDown(semanticsHandle.dispose);
+        try {
+          final controller = TextEditingController();
+          addTearDown(controller.dispose);
+          final completed = <String>[];
 
-        final controller = TextEditingController();
-        addTearDown(controller.dispose);
-        final completed = <String>[];
-
-        await tester.pumpWidget(
-          _wrap(
-            child: ArmOtpDigitInput(
-              controller: controller,
-              fieldKey: const Key('test_otp_input'),
-              semanticLabel: 'Enter 6-digit verification code',
-              onCompleted: completed.add,
+          await tester.pumpWidget(
+            _wrap(
+              child: ArmOtpDigitInput(
+                controller: controller,
+                fieldKey: const Key('test_otp_input'),
+                semanticLabel: 'Enter 6-digit verification code',
+                onCompleted: completed.add,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        final fieldFinder = find.byKey(const Key('test_otp_input'));
-        expect(fieldFinder, findsOneWidget);
-        expect(
-          find.bySemanticsLabel('Enter 6-digit verification code'),
-          findsOneWidget,
-        );
+          final fieldFinder = find.byKey(const Key('test_otp_input'));
+          expect(fieldFinder, findsOneWidget);
+          expect(
+            find.bySemanticsLabel('Enter 6-digit verification code'),
+            findsOneWidget,
+          );
 
-        await tester.enterText(fieldFinder, '123-456');
-        await tester.pumpAndSettle();
+          await tester.enterText(fieldFinder, '123-456');
+          await tester.pumpAndSettle();
 
-        expect(controller.text, equals('123456'));
-        expect(completed, equals(<String>['123456']));
+          expect(controller.text, equals('123456'));
+          expect(completed, equals(<String>['123456']));
 
-        // Delete one digit and re-enter -> fires cleanly again
-        await tester.enterText(fieldFinder, '12345');
-        await tester.pumpAndSettle();
-        expect(controller.text, equals('12345'));
-        expect(completed.length, 1);
+          // Delete one digit and re-enter -> fires cleanly again
+          await tester.enterText(fieldFinder, '12345');
+          await tester.pumpAndSettle();
+          expect(controller.text, equals('12345'));
+          expect(completed.length, 1);
 
-        await tester.enterText(fieldFinder, '123459');
-        await tester.pumpAndSettle();
-        expect(completed, equals(<String>['123456', '123459']));
+          await tester.enterText(fieldFinder, '123459');
+          await tester.pumpAndSettle();
+          expect(completed, equals(<String>['123456', '123459']));
 
-        // Replacing one complete 6-digit code directly with another fires onCompleted
-        await tester.enterText(fieldFinder, '654321');
-        await tester.pumpAndSettle();
-        expect(completed, equals(<String>['123456', '123459', '654321']));
+          // Replacing one complete 6-digit code directly with another fires onCompleted
+          await tester.enterText(fieldFinder, '654321');
+          await tester.pumpAndSettle();
+          expect(completed, equals(<String>['123456', '123459', '654321']));
 
-        // Tapping a middle digit box snaps selection to that box
-        final rect = tester.getRect(find.byType(ArmOtpDigitInput));
-        await tester.tapAt(Offset(rect.left + rect.width * 0.42, rect.center.dy));
-        await tester.pumpAndSettle();
-        expect(controller.selection.isCollapsed, isTrue);
-        expect(controller.selection.baseOffset, inInclusiveRange(2, 4));
+          // Tapping a middle digit box snaps selection to that box
+          final rect = tester.getRect(find.byType(ArmOtpDigitInput));
+          await tester.tapAt(
+            Offset(rect.left + rect.width * 0.42, rect.center.dy),
+          );
+          await tester.pumpAndSettle();
+          expect(controller.selection.isCollapsed, isTrue);
+          expect(controller.selection.baseOffset, inInclusiveRange(2, 4));
+
+          // Wait past double-tap window, then double-tap the code to verify native
+          // non-collapsed selection is preserved by _snapSelectionForTap.
+          await tester.pump(const Duration(milliseconds: 450));
+          final doubleTapPos = Offset(rect.left + 24, rect.center.dy);
+          await tester.tapAt(doubleTapPos);
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.tapAt(doubleTapPos);
+          await tester.pumpAndSettle();
+          expect(controller.selection.isCollapsed, isFalse);
+        } finally {
+          semanticsHandle.dispose();
+        }
       },
     );
 
@@ -209,6 +223,7 @@ void main() {
 
         // Early release after 250ms -> must NOT confirm
         final early = await tester.startGesture(center);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await early.up();
         await tester.pumpAndSettle();
@@ -216,6 +231,7 @@ void main() {
 
         // Full hold with small drift inside tolerance (12dp) -> confirms once
         final full = await tester.startGesture(center);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
         await full.moveBy(const Offset(12, 8));
         await tester.pump(const Duration(milliseconds: 450));
@@ -226,6 +242,7 @@ void main() {
 
         // Second hold after confirm -> MUST stay locked (resetAfterConfirm: false)
         final second = await tester.startGesture(center);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 700));
         await second.up();
         await tester.pumpAndSettle();
@@ -252,6 +269,7 @@ void main() {
 
         final center = tester.getCenter(find.byType(ArmHoldToConfirmButton));
         final gesture = await tester.startGesture(center);
+        await tester.pump();
         await tester.pump(const Duration(milliseconds: 150));
         await gesture.moveBy(const Offset(0, 120));
         await tester.pump(const Duration(milliseconds: 500));
@@ -324,6 +342,30 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pump();
         expect(accessibleConfirms, 1);
+
+        // Verify web ButtonActivateIntent invokes the same confirmation path
+        await tester.pumpWidget(
+          _wrap(
+            child: ArmHoldToConfirmButton(
+              label: 'HOLD TO CERTIFY',
+              isEnabled: true,
+              onConfirmed: () {},
+              onAccessibleConfirm: () => accessibleConfirms++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final ctx = tester.element(
+          find
+              .descendant(
+                of: find.byType(ArmHoldToConfirmButton),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        );
+        Actions.maybeInvoke(ctx, const ButtonActivateIntent());
+        await tester.pump();
+        expect(accessibleConfirms, 2);
       },
     );
   });

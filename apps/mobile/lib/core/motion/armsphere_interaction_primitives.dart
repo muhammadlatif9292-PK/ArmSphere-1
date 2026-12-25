@@ -124,6 +124,7 @@ class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
   int _lastSelectionOffset = 0;
   Offset? _tapDownLocal;
   Duration? _tapDownTime;
+  Duration? _lastTapUpTime;
 
   FocusNode get _focusNode => widget.focusNode ?? _ownedFocusNode!;
 
@@ -215,6 +216,8 @@ class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
         : text.length;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !widget.enabled) return;
+      // Preserve native double-tap / drag non-collapsed selections.
+      if (!widget.controller.selection.isCollapsed) return;
       _focusNode.requestFocus();
       if (widget.controller.text == text) {
         widget.controller.selection =
@@ -259,9 +262,16 @@ class _ArmOtpDigitInputState extends State<ArmOtpDigitInput> {
             onPointerUp: (event) {
               final Offset? downPos = _tapDownLocal;
               final Duration? downTime = _tapDownTime;
+              final Duration? prevTapUp = _lastTapUpTime;
               _tapDownLocal = null;
               _tapDownTime = null;
+              _lastTapUpTime = event.timeStamp;
               if (downPos == null || downTime == null) return;
+              // Skip double-tap sequences so native word selection is preserved.
+              if (prevTapUp != null &&
+                  (event.timeStamp - prevTapUp).inMilliseconds < 320) {
+                return;
+              }
               final double dist = (event.localPosition - downPos).distance;
               final int elapsedMs = (event.timeStamp - downTime).inMilliseconds;
               if (dist < 12.0 && elapsedMs < 400) {
@@ -793,7 +803,12 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
     if (_activePointerId != event.pointer) return;
     _activePointerId = null;
     if (_controller.status != AnimationStatus.completed) {
-      _controller.reverse();
+      if (_controller.value > 0.0) {
+        _controller.reverse();
+      } else {
+        _controller.stop();
+        _controller.reset();
+      }
     }
   }
 
@@ -804,9 +819,13 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
 
   void _cancelHold() {
     _activePointerId = null;
-    if (_controller.status != AnimationStatus.completed &&
-        _controller.value > 0.0) {
-      _controller.reverse();
+    if (_controller.status != AnimationStatus.completed) {
+      if (_controller.value > 0.0) {
+        _controller.reverse();
+      } else {
+        _controller.stop();
+        _controller.reset();
+      }
     }
   }
 
@@ -940,6 +959,12 @@ class _ArmHoldToConfirmButtonState extends State<ArmHoldToConfirmButton>
       },
       actions: <Type, Action<Intent>>{
         ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _triggerAccessibleConfirm();
+            return null;
+          },
+        ),
+        ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
           onInvoke: (_) {
             _triggerAccessibleConfirm();
             return null;
