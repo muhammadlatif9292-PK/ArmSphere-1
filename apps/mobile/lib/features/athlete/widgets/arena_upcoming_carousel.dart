@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -339,14 +340,29 @@ class ArenaUpcomingCarousel extends StatefulWidget {
   State<ArenaUpcomingCarousel> createState() => _ArenaUpcomingCarouselState();
 }
 
+class _ArenaCarouselDragScrollBehavior extends MaterialScrollBehavior {
+  const _ArenaCarouselDragScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const <PointerDeviceKind>{
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
 class _ArenaUpcomingCarouselState extends State<ArenaUpcomingCarousel> {
+  static const double _kViewportFraction = 0.90;
+
   late final PageController _pageController;
   int _activeIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(viewportFraction: 1.0);
+    _pageController = PageController(viewportFraction: _kViewportFraction);
   }
 
   @override
@@ -446,67 +462,166 @@ class _ArenaUpcomingCarouselState extends State<ArenaUpcomingCarousel> {
           SizedBox(
             height: (() {
               final double scale = MediaQuery.textScalerOf(context).scale(1.0);
-              return scale > 1.0 ? 222.0 + (scale - 1.0) * 140.0 : 222.0;
+              return scale > 1.0 ? 232.0 + (scale - 1.0) * 140.0 : 232.0;
             })(),
-            child: PageView.builder(
-              key: const ValueKey('arena_carousel_pageview'),
-              controller: _pageController,
-              itemCount: slides.length,
-              physics: const BouncingScrollPhysics(),
-              onPageChanged: (index) {
-                if (_activeIndex != index) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _activeIndex = index);
-                }
-              },
-              itemBuilder: (context, index) {
-                final slide = slides[index];
-                final card = _buildSlideCard(context, slide, tokens);
-                if (reduceMotion) return card;
+            child: ScrollConfiguration(
+              behavior: const _ArenaCarouselDragScrollBehavior(),
+              child: PageView.builder(
+                key: const ValueKey('arena_carousel_pageview'),
+                controller: _pageController,
+                itemCount: slides.length,
+                padEnds: true,
+                physics: const BouncingScrollPhysics(),
+                onPageChanged: (index) {
+                  if (_activeIndex != index) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _activeIndex = index);
+                  }
+                },
+                itemBuilder: (context, index) {
+                  final slide = slides[index];
+                  final Color glowColor = slide.isLive ||
+                          slide.kind == ArenaCarouselSlideKind.teamWar
+                      ? tokens.combatCrimson
+                      : tokens.primaryAccent;
+                  final card = _buildSlideCard(context, slide, tokens);
 
-                return AnimatedBuilder(
-                  animation: _pageController,
-                  child: card,
-                  builder: (context, child) {
-                    double delta = 0.0;
-                    if (_pageController.position.haveDimensions) {
-                      final page = _pageController.page ??
-                          _pageController.initialPage.toDouble();
-                      delta = (page - index).abs().clamp(0.0, 1.0);
-                    }
-                    final double scale = 1.0 - (delta * 0.04);
-                    final double opacity = 1.0 - (delta * 0.18);
-                    return Transform.scale(
-                      scale: scale,
-                      alignment: Alignment.center,
-                      child: Opacity(
-                        opacity: opacity,
-                        child: child,
+                  Widget wrapped = Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 4,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: index == safeActiveIndex
+                            ? <BoxShadow>[
+                                BoxShadow(
+                                  color: glowColor.withValues(
+                                    alpha: tokens.isLight ? 0.14 : 0.20,
+                                  ),
+                                  blurRadius: 16,
+                                  offset: const Offset(0, 6),
+                                  spreadRadius: -5,
+                                ),
+                              ]
+                            : const <BoxShadow>[],
                       ),
-                    );
-                  },
-                );
-              },
+                      child: card,
+                    ),
+                  );
+
+                  if (reduceMotion) return wrapped;
+
+                  return AnimatedBuilder(
+                    animation: _pageController,
+                    child: card,
+                    builder: (context, child) {
+                      double delta = (index - safeActiveIndex).abs().toDouble();
+                      if (_pageController.hasClients &&
+                          _pageController.position.haveDimensions) {
+                        final page = _pageController.page ??
+                            _pageController.initialPage.toDouble();
+                        delta = (page - index).abs().clamp(0.0, 1.0);
+                      }
+                      final double clamped = delta.clamp(0.0, 1.0);
+                      final double scale = 1.0 - (clamped * 0.055);
+                      final double opacity = 1.0 - (clamped * 0.24);
+                      final double shiftY = clamped * 4.0;
+                      final bool isFocused = clamped < 0.35;
+
+                      return Transform.translate(
+                        offset: Offset(0, shiftY),
+                        child: Transform.scale(
+                          scale: scale,
+                          alignment: Alignment.center,
+                          child: Opacity(
+                            opacity: opacity,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 4,
+                              ),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(18),
+                                  boxShadow: isFocused
+                                      ? <BoxShadow>[
+                                          BoxShadow(
+                                            color: glowColor.withValues(
+                                              alpha: tokens.isLight
+                                                  ? 0.14
+                                                  : 0.20,
+                                            ),
+                                            blurRadius: 16,
+                                            offset: const Offset(0, 6),
+                                            spreadRadius: -5,
+                                          ),
+                                        ]
+                                      : const <BoxShadow>[],
+                                ),
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         if (hasMultiple) ...[
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (int i = 0; i < slides.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                _CarouselDotPill(
-                  key: ValueKey('arena_carousel_dot_$i'),
-                  active: i == safeActiveIndex,
-                  isTeamWar: slides[i].kind == ArenaCarouselSlideKind.teamWar,
-                  isLive: slides[i].isLive,
-                  tokens: tokens,
-                  reduceMotion: reduceMotion,
-                  onTap: () => _jumpToSlide(i),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              decoration: BoxDecoration(
+                color: tokens.recessedSurface.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: tokens.cardBorder.withValues(alpha: 0.85),
+                  width: 1.0,
                 ),
-              ],
-            ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _CarouselArrowButton(
+                    key: const ValueKey('arena_carousel_prev'),
+                    icon: Icons.chevron_left_rounded,
+                    tooltip: 'Previous card',
+                    enabled: safeActiveIndex > 0,
+                    tokens: tokens,
+                    onTap: () => _jumpToSlide(safeActiveIndex - 1),
+                  ),
+                  const SizedBox(width: 8),
+                  for (int i = 0; i < slides.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    _CarouselDotPill(
+                      key: ValueKey('arena_carousel_dot_$i'),
+                      active: i == safeActiveIndex,
+                      isTeamWar:
+                          slides[i].kind == ArenaCarouselSlideKind.teamWar,
+                      isLive: slides[i].isLive,
+                      tokens: tokens,
+                      reduceMotion: reduceMotion,
+                      onTap: () => _jumpToSlide(i),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  _CarouselArrowButton(
+                    key: const ValueKey('arena_carousel_next'),
+                    icon: Icons.chevron_right_rounded,
+                    tooltip: 'Next card',
+                    enabled: safeActiveIndex < slides.length - 1,
+                    tokens: tokens,
+                    onTap: () => _jumpToSlide(safeActiveIndex + 1),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ],
@@ -537,6 +652,44 @@ class _ArenaUpcomingCarouselState extends State<ArenaUpcomingCarousel> {
           onOpenQrPass: widget.onOpenQrPass,
         );
     }
+  }
+}
+
+class _CarouselArrowButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final bool enabled;
+  final ArmSphereThemeTokens tokens;
+  final VoidCallback onTap;
+
+  const _CarouselArrowButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.enabled,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = enabled
+        ? tokens.primaryAccentLight
+        : tokens.textMuted.withValues(alpha: 0.35);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(99),
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Icon(icon, size: 17, color: color),
+          ),
+        ),
+      ),
+    );
   }
 }
 
