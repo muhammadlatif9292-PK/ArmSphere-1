@@ -1390,10 +1390,24 @@ async function main() {
       }
 
       const beforeCountRes = await request(app).get("/api/v1/launch-interest/count");
-      if (beforeCountRes.status !== 200 || typeof beforeCountRes.body?.data?.count !== "number") {
-        throw new Error(`PROBE 36 FAILED: GET /api/v1/launch-interest/count returned ${beforeCountRes.status}`);
+      if (
+        beforeCountRes.status !== 200 ||
+        typeof beforeCountRes.body?.data?.count !== "number" ||
+        beforeCountRes.body?.data?.approximate !== true ||
+        beforeCountRes.body?.data?.threshold !== 5
+      ) {
+        throw new Error(`PROBE 36 FAILED: GET /api/v1/launch-interest/count returned ${beforeCountRes.status} ${JSON.stringify(beforeCountRes.body)}`);
       }
-      const beforeCount = beforeCountRes.body.data.count;
+      const cacheHdr = String(beforeCountRes.headers["cache-control"] ?? "");
+      if (!cacheHdr.includes("max-age=900")) {
+        throw new Error(`PROBE 36 FAILED: Expected 15m cache header, got "${cacheHdr}"`);
+      }
+
+      // Exact DB row count before burst
+      const beforeExactRows = await db
+        .select({ id: launchInterestSubmissions.id })
+        .from(launchInterestSubmissions);
+      const beforeExact = beforeExactRows.length;
 
       // Concurrent duplicate submissions must deduplicate strictly at DB level
       const dupBurst = await Promise.all([
@@ -1407,11 +1421,19 @@ async function main() {
         throw new Error(`PROBE 36 FAILED: One or more interest submissions failed: ${dupBurst.map((r) => r.status).join(",")}`);
       }
 
-      const afterCountRes = await request(app).get("/api/v1/launch-interest/count");
-      if (afterCountRes.status !== 200 || afterCountRes.body?.data?.count !== beforeCount + 3) {
-        throw new Error(`PROBE 36 FAILED: Expected count=${beforeCount + 3}, got ${afterCountRes.body?.data?.count}`);
+      const afterExactRows = await db
+        .select({ id: launchInterestSubmissions.id })
+        .from(launchInterestSubmissions);
+      if (afterExactRows.length !== beforeExact + 3) {
+        throw new Error(`PROBE 36 FAILED: Expected exact count=${beforeExact + 3}, got ${afterExactRows.length}`);
       }
-      if (Object.keys(afterCountRes.body.data).join(",") !== "count") {
+
+      const afterCountRes = await request(app).get("/api/v1/launch-interest/count");
+      const expectedBucket = Math.floor(afterExactRows.length / 5) * 5;
+      if (afterCountRes.status !== 200 || afterCountRes.body?.data?.count !== expectedBucket) {
+        throw new Error(`PROBE 36 FAILED: Expected bucket=${expectedBucket}, got ${afterCountRes.body?.data?.count}`);
+      }
+      if (Object.keys(afterCountRes.body.data).sort().join(",") !== "approximate,count,threshold") {
         throw new Error(`PROBE 36 FAILED: Count endpoint leaked extra keys: ${Object.keys(afterCountRes.body.data).join(",")}`);
       }
 

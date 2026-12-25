@@ -332,6 +332,46 @@ class AdminRepository extends BaseRepository {
     );
   }
 
+  /// Owner-only (`SYSTEM_ADMIN`) pre-launch interest submissions list + exact total.
+  Future<Map<String, dynamic>> getLaunchInterestSubmissions({
+    String? search,
+    int limit = 200,
+    int offset = 0,
+    CancelToken? cancelToken,
+  }) {
+    final trimmed = search?.trim() ?? '';
+    return executeRequest(
+      cacheKey: 'admin_launch_interest_${trimmed}_${limit}_$offset',
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/admin/launch-interest',
+        queryParameters: {
+          if (trimmed.isNotEmpty) 'search': trimmed,
+          'limit': limit,
+          'offset': offset,
+        },
+        cancelToken: token,
+      ),
+      parse: _unwrapMap,
+    );
+  }
+
+  /// Owner-only (`SYSTEM_ADMIN`) formula-safe CSV export of launch interest emails.
+  Future<String> exportLaunchInterestCsv({CancelToken? cancelToken}) {
+    return executeRequest(
+      cacheKey:
+          'admin_launch_interest_csv_${DateTime.now().millisecondsSinceEpoch}',
+      isMutation: true,
+      cancelToken: cancelToken,
+      request: (token) => dioClient.dio.get(
+        '/admin/launch-interest/export',
+        options: Options(responseType: ResponseType.plain),
+        cancelToken: token,
+      ),
+      parse: (data) => data is String ? data : data?.toString() ?? '',
+    );
+  }
+
   Future<Map<String, dynamic>> exportReport({
     required String reportType, // 'athletes' | 'referees' | 'matches' | 'financial' | 'governance'
     required String format, // 'csv' | 'xlsx' | 'pdf'
@@ -1436,6 +1476,14 @@ final adminAuditEventsProvider = FutureProvider.autoDispose
 final adminAuditVerificationProvider =
     FutureProvider.autoDispose<Map<String, dynamic>>((ref) async {
   return ref.watch(adminRepositoryProvider).verifyAuditHashChain();
+});
+
+/// Owner-only (`SYSTEM_ADMIN`) Launch Interest submissions provider.
+final adminLaunchInterestProvider = FutureProvider.autoDispose
+    .family<Map<String, dynamic>, String>((ref, search) async {
+  return ref
+      .watch(adminRepositoryProvider)
+      .getLaunchInterestSubmissions(search: search);
 });
 
 /// Comprehensive Dual Client + Server Cryptographic Ledger Verification Provider.

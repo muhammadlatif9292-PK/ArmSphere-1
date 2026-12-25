@@ -210,14 +210,24 @@ export class WaitlistService {
 
   /**
    * Public aggregate interest count (GET /api/v1/launch-interest/count).
-   * Returns strictly the integer count of unique normalized interest submissions — never PII.
+   *
+   * Privacy safeguard: rounds DOWN to increments of 5 (values 0..4 return 0) so
+   * individual submissions cannot be probed via before/after count checks.
+   * Exact totals remain strictly available to SYSTEM_ADMIN via adminListLaunchInterest().
    */
-  static async getLaunchInterestCount(): Promise<{ count: number }> {
+  static async getLaunchInterestCount(): Promise<{
+    count: number;
+    approximate: true;
+    threshold: number;
+  }> {
     const rows = await db
       .select({ total: sql<number>`count(*)::int` })
       .from(launchInterestSubmissions);
     const total = rows[0]?.total;
-    return { count: typeof total === "number" && Number.isFinite(total) ? Math.max(0, total) : 0 };
+    const exact = typeof total === "number" && Number.isFinite(total) ? Math.max(0, total) : 0;
+    const threshold = 5;
+    const bucket = Math.floor(exact / threshold) * threshold;
+    return { count: bucket, approximate: true, threshold };
   }
 
   /**

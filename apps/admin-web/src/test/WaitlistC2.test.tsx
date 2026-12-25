@@ -33,10 +33,12 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     expect(fetchSpy).toHaveBeenCalledTimes(1); // count GET only
   });
 
-  it('submits email, shows simple confirmation copy, and refreshes honest unique count', async () => {
+  it('submits email, shows simple confirmation copy, and displays rounded 5+ approximate count', async () => {
     const fetchSpy = vi
       .fn()
-      .mockResolvedValueOnce(mockJsonResponse({ success: true, data: { count: 1 } }, 200))
+      .mockResolvedValueOnce(
+        mockJsonResponse({ success: true, data: { count: 0, approximate: true, threshold: 5 } }, 200)
+      )
       .mockResolvedValueOnce(
         mockJsonResponse(
           {
@@ -49,12 +51,13 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
           202
         )
       )
-      .mockResolvedValueOnce(mockJsonResponse({ success: true, data: { count: 2 } }, 200));
+      .mockResolvedValueOnce(
+        mockJsonResponse({ success: true, data: { count: 5, approximate: true, threshold: 5 } }, 200)
+      );
     vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('1')).toBeTruthy());
-    expect(screen.getByText(/^expression of interest$/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('< 5')).toBeTruthy());
 
     fireEvent.change(screen.getByLabelText(/your email address/i), {
       target: { value: '  Athlete@Example.COM  ' },
@@ -64,7 +67,7 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     await waitFor(() => {
       expect(screen.getByText(/you're on the armsphere interest list\./i)).toBeTruthy();
       expect(screen.getByText(/we'll let you know when the app is ready\./i)).toBeTruthy();
-      expect(screen.getByText('2')).toBeTruthy();
+      expect(screen.getByText('5+')).toBeTruthy();
       expect(screen.getByText(/^expressions of interest$/i)).toBeTruthy();
     });
 

@@ -13,6 +13,13 @@ export interface InterestSubmitPayload {
 const DEFAULT_RECORDED_MESSAGE =
   "You're on the ArmSphere interest list. We'll let you know when the app is ready.";
 
+export interface InterestCountData {
+  /** Rounded down to increments of `threshold` (e.g., 0 for 0..4, 5 for 5..9). */
+  count: number;
+  approximate: boolean;
+  threshold: number;
+}
+
 interface ApiResponseBody {
   success?: boolean;
   code?: string;
@@ -22,6 +29,8 @@ interface ApiResponseBody {
     status?: string;
     message?: string;
     count?: number;
+    approximate?: boolean;
+    threshold?: number;
   };
   errors?: Record<string, string>;
 }
@@ -109,7 +118,7 @@ export async function submitInterestEmail(
  * Returns `null` when unavailable or invalid so the Hub hides the counter gracefully
  * instead of fabricating or displaying stale numbers.
  */
-export async function fetchInterestCount(): Promise<number | null> {
+export async function fetchInterestCount(): Promise<InterestCountData | null> {
   let response: Response;
   try {
     response = await fetch('/api/v1/launch-interest/count', {
@@ -130,13 +139,22 @@ export async function fetchInterestCount(): Promise<number | null> {
   try {
     const parsed = (await response.json()) as ApiResponseBody;
     const rawCount = parsed?.data?.count;
+    const rawThreshold = parsed?.data?.threshold;
     if (
       parsed?.success === true &&
       typeof rawCount === 'number' &&
       Number.isInteger(rawCount) &&
       rawCount >= 0
     ) {
-      return rawCount;
+      const threshold =
+        typeof rawThreshold === 'number' && Number.isInteger(rawThreshold) && rawThreshold >= 1
+          ? rawThreshold
+          : 5;
+      return {
+        count: rawCount,
+        approximate: parsed.data?.approximate !== false,
+        threshold,
+      };
     }
     return null;
   } catch {

@@ -189,20 +189,41 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
   });
 
   describe("Public aggregate counter (GET /api/v1/launch-interest/count)", () => {
-    it("returns 0 honestly when empty and only exposes the unique count (zero PII)", async () => {
+    it("rounds down in increments of 5, hides exact counts below 5, caches 15m, and leaks zero PII", async () => {
       const empty = await request(app).get("/api/v1/launch-interest/count");
       expect(empty.status).toBe(200);
-      expect(empty.body).toEqual({ success: true, data: { count: 0 } });
+      expect(empty.headers["cache-control"]).toContain("max-age=900");
+      expect(empty.body).toEqual({
+        success: true,
+        data: { count: 0, approximate: true, threshold: 5 },
+      });
 
+      // Add 3 unique + 1 case-variant duplicate -> exact = 3 (< 5, bucket remains 0)
       await request(app).post("/api/v1/launch-interest").send({ email: "one@armsphere.test" });
       await request(app).post("/api/v1/launch-interest").send({ email: "ONE@armsphere.test" });
       await request(app).post("/api/v1/launch-interest").send({ email: "two@armsphere.test" });
+      await request(app).post("/api/v1/launch-interest").send({ email: "three@armsphere.test" });
 
-      const filled = await request(app).get("/api/v1/launch-interest/count");
-      expect(filled.status).toBe(200);
-      expect(filled.body).toEqual({ success: true, data: { count: 2 } });
-      expect(Object.keys(filled.body.data)).toEqual(["count"]);
-      expect(JSON.stringify(filled.body)).not.toContain("@");
+      const underFive = await request(app).get("/api/v1/launch-interest/count");
+      expect(underFive.status).toBe(200);
+      expect(underFive.body).toEqual({
+        success: true,
+        data: { count: 0, approximate: true, threshold: 5 },
+      });
+      expect(Object.keys(underFive.body.data).sort()).toEqual(["approximate", "count", "threshold"]);
+      expect(JSON.stringify(underFive.body)).not.toContain("@");
+
+      // Add 2 more (exact = 5) -> bucket jumps to 5
+      await request(app).post("/api/v1/launch-interest").send({ email: "four@armsphere.test" });
+      await request(app).post("/api/v1/launch-interest").send({ email: "five@armsphere.test" });
+      const atFive = await request(app).get("/api/v1/launch-interest/count");
+      expect(atFive.body.data).toEqual({ count: 5, approximate: true, threshold: 5 });
+
+      // Add 2 more (exact = 7) -> bucket stays 5 (never exposes exact 7 publicly)
+      await request(app).post("/api/v1/launch-interest").send({ email: "six@armsphere.test" });
+      await request(app).post("/api/v1/launch-interest").send({ email: "seven@armsphere.test" });
+      const atSeven = await request(app).get("/api/v1/launch-interest/count");
+      expect(atSeven.body.data).toEqual({ count: 5, approximate: true, threshold: 5 });
     });
   });
 

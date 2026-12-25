@@ -158,11 +158,11 @@ export class WaitlistController {
   }
 
   /**
-   * GET /api/v1/launch-interest/count (public, strictly aggregate count — zero PII)
+   * GET /api/v1/launch-interest/count (public, rounded-down increments of 5, 15m cache — zero PII)
    */
   static async getLaunchInterestCount(req: Request, res: Response, next: NextFunction) {
     try {
-      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
       const data = await WaitlistService.getLaunchInterestCount();
       return res.status(200).json({ success: true, data });
     } catch (error) {

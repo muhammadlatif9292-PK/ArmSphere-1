@@ -19,6 +19,7 @@ import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../utils/admin_console_helpers.dart';
 import '../widgets/admin_crystal_widgets.dart';
+import '../widgets/admin_launch_interest_sheet.dart';
 
 /// Tab 1 (`Command` — `/home` in Admin Mode):
 /// Executive Federation Command Center, Actionable Backlog Triage Grid,
@@ -1464,6 +1465,29 @@ class _AdminCommandScreenState extends ConsumerState<AdminCommandScreen> {
                                     }
                                   },
                                 ),
+                                if (activeRole == 'SYSTEM_ADMIN') ...[
+                                  const SizedBox(height: 10),
+                                  CrystalActionButton(
+                                    key: const ValueKey(
+                                      'admin_open_launch_interest_btn',
+                                    ),
+                                    label: 'LAUNCH INTEREST',
+                                    icon: Icons.mark_email_read_rounded,
+                                    fullWidth: true,
+                                    accentColor: tokens.primaryAccent,
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      showModalBottomSheet<void>(
+                                        context: context,
+                                        useRootNavigator: true,
+                                        isScrollControlled: true,
+                                        backgroundColor: Colors.transparent,
+                                        builder: (_) =>
+                                            const AdminLaunchInterestSheet(),
+                                      );
+                                    },
+                                  ),
+                                ],
                               ],
                             ),
                           ],

@@ -33,10 +33,13 @@ describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ success: true, data: { count: 0 } }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
+        new Response(
+          JSON.stringify({ success: true, data: { count: 0, approximate: true, threshold: 5 } }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
       )
     );
   });
@@ -78,10 +81,11 @@ describe('ArmSphere Launch Hub — Simplified Pre-Launch Experience', () => {
     expect(screen.queryByText(/founding list/i)).toBeNull();
     expect(screen.getByText(/early launch period/i)).toBeTruthy();
 
-    // Honest aggregate counter renders zero accurately when API returns 0
+    // Privacy-safe approximate counter hides exact counts below 5
     await waitFor(() => {
       expect(screen.getByTestId('interest-counter')).toBeTruthy();
-      expect(screen.getByText(/expressions of interest/i)).toBeTruthy();
+      expect(screen.getByText('< 5')).toBeTruthy();
+      expect(screen.getByText(/expressions of interest so far/i)).toBeTruthy();
     });
 
     // Scope guardrails: no web login, no /preview route, honest concept imagery note

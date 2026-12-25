@@ -20,6 +20,7 @@ import {
 import {
   fetchInterestCount,
   submitInterestEmail,
+  type InterestCountData,
   type InterestSubmitResult,
 } from '@/services/waitlistApi';
 
@@ -335,7 +336,7 @@ export function InvitationPanel({
   const [website, setWebsite] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [result, setResult] = useState<InterestSubmitResult | null>(null);
-  const [interestCount, setInterestCount] = useState<number | null>(null);
+  const [interestCount, setInterestCount] = useState<InterestCountData | null>(null);
   const [countStatus, setCountStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   const releaseValidation = validateReleaseMetadata(release);
@@ -592,7 +593,7 @@ export function InvitationPanel({
           </p>
         </div>
 
-        {/* Genuine aggregate interest counter — hidden gracefully if unavailable */}
+        {/* Privacy-preserving approximate interest counter — hidden gracefully if unavailable */}
         {countStatus === 'ready' && interestCount !== null ? (
           <div
             className="mx-auto mt-8 max-w-sm border-t border-[#D4AF5A]/15 pt-6 text-center"
@@ -603,12 +604,14 @@ export function InvitationPanel({
               Interest so far
             </p>
             <p className="mt-1.5 font-display text-3xl font-bold tabular-nums text-[#F7F2EA] sm:text-4xl">
-              {interestCount.toLocaleString('en-US')}
+              {interestCount.count >= interestCount.threshold
+                ? `${interestCount.count.toLocaleString('en-US')}+`
+                : `< ${interestCount.threshold}`}
             </p>
             <p className="mt-1 text-xs text-[#A99D8E]">
-              {interestCount === 1
-                ? 'expression of interest'
-                : 'expressions of interest'}
+              {interestCount.count >= interestCount.threshold
+                ? 'expressions of interest'
+                : 'expressions of interest so far'}
             </p>
           </div>
         ) : null}
