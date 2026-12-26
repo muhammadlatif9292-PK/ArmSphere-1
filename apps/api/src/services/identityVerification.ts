@@ -2283,19 +2283,29 @@ export class IdentityVerificationService {
     const filenameOnly = params.fileKey.split("/").pop() ?? `${params.documentId}.mp4`;
     const immutableFinalKey = `private/verification/face-video/${userShort}/${filenameOnly}`;
 
+    // Pre-check already-verified state before promoting the staging object.
+    const [preExisting] = await db
+      .select()
+      .from(athleteVerifications)
+      .where(eq(athleteVerifications.athleteId, params.userId))
+      .limit(1);
+    if (
+      preExisting &&
+      normalizeIdentityStatus(preExisting.status) === IdentityVerificationStatus.VERIFIED
+    ) {
+      throw new ConflictError("Your athlete profile is already verified.", {
+        code: "ALREADY_VERIFIED",
+      });
+    }
+
     // Promote from writable upload staging key to an immutable final key so the
     // issued presigned PUT URL can never overwrite the reviewed recording.
+    // Keep the staging key intact until the DB transaction commits so retries remain possible.
     await StorageService.copyPrivateObject(
       env.B2_BUCKET_COMPLIANCE_DOCS,
       params.fileKey,
       immutableFinalKey
     );
-    await StorageService.deletePrivateObjectAllVersions(
-      env.B2_BUCKET_COMPLIANCE_DOCS,
-      params.fileKey
-    ).catch((err) => {
-      logger.warn({ err }, "Could not immediately clean up face-video upload staging key");
-    });
 
     const now = new Date();
     const safeHash =
@@ -2303,7 +2313,9 @@ export class IdentityVerificationService {
         ? params.sha256Hash.toLowerCase()
         : crypto.createHash("sha256").update(`${params.userId}:${immutableFinalKey}:${verifiedSizeBytes}`).digest("hex");
 
-    const result = await db.transaction(async (tx) => {
+    let result: any;
+    try {
+      result = await db.transaction(async (tx) => {
       const [existing] = await tx
         .select()
         .from(athleteVerifications)
@@ -2393,13 +2405,32 @@ export class IdentityVerificationService {
         userAgent: params.userAgent,
       });
 
-      return saved;
+        return saved;
+      });
+    } catch (err) {
+      // Remove the uncommitted final copy so failed transactions never strand
+      // unregistered recordings; keep the staging object intact for retry.
+      await StorageService.deletePrivateObjectAllVersions(
+        env.B2_BUCKET_COMPLIANCE_DOCS,
+        immutableFinalKey
+      ).catch((cleanupErr) => {
+        logger.warn({ cleanupErr }, "Failed to clean up uncommitted final face-video copy");
+      });
+      throw err;
+    }
+
+    // DB transaction committed safely — now remove the writable staging upload object.
+    await StorageService.deletePrivateObjectAllVersions(
+      env.B2_BUCKET_COMPLIANCE_DOCS,
+      params.fileKey
+    ).catch((err) => {
+      logger.warn({ err }, "Could not immediately clean up face-video upload staging key");
     });
 
     return {
       submissionId: result.id,
       status: IdentityVerificationStatus.PENDING_REVIEW,
-      filename: params.fileKey.split("/").pop() ?? params.fileKey,
+      filename: immutableFinalKey.split("/").pop() ?? immutableFinalKey,
       submittedAt: now.toISOString(),
     };
   }

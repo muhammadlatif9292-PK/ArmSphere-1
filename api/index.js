@@ -118978,96 +118978,113 @@ var init_identityVerification = __esm({
         const verifiedSizeBytes = head.contentLength ?? Math.round(params.sizeBytes);
         const filenameOnly = params.fileKey.split("/").pop() ?? `${params.documentId}.mp4`;
         const immutableFinalKey = `private/verification/face-video/${userShort}/${filenameOnly}`;
+        const [preExisting] = await db.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, params.userId)).limit(1);
+        if (preExisting && normalizeIdentityStatus(preExisting.status) === IdentityVerificationStatus.VERIFIED) {
+          throw new ConflictError("Your athlete profile is already verified.", {
+            code: "ALREADY_VERIFIED"
+          });
+        }
         await StorageService.copyPrivateObject(
           env_default.B2_BUCKET_COMPLIANCE_DOCS,
           params.fileKey,
           immutableFinalKey
         );
+        const now = /* @__PURE__ */ new Date();
+        const safeHash = params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash) ? params.sha256Hash.toLowerCase() : crypto9.createHash("sha256").update(`${params.userId}:${immutableFinalKey}:${verifiedSizeBytes}`).digest("hex");
+        let result;
+        try {
+          result = await db.transaction(async (tx) => {
+            const [existing] = await tx.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, params.userId)).limit(1);
+            if (existing && normalizeIdentityStatus(existing.status) === IdentityVerificationStatus.VERIFIED) {
+              throw new ConflictError("Your athlete profile is already verified.", {
+                code: "ALREADY_VERIFIED"
+              });
+            }
+            const [doc] = await tx.insert(athleteDocuments).values({
+              id: params.documentId,
+              athleteId: params.userId,
+              documentType: FACE_VIDEO_DOC_TYPE,
+              fileKey: immutableFinalKey,
+              bucketName: env_default.B2_BUCKET_COMPLIANCE_DOCS,
+              sha256Hash: safeHash,
+              mimeType: normalizedMime,
+              sizeBytes: verifiedSizeBytes,
+              retentionPolicy: FACE_VIDEO_RETENTION_POLICY,
+              isDeleted: false,
+              createdAt: now,
+              updatedAt: now
+            }).returning();
+            const displayName = (profile?.displayName || user.fullName || "Athlete").toString();
+            let saved;
+            if (existing) {
+              const nextVersion = Number(existing.reviewVersion ?? 0) + 1;
+              const [updated] = await tx.update(athleteVerifications).set({
+                status: IdentityVerificationStatus.PENDING_REVIEW,
+                selfieDocumentId: doc.id,
+                submittedFullName: displayName,
+                profileNameSnapshot: displayName,
+                rejectionReason: null,
+                resubmissionRequestedFields: [],
+                submittedAt: now,
+                reviewedAt: null,
+                reviewerId: null,
+                privacyConsentAt: now,
+                privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+                reviewVersion: nextVersion,
+                updatedAt: now
+              }).where(eq(athleteVerifications.id, existing.id)).returning();
+              saved = updated;
+            } else {
+              const [created] = await tx.insert(athleteVerifications).values({
+                athleteId: params.userId,
+                status: IdentityVerificationStatus.PENDING_REVIEW,
+                selfieDocumentId: doc.id,
+                submittedFullName: displayName,
+                profileNameSnapshot: displayName,
+                nameDiscrepancyFlag: false,
+                submittedAt: now,
+                privacyConsentAt: now,
+                privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+                reviewVersion: 1,
+                createdAt: now,
+                updatedAt: now
+              }).returning();
+              saved = created;
+            }
+            await tx.insert(auditLogs).values({
+              userId: params.userId,
+              action: "FACE_VIDEO_VERIFICATION_SUBMITTED",
+              details: {
+                submissionId: saved.id,
+                documentId: doc.id,
+                filename: params.fileKey.split("/").pop(),
+                sizeBytes: Math.round(params.sizeBytes),
+                mimeType: normalizedMime
+              },
+              ipAddress: params.ipAddress,
+              userAgent: params.userAgent
+            });
+            return saved;
+          });
+        } catch (err) {
+          await StorageService.deletePrivateObjectAllVersions(
+            env_default.B2_BUCKET_COMPLIANCE_DOCS,
+            immutableFinalKey
+          ).catch((cleanupErr) => {
+            logger.warn({ cleanupErr }, "Failed to clean up uncommitted final face-video copy");
+          });
+          throw err;
+        }
         await StorageService.deletePrivateObjectAllVersions(
           env_default.B2_BUCKET_COMPLIANCE_DOCS,
           params.fileKey
         ).catch((err) => {
           logger.warn({ err }, "Could not immediately clean up face-video upload staging key");
         });
-        const now = /* @__PURE__ */ new Date();
-        const safeHash = params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash) ? params.sha256Hash.toLowerCase() : crypto9.createHash("sha256").update(`${params.userId}:${immutableFinalKey}:${verifiedSizeBytes}`).digest("hex");
-        const result = await db.transaction(async (tx) => {
-          const [existing] = await tx.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, params.userId)).limit(1);
-          if (existing && normalizeIdentityStatus(existing.status) === IdentityVerificationStatus.VERIFIED) {
-            throw new ConflictError("Your athlete profile is already verified.", {
-              code: "ALREADY_VERIFIED"
-            });
-          }
-          const [doc] = await tx.insert(athleteDocuments).values({
-            id: params.documentId,
-            athleteId: params.userId,
-            documentType: FACE_VIDEO_DOC_TYPE,
-            fileKey: immutableFinalKey,
-            bucketName: env_default.B2_BUCKET_COMPLIANCE_DOCS,
-            sha256Hash: safeHash,
-            mimeType: normalizedMime,
-            sizeBytes: verifiedSizeBytes,
-            retentionPolicy: FACE_VIDEO_RETENTION_POLICY,
-            isDeleted: false,
-            createdAt: now,
-            updatedAt: now
-          }).returning();
-          const displayName = (profile?.displayName || user.fullName || "Athlete").toString();
-          let saved;
-          if (existing) {
-            const nextVersion = Number(existing.reviewVersion ?? 0) + 1;
-            const [updated] = await tx.update(athleteVerifications).set({
-              status: IdentityVerificationStatus.PENDING_REVIEW,
-              selfieDocumentId: doc.id,
-              submittedFullName: displayName,
-              profileNameSnapshot: displayName,
-              rejectionReason: null,
-              resubmissionRequestedFields: [],
-              submittedAt: now,
-              reviewedAt: null,
-              reviewerId: null,
-              privacyConsentAt: now,
-              privacyPolicyVersion: PRIVACY_POLICY_VERSION,
-              reviewVersion: nextVersion,
-              updatedAt: now
-            }).where(eq(athleteVerifications.id, existing.id)).returning();
-            saved = updated;
-          } else {
-            const [created] = await tx.insert(athleteVerifications).values({
-              athleteId: params.userId,
-              status: IdentityVerificationStatus.PENDING_REVIEW,
-              selfieDocumentId: doc.id,
-              submittedFullName: displayName,
-              profileNameSnapshot: displayName,
-              nameDiscrepancyFlag: false,
-              submittedAt: now,
-              privacyConsentAt: now,
-              privacyPolicyVersion: PRIVACY_POLICY_VERSION,
-              reviewVersion: 1,
-              createdAt: now,
-              updatedAt: now
-            }).returning();
-            saved = created;
-          }
-          await tx.insert(auditLogs).values({
-            userId: params.userId,
-            action: "FACE_VIDEO_VERIFICATION_SUBMITTED",
-            details: {
-              submissionId: saved.id,
-              documentId: doc.id,
-              filename: params.fileKey.split("/").pop(),
-              sizeBytes: Math.round(params.sizeBytes),
-              mimeType: normalizedMime
-            },
-            ipAddress: params.ipAddress,
-            userAgent: params.userAgent
-          });
-          return saved;
-        });
         return {
           submissionId: result.id,
           status: IdentityVerificationStatus.PENDING_REVIEW,
-          filename: params.fileKey.split("/").pop() ?? params.fileKey,
+          filename: immutableFinalKey.split("/").pop() ?? immutableFinalKey,
           submittedAt: now.toISOString()
         };
       }

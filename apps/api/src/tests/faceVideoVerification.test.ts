@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 import { v4 as uuidv4 } from "uuid";
 import { testDbStore } from "./setup.js";
@@ -449,5 +449,43 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
       .pop();
     expect(lastAudit.details.overrideDecision).toBe(true);
     expect(lastAudit.details.overrideReason).toBe("Original rejection was entered in error.");
+  });
+
+  it("cleans up the uncommitted final copy and keeps the staging object when the DB transaction fails", async () => {
+    const slot = (
+      await request(app)
+        .post("/api/v1/verification/face-video/upload-slot")
+        .set("Authorization", authHeader(noProvinceAthleteId))
+        .send({ mimeType: "video/mp4", sizeBytes: 1_100_000 })
+    ).body.data;
+    simulatePutUpload(slot.fileKey, 1_100_000);
+
+    const { db } = await import("../config/db.js");
+    const txSpy = vi.spyOn(db, "transaction").mockRejectedValueOnce(new Error("Simulated DB rollback"));
+    try {
+      const failRes = await request(app)
+        .post("/api/v1/verification/face-video/submit")
+        .set("Authorization", authHeader(noProvinceAthleteId))
+        .send({
+          documentId: slot.documentId,
+          fileKey: slot.fileKey,
+          mimeType: "video/mp4",
+          sizeBytes: 1_100_000,
+          uploadToken: slot.uploadToken,
+          privacyConsentAccepted: true,
+        });
+      expect(failRes.status).toBeGreaterThanOrEqual(500);
+    } finally {
+      txSpy.mockRestore();
+    }
+
+    const expectedFinalKey = slot.fileKey.replace(
+      "private/verification/face-video-uploads/",
+      "private/verification/face-video/"
+    );
+    // Staging object stays available for retry; uncommitted final copy is removed.
+    expect(testStorageTracker.uploadedObjects.has(`${env.B2_BUCKET_COMPLIANCE_DOCS}/${slot.fileKey}`)).toBe(true);
+    expect(testStorageTracker.uploadedObjects.has(`${env.B2_BUCKET_COMPLIANCE_DOCS}/${expectedFinalKey}`)).toBe(false);
+    expect(testStorageTracker.deletedObjects.some((d) => d.fileKey === expectedFinalKey)).toBe(true);
   });
 });
