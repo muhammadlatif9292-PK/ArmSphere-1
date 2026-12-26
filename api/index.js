@@ -118960,6 +118960,22 @@ var init_identityVerification = __esm({
             code: "INVALID_UPLOAD_SLOT_TOKEN"
           });
         }
+        const [existingDoc] = await db.select().from(athleteDocuments).where(eq(athleteDocuments.id, params.documentId)).limit(1);
+        if (existingDoc) {
+          if (existingDoc.athleteId !== params.userId) {
+            throw new BadRequestError("Invalid face video document identifier.", {
+              code: "INVALID_FACE_VIDEO_KEY"
+            });
+          }
+          const [existingVerif] = await db.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, params.userId)).limit(1);
+          return {
+            submissionId: existingVerif?.id ?? existingDoc.id,
+            status: normalizeIdentityStatus(existingVerif?.status),
+            filename: existingDoc.fileKey.split("/").pop() ?? existingDoc.fileKey,
+            submittedAt: new Date(existingDoc.createdAt).toISOString(),
+            alreadySubmitted: true
+          };
+        }
         const head = await StorageService.headPrivateObject(
           env_default.B2_BUCKET_COMPLIANCE_DOCS,
           params.fileKey
@@ -119067,12 +119083,17 @@ var init_identityVerification = __esm({
             return saved;
           });
         } catch (err) {
-          await StorageService.deletePrivateObjectAllVersions(
-            env_default.B2_BUCKET_COMPLIANCE_DOCS,
-            immutableFinalKey
-          ).catch((cleanupErr) => {
-            logger.warn({ cleanupErr }, "Failed to clean up uncommitted final face-video copy");
-          });
+          try {
+            const [committed] = await db.select({ id: athleteDocuments.id }).from(athleteDocuments).where(eq(athleteDocuments.fileKey, immutableFinalKey)).limit(1);
+            if (!committed) {
+              await StorageService.deletePrivateObjectAllVersions(
+                env_default.B2_BUCKET_COMPLIANCE_DOCS,
+                immutableFinalKey
+              );
+            }
+          } catch (cleanupErr) {
+            logger.warn({ cleanupErr }, "Skipped/failed uncommitted final face-video cleanup");
+          }
           throw err;
         }
         await StorageService.deletePrivateObjectAllVersions(
