@@ -859,6 +859,10 @@ class AppTheme {
       scaffoldBackgroundColor: canvasFill,
       canvasColor: modalFill,
       primaryColor: accentPrimary,
+      hoverColor: isLight ? const Color(0x0D000000) : const Color(0x0FFFFFFF),
+      highlightColor:
+          isLight ? const Color(0x14000000) : const Color(0x12FFFFFF),
+      splashColor: isLight ? const Color(0x12000000) : const Color(0x18FFFFFF),
       colorScheme: colorScheme,
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: accentPrimary,
