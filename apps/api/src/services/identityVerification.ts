@@ -1373,7 +1373,8 @@ export class IdentityVerificationService {
   private static async assertAuthorizedReviewer(
     actorUserId: string,
     actorRole: string,
-    targetProvince?: string | null
+    targetProvince?: string | null,
+    options?: { allowCollection?: boolean }
   ) {
     const normalizedRole = actorRole.trim().toUpperCase() as UserRole;
     if (!AUTHORIZED_IDENTITY_REVIEW_ROLES.includes(normalizedRole)) {
@@ -1392,7 +1393,7 @@ export class IdentityVerificationService {
       throw new ForbiddenError("Authorized reviewer account is not active.");
     }
 
-    if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR) {
+    if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR && !options?.allowCollection) {
       const normalizedTarget = (targetProvince ?? "").toString().trim().toUpperCase();
       if (!normalizedTarget) {
         throw new ForbiddenError(
@@ -1425,7 +1426,12 @@ export class IdentityVerificationService {
     status?: string;
     search?: string;
   }) {
-    const reviewer = await this.assertAuthorizedReviewer(params.actorUserId, params.actorRole);
+    const reviewer = await this.assertAuthorizedReviewer(
+      params.actorUserId,
+      params.actorRole,
+      undefined,
+      { allowCollection: true }
+    );
     const isProvincial =
       params.actorRole.trim().toUpperCase() === UserRole.PROVINCIAL_DIRECTOR;
     const reviewerProvince = (
@@ -2220,9 +2226,9 @@ export class IdentityVerificationService {
       .limit(1);
 
     const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
-    const expectedPrefix = `private/verification/face-video/${userShort}/`;
+    const expectedUploadPrefix = `private/verification/face-video-uploads/${userShort}/`;
     if (
-      !params.fileKey.startsWith(expectedPrefix) ||
+      !params.fileKey.startsWith(expectedUploadPrefix) ||
       params.fileKey.includes("..") ||
       params.fileKey.includes("\\")
     ) {
@@ -2274,12 +2280,28 @@ export class IdentityVerificationService {
       });
     }
     const verifiedSizeBytes = head.contentLength ?? Math.round(params.sizeBytes);
+    const filenameOnly = params.fileKey.split("/").pop() ?? `${params.documentId}.mp4`;
+    const immutableFinalKey = `private/verification/face-video/${userShort}/${filenameOnly}`;
+
+    // Promote from writable upload staging key to an immutable final key so the
+    // issued presigned PUT URL can never overwrite the reviewed recording.
+    await StorageService.copyPrivateObject(
+      env.B2_BUCKET_COMPLIANCE_DOCS,
+      params.fileKey,
+      immutableFinalKey
+    );
+    await StorageService.deletePrivateObjectAllVersions(
+      env.B2_BUCKET_COMPLIANCE_DOCS,
+      params.fileKey
+    ).catch((err) => {
+      logger.warn({ err }, "Could not immediately clean up face-video upload staging key");
+    });
 
     const now = new Date();
     const safeHash =
       params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash)
         ? params.sha256Hash.toLowerCase()
-        : crypto.createHash("sha256").update(`${params.userId}:${params.fileKey}:${params.sizeBytes}`).digest("hex");
+        : crypto.createHash("sha256").update(`${params.userId}:${immutableFinalKey}:${verifiedSizeBytes}`).digest("hex");
 
     const result = await db.transaction(async (tx) => {
       const [existing] = await tx
@@ -2300,7 +2322,7 @@ export class IdentityVerificationService {
           id: params.documentId,
           athleteId: params.userId,
           documentType: FACE_VIDEO_DOC_TYPE,
-          fileKey: params.fileKey,
+          fileKey: immutableFinalKey,
           bucketName: env.B2_BUCKET_COMPLIANCE_DOCS,
           sha256Hash: safeHash,
           mimeType: normalizedMime,

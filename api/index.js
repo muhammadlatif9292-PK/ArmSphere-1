@@ -114676,7 +114676,7 @@ var require_dist_cjs16 = __commonJS({
     };
     var CompleteMultipartUploadCommand = class extends command5(_ep05, _mw1, "CompleteMultipartUpload", CompleteMultipartUpload$) {
     };
-    var CopyObjectCommand = class extends command5(_ep12, _mw1, "CopyObject", CopyObject$) {
+    var CopyObjectCommand2 = class extends command5(_ep12, _mw1, "CopyObject", CopyObject$) {
     };
     var CreateBucketCommand = class extends command5(_ep2, _mw2, "CreateBucket", CreateBucket$) {
     };
@@ -114998,7 +114998,7 @@ var require_dist_cjs16 = __commonJS({
     var commands5 = {
       AbortMultipartUploadCommand,
       CompleteMultipartUploadCommand,
-      CopyObjectCommand,
+      CopyObjectCommand: CopyObjectCommand2,
       CreateBucketCommand,
       CreateBucketMetadataConfigurationCommand,
       CreateBucketMetadataTableConfigurationCommand,
@@ -115646,7 +115646,7 @@ var require_dist_cjs16 = __commonJS({
     exports.Condition$ = Condition$;
     exports.ContinuationEvent$ = ContinuationEvent$;
     exports.CopyObject$ = CopyObject$;
-    exports.CopyObjectCommand = CopyObjectCommand;
+    exports.CopyObjectCommand = CopyObjectCommand2;
     exports.CopyObjectOutput$ = CopyObjectOutput$;
     exports.CopyObjectRequest$ = CopyObjectRequest$;
     exports.CopyObjectResult$ = CopyObjectResult$;
@@ -116329,7 +116329,11 @@ function getB2Client() {
         accessKeyId: env_default.B2_ACCESS_KEY_ID || "mock-access-key",
         secretAccessKey: env_default.B2_SECRET_ACCESS_KEY || "mock-secret-key"
       },
-      forcePathStyle: true
+      forcePathStyle: true,
+      // Prevent AWS SDK v3 from embedding an empty-body CRC32 checksum inside
+      // presigned PUT URLs (which breaks direct mobile video uploads to B2).
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED"
     });
   }
   return clientInstance;
@@ -116789,6 +116793,27 @@ var init_storage = __esm({
           throw err;
         }
       }
+      async copyObject(bucketName, sourceKey, destinationKey) {
+        if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
+          const existing = testStorageTracker.uploadedObjects.get(`${bucketName}/${sourceKey}`);
+          if (!existing) {
+            throw new Error(`Mock source object missing: ${sourceKey}`);
+          }
+          testStorageTracker.uploadedObjects.set(`${bucketName}/${destinationKey}`, {
+            ...existing,
+            fileKey: destinationKey
+          });
+          return;
+        }
+        const copySource = `${bucketName}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`;
+        await b2Client.send(
+          new import_client_s32.CopyObjectCommand({
+            Bucket: bucketName,
+            CopySource: copySource,
+            Key: destinationKey
+          })
+        );
+      }
       async deleteObjectAllVersions(bucketName, fileKey) {
         if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
           if (testStorageTracker.failDeleteKeys.has(fileKey)) {
@@ -117218,12 +117243,14 @@ var init_storage = __esm({
           );
         }
         const documentId = crypto8.randomUUID();
-        const { fileKey, filename } = this.buildReadableFaceVideoKey({
+        const { fileKey: finalFileKey, filename } = this.buildReadableFaceVideoKey({
           athleteName: params.athleteName,
           userId: params.userId,
           documentId,
           mimeType: normalizedMime
         });
+        const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+        const fileKey = `private/verification/face-video-uploads/${userShort}/${filename}`;
         const bucketName = env_default.B2_BUCKET_COMPLIANCE_DOCS;
         const expiresInSeconds = 600;
         const provider = this.getProvider();
@@ -117238,7 +117265,7 @@ var init_storage = __esm({
           documentId,
           bucketName,
           fileKey,
-          filename,
+          filename: finalFileKey.split("/").pop() ?? filename,
           method: "PUT",
           uploadUrl,
           headers: {
@@ -117248,6 +117275,10 @@ var init_storage = __esm({
           maxSizeBytes,
           expiresInSeconds
         };
+      }
+      static async copyPrivateObject(bucketName, sourceKey, destinationKey) {
+        const provider = this.getProvider();
+        await provider.copyObject(bucketName, sourceKey, destinationKey);
       }
       static async headPrivateObject(bucketName, fileKey) {
         const provider = this.getProvider();
@@ -118383,7 +118414,7 @@ var init_identityVerification = __esm({
       // =========================================================================
       // ADMIN IDENTITY REVIEW QUEUE & AUTHORIZED PRIVATE DOCUMENT ACCESS
       // =========================================================================
-      static async assertAuthorizedReviewer(actorUserId, actorRole, targetProvince) {
+      static async assertAuthorizedReviewer(actorUserId, actorRole, targetProvince, options) {
         const normalizedRole = actorRole.trim().toUpperCase();
         if (!AUTHORIZED_IDENTITY_REVIEW_ROLES.includes(normalizedRole)) {
           throw new ForbiddenError(
@@ -118395,7 +118426,7 @@ var init_identityVerification = __esm({
         if (!reviewer || !reviewer.isActive) {
           throw new ForbiddenError("Authorized reviewer account is not active.");
         }
-        if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR) {
+        if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR && !options?.allowCollection) {
           const normalizedTarget = (targetProvince ?? "").toString().trim().toUpperCase();
           if (!normalizedTarget) {
             throw new ForbiddenError(
@@ -118414,7 +118445,12 @@ var init_identityVerification = __esm({
         return reviewer;
       }
       static async listAdminReviewQueue(params) {
-        const reviewer = await this.assertAuthorizedReviewer(params.actorUserId, params.actorRole);
+        const reviewer = await this.assertAuthorizedReviewer(
+          params.actorUserId,
+          params.actorRole,
+          void 0,
+          { allowCollection: true }
+        );
         const isProvincial = params.actorRole.trim().toUpperCase() === UserRole.PROVINCIAL_DIRECTOR;
         const reviewerProvince = (reviewer.regionalCoverage || reviewer.province || "").toString().trim().toUpperCase();
         const [verifs, allUsers, allProfiles, allDocs] = await Promise.all([
@@ -118897,8 +118933,8 @@ var init_identityVerification = __esm({
         }
         const [profile] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, params.userId)).limit(1);
         const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
-        const expectedPrefix = `private/verification/face-video/${userShort}/`;
-        if (!params.fileKey.startsWith(expectedPrefix) || params.fileKey.includes("..") || params.fileKey.includes("\\")) {
+        const expectedUploadPrefix = `private/verification/face-video-uploads/${userShort}/`;
+        if (!params.fileKey.startsWith(expectedUploadPrefix) || params.fileKey.includes("..") || params.fileKey.includes("\\")) {
           throw new BadRequestError("Invalid face video upload key for this account.", {
             code: "INVALID_FACE_VIDEO_KEY"
           });
@@ -118940,8 +118976,21 @@ var init_identityVerification = __esm({
           });
         }
         const verifiedSizeBytes = head.contentLength ?? Math.round(params.sizeBytes);
+        const filenameOnly = params.fileKey.split("/").pop() ?? `${params.documentId}.mp4`;
+        const immutableFinalKey = `private/verification/face-video/${userShort}/${filenameOnly}`;
+        await StorageService.copyPrivateObject(
+          env_default.B2_BUCKET_COMPLIANCE_DOCS,
+          params.fileKey,
+          immutableFinalKey
+        );
+        await StorageService.deletePrivateObjectAllVersions(
+          env_default.B2_BUCKET_COMPLIANCE_DOCS,
+          params.fileKey
+        ).catch((err) => {
+          logger.warn({ err }, "Could not immediately clean up face-video upload staging key");
+        });
         const now = /* @__PURE__ */ new Date();
-        const safeHash = params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash) ? params.sha256Hash.toLowerCase() : crypto9.createHash("sha256").update(`${params.userId}:${params.fileKey}:${params.sizeBytes}`).digest("hex");
+        const safeHash = params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash) ? params.sha256Hash.toLowerCase() : crypto9.createHash("sha256").update(`${params.userId}:${immutableFinalKey}:${verifiedSizeBytes}`).digest("hex");
         const result = await db.transaction(async (tx) => {
           const [existing] = await tx.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, params.userId)).limit(1);
           if (existing && normalizeIdentityStatus(existing.status) === IdentityVerificationStatus.VERIFIED) {
@@ -118953,7 +119002,7 @@ var init_identityVerification = __esm({
             id: params.documentId,
             athleteId: params.userId,
             documentType: FACE_VIDEO_DOC_TYPE,
-            fileKey: params.fileKey,
+            fileKey: immutableFinalKey,
             bucketName: env_default.B2_BUCKET_COMPLIANCE_DOCS,
             sha256Hash: safeHash,
             mimeType: normalizedMime,

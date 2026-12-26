@@ -276,12 +276,26 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
     expect(submitRes.status).toBe(201);
     const subId = submitRes.body.data.submissionId;
 
-    // Provincial Director must NOT see or open unassigned-province submission
+    // Provincial Director CAN open queue (collection request) and sees ONLY Punjab rows (never unassigned-province rows)
+    const dirQueue = await request(app)
+      .get("/api/v1/verification/admin/queue?status=ALL")
+      .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR));
+    expect(dirQueue.status).toBe(200);
+    expect(dirQueue.body.data.some((r: any) => r.submissionId === subId)).toBe(false);
+
+    // Provincial Director must NOT see or open unassigned-province submission directly
     const dirDetail = await request(app)
       .get(`/api/v1/verification/admin/submissions/${subId}`)
       .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR));
     expect(dirDetail.status).toBe(403);
     expect(dirDetail.body.code).toBe("PROVINCIAL_JURISDICTION_DENIED");
+
+    // Verify staging upload key was copied to immutable final key and staging object removed
+    expect(slot.fileKey).toContain("private/verification/face-video-uploads/");
+    expect(testStorageTracker.uploadedObjects.has(`${env.B2_BUCKET_COMPLIANCE_DOCS}/${slot.fileKey}`)).toBe(false);
+    const savedDoc = testDbStore.athleteDocuments.find((d) => d.id === slot.documentId);
+    expect(savedDoc.fileKey).toContain("private/verification/face-video/");
+    expect(savedDoc.fileKey).not.toContain("face-video-uploads");
 
     // System Admin CAN access unassigned-province submission
     const sysDetail = await request(app)
@@ -343,13 +357,22 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
       });
     expect(sub2.status).toBe(201);
 
-    // Approve -> retains both videos until admin explicitly backs up & purges
+    // Approve -> deletes only the 2 writable staging keys on submit, retains BOTH immutable final videos!
     const approveRes = await request(app)
       .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
       .send({ decision: IdentityReviewDecision.APPROVE });
     expect(approveRes.status).toBe(200);
-    expect(testStorageTracker.deletedObjects.length).toBe(0);
+    expect(
+      testStorageTracker.deletedObjects.every((d) =>
+        d.fileKey.includes("face-video-uploads/")
+      )
+    ).toBe(true);
+    expect(
+      testStorageTracker.deletedObjects.some((d) =>
+        !d.fileKey.includes("face-video-uploads/")
+      )
+    ).toBe(false);
 
     // Verified athlete eligible for tournament & referee WITHOUT phone OTP
     const postReg = await request(app)
@@ -374,8 +397,9 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
     expect(manifestRes.body.data.count).toBe(2);
     expect(manifestRes.body.data.powershellBackupScript).toContain("Compress-Archive");
 
-    // Purge only slot2.documentId while simulating storage failure on slot1 -> only slot2 deleted!
-    testStorageTracker.failDeleteKeys.add(slot1.fileKey);
+    // Purge only slot2.documentId while simulating storage failure on doc1's immutable final key -> only slot2 deleted!
+    const finalDoc1 = testDbStore.athleteDocuments.find((d) => d.id === slot1.documentId);
+    testStorageTracker.failDeleteKeys.add(finalDoc1.fileKey);
     const partialPurge = await request(app)
       .post("/api/v1/verification/admin/approved-videos/purge")
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))

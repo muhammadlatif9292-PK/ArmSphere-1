@@ -126,18 +126,23 @@ class _AdminIdentityReviewQueueState
     });
     try {
       final docIds = manifest.items.map((e) => e.documentId).toList();
-      final result = await ref
-          .read(verificationRepositoryProvider)
-          .purgeBackedUpFaceVideos(
-            documentIds: docIds,
-            confirmDownloaded: true,
-          );
+      final repo = ref.read(verificationRepositoryProvider);
+      const int maxBatchSize = 500;
+      int purgedCount = 0;
+      int failedCount = 0;
+      for (int i = 0; i < docIds.length; i += maxBatchSize) {
+        final end =
+            (i + maxBatchSize < docIds.length) ? i + maxBatchSize : docIds.length;
+        final chunk = docIds.sublist(i, end);
+        final result = await repo.purgeBackedUpFaceVideos(
+          documentIds: chunk,
+          confirmDownloaded: true,
+        );
+        purgedCount += (result['purgedDocumentCount'] as num?)?.toInt() ?? 0;
+        failedCount += (result['failedDocumentCount'] as num?)?.toInt() ?? 0;
+      }
       ref.invalidate(adminIdentityQueueProvider(_currentFilter));
       if (!mounted) return;
-      final purgedCount =
-          (result['purgedDocumentCount'] as num?)?.toInt() ?? 0;
-      final failedCount =
-          (result['failedDocumentCount'] as num?)?.toInt() ?? 0;
       final tokens = ArmSphereThemeTokens.of(context);
       setState(() {
         _isPurgingVideos = false;

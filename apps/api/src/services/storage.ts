@@ -6,6 +6,7 @@ import {
   DeleteObjectCommand,
   HeadObjectCommand,
   ListObjectVersionsCommand,
+  CopyObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
@@ -243,6 +244,12 @@ export interface StorageProvider {
     fileKey: string
   ): Promise<{ exists: boolean; contentLength: number | null; contentType: string | null }>;
 
+  copyObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void>;
+
   deleteObject(bucketName: string, fileKey: string): Promise<void>;
 
   deleteObjectAllVersions(
@@ -381,6 +388,32 @@ export class B2Provider implements StorageProvider {
       }
       throw err;
     }
+  }
+
+  async copyObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      const existing = testStorageTracker.uploadedObjects.get(`${bucketName}/${sourceKey}`);
+      if (!existing) {
+        throw new Error(`Mock source object missing: ${sourceKey}`);
+      }
+      testStorageTracker.uploadedObjects.set(`${bucketName}/${destinationKey}`, {
+        ...existing,
+        fileKey: destinationKey,
+      });
+      return;
+    }
+    const copySource = `${bucketName}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`;
+    await b2Client.send(
+      new CopyObjectCommand({
+        Bucket: bucketName,
+        CopySource: copySource,
+        Key: destinationKey,
+      })
+    );
   }
 
   async deleteObjectAllVersions(
@@ -945,12 +978,17 @@ export class StorageService {
     }
 
     const documentId = crypto.randomUUID();
-    const { fileKey, filename } = this.buildReadableFaceVideoKey({
+    const { fileKey: finalFileKey, filename } = this.buildReadableFaceVideoKey({
       athleteName: params.athleteName,
       userId: params.userId,
       documentId,
       mimeType: normalizedMime,
     });
+    // Issue the writable presigned PUT URL to a separate staging prefix so
+    // submitFaceVideoVerification can copy it to the immutable final key and
+    // delete the writable staging object (prevents post-submit overwrite).
+    const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+    const fileKey = `private/verification/face-video-uploads/${userShort}/${filename}`;
     const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
     const expiresInSeconds = 600;
     const provider = this.getProvider();
@@ -966,7 +1004,7 @@ export class StorageService {
       documentId,
       bucketName,
       fileKey,
-      filename,
+      filename: finalFileKey.split("/").pop() ?? filename,
       method: "PUT",
       uploadUrl,
       headers: {
@@ -976,6 +1014,15 @@ export class StorageService {
       maxSizeBytes,
       expiresInSeconds,
     };
+  }
+
+  static async copyPrivateObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void> {
+    const provider = this.getProvider();
+    await provider.copyObject(bucketName, sourceKey, destinationKey);
   }
 
   static async headPrivateObject(

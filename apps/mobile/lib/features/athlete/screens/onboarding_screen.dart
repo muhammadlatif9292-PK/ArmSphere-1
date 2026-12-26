@@ -12,6 +12,7 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/step_header.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
+import '../../verification/providers/verification_provider.dart';
 import '../../verification/widgets/face_video_verification_card.dart';
 
 /// Resolves a truthful live ArmSphere competition weight division class label
@@ -114,9 +115,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     return true;
   }
 
+  bool _shouldShowFaceVideoStep() {
+    return ref.read(verificationStatusProvider).valueOrNull?.isFaceVideoOnlyMode ??
+        true;
+  }
+
   Future<void> _next() async {
     if (!_validateCurrentStep()) return;
-    if (_currentStep < 2) {
+    final maxStep = _shouldShowFaceVideoStep() ? 2 : 1;
+    if (_currentStep < maxStep) {
       HapticFeedback.selectionClick();
       final disableAnim = MediaQuery.disableAnimationsOf(context);
       if (disableAnim) {
@@ -221,6 +228,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final Color formGlassColor = isClassic
         ? const Color(0xFF07070A).withValues(alpha: 0.72)
         : const Color(0xFF0C0805).withValues(alpha: 0.74);
+    final bool showFaceVideoStep =
+        ref.watch(verificationStatusProvider).valueOrNull?.isFaceVideoOnlyMode ??
+            true;
+    final int totalSteps = showFaceVideoStep ? 3 : 2;
     final bool isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
 
@@ -295,7 +306,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 constraints: const BoxConstraints(maxWidth: 540),
                 child: StepHeader(
                   step: _currentStep + 1,
-                  totalSteps: 3,
+                  totalSteps: totalSteps,
                   title: _titles[_currentStep].$1,
                   subtitle: _titles[_currentStep].$2,
                 ),
@@ -380,8 +391,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
             )
           : StickyBottomActionBar(
-              primaryActionLabel: 'Continue',
-              primaryActionIcon: Icons.arrow_forward_rounded,
+              primaryActionLabel: (!showFaceVideoStep && _currentStep == 1)
+                  ? 'Complete Profile'
+                  : 'Continue',
+              primaryActionIcon: (!showFaceVideoStep && _currentStep == 1)
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.arrow_forward_rounded,
               isLoading: _isLoading,
               onPrimaryAction: _isLoading ? null : _next,
               secondaryAction: _currentStep > 0
@@ -404,7 +419,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   : null,
               disclaimerText: _currentStep == 0
                   ? 'You can update stats and details anytime from your Passport.'
-                  : 'Next: optional 10-second face check (you can skip it).',
+                  : (showFaceVideoStep
+                      ? 'Next: optional 10-second face check (you can skip it).'
+                      : null),
             ),
     );
   }
