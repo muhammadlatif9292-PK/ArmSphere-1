@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../motion/armsphere_glass_reflection.dart';
 import '../motion/armsphere_motion.dart';
 import '../services/sensory_feedback_service.dart';
 import '../theme/app_theme.dart';
@@ -172,11 +173,13 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
     final bool useMoltenGradientRim =
         tokens.isForgedMythic && widget.borderColor == null;
     final bool highlightRim = !reduced && (_isHovered || _isPressed);
+    final Color rimGlintColor =
+        tokens.isLight ? Colors.white : const Color(0xFFE8EEF8);
     final Color effectiveBorder = highlightRim
         ? Color.lerp(
             widget.borderColor ?? tokens.cardBorder,
-            material.specularHighlight,
-            _isPressed ? 0.45 : 0.32,
+            rimGlintColor,
+            _isPressed ? 0.34 : 0.24,
           )!
         : (widget.borderColor ?? tokens.cardBorder);
 
@@ -187,11 +190,16 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
         ? [
             ...tokens.cardElevationShadows,
             BoxShadow(
-              color: material.activeHighlight
-                  .withValues(alpha: tokens.isLight ? 0.12 : 0.16),
-              blurRadius: 20,
-              spreadRadius: -2,
-              offset: const Offset(0, 8),
+              color: Colors.black.withValues(alpha: tokens.isLight ? 0.14 : 0.38),
+              blurRadius: 22,
+              spreadRadius: -4,
+              offset: const Offset(0, 10),
+            ),
+            BoxShadow(
+              color: Colors.white.withValues(alpha: tokens.isLight ? 0.12 : 0.06),
+              blurRadius: 12,
+              spreadRadius: -6,
+              offset: const Offset(0, -2),
             ),
           ]
         : tokens.cardElevationShadows;
@@ -233,8 +241,8 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
                       topColor: highlightRim
                           ? Color.lerp(
                               tokens.cardBorder,
-                              material.specularHighlight,
-                              _isPressed ? 0.45 : 0.35,
+                              rimGlintColor,
+                              _isPressed ? 0.38 : 0.28,
                             )!
                           : tokens.cardBorder,
                       bottomColor: tokens.cardBorderBottom,
@@ -259,8 +267,8 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
                               colors: [
                                 tokens.cardTopHairline.withValues(alpha: 0.0),
                                 highlightRim
-                                    ? material.specularHighlight
-                                        .withValues(alpha: 0.72)
+                                    ? rimGlintColor
+                                        .withValues(alpha: _isPressed ? 0.45 : 0.56)
                                     : tokens.cardTopHairline,
                                 tokens.cardTopHairline.withValues(alpha: 0.0),
                               ],
@@ -284,12 +292,9 @@ class _ForgedSurfaceCardState extends State<ForgedSurfaceCard> {
                       Positioned.fill(
                         child: IgnorePointer(
                           child: CustomPaint(
-                            painter: _CardLightWellPainter(
-                              center: _hoverLocalPos!,
-                              color: material.specularHighlight.withValues(
-                                alpha: tokens.isLight ? 0.12 : 0.14,
-                              ),
-                              radiusFactor: 0.62,
+                            painter: GlassReflectionPainter(
+                              focalPoint: _hoverLocalPos!,
+                              isLight: tokens.isLight,
                             ),
                           ),
                         ),

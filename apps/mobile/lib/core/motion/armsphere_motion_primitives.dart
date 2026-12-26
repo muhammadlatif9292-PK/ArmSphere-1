@@ -6,6 +6,7 @@ import '../services/sensory_feedback_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
 import '../widgets/main_shell_screen.dart';
+import 'armsphere_glass_reflection.dart';
 import 'armsphere_motion.dart';
 
 /// Mechanical *Strap-Cinch* segmented toggle.
@@ -567,10 +568,10 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
                               Positioned.fill(
                                 child: IgnorePointer(
                                   child: CustomPaint(
-                                    painter: _TouchLightWellPainter(
-                                      center: _hoverLocalPos!,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.22),
+                                    painter: GlassReflectionPainter(
+                                      focalPoint: _hoverLocalPos!,
+                                      isLight: tokens.isLight,
+                                      intensity: widget.useGoldMetallic ? 1.15 : 0.95,
                                     ),
                                   ),
                                 ),
