@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/api/repositories.dart';
 import 'package:mobile/core/constants/armsphere_asset_resolver.dart';
 import 'package:mobile/core/constants/asset_paths.dart';
+import 'package:mobile/core/motion/armsphere_motion_primitives.dart';
 import 'package:mobile/core/providers/state_providers.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/widgets/armsphere_image.dart';
@@ -359,7 +360,7 @@ void main() {
 
         // Submit empty form to confirm preserved inline validation.
         final submitFinder = find.widgetWithText(
-          ElevatedButton,
+          BiomechanicalPrimaryButton,
           'Create Account',
         );
         await tester.ensureVisible(submitFinder);

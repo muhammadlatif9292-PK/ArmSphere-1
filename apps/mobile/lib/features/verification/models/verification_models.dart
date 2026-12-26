@@ -218,6 +218,11 @@ CnicOcrParseResult parseCnicOcrText(String rawText) {
 
 /// Complete verification status summary fetched from `GET /verification/status`.
 class VerificationStatusSummary {
+  final bool phoneVerificationRequired;
+  final bool cnicRequired;
+  final bool faceVideoVerificationEnabled;
+  final String verificationMode;
+  final String effectiveIdentityMethod;
   final PhoneVerificationStatus phoneVerificationStatus;
   final String? maskedPhoneNumber;
   final DateTime? phoneVerifiedAt;
@@ -237,6 +242,11 @@ class VerificationStatusSummary {
   final String? privacyPolicyVersion;
 
   const VerificationStatusSummary({
+    this.phoneVerificationRequired = false,
+    this.cnicRequired = false,
+    this.faceVideoVerificationEnabled = true,
+    this.verificationMode = 'FACE_VIDEO_ONLY',
+    this.effectiveIdentityMethod = 'FACE_VIDEO',
     required this.phoneVerificationStatus,
     this.maskedPhoneNumber,
     this.phoneVerifiedAt,
@@ -257,6 +267,11 @@ class VerificationStatusSummary {
   });
 
   factory VerificationStatusSummary.unverified() => const VerificationStatusSummary(
+        phoneVerificationRequired: false,
+        cnicRequired: false,
+        faceVideoVerificationEnabled: true,
+        verificationMode: 'FACE_VIDEO_ONLY',
+        effectiveIdentityMethod: 'FACE_VIDEO',
         phoneVerificationStatus: PhoneVerificationStatus.unverified,
         identityVerificationStatus: IdentityVerificationStatus.unverified,
         officialEventEligible: false,
@@ -266,15 +281,29 @@ class VerificationStatusSummary {
     DateTime? parseDt(dynamic v) =>
         v == null ? null : DateTime.tryParse(v.toString());
 
+    final phoneRequired = json['phoneVerificationRequired'] == true;
+    final cnicRequired = json['cnicRequired'] == true;
+    final faceVideoEnabled = json['faceVideoVerificationEnabled'] != false;
     final phone = PhoneVerificationStatus.fromApi(json['phoneVerificationStatus']);
     final identity = IdentityVerificationStatus.fromApi(
       json['identityVerificationStatus'] ?? json['verificationStatus'],
     );
     final eligible = json['officialEventEligible'] == true ||
-        (phone == PhoneVerificationStatus.verified &&
+        ((!phoneRequired || phone == PhoneVerificationStatus.verified) &&
             identity == IdentityVerificationStatus.verified);
 
     return VerificationStatusSummary(
+      phoneVerificationRequired: phoneRequired,
+      cnicRequired: cnicRequired,
+      faceVideoVerificationEnabled: faceVideoEnabled,
+      verificationMode: json['verificationMode']?.toString() ??
+          (!phoneRequired && !cnicRequired
+              ? 'FACE_VIDEO_ONLY'
+              : 'LEGACY_MULTI_TIER'),
+      effectiveIdentityMethod: json['effectiveIdentityMethod']?.toString() ??
+          (!cnicRequired && faceVideoEnabled
+              ? 'FACE_VIDEO'
+              : 'CNIC_AND_SELFIE'),
       phoneVerificationStatus: phone,
       maskedPhoneNumber: json['maskedPhoneNumber']?.toString(),
       phoneVerifiedAt: parseDt(json['phoneVerifiedAt']),
@@ -297,6 +326,11 @@ class VerificationStatusSummary {
       privacyPolicyVersion: json['privacyPolicyVersion']?.toString(),
     );
   }
+
+  /// True when legacy WhatsApp OTP and CNIC are disconnected and athletes only
+  /// record a short live face video for Admin review.
+  bool get isFaceVideoOnlyMode =>
+      !phoneVerificationRequired && !cnicRequired && faceVideoVerificationEnabled;
 
   /// Tier 1 (Pakistani WhatsApp phone) verification is complete.
   bool get isTier1Verified =>
@@ -331,8 +365,14 @@ class AdminIdentitySubmission {
   final DateTime? submittedDateOfBirth;
   final int? currentAgeYears;
   final List<String> duplicateCandidateIds;
+  final String verificationMethod;
   final bool hasCnicImage;
   final bool hasSelfieImage;
+  final bool hasFaceVideo;
+  final String? faceVideoDocumentId;
+  final String? faceVideoFilename;
+  final int? faceVideoSizeBytes;
+  final bool faceVideoPurged;
   final DateTime? imagesPurgedAt;
   final DateTime? submittedAt;
   final DateTime? reviewedAt;
@@ -349,6 +389,7 @@ class AdminIdentitySubmission {
     this.province,
     this.city,
     this.weightClass,
+    this.verificationMethod = 'FACE_VIDEO',
     required this.phoneVerificationStatus,
     this.maskedPhoneNumber,
     required this.identityVerificationStatus,
@@ -361,6 +402,11 @@ class AdminIdentitySubmission {
     this.duplicateCandidateIds = const [],
     this.hasCnicImage = false,
     this.hasSelfieImage = false,
+    this.hasFaceVideo = false,
+    this.faceVideoDocumentId,
+    this.faceVideoFilename,
+    this.faceVideoSizeBytes,
+    this.faceVideoPurged = false,
     this.imagesPurgedAt,
     this.submittedAt,
     this.reviewedAt,
@@ -382,6 +428,10 @@ class AdminIdentitySubmission {
       province: json['province']?.toString(),
       city: json['city']?.toString(),
       weightClass: json['weightClass']?.toString(),
+      verificationMethod: json['verificationMethod']?.toString() ??
+          (json['hasFaceVideo'] == true || json['faceVideoFilename'] != null
+              ? 'FACE_VIDEO'
+              : 'CNIC_AND_SELFIE'),
       phoneVerificationStatus:
           PhoneVerificationStatus.fromApi(json['phoneVerificationStatus']),
       maskedPhoneNumber: json['maskedPhoneNumber']?.toString(),
@@ -399,6 +449,11 @@ class AdminIdentitySubmission {
           const [],
       hasCnicImage: json['hasCnicImage'] == true,
       hasSelfieImage: json['hasSelfieImage'] == true,
+      hasFaceVideo: json['hasFaceVideo'] == true,
+      faceVideoDocumentId: json['faceVideoDocumentId']?.toString(),
+      faceVideoFilename: json['faceVideoFilename']?.toString(),
+      faceVideoSizeBytes: (json['faceVideoSizeBytes'] as num?)?.toInt(),
+      faceVideoPurged: json['faceVideoPurged'] == true,
       imagesPurgedAt: parseDt(json['imagesPurgedAt']),
       submittedAt: parseDt(json['submittedAt']),
       reviewedAt: parseDt(json['reviewedAt']),
@@ -417,16 +472,28 @@ class AdminIdentitySubmissionDetail {
   final AdminIdentitySubmission summary;
   final String? cnicImageUrl;
   final String? selfieImageUrl;
+  final String? faceVideoUrl;
+  final String? faceVideoFilename;
+  final String? faceVideoMimeType;
+  final int? faceVideoSizeBytes;
+  final bool faceVideoPurged;
   final int? cnicExpiresInSeconds;
   final int? selfieExpiresInSeconds;
+  final int? faceVideoExpiresInSeconds;
   final String? imagesPurgeReason;
 
   const AdminIdentitySubmissionDetail({
     required this.summary,
     this.cnicImageUrl,
     this.selfieImageUrl,
+    this.faceVideoUrl,
+    this.faceVideoFilename,
+    this.faceVideoMimeType,
+    this.faceVideoSizeBytes,
+    this.faceVideoPurged = false,
     this.cnicExpiresInSeconds,
     this.selfieExpiresInSeconds,
+    this.faceVideoExpiresInSeconds,
     this.imagesPurgeReason,
   });
 
@@ -434,17 +501,141 @@ class AdminIdentitySubmissionDetail {
     final cnicObj = json['cnicImage'] is Map ? json['cnicImage'] as Map : null;
     final selfieObj =
         json['selfieImage'] is Map ? json['selfieImage'] as Map : null;
+    final videoObj =
+        json['faceVideo'] is Map ? json['faceVideo'] as Map : null;
     return AdminIdentitySubmissionDetail(
       summary: AdminIdentitySubmission.fromJson({
         ...json,
         'hasCnicImage': cnicObj != null && cnicObj['signedUrl'] != null,
         'hasSelfieImage': selfieObj != null && selfieObj['signedUrl'] != null,
+        'hasFaceVideo': videoObj != null && videoObj['signedUrl'] != null,
       }),
       cnicImageUrl: cnicObj?['signedUrl']?.toString(),
       selfieImageUrl: selfieObj?['signedUrl']?.toString(),
+      faceVideoUrl: videoObj?['signedUrl']?.toString(),
+      faceVideoFilename: videoObj?['filename']?.toString() ??
+          json['faceVideoFilename']?.toString(),
+      faceVideoMimeType: videoObj?['mimeType']?.toString(),
+      faceVideoSizeBytes: (videoObj?['sizeBytes'] as num?)?.toInt(),
+      faceVideoPurged: json['faceVideoPurged'] == true,
       cnicExpiresInSeconds: (cnicObj?['expiresInSeconds'] as num?)?.toInt(),
       selfieExpiresInSeconds: (selfieObj?['expiresInSeconds'] as num?)?.toInt(),
+      faceVideoExpiresInSeconds:
+          (videoObj?['expiresInSeconds'] as num?)?.toInt(),
       imagesPurgeReason: json['imagesPurgeReason']?.toString(),
+    );
+  }
+}
+
+/// Direct-to-B2 presigned PUT upload slot for athlete face-video verification.
+class FaceVideoUploadSlot {
+  final String documentId;
+  final String fileKey;
+  final String filename;
+  final String method;
+  final String uploadUrl;
+  final String uploadToken;
+  final Map<String, String> headers;
+  final Map<String, String> formData;
+  final int maxSizeBytes;
+  final int expiresInSeconds;
+
+  const FaceVideoUploadSlot({
+    required this.documentId,
+    required this.fileKey,
+    required this.filename,
+    this.method = 'PUT',
+    required this.uploadUrl,
+    this.uploadToken = '',
+    this.headers = const <String, String>{},
+    this.formData = const <String, String>{},
+    required this.maxSizeBytes,
+    required this.expiresInSeconds,
+  });
+
+  factory FaceVideoUploadSlot.fromJson(Map<String, dynamic> json) {
+    final rawForm = json['formData'] is Map ? json['formData'] as Map : const {};
+    final rawHeaders =
+        json['headers'] is Map ? json['headers'] as Map : const {};
+    return FaceVideoUploadSlot(
+      documentId: json['documentId']?.toString() ?? '',
+      fileKey: json['fileKey']?.toString() ?? '',
+      filename: json['filename']?.toString() ?? 'face-verification.mp4',
+      method: json['method']?.toString() ?? 'PUT',
+      uploadUrl: json['uploadUrl']?.toString() ?? '',
+      uploadToken: json['uploadToken']?.toString() ?? '',
+      headers: rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString())),
+      formData: rawForm.map((k, v) => MapEntry(k.toString(), v.toString())),
+      maxSizeBytes: (json['maxSizeBytes'] as num?)?.toInt() ?? 25 * 1024 * 1024,
+      expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 600,
+    );
+  }
+}
+
+class ApprovedFaceVideoBackupItem {
+  final String submissionId;
+  final String documentId;
+  final String athleteUserId;
+  final String athleteName;
+  final String? province;
+  final String recommendedFilename;
+  final int sizeBytes;
+  final String sha256Hash;
+  final String downloadUrl;
+
+  const ApprovedFaceVideoBackupItem({
+    required this.submissionId,
+    required this.documentId,
+    required this.athleteUserId,
+    required this.athleteName,
+    this.province,
+    required this.recommendedFilename,
+    required this.sizeBytes,
+    required this.sha256Hash,
+    required this.downloadUrl,
+  });
+
+  factory ApprovedFaceVideoBackupItem.fromJson(Map<String, dynamic> json) {
+    return ApprovedFaceVideoBackupItem(
+      submissionId: json['submissionId']?.toString() ?? '',
+      documentId: json['documentId']?.toString() ?? '',
+      athleteUserId: json['athleteUserId']?.toString() ?? '',
+      athleteName: json['athleteName']?.toString() ?? 'Athlete',
+      province: json['province']?.toString(),
+      recommendedFilename:
+          json['recommendedFilename']?.toString() ?? 'athlete.mp4',
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      sha256Hash: json['sha256Hash']?.toString() ?? '',
+      downloadUrl: json['downloadUrl']?.toString() ?? '',
+    );
+  }
+}
+
+class ApprovedFaceVideoBackupManifest {
+  final int count;
+  final int totalSizeBytes;
+  final List<ApprovedFaceVideoBackupItem> items;
+  final String powershellBackupScript;
+
+  const ApprovedFaceVideoBackupManifest({
+    required this.count,
+    required this.totalSizeBytes,
+    required this.items,
+    required this.powershellBackupScript,
+  });
+
+  factory ApprovedFaceVideoBackupManifest.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] is List ? json['items'] as List : const [];
+    return ApprovedFaceVideoBackupManifest(
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      totalSizeBytes: (json['totalSizeBytes'] as num?)?.toInt() ?? 0,
+      items: rawItems
+          .whereType<Map>()
+          .map((e) =>
+              ApprovedFaceVideoBackupItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      powershellBackupScript:
+          json['powershellBackupScript']?.toString() ?? '',
     );
   }
 }

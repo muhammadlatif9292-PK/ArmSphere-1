@@ -7,6 +7,7 @@ import '../../../core/providers/admin_provider.dart';
 import '../../../core/providers/tournament_provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
+import '../../../core/motion/armsphere_interaction_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_slash_painter.dart';
@@ -2378,31 +2379,24 @@ class _OfficialScorepadScreenState
   void _openCertificationSheet(
       BuildContext context, String nameA, String nameB) {
     bool confirmedStatement = false;
+    final String matchKey =
+        (widget.match?['id'] ?? '${nameA}_vs_$nameB').toString();
 
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) {
+      builder: (sheetCtx) {
         return StatefulBuilder(
-          builder: (context, setSheetState) {
+          builder: (sheetCtx, setSheetState) {
             return CrystalModalSheet(
               title: 'CERTIFY OFFICIAL BOUT RESULT',
               subtitle: 'Referee Cryptographic Bout Attestation',
               headerIcon: Icons.workspace_premium_rounded,
-              secondaryActionLabel: 'Cancel',
-              primaryActionLabel: 'SIGN & AUTHORIZE CERTIFICATION',
-              primaryActionIcon: Icons.draw_rounded,
-              onPrimaryAction: confirmedStatement
-                  ? () {
-                      Navigator.pop(context);
-                      _executeCertificationProcess();
-                    }
-                  : null,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -2446,6 +2440,37 @@ class _OfficialScorepadScreenState
                     value: confirmedStatement,
                     onChanged: (val) =>
                         setSheetState(() => confirmedStatement = val ?? false),
+                  ),
+                  const SizedBox(height: 12),
+                  ArmHoldToConfirmButton(
+                    key: ValueKey<String>('referee_certify_hold_$matchKey'),
+                    label: 'HOLD TO CERTIFY RESULT',
+                    disabledLabel: 'CONFIRM ATTESTATION FIRST',
+                    confirmedLabel: 'AUTHORIZING...',
+                    icon: Icons.draw_rounded,
+                    isEnabled: confirmedStatement && !_isSubmitting,
+                    isBusy: _isSubmitting,
+                    resetAfterConfirm: false,
+                    onConfirmed: () {
+                      Navigator.pop(sheetCtx);
+                      _executeCertificationProcess();
+                    },
+                    onAccessibleConfirm: () {
+                      Navigator.pop(sheetCtx);
+                      _executeCertificationProcess();
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheetCtx),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontFamily: AppTheme.fontDisplay,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
                   ),
                 ],
               ),

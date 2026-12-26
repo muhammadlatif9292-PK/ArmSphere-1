@@ -57,8 +57,15 @@ describe("ArmSphere Pass 2 — Pakistani Identity Verification, Anti-Duplicate &
   const profileC = uuidv4();
 
   let capturedOtps: Array<{ toE164: string; otpCode: string }> = [];
+  let prevRequirePhoneOtp: string | undefined;
+  let prevRequireCnic: string | undefined;
 
   beforeEach(() => {
+    prevRequirePhoneOtp = process.env.VERIFICATION_REQUIRE_PHONE_OTP;
+    prevRequireCnic = process.env.VERIFICATION_REQUIRE_CNIC;
+    // This suite exercises the legacy Tier 1 (WhatsApp OTP) + Tier 2 (CNIC) flow.
+    process.env.VERIFICATION_REQUIRE_PHONE_OTP = "true";
+    process.env.VERIFICATION_REQUIRE_CNIC = "true";
     resetIdentityRateLimitersForTest();
     testStorageTracker.reset();
     capturedOtps = [];
@@ -188,6 +195,16 @@ describe("ArmSphere Pass 2 — Pakistani Identity Verification, Anti-Duplicate &
 
   afterEach(() => {
     setTestWhatsAppOtpTransport(null);
+    if (prevRequirePhoneOtp === undefined) {
+      delete process.env.VERIFICATION_REQUIRE_PHONE_OTP;
+    } else {
+      process.env.VERIFICATION_REQUIRE_PHONE_OTP = prevRequirePhoneOtp;
+    }
+    if (prevRequireCnic === undefined) {
+      delete process.env.VERIFICATION_REQUIRE_CNIC;
+    } else {
+      process.env.VERIFICATION_REQUIRE_CNIC = prevRequireCnic;
+    }
   });
 
   async function verifyPhoneFor(userId: string, rawPhone: string, installId = "install-1") {

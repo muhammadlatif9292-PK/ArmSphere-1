@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../motion/armsphere_glass_reflection.dart';
 import '../motion/armsphere_motion.dart';
+import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
 
 /// Resistance-based tactile press wrapper used across ArmSphere.
@@ -176,9 +178,10 @@ class _TactilePressWrapperState extends State<TactilePressWrapper>
           Positioned.fill(
             child: IgnorePointer(
               child: CustomPaint(
-                painter: _PressLightWellPainter(
-                  center: _hoverLocalPos!,
-                  color: material.specularHighlight.withValues(alpha: 0.14),
+                painter: GlassReflectionPainter(
+                  focalPoint: _hoverLocalPos!,
+                  isLight: ArmSphereThemeTokens.of(context).isLight,
+                  intensity: 0.9,
                 ),
               ),
             ),

@@ -74,6 +74,9 @@ void main() {
           overrides: [
             verificationStatusProvider.overrideWith(
               (ref) async => const VerificationStatusSummary(
+                phoneVerificationRequired: true,
+                cnicRequired: true,
+                verificationMode: 'LEGACY_MULTI_TIER',
                 phoneVerificationStatus: PhoneVerificationStatus.verified,
                 maskedPhoneNumber: '+92300****567',
                 identityVerificationStatus: IdentityVerificationStatus.unverified,
