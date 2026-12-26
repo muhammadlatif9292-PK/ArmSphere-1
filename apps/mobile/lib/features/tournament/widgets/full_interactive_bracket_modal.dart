@@ -103,34 +103,42 @@ class _FullInteractiveBracketModalState extends State<FullInteractiveBracketModa
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.account_tree_rounded, color: AppTheme.info, size: 22),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'FULL TOURNAMENT BRACKET',
-                        style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.account_tree_rounded, color: AppTheme.info, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'FULL TOURNAMENT BRACKET',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (widget.tournament['category'] ?? widget.tournament['division'] ?? 'Official Championship Draw').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 11,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        (widget.tournament['category'] ?? widget.tournament['division'] ?? 'Official Championship Draw').toString(),
-                        style: const TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded, color: AppTheme.textSecondary),

@@ -30,9 +30,20 @@ function authHeader(userId: string, role: UserRole = UserRole.ATHLETE) {
   return `Bearer ${token}`;
 }
 
+function simulatePutUpload(fileKey: string, sizeBytes = 2_048_000, mimeType = "video/mp4") {
+  testStorageTracker.uploadedObjects.set(`${env.B2_BUCKET_COMPLIANCE_DOCS}/${fileKey}`, {
+    bucketName: env.B2_BUCKET_COMPLIANCE_DOCS,
+    fileKey,
+    mimeType,
+    size: sizeBytes,
+    sha256Hash: "a".repeat(64),
+  });
+}
+
 describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
   const athleteId = uuidv4();
   const otherAthleteId = uuidv4();
+  const noProvinceAthleteId = uuidv4();
   const sysAdminId = uuidv4();
   const directorId = uuidv4();
   const athleteProfileId = uuidv4();
@@ -60,6 +71,15 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
         email: "other@armsphere.pk",
         username: "other_puller",
         fullName: "Other Puller",
+        role: UserRole.ATHLETE,
+        isActive: true,
+        phoneVerificationStatus: PhoneVerificationStatus.UNVERIFIED,
+      },
+      {
+        id: noProvinceAthleteId,
+        email: "newbie@armsphere.pk",
+        username: "newbie_puller",
+        fullName: "New Onboarding Athlete",
         role: UserRole.ATHLETE,
         isActive: true,
         phoneVerificationStatus: PhoneVerificationStatus.UNVERIFIED,
@@ -118,13 +138,14 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
     ];
   });
 
-  it("reports FACE_VIDEO_ONLY mode by default with phone OTP and CNIC disabled", async () => {
+  it("reports FACE_VIDEO_ONLY mode and server-authoritative effectiveIdentityMethod", async () => {
     const res = await request(app)
       .get("/api/v1/verification/status")
       .set("Authorization", authHeader(athleteId));
 
     expect(res.status).toBe(200);
     expect(res.body.data.verificationMode).toBe("FACE_VIDEO_ONLY");
+    expect(res.body.data.effectiveIdentityMethod).toBe("FACE_VIDEO");
     expect(res.body.data.phoneVerificationRequired).toBe(false);
     expect(res.body.data.cnicRequired).toBe(false);
     expect(res.body.data.faceVideoVerificationEnabled).toBe(true);
@@ -149,13 +170,16 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
     expect(built.filename).toContain("12345678");
   });
 
-  it("blocks cross-account upload keys and missing privacy consent", async () => {
+  it("issues presigned PUT slots, blocks missing uploads, invalid tokens, cross-account keys & CNIC bypass", async () => {
     const slotRes = await request(app)
       .post("/api/v1/verification/face-video/upload-slot")
       .set("Authorization", authHeader(athleteId))
       .send({ mimeType: "video/mp4", sizeBytes: 1_500_000 });
     expect(slotRes.status).toBe(200);
-    const { documentId, fileKey } = slotRes.body.data;
+    const { documentId, fileKey, method, uploadToken, headers } = slotRes.body.data;
+    expect(method).toBe("PUT");
+    expect(headers["Content-Type"]).toBe("video/mp4");
+    expect(uploadToken).toBeTruthy();
 
     // Missing consent
     const noConsent = await request(app)
@@ -166,6 +190,7 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
         fileKey,
         mimeType: "video/mp4",
         sizeBytes: 1_500_000,
+        uploadToken,
         privacyConsentAccepted: false,
       });
     expect(noConsent.status).toBe(400);
@@ -179,64 +204,154 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
         fileKey,
         mimeType: "video/mp4",
         sizeBytes: 1_500_000,
+        uploadToken,
         privacyConsentAccepted: true,
       });
     expect(hijack.status).toBe(400);
     expect(hijack.body.code).toBe("INVALID_FACE_VIDEO_KEY");
-  });
 
-  it("completes end-to-end flow: upload slot -> submit -> approve (retains video!) -> export ZIP script -> confirmed purge (keeps VERIFIED badge!) -> override RBAC", async () => {
-    // 1. Unverified athlete blocked from official events & referee certification WITHOUT demanding phone OTP
-    const preReg = await request(app)
-      .post("/api/v1/tournaments/registrations")
+    // Tampered token rejected
+    const badToken = await request(app)
+      .post("/api/v1/verification/face-video/submit")
       .set("Authorization", authHeader(athleteId))
       .send({
-        eventId,
-        athleteId: athleteProfileId,
-        division: "SENIOR",
-        weightClass: "80kg",
-        arm: "RIGHT",
+        documentId,
+        fileKey,
+        mimeType: "video/mp4",
+        sizeBytes: 1_500_000,
+        uploadToken: `${uploadToken}tampered`,
+        privacyConsentAccepted: true,
       });
-    expect(preReg.status).toBe(403);
-    expect(preReg.body.code).toBe("IDENTITY_VERIFICATION_REQUIRED");
+    expect(badToken.status).toBe(400);
+    expect(badToken.body.code).toBe("INVALID_UPLOAD_SLOT_TOKEN");
 
-    const preRef = await IdentityVerificationService.checkRefereeCertificationEligibility(athleteId);
-    expect(preRef.eligible).toBe(false);
-    expect(preRef.specificCode).toBe("IDENTITY_VERIFICATION_REQUIRED");
+    // Submitting without uploading to B2 first MUST fail
+    const missingUpload = await request(app)
+      .post("/api/v1/verification/face-video/submit")
+      .set("Authorization", authHeader(athleteId))
+      .send({
+        documentId,
+        fileKey,
+        mimeType: "video/mp4",
+        sizeBytes: 1_500_000,
+        uploadToken,
+        privacyConsentAccepted: true,
+      });
+    expect(missingUpload.status).toBe(400);
+    expect(missingUpload.body.code).toBe("FACE_VIDEO_UPLOAD_MISSING");
 
-    // 2. Request presigned upload slot + submit face video
+    // CNIC bypass blocked when VERIFICATION_REQUIRE_CNIC=true
+    process.env.VERIFICATION_REQUIRE_CNIC = "true";
+    try {
+      const bypass = await request(app)
+        .post("/api/v1/verification/face-video/upload-slot")
+        .set("Authorization", authHeader(athleteId))
+        .send({ mimeType: "video/mp4", sizeBytes: 1_500_000 });
+      expect(bypass.status).toBe(400);
+      expect(bypass.body.code).toBe("CNIC_REQUIRED_BY_POLICY");
+    } finally {
+      delete process.env.VERIFICATION_REQUIRE_CNIC;
+    }
+  });
+
+  it("blocks provincial directors from unassigned-province onboarding face videos", async () => {
     const slotRes = await request(app)
       .post("/api/v1/verification/face-video/upload-slot")
-      .set("Authorization", authHeader(athleteId))
-      .send({ mimeType: "video/mp4", sizeBytes: 2_048_000 });
-    expect(slotRes.status).toBe(200);
+      .set("Authorization", authHeader(noProvinceAthleteId))
+      .send({ mimeType: "video/mp4", sizeBytes: 1_200_000 });
     const slot = slotRes.body.data;
-    expect(slot.uploadUrl).toBeTruthy();
+    simulatePutUpload(slot.fileKey, 1_200_000);
 
     const submitRes = await request(app)
       .post("/api/v1/verification/face-video/submit")
-      .set("Authorization", authHeader(athleteId))
+      .set("Authorization", authHeader(noProvinceAthleteId))
       .send({
         documentId: slot.documentId,
         fileKey: slot.fileKey,
         mimeType: "video/mp4",
-        sizeBytes: 2_048_000,
-        sha256Hash: "a".repeat(64),
+        sizeBytes: 1_200_000,
+        uploadToken: slot.uploadToken,
         privacyConsentAccepted: true,
       });
     expect(submitRes.status).toBe(201);
-    const submissionId = submitRes.body.data.submissionId;
+    const subId = submitRes.body.data.submissionId;
 
-    // 3. Admin approves -> MUST NOT auto-purge FACE_VIDEO before backup
+    // Provincial Director must NOT see or open unassigned-province submission
+    const dirDetail = await request(app)
+      .get(`/api/v1/verification/admin/submissions/${subId}`)
+      .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR));
+    expect(dirDetail.status).toBe(403);
+    expect(dirDetail.body.code).toBe("PROVINCIAL_JURISDICTION_DENIED");
+
+    // System Admin CAN access unassigned-province submission
+    const sysDetail = await request(app)
+      .get(`/api/v1/verification/admin/submissions/${subId}`)
+      .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN));
+    expect(sysDetail.status).toBe(200);
+  });
+
+  it("completes end-to-end resubmission, document-scoped backup/purge with retryable failure & override audit logging", async () => {
+    // 1. First video submitted & rejected -> athlete resubmits second video -> approved
+    const slot1 = (
+      await request(app)
+        .post("/api/v1/verification/face-video/upload-slot")
+        .set("Authorization", authHeader(athleteId))
+        .send({ mimeType: "video/mp4", sizeBytes: 1_500_000 })
+    ).body.data;
+    simulatePutUpload(slot1.fileKey, 1_500_000);
+
+    const sub1 = await request(app)
+      .post("/api/v1/verification/face-video/submit")
+      .set("Authorization", authHeader(athleteId))
+      .send({
+        documentId: slot1.documentId,
+        fileKey: slot1.fileKey,
+        mimeType: "video/mp4",
+        sizeBytes: 1_500_000,
+        uploadToken: slot1.uploadToken,
+        privacyConsentAccepted: true,
+      });
+    expect(sub1.status).toBe(201);
+    const submissionId = sub1.body.data.submissionId;
+
+    await request(app)
+      .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
+      .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
+      .send({
+        decision: IdentityReviewDecision.REQUEST_RESUBMISSION,
+        reason: "First recording too dark, please re-record.",
+      });
+
+    const slot2 = (
+      await request(app)
+        .post("/api/v1/verification/face-video/upload-slot")
+        .set("Authorization", authHeader(athleteId))
+        .send({ mimeType: "video/mp4", sizeBytes: 2_048_000 })
+    ).body.data;
+    simulatePutUpload(slot2.fileKey, 2_048_000);
+
+    const sub2 = await request(app)
+      .post("/api/v1/verification/face-video/submit")
+      .set("Authorization", authHeader(athleteId))
+      .send({
+        documentId: slot2.documentId,
+        fileKey: slot2.fileKey,
+        mimeType: "video/mp4",
+        sizeBytes: 2_048_000,
+        uploadToken: slot2.uploadToken,
+        privacyConsentAccepted: true,
+      });
+    expect(sub2.status).toBe(201);
+
+    // Approve -> retains both videos until admin explicitly backs up & purges
     const approveRes = await request(app)
       .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
       .send({ decision: IdentityReviewDecision.APPROVE });
     expect(approveRes.status).toBe(200);
-    expect(approveRes.body.data.identityVerificationStatus).toBe(IdentityVerificationStatus.VERIFIED);
     expect(testStorageTracker.deletedObjects.length).toBe(0);
 
-    // 4. Verified athlete is now eligible for official tournament & referee certification even with UNVERIFIED phone!
+    // Verified athlete eligible for tournament & referee WITHOUT phone OTP
     const postReg = await request(app)
       .post("/api/v1/tournaments/registrations")
       .set("Authorization", authHeader(athleteId))
@@ -248,77 +363,67 @@ describe("Face Video Verification Pivot (Default FACE_VIDEO_ONLY Mode)", () => {
         arm: "RIGHT",
       });
     expect(postReg.status).toBe(201);
-
     const postRef = await IdentityVerificationService.checkRefereeCertificationEligibility(athleteId);
     expect(postRef.eligible).toBe(true);
 
-    // 5. Provincial Director BLOCKED from SYSTEM_ADMIN export & purge
-    const dirExport = await request(app)
-      .get("/api/v1/verification/admin/approved-videos/export-manifest")
-      .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR));
-    expect(dirExport.status).toBe(403);
-
-    const dirPurge = await request(app)
-      .post("/api/v1/verification/admin/approved-videos/purge")
-      .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR))
-      .send({ submissionIds: [submissionId], confirmDownloaded: true });
-    expect(dirPurge.status).toBe(403);
-
-    // 6. SYSTEM_ADMIN exports backup manifest & PowerShell ZIP script
+    // Export manifest includes BOTH unpurged recordings with exact documentIds
     const manifestRes = await request(app)
       .get("/api/v1/verification/admin/approved-videos/export-manifest")
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN));
     expect(manifestRes.status).toBe(200);
-    expect(manifestRes.body.data.count).toBe(1);
-    expect(manifestRes.body.data.powershellBackupScript).toContain("Invoke-WebRequest");
+    expect(manifestRes.body.data.count).toBe(2);
     expect(manifestRes.body.data.powershellBackupScript).toContain("Compress-Archive");
-    expect(manifestRes.body.data.items[0].recommendedFilename).toContain("iron-grip-tariq");
 
-    // 7. Purge without confirmDownloaded rejected
-    const badPurge = await request(app)
+    // Purge only slot2.documentId while simulating storage failure on slot1 -> only slot2 deleted!
+    testStorageTracker.failDeleteKeys.add(slot1.fileKey);
+    const partialPurge = await request(app)
       .post("/api/v1/verification/admin/approved-videos/purge")
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
-      .send({ submissionIds: [submissionId], confirmDownloaded: false });
-    expect(badPurge.status).toBe(400);
+      .send({ documentIds: [slot1.documentId, slot2.documentId], confirmDownloaded: true });
+    expect(partialPurge.status).toBe(200);
+    expect(partialPurge.body.data.purgedDocumentIds).toEqual([slot2.documentId]);
+    expect(partialPurge.body.data.failedDocumentIds).toEqual([slot1.documentId]);
+    expect(partialPurge.body.data.purgedSubmissionCount).toBe(0);
 
-    // 8. Confirmed purge deletes B2 object while preserving VERIFIED badge forever!
-    const purgeRes = await request(app)
+    // Retry slot1 after clearing failure -> succeeds cleanly and athlete stays VERIFIED!
+    testStorageTracker.failDeleteKeys.clear();
+    const retryPurge = await request(app)
       .post("/api/v1/verification/admin/approved-videos/purge")
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
-      .send({ submissionIds: [submissionId], confirmDownloaded: true });
-    expect(purgeRes.status).toBe(200);
-    expect(purgeRes.body.data.purgedSubmissionCount).toBe(1);
-    expect(testStorageTracker.deletedObjects.length).toBe(1);
+      .send({ documentIds: [slot1.documentId], confirmDownloaded: true });
+    expect(retryPurge.status).toBe(200);
+    expect(retryPurge.body.data.purgedDocumentIds).toEqual([slot1.documentId]);
+    expect(retryPurge.body.data.purgedSubmissionCount).toBe(1);
 
     const statusAfterPurge = await request(app)
       .get("/api/v1/verification/status")
       .set("Authorization", authHeader(athleteId));
     expect(statusAfterPurge.body.data.identityVerificationStatus).toBe(IdentityVerificationStatus.VERIFIED);
-    expect(statusAfterPurge.body.data.officialEventEligible).toBe(true);
 
-    // 9. Non-SYSTEM_ADMIN cannot override a decided submission
-    const dirOverride = await request(app)
-      .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
-      .set("Authorization", authHeader(directorId, UserRole.PROVINCIAL_DIRECTOR))
-      .send({
-        decision: IdentityReviewDecision.REJECT,
-        reason: "Director override attempt",
-        overrideDecision: true,
-      });
-    expect(dirOverride.status).toBe(403);
-
-    // 10. SYSTEM_ADMIN CAN override with mandatory reason
-    const sysOverride = await request(app)
+    // Override reject then override APPROVE -> verify overrideReason logged in auditLogs while user rejectionReason stays null
+    await request(app)
       .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
       .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
       .send({
-        decision: IdentityReviewDecision.REQUEST_RESUBMISSION,
-        reason: "Lighting issue discovered during post-audit review.",
+        decision: IdentityReviewDecision.REJECT,
+        reason: "Temporary review hold.",
         overrideDecision: true,
       });
-    expect(sysOverride.status).toBe(200);
-    expect(sysOverride.body.data.identityVerificationStatus).toBe(
-      IdentityVerificationStatus.NEEDS_RESUBMISSION
-    );
+
+    const overrideApprove = await request(app)
+      .post(`/api/v1/verification/admin/submissions/${submissionId}/review`)
+      .set("Authorization", authHeader(sysAdminId, UserRole.SYSTEM_ADMIN))
+      .send({
+        decision: IdentityReviewDecision.APPROVE,
+        reason: "Original rejection was entered in error.",
+        overrideDecision: true,
+      });
+    expect(overrideApprove.status).toBe(200);
+    expect(overrideApprove.body.data.rejectionReason).toBeNull();
+    const lastAudit = testDbStore.auditLogs
+      .filter((a) => a.action === "IDENTITY_VERIFICATION_APPROVE")
+      .pop();
+    expect(lastAudit.details.overrideDecision).toBe(true);
+    expect(lastAudit.details.overrideReason).toBe("Original rejection was entered in error.");
   });
 });

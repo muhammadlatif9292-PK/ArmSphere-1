@@ -1,6 +1,7 @@
 // lib/features/verification/providers/verification_provider.dart
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/dependency_providers.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -273,9 +274,9 @@ class VerificationRepository {
     }
   }
 
-  /// Uploads a recorded face verification video straight to private Backblaze B2
-  /// using a fresh unauthenticated Dio instance so auth tokens are never sent
-  /// to external object storage hosts.
+  /// Uploads raw face-video bytes straight to private Backblaze B2 via
+  /// presigned HTTP PUT (natively supported by Backblaze B2 S3 API) using a
+  /// fresh unauthenticated Dio instance so auth tokens are never sent to B2.
   Future<void> uploadFaceVideoToSignedSlot({
     required FaceVideoUploadSlot slot,
     required Uint8List bytes,
@@ -283,14 +284,6 @@ class VerificationRepository {
     void Function(double progress)? onProgress,
   }) async {
     try {
-      final formMap = <String, dynamic>{
-        ...slot.formData,
-        'file': MultipartFile.fromBytes(
-          bytes,
-          filename: slot.filename,
-          contentType: DioMediaType.parse(mimeType),
-        ),
-      };
       final uploadDio = Dio(
         BaseOptions(
           connectTimeout: const Duration(seconds: 30),
@@ -298,12 +291,22 @@ class VerificationRepository {
           receiveTimeout: const Duration(seconds: 30),
         ),
       );
-      await uploadDio.post<void>(
+      final headers = <String, dynamic>{
+        'Content-Type': mimeType,
+        ...slot.headers,
+        if (!kIsWeb) Headers.contentLengthHeader: bytes.length,
+      };
+      await uploadDio.put<void>(
         slot.uploadUrl,
-        data: FormData.fromMap(formMap),
+        data: Stream.fromIterable(<List<int>>[bytes]),
+        options: Options(
+          headers: headers,
+          contentType: mimeType,
+        ),
         onSendProgress: (sent, total) {
-          if (total > 0 && onProgress != null) {
-            onProgress((sent / total).clamp(0.0, 1.0));
+          final denom = total > 0 ? total : bytes.length;
+          if (denom > 0 && onProgress != null) {
+            onProgress((sent / denom).clamp(0.0, 1.0));
           }
         },
       );
@@ -317,6 +320,7 @@ class VerificationRepository {
     required String fileKey,
     required String mimeType,
     required int sizeBytes,
+    required String uploadToken,
     String? sha256Hash,
     required bool privacyConsentAccepted,
   }) async {
@@ -328,6 +332,7 @@ class VerificationRepository {
           'fileKey': fileKey,
           'mimeType': mimeType,
           'sizeBytes': sizeBytes,
+          'uploadToken': uploadToken,
           if (sha256Hash != null && sha256Hash.isNotEmpty)
             'sha256Hash': sha256Hash,
           'privacyConsentAccepted': privacyConsentAccepted,
@@ -357,14 +362,14 @@ class VerificationRepository {
   }
 
   Future<Map<String, dynamic>> purgeBackedUpFaceVideos({
-    required List<String> submissionIds,
+    required List<String> documentIds,
     required bool confirmDownloaded,
   }) async {
     try {
       final res = await _dio.post(
         '/verification/admin/approved-videos/purge',
         data: <String, dynamic>{
-          'submissionIds': submissionIds,
+          'documentIds': documentIds,
           'confirmDownloaded': confirmDownloaded,
         },
       );

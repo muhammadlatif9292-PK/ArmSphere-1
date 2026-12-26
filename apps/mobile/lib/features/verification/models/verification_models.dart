@@ -222,6 +222,7 @@ class VerificationStatusSummary {
   final bool cnicRequired;
   final bool faceVideoVerificationEnabled;
   final String verificationMode;
+  final String effectiveIdentityMethod;
   final PhoneVerificationStatus phoneVerificationStatus;
   final String? maskedPhoneNumber;
   final DateTime? phoneVerifiedAt;
@@ -245,6 +246,7 @@ class VerificationStatusSummary {
     this.cnicRequired = false,
     this.faceVideoVerificationEnabled = true,
     this.verificationMode = 'FACE_VIDEO_ONLY',
+    this.effectiveIdentityMethod = 'FACE_VIDEO',
     required this.phoneVerificationStatus,
     this.maskedPhoneNumber,
     this.phoneVerifiedAt,
@@ -269,6 +271,7 @@ class VerificationStatusSummary {
         cnicRequired: false,
         faceVideoVerificationEnabled: true,
         verificationMode: 'FACE_VIDEO_ONLY',
+        effectiveIdentityMethod: 'FACE_VIDEO',
         phoneVerificationStatus: PhoneVerificationStatus.unverified,
         identityVerificationStatus: IdentityVerificationStatus.unverified,
         officialEventEligible: false,
@@ -297,6 +300,10 @@ class VerificationStatusSummary {
           (!phoneRequired && !cnicRequired
               ? 'FACE_VIDEO_ONLY'
               : 'LEGACY_MULTI_TIER'),
+      effectiveIdentityMethod: json['effectiveIdentityMethod']?.toString() ??
+          (!cnicRequired && faceVideoEnabled
+              ? 'FACE_VIDEO'
+              : 'CNIC_AND_SELFIE'),
       phoneVerificationStatus: phone,
       maskedPhoneNumber: json['maskedPhoneNumber']?.toString(),
       phoneVerifiedAt: parseDt(json['phoneVerifiedAt']),
@@ -520,12 +527,15 @@ class AdminIdentitySubmissionDetail {
   }
 }
 
-/// Direct-to-B2 presigned upload slot for athlete face-video verification.
+/// Direct-to-B2 presigned PUT upload slot for athlete face-video verification.
 class FaceVideoUploadSlot {
   final String documentId;
   final String fileKey;
   final String filename;
+  final String method;
   final String uploadUrl;
+  final String uploadToken;
+  final Map<String, String> headers;
   final Map<String, String> formData;
   final int maxSizeBytes;
   final int expiresInSeconds;
@@ -534,19 +544,27 @@ class FaceVideoUploadSlot {
     required this.documentId,
     required this.fileKey,
     required this.filename,
+    this.method = 'PUT',
     required this.uploadUrl,
-    required this.formData,
+    this.uploadToken = '',
+    this.headers = const <String, String>{},
+    this.formData = const <String, String>{},
     required this.maxSizeBytes,
     required this.expiresInSeconds,
   });
 
   factory FaceVideoUploadSlot.fromJson(Map<String, dynamic> json) {
     final rawForm = json['formData'] is Map ? json['formData'] as Map : const {};
+    final rawHeaders =
+        json['headers'] is Map ? json['headers'] as Map : const {};
     return FaceVideoUploadSlot(
       documentId: json['documentId']?.toString() ?? '',
       fileKey: json['fileKey']?.toString() ?? '',
       filename: json['filename']?.toString() ?? 'face-verification.mp4',
+      method: json['method']?.toString() ?? 'PUT',
       uploadUrl: json['uploadUrl']?.toString() ?? '',
+      uploadToken: json['uploadToken']?.toString() ?? '',
+      headers: rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString())),
       formData: rawForm.map((k, v) => MapEntry(k.toString(), v.toString())),
       maxSizeBytes: (json['maxSizeBytes'] as num?)?.toInt() ?? 25 * 1024 * 1024,
       expiresInSeconds: (json['expiresInSeconds'] as num?)?.toInt() ?? 600,

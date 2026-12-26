@@ -164,6 +164,7 @@ class _FaceVideoVerificationCardState
         fileKey: slot.fileKey,
         mimeType: _recordedMimeType,
         sizeBytes: sizeBytes,
+        uploadToken: slot.uploadToken,
         sha256Hash: sha256Hex,
         privacyConsentAccepted: true,
       );

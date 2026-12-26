@@ -125,30 +125,39 @@ class _AdminIdentityReviewQueueState
       _backupError = null;
     });
     try {
-      final ids = manifest.items.map((e) => e.submissionId).toList();
+      final docIds = manifest.items.map((e) => e.documentId).toList();
       final result = await ref
           .read(verificationRepositoryProvider)
           .purgeBackedUpFaceVideos(
-            submissionIds: ids,
+            documentIds: docIds,
             confirmDownloaded: true,
           );
       ref.invalidate(adminIdentityQueueProvider(_currentFilter));
       if (!mounted) return;
-      final purgedCount = (result['purgedSubmissionCount'] as num?)?.toInt() ??
-          (result['purgedCount'] as num?)?.toInt() ??
-          ids.length;
+      final purgedCount =
+          (result['purgedDocumentCount'] as num?)?.toInt() ?? 0;
+      final failedCount =
+          (result['failedDocumentCount'] as num?)?.toInt() ?? 0;
       final tokens = ArmSphereThemeTokens.of(context);
       setState(() {
         _isPurgingVideos = false;
         _confirmBackupDownloaded = false;
-        _backupManifest = null;
+        _backupManifest = failedCount > 0 ? manifest : null;
+        if (failedCount > 0) {
+          _backupError =
+              '$failedCount video(s) could not be deleted from storage and remain active for retry.';
+        }
       });
       ScaffoldMessenger.of(context).showSnackBar(
         CrystalSnackBar(
           content: Text(
-            'Cleared $purgedCount approved video(s) from cloud storage. Athletes remain VERIFIED.',
+            failedCount > 0
+                ? 'Cleared $purgedCount video(s); $failedCount failed and stayed retryable.'
+                : 'Cleared $purgedCount approved video(s) from cloud storage. Athletes remain VERIFIED.',
           ),
-          backgroundColor: tokens.semanticEmerald,
+          backgroundColor: failedCount > 0
+              ? tokens.semanticAmber
+              : tokens.semanticEmerald,
         ),
       );
     } catch (e) {

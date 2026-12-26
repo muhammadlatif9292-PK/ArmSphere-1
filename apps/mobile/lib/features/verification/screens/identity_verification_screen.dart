@@ -611,7 +611,8 @@ class _IdentityVerificationScreenState
     required String profileDisplayName,
   }) {
     final bool phoneRequired = status.phoneVerificationRequired;
-    final bool cnicRequired = status.cnicRequired;
+    final bool useFaceVideoMethod =
+        status.effectiveIdentityMethod == 'FACE_VIDEO' && !status.cnicRequired;
     final bool phoneOk =
         status.phoneVerificationStatus == PhoneVerificationStatus.verified;
     final bool phoneSatisfied = !phoneRequired || phoneOk;
@@ -1251,10 +1252,8 @@ class _IdentityVerificationScreenState
             ),
           ],
 
-          // Tier 2 Face Video fallback when CNIC is disabled but phone OTP is enabled
-          if (!cnicRequired &&
-              status.faceVideoVerificationEnabled &&
-              phoneSatisfied) ...[
+          // Tier 2 Face Video when server assigns FACE_VIDEO as effective method
+          if (useFaceVideoMethod && phoneSatisfied) ...[
             const SizedBox(height: 14),
             FaceVideoVerificationCard(
               currentStatus: status,
@@ -1262,8 +1261,8 @@ class _IdentityVerificationScreenState
             ),
           ],
 
-          // Tier 2 Interactive 3-Step CNIC + Selfie Flow (only when CNIC is enabled)
-          if (cnicRequired && canSubmitIdentity) ...[
+          // Tier 2 Interactive 3-Step CNIC + Selfie Flow (follows server effectiveIdentityMethod)
+          if (!useFaceVideoMethod && canSubmitIdentity) ...[
             const SizedBox(height: 16),
 
             // STEP 1: Camera-Only CNIC Front Capture

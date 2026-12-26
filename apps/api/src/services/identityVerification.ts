@@ -456,6 +456,7 @@ export class IdentityVerificationService {
       accountAuthenticated: true,
       userId: user.id,
       verificationMode: !phoneRequired && !cnicRequired ? "FACE_VIDEO_ONLY" : "LEGACY_MULTI_TIER",
+      effectiveIdentityMethod: !cnicRequired && faceVideoEnabled ? "FACE_VIDEO" : "CNIC_AND_SELFIE",
       phoneVerificationRequired: phoneRequired,
       cnicRequired,
       faceVideoVerificationEnabled: faceVideoEnabled,
@@ -1010,8 +1011,11 @@ export class IdentityVerificationService {
       throw new NotFoundError("User account not found.");
     }
 
-    // Tier 1 prerequisite: verified Pakistani WhatsApp phone number
-    if (normalizePhoneStatus((user as any).phoneVerificationStatus) !== PhoneVerificationStatus.VERIFIED) {
+    // Tier 1 prerequisite (only enforced when VERIFICATION_REQUIRE_PHONE_OTP is enabled)
+    if (
+      isPhoneOtpRequired() &&
+      normalizePhoneStatus((user as any).phoneVerificationStatus) !== PhoneVerificationStatus.VERIFIED
+    ) {
       throw new ForbiddenError(
         "Verify your Pakistani WhatsApp number before submitting CNIC identity documents.",
         {
@@ -1388,7 +1392,14 @@ export class IdentityVerificationService {
       throw new ForbiddenError("Authorized reviewer account is not active.");
     }
 
-    if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR && targetProvince) {
+    if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR) {
+      const normalizedTarget = (targetProvince ?? "").toString().trim().toUpperCase();
+      if (!normalizedTarget) {
+        throw new ForbiddenError(
+          "Submissions without an assigned province may only be reviewed by national administrators.",
+          { code: "PROVINCIAL_JURISDICTION_DENIED" }
+        );
+      }
       const reviewerProvince = (
         (reviewer as any).regionalCoverage ||
         (reviewer as any).province ||
@@ -1397,7 +1408,7 @@ export class IdentityVerificationService {
         .toString()
         .trim()
         .toUpperCase();
-      if (!reviewerProvince || reviewerProvince !== targetProvince.trim().toUpperCase()) {
+      if (!reviewerProvince || reviewerProvince !== normalizedTarget) {
         throw new ForbiddenError(
           "Provincial Directors may only inspect or review identity submissions within their assigned province.",
           { code: "PROVINCIAL_JURISDICTION_DENIED" }
@@ -1454,9 +1465,10 @@ export class IdentityVerificationService {
         const profile = allProfiles.find((p) => p.userId === v.athleteId);
         const cnicDoc = allDocs.find((d) => d.id === (v as any).cnicDocumentId);
         const selfieDoc = allDocs.find((d) => d.id === (v as any).selfieDocumentId);
-        const faceVideoDoc = allDocs
-          .filter((d) => d.athleteId === v.athleteId && d.documentType === FACE_VIDEO_DOC_TYPE)
-          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+        // Strictly resolve the active face video from this verification record's
+        // linked document pointer so a historical video never hijacks a CNIC review.
+        const faceVideoDoc =
+          selfieDoc && selfieDoc.documentType === FACE_VIDEO_DOC_TYPE ? selfieDoc : undefined;
         const dob = (v as any).submittedDateOfBirth
           ? new Date((v as any).submittedDateOfBirth)
           : profile?.dateOfBirth
@@ -1507,10 +1519,11 @@ export class IdentityVerificationService {
         };
       });
 
-    if (isProvincial && reviewerProvince) {
-      items = items.filter(
-        (item) => (item.province || "").toString().trim().toUpperCase() === reviewerProvince
-      );
+    if (isProvincial) {
+      items = items.filter((item) => {
+        const p = (item.province || "").toString().trim().toUpperCase();
+        return Boolean(reviewerProvince) && Boolean(p) && p === reviewerProvince;
+      });
     }
 
     if (params.search && params.search.trim().length > 0) {
@@ -1581,12 +1594,17 @@ export class IdentityVerificationService {
       .where(eq(athleteDocuments.athleteId, verif.athleteId));
 
     const cnicDoc = docs.find((d) => d.id === (verif as any).cnicDocumentId && !d.isDeleted);
-    const selfieDoc = docs.find(
-      (d) => d.id === (verif as any).selfieDocumentId && !d.isDeleted && d.documentType !== FACE_VIDEO_DOC_TYPE
-    );
-    const faceVideoDoc = docs
-      .filter((d) => d.documentType === FACE_VIDEO_DOC_TYPE)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    const linkedSelfieRow = docs.find((d) => d.id === (verif as any).selfieDocumentId);
+    const selfieDoc =
+      linkedSelfieRow &&
+      !linkedSelfieRow.isDeleted &&
+      linkedSelfieRow.documentType !== FACE_VIDEO_DOC_TYPE
+        ? linkedSelfieRow
+        : undefined;
+    const faceVideoDoc =
+      linkedSelfieRow && linkedSelfieRow.documentType === FACE_VIDEO_DOC_TYPE
+        ? linkedSelfieRow
+        : undefined;
 
     const cnicImageAccess = cnicDoc
       ? await StorageService.generateShortLivedIdentityImageUrl(
@@ -1717,18 +1735,21 @@ export class IdentityVerificationService {
 
     let doc: any = null;
     if (params.kind === "FACE_VIDEO") {
-      const docs = await db
+      const linkedId = (verif as any).selfieDocumentId;
+      if (!linkedId) {
+        throw new NotFoundError("No face verification video is linked to this submission.");
+      }
+      const [found] = await db
         .select()
         .from(athleteDocuments)
         .where(
           and(
-            eq(athleteDocuments.athleteId, verif.athleteId),
+            eq(athleteDocuments.id, linkedId),
             eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE)
           )
         )
-        .orderBy(desc(athleteDocuments.createdAt))
         .limit(1);
-      doc = docs[0] ?? null;
+      doc = found ?? null;
     } else {
       const docId =
         params.kind === "CNIC_FRONT"
@@ -2009,6 +2030,8 @@ export class IdentityVerificationService {
           previousStatus: currentStatus,
           nextStatus: targetStatus,
           reason: params.decision === IdentityReviewDecision.APPROVE ? null : trimmedReason,
+          overrideDecision: isOverride,
+          overrideReason: isOverride ? trimmedReason : null,
           imagesPurged: shouldPurgeNow,
           purgedCount: storageObjectsToPurge.length,
         },
@@ -2024,6 +2047,7 @@ export class IdentityVerificationService {
         reviewedAt: now.toISOString(),
         rejectionReason: updated.rejectionReason ?? null,
         resubmissionRequestedFields: requestedFields,
+        overrideDecision: isOverride,
         imagesPurged: shouldPurgeNow,
         purgedDocumentCount: storageObjectsToPurge.length,
         reviewVersion: nextVersion,
@@ -2049,6 +2073,8 @@ export class IdentityVerificationService {
         payload: {
           athleteUserId: txResult.athleteUserId,
           status: txResult.identityVerificationStatus,
+          overrideDecision: isOverride,
+          ...(isOverride ? { overrideReason: trimmedReason } : {}),
           imagesPurged: txResult.imagesPurged,
         },
       });
@@ -2063,15 +2089,67 @@ export class IdentityVerificationService {
   // FACE-VIDEO VERIFICATION (Direct-to-B2 Presigned Upload + Backup/Purge)
   // =========================================================================
 
+  private static signFaceVideoUploadToken(payload: {
+    userId: string;
+    documentId: string;
+    fileKey: string;
+    mimeType: string;
+    sizeBytes: number;
+    exp: number;
+  }): string {
+    const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+    const sig = crypto
+      .createHmac("sha256", env.JWT_ACCESS_SECRET)
+      .update(`face-video-slot:${body}`)
+      .digest("base64url");
+    return `${body}.${sig}`;
+  }
+
+  private static verifyFaceVideoUploadToken(token: string, expected: {
+    userId: string;
+    documentId: string;
+    fileKey: string;
+    mimeType: string;
+  }): boolean {
+    const parts = token.split(".");
+    if (parts.length !== 2) return false;
+    const [body, sig] = parts;
+    const expectedSig = crypto
+      .createHmac("sha256", env.JWT_ACCESS_SECRET)
+      .update(`face-video-slot:${body}`)
+      .digest("base64url");
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return false;
+    }
+    try {
+      const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+      return (
+        parsed.userId === expected.userId &&
+        parsed.documentId === expected.documentId &&
+        parsed.fileKey === expected.fileKey &&
+        parsed.mimeType === expected.mimeType &&
+        typeof parsed.exp === "number" &&
+        Date.now() <= parsed.exp
+      );
+    } catch {
+      return false;
+    }
+  }
+
   static async requestFaceVideoUploadSlot(params: {
     userId: string;
     mimeType: string;
     sizeBytes: number;
   }) {
-    if (!isFaceVideoVerificationEnabled()) {
-      throw new BadRequestError("Face video verification is currently disabled.", {
-        code: "FACE_VIDEO_DISABLED",
-      });
+    if (!isFaceVideoVerificationEnabled() || isCnicRequired()) {
+      throw new BadRequestError(
+        isCnicRequired()
+          ? "CNIC verification is currently required. Face video alone cannot be submitted."
+          : "Face video verification is currently disabled.",
+        { code: isCnicRequired() ? "CNIC_REQUIRED_BY_POLICY" : "FACE_VIDEO_DISABLED" }
+      );
     }
     const [user] = await db.select().from(users).where(eq(users.id, params.userId)).limit(1);
     if (!user || !user.isActive) {
@@ -2084,12 +2162,24 @@ export class IdentityVerificationService {
       .limit(1);
 
     const athleteName = (profile?.displayName || user.fullName || "athlete").toString();
-    return StorageService.generatePresignedFaceVideoPostPolicy({
+    const slot = await StorageService.generatePresignedFaceVideoPostPolicy({
       athleteName,
       userId: user.id,
       mimeType: params.mimeType,
       sizeBytes: params.sizeBytes,
     });
+    const uploadToken = this.signFaceVideoUploadToken({
+      userId: user.id,
+      documentId: slot.documentId,
+      fileKey: slot.fileKey,
+      mimeType: params.mimeType.trim().toLowerCase(),
+      sizeBytes: Math.round(params.sizeBytes),
+      exp: Date.now() + slot.expiresInSeconds * 1000,
+    });
+    return {
+      ...slot,
+      uploadToken,
+    };
   }
 
   static async submitFaceVideoVerification(params: {
@@ -2098,15 +2188,19 @@ export class IdentityVerificationService {
     fileKey: string;
     mimeType: string;
     sizeBytes: number;
+    uploadToken?: string;
     sha256Hash?: string;
     privacyConsentAccepted: boolean;
     ipAddress?: string;
     userAgent?: string;
   }) {
-    if (!isFaceVideoVerificationEnabled()) {
-      throw new BadRequestError("Face video verification is currently disabled.", {
-        code: "FACE_VIDEO_DISABLED",
-      });
+    if (!isFaceVideoVerificationEnabled() || isCnicRequired()) {
+      throw new BadRequestError(
+        isCnicRequired()
+          ? "CNIC verification is currently required. Face video alone cannot bypass CNIC."
+          : "Face video verification is currently disabled.",
+        { code: isCnicRequired() ? "CNIC_REQUIRED_BY_POLICY" : "FACE_VIDEO_DISABLED" }
+      );
     }
     if (!params.privacyConsentAccepted) {
       throw new BadRequestError(
@@ -2149,6 +2243,38 @@ export class IdentityVerificationService {
       });
     }
 
+    // Verify server-issued upload slot token AND confirm object actually exists in private storage.
+    if (
+      !params.uploadToken ||
+      !this.verifyFaceVideoUploadToken(params.uploadToken, {
+        userId: params.userId,
+        documentId: params.documentId,
+        fileKey: params.fileKey,
+        mimeType: normalizedMime,
+      })
+    ) {
+      throw new BadRequestError("Invalid or expired face video upload slot token.", {
+        code: "INVALID_UPLOAD_SLOT_TOKEN",
+      });
+    }
+
+    const head = await StorageService.headPrivateObject(
+      env.B2_BUCKET_COMPLIANCE_DOCS,
+      params.fileKey
+    );
+    if (!head.exists) {
+      throw new BadRequestError(
+        "Uploaded video was not found in private storage. Please re-record and upload again.",
+        { code: "FACE_VIDEO_UPLOAD_MISSING" }
+      );
+    }
+    if (head.contentLength !== null && (head.contentLength <= 0 || head.contentLength > 25 * 1024 * 1024)) {
+      throw new BadRequestError("Uploaded face video has an invalid size.", {
+        code: "INVALID_FACE_VIDEO_SIZE",
+      });
+    }
+    const verifiedSizeBytes = head.contentLength ?? Math.round(params.sizeBytes);
+
     const now = new Date();
     const safeHash =
       params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash)
@@ -2178,7 +2304,7 @@ export class IdentityVerificationService {
           bucketName: env.B2_BUCKET_COMPLIANCE_DOCS,
           sha256Hash: safeHash,
           mimeType: normalizedMime,
-          sizeBytes: Math.round(params.sizeBytes),
+          sizeBytes: verifiedSizeBytes,
           retentionPolicy: FACE_VIDEO_RETENTION_POLICY,
           isDeleted: false,
           createdAt: now,
@@ -2306,40 +2432,44 @@ export class IdentityVerificationService {
     let totalSizeBytes = 0;
 
     for (const v of verifs) {
-      const videoDoc = docs
+      // Export ALL active, unpurged FACE_VIDEO documents for this verified athlete
+      // so earlier resubmission clips are never silently orphaned or purged without backup.
+      const athleteVideos = docs
         .filter((d) => d.athleteId === v.athleteId)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
-      if (!videoDoc) continue;
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      if (!athleteVideos.length) continue;
 
       const user = allUsers.find((u) => u.id === v.athleteId);
       const profile = allProfiles.find((p) => p.userId === v.athleteId);
-      const recommendedFilename = (videoDoc.fileKey.split("/").pop() ?? `${videoDoc.id}.mp4`).replace(
-        /[^a-zA-Z0-9._-]/g,
-        "_"
-      );
-      const access = await StorageService.generateShortLivedFaceVideoUrl(
-        videoDoc.bucketName,
-        videoDoc.fileKey,
-        recommendedFilename,
-        600
-      );
-      const sizeBytes = Number(videoDoc.sizeBytes ?? 0);
-      totalSizeBytes += sizeBytes;
+      for (const videoDoc of athleteVideos) {
+        const recommendedFilename = (videoDoc.fileKey.split("/").pop() ?? `${videoDoc.id}.mp4`).replace(
+          /[^a-zA-Z0-9._-]/g,
+          "_"
+        );
+        const access = await StorageService.generateShortLivedFaceVideoUrl(
+          videoDoc.bucketName,
+          videoDoc.fileKey,
+          recommendedFilename,
+          600
+        );
+        const sizeBytes = Number(videoDoc.sizeBytes ?? 0);
+        totalSizeBytes += sizeBytes;
 
-      items.push({
-        submissionId: v.id,
-        documentId: videoDoc.id,
-        athleteUserId: v.athleteId,
-        athleteName: profile?.displayName ?? user?.fullName ?? "Athlete",
-        province: profile?.province ?? null,
-        verifiedAt: v.reviewedAt ? new Date(v.reviewedAt).toISOString() : null,
-        recommendedFilename,
-        mimeType: videoDoc.mimeType ?? "video/mp4",
-        sizeBytes,
-        sha256Hash: videoDoc.sha256Hash,
-        downloadUrl: access.signedUrl,
-        expiresAt: access.expiresAt,
-      });
+        items.push({
+          submissionId: v.id,
+          documentId: videoDoc.id,
+          athleteUserId: v.athleteId,
+          athleteName: profile?.displayName ?? user?.fullName ?? "Athlete",
+          province: profile?.province ?? null,
+          verifiedAt: v.reviewedAt ? new Date(v.reviewedAt).toISOString() : null,
+          recommendedFilename,
+          mimeType: videoDoc.mimeType ?? "video/mp4",
+          sizeBytes,
+          sha256Hash: videoDoc.sha256Hash,
+          downloadUrl: access.signedUrl,
+          expiresAt: access.expiresAt,
+        });
+      }
     }
 
     const dateTag = new Date().toISOString().slice(0, 10);
@@ -2380,7 +2510,7 @@ export class IdentityVerificationService {
   static async purgeBackedUpFaceVideos(params: {
     actorUserId: string;
     actorRole: string;
-    submissionIds: string[];
+    documentIds: string[];
     confirmDownloaded: boolean;
     ipAddress?: string;
     userAgent?: string;
@@ -2396,53 +2526,93 @@ export class IdentityVerificationService {
         { code: "BACKUP_CONFIRMATION_REQUIRED" }
       );
     }
-    if (!params.submissionIds.length) {
-      throw new BadRequestError("Select at least one approved submission to purge.", {
-        code: "NO_SUBMISSIONS_SELECTED",
+    const uniqueDocIds = Array.from(new Set(params.documentIds.filter(Boolean)));
+    if (!uniqueDocIds.length) {
+      throw new BadRequestError("Select at least one backed-up video document to purge.", {
+        code: "NO_DOCUMENTS_SELECTED",
       });
     }
 
     const now = new Date();
-    const toDelete: Array<{ bucketName: string; fileKey: string }> = [];
-    const purgedSubmissionIds: string[] = [];
+    const candidates: Array<{ doc: any; verif: any }> = [];
 
-    await db.transaction(async (tx) => {
-      for (const submissionId of params.submissionIds) {
-        const [verif] = await tx
-          .select()
-          .from(athleteVerifications)
-          .where(eq(athleteVerifications.id, submissionId))
-          .limit(1);
-        if (!verif || normalizeIdentityStatus(verif.status) !== IdentityVerificationStatus.VERIFIED) {
-          continue;
-        }
-        const docs = await tx
-          .select()
-          .from(athleteDocuments)
-          .where(
-            and(
-              eq(athleteDocuments.athleteId, verif.athleteId),
-              eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
-              eq(athleteDocuments.isDeleted, false)
-            )
-          );
-        if (!docs.length) continue;
+    for (const docId of uniqueDocIds) {
+      const [doc] = await db
+        .select()
+        .from(athleteDocuments)
+        .where(
+          and(
+            eq(athleteDocuments.id, docId),
+            eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+            eq(athleteDocuments.isDeleted, false)
+          )
+        )
+        .limit(1);
+      if (!doc) continue;
 
-        for (const doc of docs) {
-          await tx
-            .update(athleteDocuments)
-            .set({
-              isDeleted: true,
-              deletedAt: now,
-              deletedReason: "ADMIN_BACKED_UP_AND_PURGED",
-              storagePurgedAt: now,
-              updatedAt: now,
-            })
-            .where(eq(athleteDocuments.id, doc.id));
-          toDelete.push({ bucketName: doc.bucketName, fileKey: doc.fileKey });
-        }
+      const [verif] = await db
+        .select()
+        .from(athleteVerifications)
+        .where(eq(athleteVerifications.athleteId, doc.athleteId))
+        .limit(1);
+      if (!verif || normalizeIdentityStatus(verif.status) !== IdentityVerificationStatus.VERIFIED) {
+        continue;
+      }
+      candidates.push({ doc, verif });
+    }
 
-        await tx
+    const purgedDocumentIds: string[] = [];
+    const failedDocumentIds: string[] = [];
+    const touchedSubmissionIds = new Set<string>();
+
+    // Perform version-aware permanent B2 deletion FIRST. Only mark rows deleted
+    // in the database after Backblaze confirms removal so failures stay retryable.
+    for (const { doc, verif } of candidates) {
+      try {
+        await StorageService.deletePrivateObjectAllVersions(doc.bucketName, doc.fileKey);
+        await db
+          .update(athleteDocuments)
+          .set({
+            isDeleted: true,
+            deletedAt: now,
+            deletedReason: "ADMIN_BACKED_UP_AND_PURGED",
+            storagePurgedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(athleteDocuments.id, doc.id));
+        purgedDocumentIds.push(doc.id);
+        touchedSubmissionIds.add(verif.id);
+      } catch (err) {
+        failedDocumentIds.push(doc.id);
+        logger.error(
+          { err, documentId: doc.id, keyPrefix: doc.fileKey.split("/").slice(0, 3).join("/") },
+          "Permanent version-aware face video purge failed; keeping document active for retry"
+        );
+      }
+    }
+
+    // Only set imagesPurgedAt on submissions that have zero remaining active face videos.
+    const fullyPurgedSubmissionIds: string[] = [];
+    for (const submissionId of touchedSubmissionIds) {
+      const [verif] = await db
+        .select()
+        .from(athleteVerifications)
+        .where(eq(athleteVerifications.id, submissionId))
+        .limit(1);
+      if (!verif) continue;
+
+      const remaining = await db
+        .select()
+        .from(athleteDocuments)
+        .where(
+          and(
+            eq(athleteDocuments.athleteId, verif.athleteId),
+            eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+            eq(athleteDocuments.isDeleted, false)
+          )
+        );
+      if (remaining.length === 0) {
+        await db
           .update(athleteVerifications)
           .set({
             imagesPurgedAt: now,
@@ -2450,35 +2620,31 @@ export class IdentityVerificationService {
             updatedAt: now,
           })
           .where(eq(athleteVerifications.id, verif.id));
-
-        purgedSubmissionIds.push(verif.id);
-      }
-
-      await tx.insert(auditLogs).values({
-        userId: params.actorUserId,
-        action: "ADMIN_FACE_VIDEOS_PURGED_AFTER_BACKUP",
-        details: {
-          purgedSubmissionCount: purgedSubmissionIds.length,
-          purgedObjectCount: toDelete.length,
-          purgedSubmissionIds,
-        },
-        ipAddress: params.ipAddress,
-        userAgent: params.userAgent,
-      });
-    });
-
-    for (const obj of toDelete) {
-      try {
-        await StorageService.deletePrivateObject(obj.bucketName, obj.fileKey);
-      } catch (err) {
-        logger.error({ err, keyPrefix: obj.fileKey.split("/").slice(0, 3).join("/") }, "Failed to delete purged face video from storage");
+        fullyPurgedSubmissionIds.push(verif.id);
       }
     }
 
+    await db.insert(auditLogs).values({
+      userId: params.actorUserId,
+      action: "ADMIN_FACE_VIDEOS_PURGED_AFTER_BACKUP",
+      details: {
+        purgedDocumentCount: purgedDocumentIds.length,
+        failedDocumentCount: failedDocumentIds.length,
+        purgedDocumentIds,
+        failedDocumentIds,
+        fullyPurgedSubmissionIds,
+      },
+      ipAddress: params.ipAddress,
+      userAgent: params.userAgent,
+    });
+
     return {
-      purgedSubmissionCount: purgedSubmissionIds.length,
-      purgedObjectCount: toDelete.length,
-      purgedSubmissionIds,
+      purgedDocumentCount: purgedDocumentIds.length,
+      failedDocumentCount: failedDocumentIds.length,
+      purgedSubmissionCount: fullyPurgedSubmissionIds.length,
+      purgedDocumentIds,
+      failedDocumentIds,
+      purgedSubmissionIds: fullyPurgedSubmissionIds,
       purgedAt: now.toISOString(),
     };
   }

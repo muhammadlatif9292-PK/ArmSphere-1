@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -482,9 +483,17 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       _didScheduleVerificationPrompt = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _resolveIsAdminMode(context)) return;
+        bool hasScope = false;
         try {
-          maybeShowVerificationSessionPrompt(context, ref);
-        } catch (_) {}
+          ProviderScope.containerOf(context, listen: false);
+          hasScope = true;
+        } catch (_) {
+          hasScope = false;
+        }
+        if (!hasScope) return;
+        unawaited(
+          maybeShowVerificationSessionPrompt(context, ref).catchError((_) {}),
+        );
       });
     }
   }

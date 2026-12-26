@@ -30,11 +30,11 @@ var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 };
-var __copyProps = (to, from, except3, desc5) => {
+var __copyProps = (to, from, except3, desc6) => {
   if (from && typeof from === "object" || typeof from === "function") {
     for (let key of __getOwnPropNames(from))
       if (!__hasOwnProp.call(to, key) && key !== except3)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc5 = __getOwnPropDesc(from, key)) || desc5.enumerable });
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc6 = __getOwnPropDesc(from, key)) || desc6.enumerable });
   }
   return to;
 };
@@ -902,10 +902,10 @@ var require_http_errors = __commonJS({
       return ServerError;
     }
     function nameFunc(func, name) {
-      var desc5 = Object.getOwnPropertyDescriptor(func, "name");
-      if (desc5 && desc5.configurable) {
-        desc5.value = name;
-        Object.defineProperty(func, "name", desc5);
+      var desc6 = Object.getOwnPropertyDescriptor(func, "name");
+      if (desc6 && desc6.configurable) {
+        desc6.value = name;
+        Object.defineProperty(func, "name", desc6);
       }
     }
     function populateConstructorExports(exports2, codes, HttpError) {
@@ -15565,14 +15565,14 @@ var require_get = __commonJS({
         throw e5;
       }
     }
-    var desc5 = !!hasProtoAccessor && gOPD && gOPD(
+    var desc6 = !!hasProtoAccessor && gOPD && gOPD(
       Object.prototype,
       /** @type {keyof typeof Object.prototype} */
       "__proto__"
     );
     var $Object = Object;
     var $getPrototypeOf = $Object.getPrototypeOf;
-    module.exports = desc5 && typeof desc5.get === "function" ? callBind([desc5.get]) : typeof $getPrototypeOf === "function" ? (
+    module.exports = desc6 && typeof desc6.get === "function" ? callBind([desc6.get]) : typeof $getPrototypeOf === "function" ? (
       /** @type {import('./get')} */
       function getDunder(value) {
         return $getPrototypeOf(value == null ? value : $Object(value));
@@ -15922,10 +15922,10 @@ var require_get_intrinsic = __commonJS({
             return void undefined2;
           }
           if ($gOPD && i5 + 1 >= parts.length) {
-            var desc5 = $gOPD(value, part);
-            isOwn = !!desc5;
-            if (isOwn && "get" in desc5 && !("originalValue" in desc5.get)) {
-              value = desc5.get;
+            var desc6 = $gOPD(value, part);
+            isOwn = !!desc6;
+            if (isOwn && "get" in desc6 && !("originalValue" in desc6.get)) {
+              value = desc6.get;
             } else {
               value = value[part];
             }
@@ -25027,8 +25027,8 @@ function assignProp(target, prop, value) {
   });
 }
 function rawShape(def) {
-  const desc5 = Object.getOwnPropertyDescriptor(def, "shape");
-  return desc5?.get ? desc5.get.raw : desc5?.value;
+  const desc6 = Object.getOwnPropertyDescriptor(def, "shape");
+  return desc6?.get ? desc6.get.raw : desc6?.value;
 }
 function sourceShape(schema) {
   return rawShape(schema._zod.def) ?? schema._zod.def.shape;
@@ -25053,27 +25053,27 @@ function putProp(target, key, value) {
 function mirrorShape(target, source, keys, wrap) {
   const raw = sourceShape(source);
   for (const key of keys) {
-    const desc5 = Object.getOwnPropertyDescriptor(raw, key);
-    if (!desc5.enumerable)
+    const desc6 = Object.getOwnPropertyDescriptor(raw, key);
+    if (!desc6.enumerable)
       continue;
-    if (desc5.get) {
+    if (desc6.get) {
       deferProp(target, key, () => {
         const value = source._zod.def.shape[key];
         return wrap ? wrap(value, key) : value;
       });
     } else
-      putProp(target, key, wrap ? wrap(desc5.value, key) : desc5.value);
+      putProp(target, key, wrap ? wrap(desc6.value, key) : desc6.value);
   }
 }
 function mirrorProps(target, source) {
   for (const key of Reflect.ownKeys(source)) {
-    const desc5 = Object.getOwnPropertyDescriptor(source, key);
-    if (!desc5.enumerable)
+    const desc6 = Object.getOwnPropertyDescriptor(source, key);
+    if (!desc6.enumerable)
       continue;
-    if (desc5.get)
+    if (desc6.get)
       deferProp(target, key, () => source[key]);
     else
-      putProp(target, key, desc5.value);
+      putProp(target, key, desc6.value);
   }
 }
 function mergeDefs(...defs) {
@@ -25508,11 +25508,11 @@ function uint8ArrayToHex(bytes) {
 }
 function members(proto, table) {
   for (const key in table) {
-    const desc5 = Object.getOwnPropertyDescriptor(table, key);
-    if (desc5.get)
-      Object.defineProperty(proto, key, { ...desc5, enumerable: false });
+    const desc6 = Object.getOwnPropertyDescriptor(table, key);
+    if (desc6.get)
+      Object.defineProperty(proto, key, { ...desc6, enumerable: false });
     else
-      defineBound(proto, key, desc5.value);
+      defineBound(proto, key, desc6.value);
   }
 }
 function own(inst, key, value, enumerable = true) {
@@ -25593,11 +25593,11 @@ function installLazyProp(inst, key, make, enumerable) {
   Object.defineProperty(proto, key, {
     configurable: true,
     get() {
-      const desc5 = { configurable: true, writable: true, enumerable, value: void 0 };
-      Object.defineProperty(this, key, desc5);
-      desc5.value = make(this);
-      Object.defineProperty(this, key, desc5);
-      return desc5.value;
+      const desc6 = { configurable: true, writable: true, enumerable, value: void 0 };
+      Object.defineProperty(this, key, desc6);
+      desc6.value = make(this);
+      Object.defineProperty(this, key, desc6);
+      return desc6.value;
     },
     set(value) {
       Object.defineProperty(this, key, { configurable: true, writable: true, enumerable, value });
@@ -28271,8 +28271,8 @@ var init_schemas = __esm({
     NO_SYMBOL_KEYS = [];
     $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
       $ZodType.init(inst, def);
-      const desc5 = Object.getOwnPropertyDescriptor(def, "shape");
-      const sh = desc5?.get ? desc5.get.raw : def.shape ?? {};
+      const desc6 = Object.getOwnPropertyDescriptor(def, "shape");
+      const sh = desc6?.get ? desc6.get.raw : def.shape ?? {};
       if (sh) {
         const get2 = () => {
           const newSh = { ...sh };
@@ -29420,10 +29420,10 @@ function isRecursive(inst, stack, resolve) {
   const shape = (sh, spread) => {
     let answer = NONE;
     for (const key of Reflect.ownKeys(sh)) {
-      const desc5 = Object.getOwnPropertyDescriptor(sh, key);
-      if (spread && !desc5.enumerable)
+      const desc6 = Object.getOwnPropertyDescriptor(sh, key);
+      if (spread && !desc6.enumerable)
         continue;
-      const child = desc5.get ? ASSUMED : desc5.value?._zod ? isRecursive(desc5.value, stack, resolve) : NONE;
+      const child = desc6.get ? ASSUMED : desc6.value?._zod ? isRecursive(desc6.value, stack, resolve) : NONE;
       if (child > answer)
         answer = child;
     }
@@ -29517,10 +29517,10 @@ function isRecursive(inst, stack, resolve) {
     default: {
       kind;
       for (const key in def) {
-        const desc5 = Object.getOwnPropertyDescriptor(def, key);
-        if (!desc5 || desc5.get)
+        const desc6 = Object.getOwnPropertyDescriptor(def, key);
+        if (!desc6 || desc6.get)
           continue;
-        const value = desc5.value;
+        const value = desc6.value;
         if (!value || typeof value !== "object")
           continue;
         if (value._zod)
@@ -55152,12 +55152,12 @@ var require_result = __commonJS({
         }
         const row = /* @__PURE__ */ Object.create(null);
         for (let i5 = 0; i5 < fieldDescriptions.length; i5++) {
-          const desc5 = fieldDescriptions[i5];
-          row[desc5.name] = null;
+          const desc6 = fieldDescriptions[i5];
+          row[desc6.name] = null;
           if (this._types) {
-            this._parsers[i5] = this._types.getTypeParser(desc5.dataTypeID, desc5.format || "text");
+            this._parsers[i5] = this._types.getTypeParser(desc6.dataTypeID, desc6.format || "text");
           } else {
-            this._parsers[i5] = types3.getTypeParser(desc5.dataTypeID, desc5.format || "text");
+            this._parsers[i5] = types3.getTypeParser(desc6.dataTypeID, desc6.format || "text");
           }
         }
         this._prebuiltEmptyResultObject = { ...row };
@@ -114798,7 +114798,7 @@ var require_dist_cjs16 = __commonJS({
     };
     var HeadBucketCommand = class extends command5(_ep5, _mw05, "HeadBucket", HeadBucket$) {
     };
-    var HeadObjectCommand = class extends command5(_ep05, _mw8, "HeadObject", HeadObject$) {
+    var HeadObjectCommand2 = class extends command5(_ep05, _mw8, "HeadObject", HeadObject$) {
     };
     var ListBucketAnalyticsConfigurationsCommand = class extends command5(_ep3, _mw05, "ListBucketAnalyticsConfigurations", ListBucketAnalyticsConfigurations$) {
     };
@@ -114820,7 +114820,7 @@ var require_dist_cjs16 = __commonJS({
     };
     var ListObjectsV2Command = class extends command5(_ep8, _mw05, "ListObjectsV2", ListObjectsV2$) {
     };
-    var ListObjectVersionsCommand = class extends command5(_ep8, _mw05, "ListObjectVersions", ListObjectVersions$) {
+    var ListObjectVersionsCommand2 = class extends command5(_ep8, _mw05, "ListObjectVersions", ListObjectVersions$) {
     };
     var ListPartsCommand = class extends command5(_ep05, _mw1, "ListParts", ListParts$) {
     };
@@ -114953,7 +114953,7 @@ var require_dist_cjs16 = __commonJS({
     var checkState$1 = async (client, input2) => {
       let reason;
       try {
-        let result = await client.send(new HeadObjectCommand(input2));
+        let result = await client.send(new HeadObjectCommand2(input2));
         reason = result;
         return { state: WaiterState2.SUCCESS, reason };
       } catch (exception) {
@@ -114976,7 +114976,7 @@ var require_dist_cjs16 = __commonJS({
     var checkState = async (client, input2) => {
       let reason;
       try {
-        let result = await client.send(new HeadObjectCommand(input2));
+        let result = await client.send(new HeadObjectCommand2(input2));
         reason = result;
       } catch (exception) {
         reason = exception;
@@ -115060,7 +115060,7 @@ var require_dist_cjs16 = __commonJS({
       GetPartCommand,
       GetPublicAccessBlockCommand,
       HeadBucketCommand,
-      HeadObjectCommand,
+      HeadObjectCommand: HeadObjectCommand2,
       ListBucketAnalyticsConfigurationsCommand,
       ListBucketIntelligentTieringConfigurationsCommand,
       ListBucketInventoryConfigurationsCommand,
@@ -115071,7 +115071,7 @@ var require_dist_cjs16 = __commonJS({
       ListObjectAnnotationsCommand,
       ListObjectsCommand,
       ListObjectsV2Command,
-      ListObjectVersionsCommand,
+      ListObjectVersionsCommand: ListObjectVersionsCommand2,
       ListPartsCommand,
       PutBucketAbacCommand,
       PutBucketAccelerateConfigurationCommand,
@@ -115914,7 +115914,7 @@ var require_dist_cjs16 = __commonJS({
     exports.HeadBucketOutput$ = HeadBucketOutput$;
     exports.HeadBucketRequest$ = HeadBucketRequest$;
     exports.HeadObject$ = HeadObject$;
-    exports.HeadObjectCommand = HeadObjectCommand;
+    exports.HeadObjectCommand = HeadObjectCommand2;
     exports.HeadObjectOutput$ = HeadObjectOutput$;
     exports.HeadObjectRequest$ = HeadObjectRequest$;
     exports.IdempotencyParameterMismatch = IdempotencyParameterMismatch;
@@ -115995,7 +115995,7 @@ var require_dist_cjs16 = __commonJS({
     exports.ListObjectAnnotationsOutput$ = ListObjectAnnotationsOutput$;
     exports.ListObjectAnnotationsRequest$ = ListObjectAnnotationsRequest$;
     exports.ListObjectVersions$ = ListObjectVersions$;
-    exports.ListObjectVersionsCommand = ListObjectVersionsCommand;
+    exports.ListObjectVersionsCommand = ListObjectVersionsCommand2;
     exports.ListObjectVersionsOutput$ = ListObjectVersionsOutput$;
     exports.ListObjectVersionsRequest$ = ListObjectVersionsRequest$;
     exports.ListObjects$ = ListObjects$;
@@ -116684,9 +116684,11 @@ var init_storage = __esm({
     testStorageTracker = {
       uploadedObjects: /* @__PURE__ */ new Map(),
       deletedObjects: [],
+      failDeleteKeys: /* @__PURE__ */ new Set(),
       reset() {
         this.uploadedObjects.clear();
         this.deletedObjects.length = 0;
+        this.failDeleteKeys.clear();
       }
     };
     B2Provider = class {
@@ -116751,6 +116753,98 @@ var init_storage = __esm({
           ...safeFilename ? { ResponseContentDisposition: `attachment; filename="${safeFilename}"` } : {}
         });
         return await (0, import_s3_request_presigner.getSignedUrl)(b2Client, command5, { expiresIn: expirySeconds });
+      }
+      async generatePresignedPutUrl(bucketName, fileKey, expirySeconds, mimeType, contentLength) {
+        if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
+          return `http://localhost:9000/mock-presigned-put/${bucketName}/${fileKey}`;
+        }
+        const command5 = new import_client_s32.PutObjectCommand({
+          Bucket: bucketName,
+          Key: fileKey,
+          ContentType: mimeType,
+          ...contentLength && contentLength > 0 ? { ContentLength: contentLength } : {}
+        });
+        return await (0, import_s3_request_presigner.getSignedUrl)(b2Client, command5, { expiresIn: expirySeconds });
+      }
+      async headObject(bucketName, fileKey) {
+        if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
+          const obj = testStorageTracker.uploadedObjects.get(`${bucketName}/${fileKey}`);
+          if (!obj) return { exists: false, contentLength: null, contentType: null };
+          return { exists: true, contentLength: obj.size, contentType: obj.mimeType };
+        }
+        try {
+          const res = await b2Client.send(
+            new import_client_s32.HeadObjectCommand({ Bucket: bucketName, Key: fileKey })
+          );
+          return {
+            exists: true,
+            contentLength: typeof res.ContentLength === "number" ? res.ContentLength : null,
+            contentType: res.ContentType ?? null
+          };
+        } catch (err) {
+          const code = err?.$metadata?.httpStatusCode;
+          if (code === 404 || err?.name === "NotFound" || err?.name === "NoSuchKey") {
+            return { exists: false, contentLength: null, contentType: null };
+          }
+          throw err;
+        }
+      }
+      async deleteObjectAllVersions(bucketName, fileKey) {
+        if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
+          if (testStorageTracker.failDeleteKeys.has(fileKey)) {
+            throw new Error(`Simulated B2 delete failure for ${fileKey}`);
+          }
+          testStorageTracker.uploadedObjects.delete(`${bucketName}/${fileKey}`);
+          testStorageTracker.deletedObjects.push({
+            bucketName,
+            fileKey,
+            versionId: "mock-version-1",
+            deletedAt: /* @__PURE__ */ new Date()
+          });
+          return { deletedCount: 1 };
+        }
+        let keyMarker;
+        let versionIdMarker;
+        let deletedCount = 0;
+        do {
+          const listRes = await b2Client.send(
+            new import_client_s32.ListObjectVersionsCommand({
+              Bucket: bucketName,
+              Prefix: fileKey,
+              ...keyMarker ? { KeyMarker: keyMarker } : {},
+              ...versionIdMarker ? { VersionIdMarker: versionIdMarker } : {}
+            })
+          );
+          const targets = [];
+          for (const v of listRes.Versions ?? []) {
+            if (v.Key === fileKey) targets.push({ versionId: v.VersionId });
+          }
+          for (const m3 of listRes.DeleteMarkers ?? []) {
+            if (m3.Key === fileKey) targets.push({ versionId: m3.VersionId });
+          }
+          for (const t of targets) {
+            await b2Client.send(
+              new import_client_s32.DeleteObjectCommand({
+                Bucket: bucketName,
+                Key: fileKey,
+                ...t.versionId ? { VersionId: t.versionId } : {}
+              })
+            );
+            deletedCount += 1;
+          }
+          keyMarker = listRes.IsTruncated ? listRes.NextKeyMarker : void 0;
+          versionIdMarker = listRes.IsTruncated ? listRes.NextVersionIdMarker : void 0;
+        } while (keyMarker);
+        if (deletedCount === 0) {
+          await b2Client.send(
+            new import_client_s32.DeleteObjectCommand({
+              Bucket: bucketName,
+              Key: fileKey
+            })
+          );
+          deletedCount = 1;
+        }
+        return { deletedCount };
       }
       async generatePresignedPostPolicy(bucketName, fileKey, expirySeconds, maxSizeBytes, mimeType) {
         if (env_default.NODE_ENV === "test" || process.env.VITEST === "true") {
@@ -117095,6 +117189,14 @@ var init_storage = __esm({
        * face-verification videos (`video/mp4` or `video/quicktime`, max 25 MB),
        * bypassing serverless request body limits safely.
        */
+      /**
+       * Generates a presigned direct-to-B2 HTTP PUT URL strictly for short athlete
+       * face-verification videos (`video/mp4` or `video/quicktime`, max 25 MB).
+       *
+       * Uses S3 presigned PUT (natively supported by Backblaze B2 S3-compatible API;
+       * unlike multipart POST policies which B2 does not implement) and bypasses
+       * Vercel's 4.5 MB serverless body limit.
+       */
       static async generatePresignedFaceVideoPostPolicy(params) {
         const normalizedMime = params.mimeType.trim().toLowerCase();
         const allowedMimes = ["video/mp4", "video/quicktime"];
@@ -117125,23 +117227,40 @@ var init_storage = __esm({
         const bucketName = env_default.B2_BUCKET_COMPLIANCE_DOCS;
         const expiresInSeconds = 600;
         const provider = this.getProvider();
-        const policy = await provider.generatePresignedPostPolicy(
+        const uploadUrl = await provider.generatePresignedPutUrl(
           bucketName,
           fileKey,
           expiresInSeconds,
-          maxSizeBytes,
-          normalizedMime
+          normalizedMime,
+          Math.round(params.sizeBytes)
         );
         return {
           documentId,
           bucketName,
           fileKey,
           filename,
-          uploadUrl: policy.postURL,
-          formData: policy.formData,
+          method: "PUT",
+          uploadUrl,
+          headers: {
+            "Content-Type": normalizedMime
+          },
+          formData: {},
           maxSizeBytes,
           expiresInSeconds
         };
+      }
+      static async headPrivateObject(bucketName, fileKey) {
+        const provider = this.getProvider();
+        return provider.headObject(bucketName, fileKey);
+      }
+      static async deletePrivateObjectAllVersions(bucketName, fileKey) {
+        const provider = this.getProvider();
+        const result = await provider.deleteObjectAllVersions(bucketName, fileKey);
+        logger.info(
+          { bucket: bucketName, keyPrefix: fileKey.split("/").slice(0, 2).join("/"), deletedCount: result.deletedCount },
+          "Permanently purged all versions of private object from storage"
+        );
+        return result;
       }
       /**
        * Generates a short-lived signed download URL with `Content-Disposition: attachment`
@@ -117611,6 +117730,7 @@ var init_identityVerification = __esm({
           accountAuthenticated: true,
           userId: user.id,
           verificationMode: !phoneRequired && !cnicRequired ? "FACE_VIDEO_ONLY" : "LEGACY_MULTI_TIER",
+          effectiveIdentityMethod: !cnicRequired && faceVideoEnabled ? "FACE_VIDEO" : "CNIC_AND_SELFIE",
           phoneVerificationRequired: phoneRequired,
           cnicRequired,
           faceVideoVerificationEnabled: faceVideoEnabled,
@@ -117994,7 +118114,7 @@ var init_identityVerification = __esm({
         if (!user || !user.isActive) {
           throw new NotFoundError("User account not found.");
         }
-        if (normalizePhoneStatus(user.phoneVerificationStatus) !== PhoneVerificationStatus.VERIFIED) {
+        if (isPhoneOtpRequired() && normalizePhoneStatus(user.phoneVerificationStatus) !== PhoneVerificationStatus.VERIFIED) {
           throw new ForbiddenError(
             "Verify your Pakistani WhatsApp number before submitting CNIC identity documents.",
             {
@@ -118275,9 +118395,16 @@ var init_identityVerification = __esm({
         if (!reviewer || !reviewer.isActive) {
           throw new ForbiddenError("Authorized reviewer account is not active.");
         }
-        if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR && targetProvince) {
+        if (normalizedRole === UserRole.PROVINCIAL_DIRECTOR) {
+          const normalizedTarget = (targetProvince ?? "").toString().trim().toUpperCase();
+          if (!normalizedTarget) {
+            throw new ForbiddenError(
+              "Submissions without an assigned province may only be reviewed by national administrators.",
+              { code: "PROVINCIAL_JURISDICTION_DENIED" }
+            );
+          }
           const reviewerProvince = (reviewer.regionalCoverage || reviewer.province || "").toString().trim().toUpperCase();
-          if (!reviewerProvince || reviewerProvince !== targetProvince.trim().toUpperCase()) {
+          if (!reviewerProvince || reviewerProvince !== normalizedTarget) {
             throw new ForbiddenError(
               "Provincial Directors may only inspect or review identity submissions within their assigned province.",
               { code: "PROVINCIAL_JURISDICTION_DENIED" }
@@ -118309,7 +118436,7 @@ var init_identityVerification = __esm({
           const profile = allProfiles.find((p3) => p3.userId === v.athleteId);
           const cnicDoc = allDocs.find((d5) => d5.id === v.cnicDocumentId);
           const selfieDoc = allDocs.find((d5) => d5.id === v.selfieDocumentId);
-          const faceVideoDoc = allDocs.filter((d5) => d5.athleteId === v.athleteId && d5.documentType === FACE_VIDEO_DOC_TYPE).sort((a5, b5) => new Date(b5.createdAt).getTime() - new Date(a5.createdAt).getTime())[0];
+          const faceVideoDoc = selfieDoc && selfieDoc.documentType === FACE_VIDEO_DOC_TYPE ? selfieDoc : void 0;
           const dob = v.submittedDateOfBirth ? new Date(v.submittedDateOfBirth) : profile?.dateOfBirth ? new Date(profile.dateOfBirth) : null;
           const faceVideoFilename = faceVideoDoc ? faceVideoDoc.fileKey.split("/").pop() ?? faceVideoDoc.fileKey : null;
           return {
@@ -118348,10 +118475,11 @@ var init_identityVerification = __esm({
             reviewVersion: Number(v.reviewVersion ?? 0)
           };
         });
-        if (isProvincial && reviewerProvince) {
-          items = items.filter(
-            (item) => (item.province || "").toString().trim().toUpperCase() === reviewerProvince
-          );
+        if (isProvincial) {
+          items = items.filter((item) => {
+            const p3 = (item.province || "").toString().trim().toUpperCase();
+            return Boolean(reviewerProvince) && Boolean(p3) && p3 === reviewerProvince;
+          });
         }
         if (params.search && params.search.trim().length > 0) {
           const q3 = params.search.trim().toLowerCase();
@@ -118385,10 +118513,9 @@ var init_identityVerification = __esm({
         const [user] = await db.select().from(users).where(eq(users.id, verif.athleteId)).limit(1);
         const docs = await db.select().from(athleteDocuments).where(eq(athleteDocuments.athleteId, verif.athleteId));
         const cnicDoc = docs.find((d5) => d5.id === verif.cnicDocumentId && !d5.isDeleted);
-        const selfieDoc = docs.find(
-          (d5) => d5.id === verif.selfieDocumentId && !d5.isDeleted && d5.documentType !== FACE_VIDEO_DOC_TYPE
-        );
-        const faceVideoDoc = docs.filter((d5) => d5.documentType === FACE_VIDEO_DOC_TYPE).sort((a5, b5) => new Date(b5.createdAt).getTime() - new Date(a5.createdAt).getTime())[0];
+        const linkedSelfieRow = docs.find((d5) => d5.id === verif.selfieDocumentId);
+        const selfieDoc = linkedSelfieRow && !linkedSelfieRow.isDeleted && linkedSelfieRow.documentType !== FACE_VIDEO_DOC_TYPE ? linkedSelfieRow : void 0;
+        const faceVideoDoc = linkedSelfieRow && linkedSelfieRow.documentType === FACE_VIDEO_DOC_TYPE ? linkedSelfieRow : void 0;
         const cnicImageAccess = cnicDoc ? await StorageService.generateShortLivedIdentityImageUrl(
           cnicDoc.bucketName,
           cnicDoc.fileKey,
@@ -118477,13 +118604,17 @@ var init_identityVerification = __esm({
         );
         let doc = null;
         if (params.kind === "FACE_VIDEO") {
-          const docs = await db.select().from(athleteDocuments).where(
+          const linkedId = verif.selfieDocumentId;
+          if (!linkedId) {
+            throw new NotFoundError("No face verification video is linked to this submission.");
+          }
+          const [found] = await db.select().from(athleteDocuments).where(
             and(
-              eq(athleteDocuments.athleteId, verif.athleteId),
+              eq(athleteDocuments.id, linkedId),
               eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE)
             )
-          ).orderBy(desc(athleteDocuments.createdAt)).limit(1);
-          doc = docs[0] ?? null;
+          ).limit(1);
+          doc = found ?? null;
         } else {
           const docId = params.kind === "CNIC_FRONT" ? verif.cnicDocumentId : verif.selfieDocumentId;
           if (!docId) {
@@ -118641,6 +118772,8 @@ var init_identityVerification = __esm({
               previousStatus: currentStatus,
               nextStatus: targetStatus,
               reason: params.decision === IdentityReviewDecision.APPROVE ? null : trimmedReason,
+              overrideDecision: isOverride,
+              overrideReason: isOverride ? trimmedReason : null,
               imagesPurged: shouldPurgeNow,
               purgedCount: storageObjectsToPurge.length
             },
@@ -118655,6 +118788,7 @@ var init_identityVerification = __esm({
             reviewedAt: now.toISOString(),
             rejectionReason: updated.rejectionReason ?? null,
             resubmissionRequestedFields: requestedFields,
+            overrideDecision: isOverride,
             imagesPurged: shouldPurgeNow,
             purgedDocumentCount: storageObjectsToPurge.length,
             reviewVersion: nextVersion
@@ -118677,6 +118811,8 @@ var init_identityVerification = __esm({
             payload: {
               athleteUserId: txResult.athleteUserId,
               status: txResult.identityVerificationStatus,
+              overrideDecision: isOverride,
+              ...isOverride ? { overrideReason: trimmedReason } : {},
               imagesPurged: txResult.imagesPurged
             }
           });
@@ -118688,11 +118824,34 @@ var init_identityVerification = __esm({
       // =========================================================================
       // FACE-VIDEO VERIFICATION (Direct-to-B2 Presigned Upload + Backup/Purge)
       // =========================================================================
+      static signFaceVideoUploadToken(payload) {
+        const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+        const sig = crypto9.createHmac("sha256", env_default.JWT_ACCESS_SECRET).update(`face-video-slot:${body}`).digest("base64url");
+        return `${body}.${sig}`;
+      }
+      static verifyFaceVideoUploadToken(token, expected) {
+        const parts = token.split(".");
+        if (parts.length !== 2) return false;
+        const [body, sig] = parts;
+        const expectedSig = crypto9.createHmac("sha256", env_default.JWT_ACCESS_SECRET).update(`face-video-slot:${body}`).digest("base64url");
+        const sigBuf = Buffer.from(sig);
+        const expBuf = Buffer.from(expectedSig);
+        if (sigBuf.length !== expBuf.length || !crypto9.timingSafeEqual(sigBuf, expBuf)) {
+          return false;
+        }
+        try {
+          const parsed2 = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+          return parsed2.userId === expected.userId && parsed2.documentId === expected.documentId && parsed2.fileKey === expected.fileKey && parsed2.mimeType === expected.mimeType && typeof parsed2.exp === "number" && Date.now() <= parsed2.exp;
+        } catch {
+          return false;
+        }
+      }
       static async requestFaceVideoUploadSlot(params) {
-        if (!isFaceVideoVerificationEnabled()) {
-          throw new BadRequestError("Face video verification is currently disabled.", {
-            code: "FACE_VIDEO_DISABLED"
-          });
+        if (!isFaceVideoVerificationEnabled() || isCnicRequired()) {
+          throw new BadRequestError(
+            isCnicRequired() ? "CNIC verification is currently required. Face video alone cannot be submitted." : "Face video verification is currently disabled.",
+            { code: isCnicRequired() ? "CNIC_REQUIRED_BY_POLICY" : "FACE_VIDEO_DISABLED" }
+          );
         }
         const [user] = await db.select().from(users).where(eq(users.id, params.userId)).limit(1);
         if (!user || !user.isActive) {
@@ -118700,18 +118859,31 @@ var init_identityVerification = __esm({
         }
         const [profile] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, params.userId)).limit(1);
         const athleteName = (profile?.displayName || user.fullName || "athlete").toString();
-        return StorageService.generatePresignedFaceVideoPostPolicy({
+        const slot = await StorageService.generatePresignedFaceVideoPostPolicy({
           athleteName,
           userId: user.id,
           mimeType: params.mimeType,
           sizeBytes: params.sizeBytes
         });
+        const uploadToken = this.signFaceVideoUploadToken({
+          userId: user.id,
+          documentId: slot.documentId,
+          fileKey: slot.fileKey,
+          mimeType: params.mimeType.trim().toLowerCase(),
+          sizeBytes: Math.round(params.sizeBytes),
+          exp: Date.now() + slot.expiresInSeconds * 1e3
+        });
+        return {
+          ...slot,
+          uploadToken
+        };
       }
       static async submitFaceVideoVerification(params) {
-        if (!isFaceVideoVerificationEnabled()) {
-          throw new BadRequestError("Face video verification is currently disabled.", {
-            code: "FACE_VIDEO_DISABLED"
-          });
+        if (!isFaceVideoVerificationEnabled() || isCnicRequired()) {
+          throw new BadRequestError(
+            isCnicRequired() ? "CNIC verification is currently required. Face video alone cannot bypass CNIC." : "Face video verification is currently disabled.",
+            { code: isCnicRequired() ? "CNIC_REQUIRED_BY_POLICY" : "FACE_VIDEO_DISABLED" }
+          );
         }
         if (!params.privacyConsentAccepted) {
           throw new BadRequestError(
@@ -118742,6 +118914,32 @@ var init_identityVerification = __esm({
             code: "INVALID_FACE_VIDEO_SIZE"
           });
         }
+        if (!params.uploadToken || !this.verifyFaceVideoUploadToken(params.uploadToken, {
+          userId: params.userId,
+          documentId: params.documentId,
+          fileKey: params.fileKey,
+          mimeType: normalizedMime
+        })) {
+          throw new BadRequestError("Invalid or expired face video upload slot token.", {
+            code: "INVALID_UPLOAD_SLOT_TOKEN"
+          });
+        }
+        const head = await StorageService.headPrivateObject(
+          env_default.B2_BUCKET_COMPLIANCE_DOCS,
+          params.fileKey
+        );
+        if (!head.exists) {
+          throw new BadRequestError(
+            "Uploaded video was not found in private storage. Please re-record and upload again.",
+            { code: "FACE_VIDEO_UPLOAD_MISSING" }
+          );
+        }
+        if (head.contentLength !== null && (head.contentLength <= 0 || head.contentLength > 25 * 1024 * 1024)) {
+          throw new BadRequestError("Uploaded face video has an invalid size.", {
+            code: "INVALID_FACE_VIDEO_SIZE"
+          });
+        }
+        const verifiedSizeBytes = head.contentLength ?? Math.round(params.sizeBytes);
         const now = /* @__PURE__ */ new Date();
         const safeHash = params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash) ? params.sha256Hash.toLowerCase() : crypto9.createHash("sha256").update(`${params.userId}:${params.fileKey}:${params.sizeBytes}`).digest("hex");
         const result = await db.transaction(async (tx) => {
@@ -118759,7 +118957,7 @@ var init_identityVerification = __esm({
             bucketName: env_default.B2_BUCKET_COMPLIANCE_DOCS,
             sha256Hash: safeHash,
             mimeType: normalizedMime,
-            sizeBytes: Math.round(params.sizeBytes),
+            sizeBytes: verifiedSizeBytes,
             retentionPolicy: FACE_VIDEO_RETENTION_POLICY,
             isDeleted: false,
             createdAt: now,
@@ -118846,36 +119044,38 @@ var init_identityVerification = __esm({
         const items = [];
         let totalSizeBytes = 0;
         for (const v of verifs) {
-          const videoDoc = docs.filter((d5) => d5.athleteId === v.athleteId).sort((a5, b5) => new Date(b5.createdAt).getTime() - new Date(a5.createdAt).getTime())[0];
-          if (!videoDoc) continue;
+          const athleteVideos = docs.filter((d5) => d5.athleteId === v.athleteId).sort((a5, b5) => new Date(b5.createdAt).getTime() - new Date(a5.createdAt).getTime());
+          if (!athleteVideos.length) continue;
           const user = allUsers.find((u) => u.id === v.athleteId);
           const profile = allProfiles.find((p3) => p3.userId === v.athleteId);
-          const recommendedFilename = (videoDoc.fileKey.split("/").pop() ?? `${videoDoc.id}.mp4`).replace(
-            /[^a-zA-Z0-9._-]/g,
-            "_"
-          );
-          const access = await StorageService.generateShortLivedFaceVideoUrl(
-            videoDoc.bucketName,
-            videoDoc.fileKey,
-            recommendedFilename,
-            600
-          );
-          const sizeBytes = Number(videoDoc.sizeBytes ?? 0);
-          totalSizeBytes += sizeBytes;
-          items.push({
-            submissionId: v.id,
-            documentId: videoDoc.id,
-            athleteUserId: v.athleteId,
-            athleteName: profile?.displayName ?? user?.fullName ?? "Athlete",
-            province: profile?.province ?? null,
-            verifiedAt: v.reviewedAt ? new Date(v.reviewedAt).toISOString() : null,
-            recommendedFilename,
-            mimeType: videoDoc.mimeType ?? "video/mp4",
-            sizeBytes,
-            sha256Hash: videoDoc.sha256Hash,
-            downloadUrl: access.signedUrl,
-            expiresAt: access.expiresAt
-          });
+          for (const videoDoc of athleteVideos) {
+            const recommendedFilename = (videoDoc.fileKey.split("/").pop() ?? `${videoDoc.id}.mp4`).replace(
+              /[^a-zA-Z0-9._-]/g,
+              "_"
+            );
+            const access = await StorageService.generateShortLivedFaceVideoUrl(
+              videoDoc.bucketName,
+              videoDoc.fileKey,
+              recommendedFilename,
+              600
+            );
+            const sizeBytes = Number(videoDoc.sizeBytes ?? 0);
+            totalSizeBytes += sizeBytes;
+            items.push({
+              submissionId: v.id,
+              documentId: videoDoc.id,
+              athleteUserId: v.athleteId,
+              athleteName: profile?.displayName ?? user?.fullName ?? "Athlete",
+              province: profile?.province ?? null,
+              verifiedAt: v.reviewedAt ? new Date(v.reviewedAt).toISOString() : null,
+              recommendedFilename,
+              mimeType: videoDoc.mimeType ?? "video/mp4",
+              sizeBytes,
+              sha256Hash: videoDoc.sha256Hash,
+              downloadUrl: access.signedUrl,
+              expiresAt: access.expiresAt
+            });
+          }
         }
         const dateTag = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
         const scriptLines = [
@@ -118921,68 +119121,92 @@ var init_identityVerification = __esm({
             { code: "BACKUP_CONFIRMATION_REQUIRED" }
           );
         }
-        if (!params.submissionIds.length) {
-          throw new BadRequestError("Select at least one approved submission to purge.", {
-            code: "NO_SUBMISSIONS_SELECTED"
+        const uniqueDocIds = Array.from(new Set(params.documentIds.filter(Boolean)));
+        if (!uniqueDocIds.length) {
+          throw new BadRequestError("Select at least one backed-up video document to purge.", {
+            code: "NO_DOCUMENTS_SELECTED"
           });
         }
         const now = /* @__PURE__ */ new Date();
-        const toDelete = [];
-        const purgedSubmissionIds = [];
-        await db.transaction(async (tx) => {
-          for (const submissionId of params.submissionIds) {
-            const [verif] = await tx.select().from(athleteVerifications).where(eq(athleteVerifications.id, submissionId)).limit(1);
-            if (!verif || normalizeIdentityStatus(verif.status) !== IdentityVerificationStatus.VERIFIED) {
-              continue;
-            }
-            const docs = await tx.select().from(athleteDocuments).where(
-              and(
-                eq(athleteDocuments.athleteId, verif.athleteId),
-                eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
-                eq(athleteDocuments.isDeleted, false)
-              )
+        const candidates = [];
+        for (const docId of uniqueDocIds) {
+          const [doc] = await db.select().from(athleteDocuments).where(
+            and(
+              eq(athleteDocuments.id, docId),
+              eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+              eq(athleteDocuments.isDeleted, false)
+            )
+          ).limit(1);
+          if (!doc) continue;
+          const [verif] = await db.select().from(athleteVerifications).where(eq(athleteVerifications.athleteId, doc.athleteId)).limit(1);
+          if (!verif || normalizeIdentityStatus(verif.status) !== IdentityVerificationStatus.VERIFIED) {
+            continue;
+          }
+          candidates.push({ doc, verif });
+        }
+        const purgedDocumentIds = [];
+        const failedDocumentIds = [];
+        const touchedSubmissionIds = /* @__PURE__ */ new Set();
+        for (const { doc, verif } of candidates) {
+          try {
+            await StorageService.deletePrivateObjectAllVersions(doc.bucketName, doc.fileKey);
+            await db.update(athleteDocuments).set({
+              isDeleted: true,
+              deletedAt: now,
+              deletedReason: "ADMIN_BACKED_UP_AND_PURGED",
+              storagePurgedAt: now,
+              updatedAt: now
+            }).where(eq(athleteDocuments.id, doc.id));
+            purgedDocumentIds.push(doc.id);
+            touchedSubmissionIds.add(verif.id);
+          } catch (err) {
+            failedDocumentIds.push(doc.id);
+            logger.error(
+              { err, documentId: doc.id, keyPrefix: doc.fileKey.split("/").slice(0, 3).join("/") },
+              "Permanent version-aware face video purge failed; keeping document active for retry"
             );
-            if (!docs.length) continue;
-            for (const doc of docs) {
-              await tx.update(athleteDocuments).set({
-                isDeleted: true,
-                deletedAt: now,
-                deletedReason: "ADMIN_BACKED_UP_AND_PURGED",
-                storagePurgedAt: now,
-                updatedAt: now
-              }).where(eq(athleteDocuments.id, doc.id));
-              toDelete.push({ bucketName: doc.bucketName, fileKey: doc.fileKey });
-            }
-            await tx.update(athleteVerifications).set({
+          }
+        }
+        const fullyPurgedSubmissionIds = [];
+        for (const submissionId of touchedSubmissionIds) {
+          const [verif] = await db.select().from(athleteVerifications).where(eq(athleteVerifications.id, submissionId)).limit(1);
+          if (!verif) continue;
+          const remaining = await db.select().from(athleteDocuments).where(
+            and(
+              eq(athleteDocuments.athleteId, verif.athleteId),
+              eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+              eq(athleteDocuments.isDeleted, false)
+            )
+          );
+          if (remaining.length === 0) {
+            await db.update(athleteVerifications).set({
               imagesPurgedAt: now,
               imagesPurgeReason: "ADMIN_BACKED_UP_AND_PURGED",
               updatedAt: now
             }).where(eq(athleteVerifications.id, verif.id));
-            purgedSubmissionIds.push(verif.id);
-          }
-          await tx.insert(auditLogs).values({
-            userId: params.actorUserId,
-            action: "ADMIN_FACE_VIDEOS_PURGED_AFTER_BACKUP",
-            details: {
-              purgedSubmissionCount: purgedSubmissionIds.length,
-              purgedObjectCount: toDelete.length,
-              purgedSubmissionIds
-            },
-            ipAddress: params.ipAddress,
-            userAgent: params.userAgent
-          });
-        });
-        for (const obj of toDelete) {
-          try {
-            await StorageService.deletePrivateObject(obj.bucketName, obj.fileKey);
-          } catch (err) {
-            logger.error({ err, keyPrefix: obj.fileKey.split("/").slice(0, 3).join("/") }, "Failed to delete purged face video from storage");
+            fullyPurgedSubmissionIds.push(verif.id);
           }
         }
+        await db.insert(auditLogs).values({
+          userId: params.actorUserId,
+          action: "ADMIN_FACE_VIDEOS_PURGED_AFTER_BACKUP",
+          details: {
+            purgedDocumentCount: purgedDocumentIds.length,
+            failedDocumentCount: failedDocumentIds.length,
+            purgedDocumentIds,
+            failedDocumentIds,
+            fullyPurgedSubmissionIds
+          },
+          ipAddress: params.ipAddress,
+          userAgent: params.userAgent
+        });
         return {
-          purgedSubmissionCount: purgedSubmissionIds.length,
-          purgedObjectCount: toDelete.length,
-          purgedSubmissionIds,
+          purgedDocumentCount: purgedDocumentIds.length,
+          failedDocumentCount: failedDocumentIds.length,
+          purgedSubmissionCount: fullyPurgedSubmissionIds.length,
+          purgedDocumentIds,
+          failedDocumentIds,
+          purgedSubmissionIds: fullyPurgedSubmissionIds,
           purgedAt: now.toISOString()
         };
       }
@@ -172358,8 +172582,8 @@ var require_tls = __commonJS({
           return tls.Alert.Description.bad_certificate;
       }
     };
-    var _alertDescToCertError = function(desc5) {
-      switch (desc5) {
+    var _alertDescToCertError = function(desc6) {
+      switch (desc6) {
         case true:
           return true;
         case tls.Alert.Description.bad_certificate:
@@ -172385,7 +172609,7 @@ var require_tls = __commonJS({
           options[key2] = c5.verifyOptions[key2];
         }
         options.verify = function(vfd, depth, chain3) {
-          var desc5 = _certErrorToAlertDesc(vfd);
+          var desc6 = _certErrorToAlertDesc(vfd);
           var ret = c5.verify(c5, vfd, depth, chain3);
           if (ret !== true) {
             if (typeof ret === "object" && !forge.util.isArray(ret)) {
@@ -196397,13 +196621,13 @@ var require_url = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -196917,13 +197141,13 @@ var require_pointer = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -197170,13 +197394,13 @@ var require_ref3 = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -197434,13 +197658,13 @@ var require_refs = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -197725,13 +197949,13 @@ var require_parse3 = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -201114,13 +201338,13 @@ var require_file = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -201199,13 +201423,13 @@ var require_http = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -201514,13 +201738,13 @@ var require_resolve_external = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -201619,13 +201843,13 @@ var require_bundle = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -201811,13 +202035,13 @@ var require_dereference = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -202069,13 +202293,13 @@ var require_lib10 = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -211727,13 +211951,13 @@ var require_commonjs5 = __commonJS({
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
-      var desc5 = Object.getOwnPropertyDescriptor(m3, k5);
-      if (!desc5 || ("get" in desc5 ? !m3.__esModule : desc5.writable || desc5.configurable)) {
-        desc5 = { enumerable: true, get: function() {
+      var desc6 = Object.getOwnPropertyDescriptor(m3, k5);
+      if (!desc6 || ("get" in desc6 ? !m3.__esModule : desc6.writable || desc6.configurable)) {
+        desc6 = { enumerable: true, get: function() {
           return m3[k5];
         } };
       }
-      Object.defineProperty(o3, k22, desc5);
+      Object.defineProperty(o3, k22, desc6);
     }) : (function(o3, m3, k5, k22) {
       if (k22 === void 0) k22 = k5;
       o3[k22] = m3[k5];
@@ -236017,11 +236241,12 @@ var submitFaceVideoSchema = external_exports.object({
   fileKey: external_exports.string().min(10).max(512),
   mimeType: external_exports.enum(["video/mp4", "video/quicktime"]),
   sizeBytes: external_exports.number().int().min(1).max(25 * 1024 * 1024),
+  uploadToken: external_exports.string().min(20).max(2048),
   sha256Hash: external_exports.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
   privacyConsentAccepted: external_exports.boolean()
 });
 var purgeBackedUpVideosSchema = external_exports.object({
-  submissionIds: external_exports.array(uuidString()).min(1).max(500),
+  documentIds: external_exports.array(uuidString()).min(1).max(500),
   confirmDownloaded: external_exports.boolean()
 });
 var VerificationController = class {
@@ -236239,7 +236464,7 @@ var VerificationController = class {
       const result = await IdentityVerificationService.purgeBackedUpFaceVideos({
         actorUserId: req.user.id,
         actorRole: req.user.role,
-        submissionIds: parsed2.data.submissionIds,
+        documentIds: parsed2.data.documentIds,
         confirmDownloaded: parsed2.data.confirmDownloaded,
         ipAddress: req.ip,
         userAgent: req.headers["user-agent"]

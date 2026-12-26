@@ -65,12 +65,13 @@ const submitFaceVideoSchema = z.object({
   fileKey: z.string().min(10).max(512),
   mimeType: z.enum(["video/mp4", "video/quicktime"]),
   sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+  uploadToken: z.string().min(20).max(2048),
   sha256Hash: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
   privacyConsentAccepted: z.boolean(),
 });
 
 const purgeBackedUpVideosSchema = z.object({
-  submissionIds: z.array(uuidString()).min(1).max(500),
+  documentIds: z.array(uuidString()).min(1).max(500),
   confirmDownloaded: z.boolean(),
 });
 
@@ -316,7 +317,7 @@ export class VerificationController {
       const result = await IdentityVerificationService.purgeBackedUpFaceVideos({
         actorUserId: req.user!.id,
         actorRole: req.user!.role,
-        submissionIds: parsed.data.submissionIds,
+        documentIds: parsed.data.documentIds,
         confirmDownloaded: parsed.data.confirmDownloaded,
         ipAddress: req.ip,
         userAgent: req.headers["user-agent"],

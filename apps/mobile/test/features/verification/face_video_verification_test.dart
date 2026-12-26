@@ -48,8 +48,10 @@ class _FakeVerificationRepository extends VerificationRepository {
       documentId: 'doc-1234',
       fileKey: 'private/verification/face-video/user1234/tariq.mp4',
       filename: 'tariq.mp4',
+      method: 'PUT',
       uploadUrl: 'https://upload.example.test',
-      formData: <String, String>{'key': 'private/verification/face-video/user1234/tariq.mp4'},
+      uploadToken: 'signed-slot-token-1234567890',
+      headers: <String, String>{'Content-Type': 'video/mp4'},
       maxSizeBytes: 25 * 1024 * 1024,
       expiresInSeconds: 600,
     );
@@ -72,6 +74,7 @@ class _FakeVerificationRepository extends VerificationRepository {
     required String fileKey,
     required String mimeType,
     required int sizeBytes,
+    required String uploadToken,
     String? sha256Hash,
     required bool privacyConsentAccepted,
   }) async {

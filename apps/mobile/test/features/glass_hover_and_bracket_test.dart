@@ -34,7 +34,6 @@ void main() {
           final gesture =
               await tester.createGesture(kind: PointerDeviceKind.mouse);
           await gesture.addPointer(location: Offset.zero);
-          addTearDown(gesture.removePointer);
 
           final center = tester.getCenter(find.byType(ForgedSurfaceCard));
           await gesture.moveTo(center + const Offset(2, 2));
@@ -50,6 +49,8 @@ void main() {
           );
           expect(find.byType(BackdropFilter), findsNothing);
           expect(tester.takeException(), isNull);
+          await gesture.removePointer();
+          await tester.pump();
         }
       },
     );
