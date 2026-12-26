@@ -19,6 +19,7 @@ import '../../auth/providers/auth_provider.dart';
 import '../models/verification_models.dart';
 import '../providers/verification_provider.dart';
 import '../services/cnic_ocr_service.dart';
+import '../widgets/face_video_verification_card.dart';
 import '../widgets/verification_status_widgets.dart';
 
 /// Callback signature for camera capture so tests can deterministically assert
@@ -45,11 +46,13 @@ typedef VerificationCameraCaptureFn = Future<XFile?> Function({
 class IdentityVerificationScreen extends ConsumerStatefulWidget {
   final String? returnTo;
   final VerificationCameraCaptureFn? capturePhotoOverride;
+  final FaceVideoRecorderFn? recordFaceVideoOverride;
 
   const IdentityVerificationScreen({
     super.key,
     this.returnTo,
     this.capturePhotoOverride,
+    this.recordFaceVideoOverride,
   });
 
   @override
@@ -545,7 +548,9 @@ class _IdentityVerificationScreenState
       enableEmberVignette: true,
       appBar: MythicAppBar(
         title: 'Athlete Verification',
-        subtitle: 'WhatsApp & CNIC Eligibility',
+        subtitle: (statusAsync.valueOrNull?.isFaceVideoOnlyMode ?? true)
+            ? 'Live Face Video Check'
+            : 'WhatsApp & CNIC Eligibility',
         leading: const CrystalBackButton(),
         actions: [
           IconButton(
@@ -605,13 +610,17 @@ class _IdentityVerificationScreenState
     required String? pendingReturnRoute,
     required String profileDisplayName,
   }) {
+    final bool phoneRequired = status.phoneVerificationRequired;
+    final bool cnicRequired = status.cnicRequired;
     final bool phoneOk =
         status.phoneVerificationStatus == PhoneVerificationStatus.verified;
+    final bool phoneSatisfied = !phoneRequired || phoneOk;
     final bool identityApproved = status.identityVerificationStatus ==
         IdentityVerificationStatus.verified;
     final bool identityPending = status.identityVerificationStatus ==
         IdentityVerificationStatus.pendingReview;
-    final bool canSubmitIdentity = phoneOk && !identityApproved && !identityPending;
+    final bool canSubmitIdentity =
+        phoneSatisfied && !identityApproved && !identityPending;
 
     final bool hasNameDiscrepancy = profileDisplayName.isNotEmpty &&
         _fullNameCtrl.text.trim().isNotEmpty &&
@@ -628,17 +637,12 @@ class _IdentityVerificationScreenState
             : const Color(0xFFFFFFFF);
     final normalizedPhonePreview = normalizePakistaniPhone(_phoneCtrl.text);
 
-    return RefreshIndicator(
-      color: tokens.primaryAccent,
-      onRefresh: () async => ref.invalidate(verificationStatusProvider),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
-        children: [
-          // Return-to-event resume banner when fully verified
-          if (status.officialEventEligible &&
-              pendingReturnRoute != null &&
-              pendingReturnRoute.isNotEmpty) ...[
-            Container(
+    final Widget resumeBanner = (status.officialEventEligible &&
+            pendingReturnRoute != null &&
+            pendingReturnRoute.isNotEmpty)
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: tokens.jadeBadgeSurface,
@@ -667,7 +671,7 @@ class _IdentityVerificationScreenState
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Your identity is approved for official events.',
+                    'Your identity is approved for official events and Referee eligibility.',
                     style: TextStyle(
                       fontSize: 12,
                       color: tokens.textPrimary,
@@ -699,10 +703,67 @@ class _IdentityVerificationScreenState
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-          ],
+          )
+        : const SizedBox.shrink();
 
-          // TIER 1 — Unified Inline Pakistani WhatsApp OTP Card
+    if (status.isFaceVideoOnlyMode) {
+      return RefreshIndicator(
+        color: tokens.primaryAccent,
+        onRefresh: () async => ref.invalidate(verificationStatusProvider),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+          children: [
+            resumeBanner,
+            FaceVideoVerificationCard(
+              currentStatus: status,
+              recordVideoOverride: widget.recordFaceVideoOverride,
+            ),
+            const SizedBox(height: 14),
+            Container(
+              key: const Key('face_video_mode_notice'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: tokens.denseCardSurface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: tokens.cardBorder),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: tokens.primaryAccentLight,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'WhatsApp OTP and CNIC verification are currently disabled by ArmSphere Administration. Once your face video is approved, you can enter official tournaments and apply to become a Referee.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tokens.textSecondary,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      color: tokens.primaryAccent,
+      onRefresh: () async => ref.invalidate(verificationStatusProvider),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        children: [
+          resumeBanner,
+
+          // TIER 1 — Unified Inline Pakistani WhatsApp OTP Card (only when enabled)
+          if (phoneRequired)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -999,8 +1060,8 @@ class _IdentityVerificationScreenState
 
           const SizedBox(height: 14),
 
-          // TIER 2 — Locked preview when Tier 1 is not yet verified
-          if (!phoneOk && !identityApproved && !identityPending) ...[
+          // TIER 2 — Locked preview when Tier 1 is required and not yet verified
+          if (phoneRequired && !phoneOk && !identityApproved && !identityPending) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -1190,8 +1251,19 @@ class _IdentityVerificationScreenState
             ),
           ],
 
-          // Tier 2 Interactive 3-Step Submission Flow
-          if (canSubmitIdentity) ...[
+          // Tier 2 Face Video fallback when CNIC is disabled but phone OTP is enabled
+          if (!cnicRequired &&
+              status.faceVideoVerificationEnabled &&
+              phoneSatisfied) ...[
+            const SizedBox(height: 14),
+            FaceVideoVerificationCard(
+              currentStatus: status,
+              recordVideoOverride: widget.recordFaceVideoOverride,
+            ),
+          ],
+
+          // Tier 2 Interactive 3-Step CNIC + Selfie Flow (only when CNIC is enabled)
+          if (cnicRequired && canSubmitIdentity) ...[
             const SizedBox(height: 16),
 
             // STEP 1: Camera-Only CNIC Front Capture

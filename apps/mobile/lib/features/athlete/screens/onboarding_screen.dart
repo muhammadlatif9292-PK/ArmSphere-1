@@ -12,6 +12,7 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/step_header.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
+import '../../verification/widgets/face_video_verification_card.dart';
 
 /// Resolves a truthful live ArmSphere competition weight division class label
 /// from the athlete's entered weight (kg) and gender division.
@@ -26,12 +27,13 @@ String resolveOnboardingWeightClass(double weightKg, String gender) {
   return '+${brackets.last}kg Super Heavy';
 }
 
-/// Guided 2-step athlete profile setup shown directly to every newly registered
+/// Guided 3-step athlete setup shown directly to every newly registered
 /// account (zero intermediate role-intent screen; every user begins as Athlete).
 ///
 /// Payload keys match the backend athlete contract exactly:
 ///   Step 1 — Identity & Home (displayName, dateOfBirth, gender, province, city, optional area pin)
 ///   Step 2 — Competition Specs (weightKg, heightCm, reachCm, armDominance)
+///   Step 3 — Quick Face Check (optional 10s live face video; skippable)
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -58,6 +60,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     (
       'Competition Specs',
       'Calibrates your initial weight class and division.'
+    ),
+    (
+      'Quick Face Check',
+      'Optional 10-second live face video — or skip for later.'
     ),
   ];
 
@@ -102,12 +108,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_currentStep == 0) {
       return _identityHomeFormKey.currentState?.validate() ?? false;
     }
-    return _specsFormKey.currentState?.validate() ?? false;
+    if (_currentStep == 1) {
+      return _specsFormKey.currentState?.validate() ?? false;
+    }
+    return true;
   }
 
   Future<void> _next() async {
     if (!_validateCurrentStep()) return;
-    if (_currentStep < 1) {
+    if (_currentStep < 2) {
       HapticFeedback.selectionClick();
       final disableAnim = MediaQuery.disableAnimationsOf(context);
       if (disableAnim) {
@@ -171,6 +180,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
     HapticFeedback.mediumImpact();
     try {
@@ -285,7 +295,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 constraints: const BoxConstraints(maxWidth: 540),
                 child: StepHeader(
                   step: _currentStep + 1,
-                  totalSteps: 2,
+                  totalSteps: 3,
                   title: _titles[_currentStep].$1,
                   subtitle: _titles[_currentStep].$2,
                 ),
@@ -309,40 +319,93 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     tokens: tokens,
                     child: _buildSpecsStep(tokens),
                   ),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 540),
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FaceVideoVerificationCard(
+                              showSkipButton: true,
+                              skipLabel: 'Skip for now & Finish',
+                              onSkip: _isLoading ? null : _submit,
+                              onSubmitted: _isLoading ? null : _submit,
+                            ),
+                            if (_isLoading) ...[
+                              const SizedBox(height: 12),
+                              Center(
+                                child: CircularProgressIndicator(
+                                  color: tokens.primaryAccent,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: StickyBottomActionBar(
-        primaryActionLabel: _currentStep == 1 ? 'Complete Profile' : 'Continue',
-        primaryActionIcon: _currentStep == 1
-            ? Icons.check_circle_outline_rounded
-            : Icons.arrow_forward_rounded,
-        isLoading: _isLoading,
-        onPrimaryAction: _isLoading ? null : _next,
-        secondaryAction: _currentStep > 0
-            ? OutlinedButton(
-                onPressed: _isLoading ? null : _prev,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: tokens.textPure,
-                  side: BorderSide(color: tokens.cardBorder, width: 1.2),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+      bottomNavigationBar: _currentStep == 2
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: OutlinedButton.icon(
+                  onPressed: _isLoading ? null : _prev,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    foregroundColor: tokens.textPure,
+                    side: BorderSide(color: tokens.cardBorder, width: 1.2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                    ),
                   ),
-                  textStyle: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w700,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: const Text(
+                    'Back to Competition Specs',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                child: const Text('Back'),
-              )
-            : null,
-        disclaimerText: _currentStep == 0
-            ? 'You can update stats and details anytime from your Passport.'
-            : null,
-      ),
+              ),
+            )
+          : StickyBottomActionBar(
+              primaryActionLabel: 'Continue',
+              primaryActionIcon: Icons.arrow_forward_rounded,
+              isLoading: _isLoading,
+              onPrimaryAction: _isLoading ? null : _next,
+              secondaryAction: _currentStep > 0
+                  ? OutlinedButton(
+                      onPressed: _isLoading ? null : _prev,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.textPure,
+                        side: BorderSide(color: tokens.cardBorder, width: 1.2),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: const Text('Back'),
+                    )
+                  : null,
+              disclaimerText: _currentStep == 0
+                  ? 'You can update stats and details anytime from your Passport.'
+                  : 'Next: optional 10-second face check (you can skip it).',
+            ),
     );
   }
 

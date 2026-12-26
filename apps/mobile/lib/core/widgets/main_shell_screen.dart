@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/providers/auth_provider.dart';
+import '../../features/verification/widgets/verification_session_prompt.dart';
 import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
 import '../security/admin_permissions.dart';
@@ -259,6 +260,7 @@ class MainShellScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   final bool? isAdminModeOverride;
   final String? activeRole;
+  final bool enableVerificationPrompt;
 
   /// Canonical root tab paths where the bottom navigation dock is permitted to appear.
   static const Set<String> kRootTabPaths = <String>{
@@ -333,6 +335,7 @@ class MainShellScreen extends ConsumerStatefulWidget {
     required this.navigationShell,
     this.isAdminModeOverride,
     this.activeRole,
+    this.enableVerificationPrompt = true,
   });
 
   @override
@@ -365,6 +368,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   ArmSphereVisualTheme? _precachedVisualTheme;
   int _tabSlideDirection = 1;
   int _tabTransitionEpoch = 0;
+  bool _didScheduleVerificationPrompt = false;
 
   static const List<String> _kSharedPrecacheAssets = <String>[
     ArmSphereAssets.athleteDashboardHero,
@@ -474,6 +478,15 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       _routerDelegate?.addListener(_onRouteChanged);
     }
     _lastObservedTopPath ??= _resolveTopRoutePath(context);
+    if (!_didScheduleVerificationPrompt && widget.enableVerificationPrompt) {
+      _didScheduleVerificationPrompt = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _resolveIsAdminMode(context)) return;
+        try {
+          maybeShowVerificationSessionPrompt(context, ref);
+        } catch (_) {}
+      });
+    }
   }
 
   @override

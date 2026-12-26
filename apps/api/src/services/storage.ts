@@ -210,7 +210,8 @@ export interface StorageProvider {
   generatePresignedDownloadUrl(
     bucketName: string,
     fileKey: string,
-    expirySeconds: number
+    expirySeconds: number,
+    downloadFilename?: string
   ): Promise<string>;
 
   generatePresignedPostPolicy(
@@ -290,14 +291,22 @@ export class B2Provider implements StorageProvider {
   async generatePresignedDownloadUrl(
     bucketName: string,
     fileKey: string,
-    expirySeconds: number
+    expirySeconds: number,
+    downloadFilename?: string
   ): Promise<string> {
     if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
-      return `http://localhost:9000/mock-download-url/${bucketName}/${fileKey}`;
+      const qs = downloadFilename ? `?filename=${encodeURIComponent(downloadFilename)}` : "";
+      return `http://localhost:9000/mock-download-url/${bucketName}/${fileKey}${qs}`;
     }
+    const safeFilename = downloadFilename
+      ? downloadFilename.replace(/[^a-zA-Z0-9._-]/g, "_")
+      : undefined;
     const command = new GetObjectCommand({
       Bucket: bucketName,
       Key: fileKey,
+      ...(safeFilename
+        ? { ResponseContentDisposition: `attachment; filename="${safeFilename}"` }
+        : {}),
     });
     return await getSignedUrl(b2Client, command, { expiresIn: expirySeconds });
   }
@@ -706,6 +715,130 @@ export class StorageService {
     const safeExpiry = Math.max(30, Math.min(expirySeconds, 300));
     const provider = this.getProvider();
     const signedUrl = await provider.generatePresignedDownloadUrl(bucketName, fileKey, safeExpiry);
+    return {
+      signedUrl,
+      expiresInSeconds: safeExpiry,
+      expiresAt: new Date(Date.now() + safeExpiry * 1000).toISOString(),
+    };
+  }
+
+  /**
+   * Builds a deterministic, ASCII-safe, human-readable object key for private
+   * athlete face-recording verification videos so downloaded backups are easy to
+   * locate locally without exposing sensitive PII (no CNIC, phone, or email).
+   */
+  static buildReadableFaceVideoKey(params: {
+    athleteName: string;
+    userId: string;
+    documentId: string;
+    mimeType: string;
+    now?: Date;
+  }): { fileKey: string; filename: string; ext: string } {
+    const ext = params.mimeType.toLowerCase() === "video/quicktime" ? "mov" : "mp4";
+    const slug = params.athleteName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "athlete";
+    const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+    const docShort = params.documentId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "video";
+    const ts = (params.now ?? new Date())
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
+    const filename = `${slug}__${userShort}__${ts}__${docShort}.${ext}`;
+    const fileKey = `private/verification/face-video/${userShort}/${filename}`;
+    return { fileKey, filename, ext };
+  }
+
+  /**
+   * Generates a presigned direct-to-B2 POST policy strictly for short athlete
+   * face-verification videos (`video/mp4` or `video/quicktime`, max 25 MB),
+   * bypassing serverless request body limits safely.
+   */
+  static async generatePresignedFaceVideoPostPolicy(params: {
+    athleteName: string;
+    userId: string;
+    mimeType: string;
+    sizeBytes: number;
+  }): Promise<{
+    documentId: string;
+    bucketName: string;
+    fileKey: string;
+    filename: string;
+    uploadUrl: string;
+    formData: Record<string, string>;
+    maxSizeBytes: number;
+    expiresInSeconds: number;
+  }> {
+    const normalizedMime = params.mimeType.trim().toLowerCase();
+    const allowedMimes = ["video/mp4", "video/quicktime"];
+    if (!allowedMimes.includes(normalizedMime)) {
+      throw new BadRequestError("Face verification video must be MP4 or MOV format.", {
+        code: "INVALID_FACE_VIDEO_MIME",
+      });
+    }
+    const maxSizeBytes = 25 * 1024 * 1024;
+    if (!Number.isFinite(params.sizeBytes) || params.sizeBytes <= 0) {
+      throw new BadRequestError("Recorded video file is empty.", {
+        code: "EMPTY_FACE_VIDEO",
+      });
+    }
+    if (params.sizeBytes > maxSizeBytes) {
+      throw new BadRequestError(
+        "Face verification video exceeds the 25 MB maximum size. Record a shorter clip (up to 10 seconds).",
+        { code: "FACE_VIDEO_TOO_LARGE" }
+      );
+    }
+
+    const documentId = crypto.randomUUID();
+    const { fileKey, filename } = this.buildReadableFaceVideoKey({
+      athleteName: params.athleteName,
+      userId: params.userId,
+      documentId,
+      mimeType: normalizedMime,
+    });
+    const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
+    const expiresInSeconds = 600;
+    const provider = this.getProvider();
+    const policy = await provider.generatePresignedPostPolicy(
+      bucketName,
+      fileKey,
+      expiresInSeconds,
+      maxSizeBytes,
+      normalizedMime
+    );
+
+    return {
+      documentId,
+      bucketName,
+      fileKey,
+      filename,
+      uploadUrl: policy.postURL,
+      formData: policy.formData,
+      maxSizeBytes,
+      expiresInSeconds,
+    };
+  }
+
+  /**
+   * Generates a short-lived signed download URL with `Content-Disposition: attachment`
+   * so admin backups save directly with their human-readable filename.
+   */
+  static async generateShortLivedFaceVideoUrl(
+    bucketName: string,
+    fileKey: string,
+    downloadFilename?: string,
+    expirySeconds = 120
+  ): Promise<{ signedUrl: string; expiresInSeconds: number; expiresAt: string }> {
+    const safeExpiry = Math.max(30, Math.min(expirySeconds, 600));
+    const provider = this.getProvider();
+    const signedUrl = await provider.generatePresignedDownloadUrl(
+      bucketName,
+      fileKey,
+      safeExpiry,
+      downloadFilename
+    );
     return {
       signedUrl,
       expiresInSeconds: safeExpiry,

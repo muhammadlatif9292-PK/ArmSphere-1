@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import request from "supertest";
 import { testDbStore } from "./setup.js";
 import { app } from "../app.js";
@@ -26,7 +26,15 @@ describe("WO-02: Unified Authoritative Verification Gate (Register & Update Divi
   const tier2UserId = "60000000-0000-4000-8000-000000000006";
   const tier2ProfileId = "60000000-0000-4000-8000-000000000016";
 
+  let prevRequirePhoneOtp: string | undefined;
+  let prevRequireCnic: string | undefined;
+
   beforeEach(() => {
+    prevRequirePhoneOtp = process.env.VERIFICATION_REQUIRE_PHONE_OTP;
+    prevRequireCnic = process.env.VERIFICATION_REQUIRE_CNIC;
+    // Exercise legacy Tier 1 + Tier 2 enforcement explicitly.
+    process.env.VERIFICATION_REQUIRE_PHONE_OTP = "true";
+    process.env.VERIFICATION_REQUIRE_CNIC = "true";
     const now = new Date();
     const past = new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const future = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
@@ -148,6 +156,19 @@ describe("WO-02: Unified Authoritative Verification Gate (Register & Update Divi
       country: "Pakistan",
       isDeleted: false,
     });
+  });
+
+  afterEach(() => {
+    if (prevRequirePhoneOtp === undefined) {
+      delete process.env.VERIFICATION_REQUIRE_PHONE_OTP;
+    } else {
+      process.env.VERIFICATION_REQUIRE_PHONE_OTP = prevRequirePhoneOtp;
+    }
+    if (prevRequireCnic === undefined) {
+      delete process.env.VERIFICATION_REQUIRE_CNIC;
+    } else {
+      process.env.VERIFICATION_REQUIRE_CNIC = prevRequireCnic;
+    }
   });
 
   it("blocks unverified Tier 0 athlete on BOTH POST /registrations and PATCH /registrations/me", async () => {

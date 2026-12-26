@@ -1,4 +1,5 @@
 // lib/features/verification/providers/verification_provider.dart
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/dependency_providers.dart';
@@ -251,12 +252,137 @@ class VerificationRepository {
     }
   }
 
+  Future<FaceVideoUploadSlot> requestFaceVideoUploadSlot({
+    required String mimeType,
+    required int sizeBytes,
+  }) async {
+    try {
+      final res = await _dio.post(
+        '/verification/face-video/upload-slot',
+        data: <String, dynamic>{
+          'mimeType': mimeType,
+          'sizeBytes': sizeBytes,
+        },
+      );
+      final data = res.data is Map && res.data['data'] is Map
+          ? Map<String, dynamic>.from(res.data['data'] as Map)
+          : <String, dynamic>{};
+      return FaceVideoUploadSlot.fromJson(data);
+    } catch (e) {
+      throw VerificationApiException.fromDio(e);
+    }
+  }
+
+  /// Uploads a recorded face verification video straight to private Backblaze B2
+  /// using a fresh unauthenticated Dio instance so auth tokens are never sent
+  /// to external object storage hosts.
+  Future<void> uploadFaceVideoToSignedSlot({
+    required FaceVideoUploadSlot slot,
+    required Uint8List bytes,
+    required String mimeType,
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      final formMap = <String, dynamic>{
+        ...slot.formData,
+        'file': MultipartFile.fromBytes(
+          bytes,
+          filename: slot.filename,
+          contentType: DioMediaType.parse(mimeType),
+        ),
+      };
+      final uploadDio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 90),
+          receiveTimeout: const Duration(seconds: 30),
+        ),
+      );
+      await uploadDio.post<void>(
+        slot.uploadUrl,
+        data: FormData.fromMap(formMap),
+        onSendProgress: (sent, total) {
+          if (total > 0 && onProgress != null) {
+            onProgress((sent / total).clamp(0.0, 1.0));
+          }
+        },
+      );
+    } catch (e) {
+      throw VerificationApiException.fromDio(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> submitFaceVideoVerification({
+    required String documentId,
+    required String fileKey,
+    required String mimeType,
+    required int sizeBytes,
+    String? sha256Hash,
+    required bool privacyConsentAccepted,
+  }) async {
+    try {
+      final res = await _dio.post(
+        '/verification/face-video/submit',
+        data: <String, dynamic>{
+          'documentId': documentId,
+          'fileKey': fileKey,
+          'mimeType': mimeType,
+          'sizeBytes': sizeBytes,
+          if (sha256Hash != null && sha256Hash.isNotEmpty)
+            'sha256Hash': sha256Hash,
+          'privacyConsentAccepted': privacyConsentAccepted,
+        },
+      );
+      return res.data is Map && res.data['data'] is Map
+          ? Map<String, dynamic>.from(res.data['data'] as Map)
+          : <String, dynamic>{};
+    } catch (e) {
+      throw VerificationApiException.fromDio(e);
+    }
+  }
+
+  Future<ApprovedFaceVideoBackupManifest>
+      exportApprovedFaceVideosManifest() async {
+    try {
+      final res = await _dio.get(
+        '/verification/admin/approved-videos/export-manifest',
+      );
+      final data = res.data is Map && res.data['data'] is Map
+          ? Map<String, dynamic>.from(res.data['data'] as Map)
+          : <String, dynamic>{};
+      return ApprovedFaceVideoBackupManifest.fromJson(data);
+    } catch (e) {
+      throw VerificationApiException.fromDio(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> purgeBackedUpFaceVideos({
+    required List<String> submissionIds,
+    required bool confirmDownloaded,
+  }) async {
+    try {
+      final res = await _dio.post(
+        '/verification/admin/approved-videos/purge',
+        data: <String, dynamic>{
+          'submissionIds': submissionIds,
+          'confirmDownloaded': confirmDownloaded,
+        },
+      );
+      return res.data is Map && res.data['data'] is Map
+          ? Map<String, dynamic>.from(res.data['data'] as Map)
+          : <String, dynamic>{};
+    } catch (e) {
+      throw VerificationApiException.fromDio(e);
+    }
+  }
+
   Future<Map<String, dynamic>> reviewAdminSubmission({
     required String submissionId,
     required String decision, // APPROVE | REJECT | REQUEST_RESUBMISSION
     String? reason,
     List<String>? requestedFields,
     int? expectedReviewVersion,
+    bool overrideDecision = false,
   }) async {
     try {
       final res = await _dio.post(
@@ -268,6 +394,7 @@ class VerificationRepository {
             'requestedFields': requestedFields,
           if (expectedReviewVersion != null)
             'expectedReviewVersion': expectedReviewVersion,
+          if (overrideDecision) 'overrideDecision': true,
         },
       );
       return res.data is Map && res.data['data'] is Map

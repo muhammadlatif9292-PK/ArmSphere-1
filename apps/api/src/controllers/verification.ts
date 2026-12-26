@@ -49,9 +49,29 @@ const reviewSubmissionSchema = z.object({
   decision: z.nativeEnum(IdentityReviewDecision),
   reason: z.string().max(600).optional(),
   requestedFields: z
-    .array(z.enum(["CNIC_FRONT", "LIVE_SELFIE", "FULL_LEGAL_NAME", "CNIC_NUMBER", "DATE_OF_BIRTH"]))
+    .array(z.enum(["CNIC_FRONT", "LIVE_SELFIE", "FACE_VIDEO", "FULL_LEGAL_NAME", "CNIC_NUMBER", "DATE_OF_BIRTH"]))
     .optional(),
   expectedReviewVersion: z.number().int().min(0).optional(),
+  overrideDecision: z.boolean().optional(),
+});
+
+const faceVideoUploadSlotSchema = z.object({
+  mimeType: z.enum(["video/mp4", "video/quicktime"]),
+  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+});
+
+const submitFaceVideoSchema = z.object({
+  documentId: uuidString(),
+  fileKey: z.string().min(10).max(512),
+  mimeType: z.enum(["video/mp4", "video/quicktime"]),
+  sizeBytes: z.number().int().min(1).max(25 * 1024 * 1024),
+  sha256Hash: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+  privacyConsentAccepted: z.boolean(),
+});
+
+const purgeBackedUpVideosSchema = z.object({
+  submissionIds: z.array(uuidString()).min(1).max(500),
+  confirmDownloaded: z.boolean(),
 });
 
 export class VerificationController {
@@ -213,8 +233,8 @@ export class VerificationController {
   static async getAdminSubmissionImageUrl(req: Request, res: Response, next: NextFunction) {
     try {
       const rawKind = String(req.params.kind || "").toUpperCase();
-      if (rawKind !== "CNIC_FRONT" && rawKind !== "LIVE_SELFIE") {
-        throw new BadRequestError("Document kind must be CNIC_FRONT or LIVE_SELFIE.");
+      if (rawKind !== "CNIC_FRONT" && rawKind !== "LIVE_SELFIE" && rawKind !== "FACE_VIDEO") {
+        throw new BadRequestError("Document kind must be CNIC_FRONT, LIVE_SELFIE, or FACE_VIDEO.");
       }
 
       const access = await IdentityVerificationService.getPrivateDocumentSignedUrl({
@@ -227,6 +247,81 @@ export class VerificationController {
       });
 
       res.status(200).json({ data: access });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async requestFaceVideoUploadSlot(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsed = faceVideoUploadSlotSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new BadRequestError("Invalid face video upload request.", {
+          code: "INVALID_FACE_VIDEO_REQUEST",
+          details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
+        });
+      }
+      const slot = await IdentityVerificationService.requestFaceVideoUploadSlot({
+        userId: req.user!.id,
+        ...parsed.data,
+      });
+      res.status(200).json({ data: slot });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async submitFaceVideo(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsed = submitFaceVideoSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new BadRequestError("Invalid face video submission payload.", {
+          code: "INVALID_FACE_VIDEO_SUBMISSION",
+          details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
+        });
+      }
+      const result = await IdentityVerificationService.submitFaceVideoVerification({
+        userId: req.user!.id,
+        ...parsed.data,
+        ipAddress: req.ip,
+        userAgent: req.headers["user-agent"],
+      });
+      res.status(201).json({ data: result });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async exportApprovedFaceVideosManifest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const manifest = await IdentityVerificationService.listApprovedFaceVideosForBackup({
+        actorUserId: req.user!.id,
+        actorRole: req.user!.role,
+      });
+      res.status(200).json({ data: manifest });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async purgeBackedUpFaceVideos(req: Request, res: Response, next: NextFunction) {
+    try {
+      const parsed = purgeBackedUpVideosSchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new BadRequestError("Invalid purge request payload.", {
+          code: "INVALID_PURGE_PAYLOAD",
+          details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
+        });
+      }
+      const result = await IdentityVerificationService.purgeBackedUpFaceVideos({
+        actorUserId: req.user!.id,
+        actorRole: req.user!.role,
+        submissionIds: parsed.data.submissionIds,
+        confirmDownloaded: parsed.data.confirmDownloaded,
+        ipAddress: req.ip,
+        userAgent: req.headers["user-agent"],
+      });
+      res.status(200).json({ data: result });
     } catch (error) {
       next(error);
     }
@@ -250,6 +345,7 @@ export class VerificationController {
         reason: parsed.data.reason,
         requestedFields: parsed.data.requestedFields,
         expectedReviewVersion: parsed.data.expectedReviewVersion,
+        overrideDecision: parsed.data.overrideDecision,
         ipAddress: req.ip,
         userAgent: req.headers["user-agent"],
       });

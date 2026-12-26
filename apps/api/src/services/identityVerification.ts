@@ -43,7 +43,23 @@ export const OTP_PHONE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 export const OTP_PHONE_MAX_PER_WINDOW = 5;
 export const OTP_SIGNAL_MAX_PER_WINDOW = 10;
 
-export const PRIVACY_POLICY_VERSION = "2026-12-v1";
+export const PRIVACY_POLICY_VERSION = "2026-12-v2";
+
+export function isPhoneOtpRequired(): boolean {
+  return process.env.VERIFICATION_REQUIRE_PHONE_OTP === "true" || env.VERIFICATION_REQUIRE_PHONE_OTP === true;
+}
+
+export function isCnicRequired(): boolean {
+  return process.env.VERIFICATION_REQUIRE_CNIC === "true" || env.VERIFICATION_REQUIRE_CNIC === true;
+}
+
+export function isFaceVideoVerificationEnabled(): boolean {
+  if (process.env.FACE_VIDEO_VERIFICATION_ENABLED === "false") return false;
+  return env.FACE_VIDEO_VERIFICATION_ENABLED !== false;
+}
+
+const FACE_VIDEO_DOC_TYPE = "FACE_VIDEO";
+const FACE_VIDEO_RETENTION_POLICY = "RETAIN_UNTIL_ADMIN_ZIP_PURGE";
 
 export const AUTHORIZED_IDENTITY_REVIEW_ROLES: readonly UserRole[] = [
   UserRole.SYSTEM_ADMIN,
@@ -406,29 +422,43 @@ export class IdentityVerificationService {
       .where(eq(athleteVerifications.athleteId, userId))
       .limit(1);
 
+    const phoneRequired = isPhoneOtpRequired();
+    const cnicRequired = isCnicRequired();
+    const faceVideoEnabled = isFaceVideoVerificationEnabled();
     const phoneStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
     const identityStatus = normalizeIdentityStatus(verification?.status);
     const officialEventEligible =
-      phoneStatus === PhoneVerificationStatus.VERIFIED &&
+      (!phoneRequired || phoneStatus === PhoneVerificationStatus.VERIFIED) &&
       identityStatus === IdentityVerificationStatus.VERIFIED;
 
-    let nextRequiredStep: "VERIFY_PHONE" | "SUBMIT_IDENTITY" | "WAIT_ADMIN_REVIEW" | "RESUBMIT_IDENTITY" | "NONE" = "NONE";
-    if (phoneStatus !== PhoneVerificationStatus.VERIFIED) {
+    let nextRequiredStep:
+      | "VERIFY_PHONE"
+      | "SUBMIT_IDENTITY"
+      | "SUBMIT_FACE_VIDEO"
+      | "WAIT_ADMIN_REVIEW"
+      | "RESUBMIT_IDENTITY"
+      | "RESUBMIT_FACE_VIDEO"
+      | "NONE" = "NONE";
+    if (phoneRequired && phoneStatus !== PhoneVerificationStatus.VERIFIED) {
       nextRequiredStep = "VERIFY_PHONE";
     } else if (identityStatus === IdentityVerificationStatus.UNVERIFIED) {
-      nextRequiredStep = "SUBMIT_IDENTITY";
+      nextRequiredStep = !cnicRequired && faceVideoEnabled ? "SUBMIT_FACE_VIDEO" : "SUBMIT_IDENTITY";
     } else if (identityStatus === IdentityVerificationStatus.PENDING_REVIEW) {
       nextRequiredStep = "WAIT_ADMIN_REVIEW";
     } else if (
       identityStatus === IdentityVerificationStatus.REJECTED ||
       identityStatus === IdentityVerificationStatus.NEEDS_RESUBMISSION
     ) {
-      nextRequiredStep = "RESUBMIT_IDENTITY";
+      nextRequiredStep = !cnicRequired && faceVideoEnabled ? "RESUBMIT_FACE_VIDEO" : "RESUBMIT_IDENTITY";
     }
 
     return {
       accountAuthenticated: true,
       userId: user.id,
+      verificationMode: !phoneRequired && !cnicRequired ? "FACE_VIDEO_ONLY" : "LEGACY_MULTI_TIER",
+      phoneVerificationRequired: phoneRequired,
+      cnicRequired,
+      faceVideoVerificationEnabled: faceVideoEnabled,
       phoneVerificationStatus: phoneStatus,
       maskedPhoneNumber: maskPhoneE164((user as any).phoneNumberE164),
       phoneVerifiedAt: (user as any).phoneVerifiedAt ?? null,
@@ -1424,10 +1454,16 @@ export class IdentityVerificationService {
         const profile = allProfiles.find((p) => p.userId === v.athleteId);
         const cnicDoc = allDocs.find((d) => d.id === (v as any).cnicDocumentId);
         const selfieDoc = allDocs.find((d) => d.id === (v as any).selfieDocumentId);
+        const faceVideoDoc = allDocs
+          .filter((d) => d.athleteId === v.athleteId && d.documentType === FACE_VIDEO_DOC_TYPE)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
         const dob = (v as any).submittedDateOfBirth
           ? new Date((v as any).submittedDateOfBirth)
           : profile?.dateOfBirth
           ? new Date(profile.dateOfBirth)
+          : null;
+        const faceVideoFilename = faceVideoDoc
+          ? faceVideoDoc.fileKey.split("/").pop() ?? faceVideoDoc.fileKey
           : null;
 
         return {
@@ -1439,6 +1475,7 @@ export class IdentityVerificationService {
           province: profile?.province ?? (user as any)?.province ?? null,
           city: profile?.city ?? null,
           weightClass: profile?.weightClass ?? null,
+          verificationMethod: faceVideoDoc ? "FACE_VIDEO" : "CNIC_AND_SELFIE",
           phoneVerificationStatus: normalizePhoneStatus((user as any)?.phoneVerificationStatus),
           maskedPhoneNumber: maskPhoneE164((user as any)?.phoneNumberE164),
           identityVerificationStatus: normalizeIdentityStatus(v.status),
@@ -1452,7 +1489,12 @@ export class IdentityVerificationService {
             ? (v as any).duplicateCandidateIds
             : [],
           hasCnicImage: Boolean(cnicDoc && !cnicDoc.isDeleted),
-          hasSelfieImage: Boolean(selfieDoc && !selfieDoc.isDeleted),
+          hasSelfieImage: Boolean(selfieDoc && !selfieDoc.isDeleted && selfieDoc.documentType !== FACE_VIDEO_DOC_TYPE),
+          hasFaceVideo: Boolean(faceVideoDoc && !faceVideoDoc.isDeleted),
+          faceVideoDocumentId: faceVideoDoc?.id ?? null,
+          faceVideoFilename,
+          faceVideoSizeBytes: faceVideoDoc?.sizeBytes ?? null,
+          faceVideoPurged: Boolean(faceVideoDoc?.isDeleted || faceVideoDoc?.storagePurgedAt),
           imagesPurgedAt: (v as any).imagesPurgedAt ?? null,
           submittedAt: (v as any).submittedAt ?? v.createdAt,
           reviewedAt: (v as any).reviewedAt ?? null,
@@ -1539,7 +1581,12 @@ export class IdentityVerificationService {
       .where(eq(athleteDocuments.athleteId, verif.athleteId));
 
     const cnicDoc = docs.find((d) => d.id === (verif as any).cnicDocumentId && !d.isDeleted);
-    const selfieDoc = docs.find((d) => d.id === (verif as any).selfieDocumentId && !d.isDeleted);
+    const selfieDoc = docs.find(
+      (d) => d.id === (verif as any).selfieDocumentId && !d.isDeleted && d.documentType !== FACE_VIDEO_DOC_TYPE
+    );
+    const faceVideoDoc = docs
+      .filter((d) => d.documentType === FACE_VIDEO_DOC_TYPE)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
 
     const cnicImageAccess = cnicDoc
       ? await StorageService.generateShortLivedIdentityImageUrl(
@@ -1555,6 +1602,18 @@ export class IdentityVerificationService {
           120
         )
       : null;
+    const faceVideoFilename = faceVideoDoc
+      ? faceVideoDoc.fileKey.split("/").pop() ?? faceVideoDoc.fileKey
+      : null;
+    const faceVideoAccess =
+      faceVideoDoc && !faceVideoDoc.isDeleted
+        ? await StorageService.generateShortLivedFaceVideoUrl(
+            faceVideoDoc.bucketName,
+            faceVideoDoc.fileKey,
+            faceVideoFilename ?? undefined,
+            120
+          )
+        : null;
 
     await db.insert(auditLogs).values({
       userId: params.actorUserId,
@@ -1564,6 +1623,7 @@ export class IdentityVerificationService {
         athleteUserId: verif.athleteId,
         cnicSignedIssued: Boolean(cnicImageAccess),
         selfieSignedIssued: Boolean(selfieImageAccess),
+        faceVideoSignedIssued: Boolean(faceVideoAccess),
       },
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,
@@ -1584,6 +1644,7 @@ export class IdentityVerificationService {
       province: profile?.province ?? null,
       city: profile?.city ?? null,
       weightClass: profile?.weightClass ?? null,
+      verificationMethod: faceVideoDoc ? "FACE_VIDEO" : "CNIC_AND_SELFIE",
       phoneVerificationStatus: normalizePhoneStatus((user as any)?.phoneVerificationStatus),
       maskedPhoneNumber: maskPhoneE164((user as any)?.phoneNumberE164),
       identityVerificationStatus: normalizeIdentityStatus(verif.status),
@@ -1599,6 +1660,16 @@ export class IdentityVerificationService {
       ocrExtractedPayload: (verif as any).ocrExtractedPayload ?? null,
       cnicImage: cnicImageAccess,
       selfieImage: selfieImageAccess,
+      faceVideo: faceVideoAccess
+        ? {
+            ...faceVideoAccess,
+            filename: faceVideoFilename,
+            mimeType: faceVideoDoc?.mimeType ?? "video/mp4",
+            sizeBytes: faceVideoDoc?.sizeBytes ?? null,
+          }
+        : null,
+      faceVideoFilename,
+      faceVideoPurged: Boolean(faceVideoDoc?.isDeleted || faceVideoDoc?.storagePurgedAt),
       imagesPurgedAt: (verif as any).imagesPurgedAt ?? null,
       imagesPurgeReason: (verif as any).imagesPurgeReason ?? null,
       submittedAt: (verif as any).submittedAt ?? verif.createdAt,
@@ -1617,7 +1688,7 @@ export class IdentityVerificationService {
    */
   static async getPrivateDocumentSignedUrl(params: {
     submissionId: string;
-    kind: "CNIC_FRONT" | "LIVE_SELFIE";
+    kind: "CNIC_FRONT" | "LIVE_SELFIE" | "FACE_VIDEO";
     actorUserId: string;
     actorRole: string;
     ipAddress?: string;
@@ -1644,30 +1715,56 @@ export class IdentityVerificationService {
       profile?.province ?? null
     );
 
-    const docId =
-      params.kind === "CNIC_FRONT"
-        ? (verif as any).cnicDocumentId
-        : (verif as any).selfieDocumentId;
+    let doc: any = null;
+    if (params.kind === "FACE_VIDEO") {
+      const docs = await db
+        .select()
+        .from(athleteDocuments)
+        .where(
+          and(
+            eq(athleteDocuments.athleteId, verif.athleteId),
+            eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE)
+          )
+        )
+        .orderBy(desc(athleteDocuments.createdAt))
+        .limit(1);
+      doc = docs[0] ?? null;
+    } else {
+      const docId =
+        params.kind === "CNIC_FRONT"
+          ? (verif as any).cnicDocumentId
+          : (verif as any).selfieDocumentId;
 
-    if (!docId) {
-      throw new NotFoundError("Requested identity photograph is no longer retained.");
+      if (!docId) {
+        throw new NotFoundError("Requested identity photograph is no longer retained.");
+      }
+
+      const [found] = await db
+        .select()
+        .from(athleteDocuments)
+        .where(eq(athleteDocuments.id, docId))
+        .limit(1);
+      doc = found ?? null;
     }
-
-    const [doc] = await db
-      .select()
-      .from(athleteDocuments)
-      .where(eq(athleteDocuments.id, docId))
-      .limit(1);
 
     if (!doc || doc.isDeleted) {
-      throw new NotFoundError("Requested identity photograph has been deleted per retention policy.");
+      throw new NotFoundError("Requested verification media has been deleted per retention policy.");
     }
 
-    const access = await StorageService.generateShortLivedIdentityImageUrl(
-      doc.bucketName,
-      doc.fileKey,
-      120
-    );
+    const filename = doc.fileKey.split("/").pop() ?? undefined;
+    const access =
+      params.kind === "FACE_VIDEO"
+        ? await StorageService.generateShortLivedFaceVideoUrl(
+            doc.bucketName,
+            doc.fileKey,
+            filename,
+            120
+          )
+        : await StorageService.generateShortLivedIdentityImageUrl(
+            doc.bucketName,
+            doc.fileKey,
+            120
+          );
 
     await db.insert(auditLogs).values({
       userId: params.actorUserId,
@@ -1698,17 +1795,25 @@ export class IdentityVerificationService {
     reason?: string;
     requestedFields?: string[];
     expectedReviewVersion?: number;
+    overrideDecision?: boolean;
     ipAddress?: string;
     userAgent?: string;
   }) {
     const trimmedReason = params.reason?.trim() || "";
+    const isOverride = params.overrideDecision === true;
+    if (isOverride && params.actorRole.toUpperCase() !== UserRole.SYSTEM_ADMIN) {
+      throw new ForbiddenError("Only System Administrator can override a finalized verification decision.", {
+        code: "SYSTEM_ADMIN_REQUIRED",
+      });
+    }
     if (
-      (params.decision === IdentityReviewDecision.REJECT ||
+      (isOverride ||
+        params.decision === IdentityReviewDecision.REJECT ||
         params.decision === IdentityReviewDecision.REQUEST_RESUBMISSION) &&
       trimmedReason.length < 5
     ) {
       throw new BadRequestError(
-        "A clear explanation (at least 5 characters) is required when rejecting or requesting resubmission.",
+        "A clear explanation (at least 5 characters) is required when rejecting, requesting resubmission, or overriding.",
         { code: "REVIEW_REASON_REQUIRED" }
       );
     }
@@ -1761,7 +1866,7 @@ export class IdentityVerificationService {
       }
 
       const currentStatus = normalizeIdentityStatus(current.status);
-      if (currentStatus !== IdentityVerificationStatus.PENDING_REVIEW) {
+      if (!isOverride && currentStatus !== IdentityVerificationStatus.PENDING_REVIEW) {
         throw new ConflictError(
           `Submission is already in status '${currentStatus}' and cannot be reviewed again until the athlete resubmits.`,
           {
@@ -1806,6 +1911,11 @@ export class IdentityVerificationService {
             )
           );
         for (const doc of docs) {
+          // Face verification videos are RETAINED until System Admin downloads
+          // the backup ZIP manifest and confirms explicit cloud purge.
+          if (doc.documentType === FACE_VIDEO_DOC_TYPE) {
+            continue;
+          }
           if (
             doc.id === (current as any).cnicDocumentId ||
             doc.id === (current as any).selfieDocumentId ||
@@ -1838,6 +1948,7 @@ export class IdentityVerificationService {
               : ["CNIC_FRONT", "LIVE_SELFIE"])
           : [];
 
+      const shouldRecordImagePurge = shouldPurgeNow && storageObjectsToPurge.length > 0;
       const [updated] = await tx
         .update(athleteVerifications)
         .set({
@@ -1847,10 +1958,12 @@ export class IdentityVerificationService {
           rejectionReason:
             params.decision === IdentityReviewDecision.APPROVE ? null : trimmedReason,
           resubmissionRequestedFields: requestedFields,
-          imagesPurgedAt: shouldPurgeNow ? now : (current as any).imagesPurgedAt ?? null,
-          imagesPurgeReason: shouldPurgeNow
+          imagesPurgedAt: shouldRecordImagePurge ? now : (current as any).imagesPurgedAt ?? null,
+          imagesPurgeReason: shouldRecordImagePurge
             ? purgeReason
-            : (current as any).imagesPurgeReason ?? null,
+            : (current as any).imagesPurgedAt
+            ? (current as any).imagesPurgeReason ?? null
+            : null,
           reviewVersion: nextVersion,
           updatedAt: now,
         })
@@ -1947,6 +2060,430 @@ export class IdentityVerificationService {
   }
 
   // =========================================================================
+  // FACE-VIDEO VERIFICATION (Direct-to-B2 Presigned Upload + Backup/Purge)
+  // =========================================================================
+
+  static async requestFaceVideoUploadSlot(params: {
+    userId: string;
+    mimeType: string;
+    sizeBytes: number;
+  }) {
+    if (!isFaceVideoVerificationEnabled()) {
+      throw new BadRequestError("Face video verification is currently disabled.", {
+        code: "FACE_VIDEO_DISABLED",
+      });
+    }
+    const [user] = await db.select().from(users).where(eq(users.id, params.userId)).limit(1);
+    if (!user || !user.isActive) {
+      throw new NotFoundError("User account not found.");
+    }
+    const [profile] = await db
+      .select()
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, params.userId))
+      .limit(1);
+
+    const athleteName = (profile?.displayName || user.fullName || "athlete").toString();
+    return StorageService.generatePresignedFaceVideoPostPolicy({
+      athleteName,
+      userId: user.id,
+      mimeType: params.mimeType,
+      sizeBytes: params.sizeBytes,
+    });
+  }
+
+  static async submitFaceVideoVerification(params: {
+    userId: string;
+    documentId: string;
+    fileKey: string;
+    mimeType: string;
+    sizeBytes: number;
+    sha256Hash?: string;
+    privacyConsentAccepted: boolean;
+    ipAddress?: string;
+    userAgent?: string;
+  }) {
+    if (!isFaceVideoVerificationEnabled()) {
+      throw new BadRequestError("Face video verification is currently disabled.", {
+        code: "FACE_VIDEO_DISABLED",
+      });
+    }
+    if (!params.privacyConsentAccepted) {
+      throw new BadRequestError(
+        "Please accept the face-video verification privacy notice before submitting.",
+        { code: "PRIVACY_CONSENT_REQUIRED" }
+      );
+    }
+
+    const [user] = await db.select().from(users).where(eq(users.id, params.userId)).limit(1);
+    if (!user || !user.isActive) {
+      throw new NotFoundError("User account not found.");
+    }
+    const [profile] = await db
+      .select()
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, params.userId))
+      .limit(1);
+
+    const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+    const expectedPrefix = `private/verification/face-video/${userShort}/`;
+    if (
+      !params.fileKey.startsWith(expectedPrefix) ||
+      params.fileKey.includes("..") ||
+      params.fileKey.includes("\\")
+    ) {
+      throw new BadRequestError("Invalid face video upload key for this account.", {
+        code: "INVALID_FACE_VIDEO_KEY",
+      });
+    }
+
+    const normalizedMime = params.mimeType.trim().toLowerCase();
+    if (normalizedMime !== "video/mp4" && normalizedMime !== "video/quicktime") {
+      throw new BadRequestError("Face verification video must be MP4 or MOV format.", {
+        code: "INVALID_FACE_VIDEO_MIME",
+      });
+    }
+    if (!Number.isFinite(params.sizeBytes) || params.sizeBytes <= 0 || params.sizeBytes > 25 * 1024 * 1024) {
+      throw new BadRequestError("Face verification video size must be between 1 byte and 25 MB.", {
+        code: "INVALID_FACE_VIDEO_SIZE",
+      });
+    }
+
+    const now = new Date();
+    const safeHash =
+      params.sha256Hash && /^[a-f0-9]{64}$/i.test(params.sha256Hash)
+        ? params.sha256Hash.toLowerCase()
+        : crypto.createHash("sha256").update(`${params.userId}:${params.fileKey}:${params.sizeBytes}`).digest("hex");
+
+    const result = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(athleteVerifications)
+        .where(eq(athleteVerifications.athleteId, params.userId))
+        .limit(1);
+
+      if (existing && normalizeIdentityStatus(existing.status) === IdentityVerificationStatus.VERIFIED) {
+        throw new ConflictError("Your athlete profile is already verified.", {
+          code: "ALREADY_VERIFIED",
+        });
+      }
+
+      const [doc] = await tx
+        .insert(athleteDocuments)
+        .values({
+          id: params.documentId,
+          athleteId: params.userId,
+          documentType: FACE_VIDEO_DOC_TYPE,
+          fileKey: params.fileKey,
+          bucketName: env.B2_BUCKET_COMPLIANCE_DOCS,
+          sha256Hash: safeHash,
+          mimeType: normalizedMime,
+          sizeBytes: Math.round(params.sizeBytes),
+          retentionPolicy: FACE_VIDEO_RETENTION_POLICY,
+          isDeleted: false,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning();
+
+      const displayName = (profile?.displayName || user.fullName || "Athlete").toString();
+      let saved: any;
+      if (existing) {
+        const nextVersion = Number((existing as any).reviewVersion ?? 0) + 1;
+        const [updated] = await tx
+          .update(athleteVerifications)
+          .set({
+            status: IdentityVerificationStatus.PENDING_REVIEW,
+            selfieDocumentId: doc.id,
+            submittedFullName: displayName,
+            profileNameSnapshot: displayName,
+            rejectionReason: null,
+            resubmissionRequestedFields: [],
+            submittedAt: now,
+            reviewedAt: null,
+            reviewerId: null,
+            privacyConsentAt: now,
+            privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+            reviewVersion: nextVersion,
+            updatedAt: now,
+          })
+          .where(eq(athleteVerifications.id, existing.id))
+          .returning();
+        saved = updated;
+      } else {
+        const [created] = await tx
+          .insert(athleteVerifications)
+          .values({
+            athleteId: params.userId,
+            status: IdentityVerificationStatus.PENDING_REVIEW,
+            selfieDocumentId: doc.id,
+            submittedFullName: displayName,
+            profileNameSnapshot: displayName,
+            nameDiscrepancyFlag: false,
+            submittedAt: now,
+            privacyConsentAt: now,
+            privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+            reviewVersion: 1,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning();
+        saved = created;
+      }
+
+      await tx.insert(auditLogs).values({
+        userId: params.userId,
+        action: "FACE_VIDEO_VERIFICATION_SUBMITTED",
+        details: {
+          submissionId: saved.id,
+          documentId: doc.id,
+          filename: params.fileKey.split("/").pop(),
+          sizeBytes: Math.round(params.sizeBytes),
+          mimeType: normalizedMime,
+        },
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+
+      return saved;
+    });
+
+    return {
+      submissionId: result.id,
+      status: IdentityVerificationStatus.PENDING_REVIEW,
+      filename: params.fileKey.split("/").pop() ?? params.fileKey,
+      submittedAt: now.toISOString(),
+    };
+  }
+
+  /**
+   * SYSTEM_ADMIN-only export manifest for backing up approved, unpurged face
+   * verification videos directly from Backblaze B2 (zero Vercel 4.5 MB limit).
+   */
+  static async listApprovedFaceVideosForBackup(params: {
+    actorUserId: string;
+    actorRole: string;
+  }) {
+    if (params.actorRole.toUpperCase() !== UserRole.SYSTEM_ADMIN) {
+      throw new ForbiddenError("Only System Administrator can export approved verification videos.", {
+        code: "SYSTEM_ADMIN_REQUIRED",
+      });
+    }
+
+    const verifs = await db
+      .select()
+      .from(athleteVerifications)
+      .where(eq(athleteVerifications.status, IdentityVerificationStatus.VERIFIED));
+
+    const docs = await db
+      .select()
+      .from(athleteDocuments)
+      .where(
+        and(
+          eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+          eq(athleteDocuments.isDeleted, false)
+        )
+      );
+
+    const allUsers = await db.select().from(users);
+    const allProfiles = await db.select().from(athleteProfiles);
+
+    const items: Array<{
+      submissionId: string;
+      documentId: string;
+      athleteUserId: string;
+      athleteName: string;
+      province: string | null;
+      verifiedAt: string | null;
+      recommendedFilename: string;
+      mimeType: string;
+      sizeBytes: number;
+      sha256Hash: string;
+      downloadUrl: string;
+      expiresAt: string;
+    }> = [];
+
+    let totalSizeBytes = 0;
+
+    for (const v of verifs) {
+      const videoDoc = docs
+        .filter((d) => d.athleteId === v.athleteId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+      if (!videoDoc) continue;
+
+      const user = allUsers.find((u) => u.id === v.athleteId);
+      const profile = allProfiles.find((p) => p.userId === v.athleteId);
+      const recommendedFilename = (videoDoc.fileKey.split("/").pop() ?? `${videoDoc.id}.mp4`).replace(
+        /[^a-zA-Z0-9._-]/g,
+        "_"
+      );
+      const access = await StorageService.generateShortLivedFaceVideoUrl(
+        videoDoc.bucketName,
+        videoDoc.fileKey,
+        recommendedFilename,
+        600
+      );
+      const sizeBytes = Number(videoDoc.sizeBytes ?? 0);
+      totalSizeBytes += sizeBytes;
+
+      items.push({
+        submissionId: v.id,
+        documentId: videoDoc.id,
+        athleteUserId: v.athleteId,
+        athleteName: profile?.displayName ?? user?.fullName ?? "Athlete",
+        province: profile?.province ?? null,
+        verifiedAt: v.reviewedAt ? new Date(v.reviewedAt).toISOString() : null,
+        recommendedFilename,
+        mimeType: videoDoc.mimeType ?? "video/mp4",
+        sizeBytes,
+        sha256Hash: videoDoc.sha256Hash,
+        downloadUrl: access.signedUrl,
+        expiresAt: access.expiresAt,
+      });
+    }
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    const scriptLines = [
+      `$dest = "$env:USERPROFILE\\ArmSphere-Verified-Backup-${dateTag}"`,
+      `New-Item -ItemType Directory -Force -Path $dest | Out-Null`,
+      ...items.map((item) => {
+        const escapedUrl = item.downloadUrl.replace(/[\r\n]/g, "").replace(/'/g, "''");
+        return `Invoke-WebRequest -Uri '${escapedUrl}' -OutFile (Join-Path $dest '${item.recommendedFilename}')`;
+      }),
+      `Compress-Archive -Path "$dest\\*" -DestinationPath "$dest.zip" -Force`,
+      `Write-Host "Saved ${items.length} verified videos to $dest.zip"`,
+    ];
+
+    await db.insert(auditLogs).values({
+      userId: params.actorUserId,
+      action: "ADMIN_FACE_VIDEO_BACKUP_MANIFEST_EXPORTED",
+      details: {
+        videoCount: items.length,
+        totalSizeBytes,
+      },
+    });
+
+    return {
+      generatedAt: new Date().toISOString(),
+      count: items.length,
+      totalSizeBytes,
+      items,
+      powershellBackupScript: items.length > 0 ? scriptLines.join("\n") : "",
+    };
+  }
+
+  /**
+   * SYSTEM_ADMIN-only confirmed cloud purge for already-approved FACE_VIDEO files
+   * after the admin has explicitly downloaded and verified their local ZIP backup.
+   * Never revokes verified athlete badges or audit history.
+   */
+  static async purgeBackedUpFaceVideos(params: {
+    actorUserId: string;
+    actorRole: string;
+    submissionIds: string[];
+    confirmDownloaded: boolean;
+    ipAddress?: string;
+    userAgent?: string;
+  }) {
+    if (params.actorRole.toUpperCase() !== UserRole.SYSTEM_ADMIN) {
+      throw new ForbiddenError("Only System Administrator can purge backed-up verification videos.", {
+        code: "SYSTEM_ADMIN_REQUIRED",
+      });
+    }
+    if (!params.confirmDownloaded) {
+      throw new BadRequestError(
+        "Confirm that the backup ZIP has been downloaded and checked before purging cloud videos.",
+        { code: "BACKUP_CONFIRMATION_REQUIRED" }
+      );
+    }
+    if (!params.submissionIds.length) {
+      throw new BadRequestError("Select at least one approved submission to purge.", {
+        code: "NO_SUBMISSIONS_SELECTED",
+      });
+    }
+
+    const now = new Date();
+    const toDelete: Array<{ bucketName: string; fileKey: string }> = [];
+    const purgedSubmissionIds: string[] = [];
+
+    await db.transaction(async (tx) => {
+      for (const submissionId of params.submissionIds) {
+        const [verif] = await tx
+          .select()
+          .from(athleteVerifications)
+          .where(eq(athleteVerifications.id, submissionId))
+          .limit(1);
+        if (!verif || normalizeIdentityStatus(verif.status) !== IdentityVerificationStatus.VERIFIED) {
+          continue;
+        }
+        const docs = await tx
+          .select()
+          .from(athleteDocuments)
+          .where(
+            and(
+              eq(athleteDocuments.athleteId, verif.athleteId),
+              eq(athleteDocuments.documentType, FACE_VIDEO_DOC_TYPE),
+              eq(athleteDocuments.isDeleted, false)
+            )
+          );
+        if (!docs.length) continue;
+
+        for (const doc of docs) {
+          await tx
+            .update(athleteDocuments)
+            .set({
+              isDeleted: true,
+              deletedAt: now,
+              deletedReason: "ADMIN_BACKED_UP_AND_PURGED",
+              storagePurgedAt: now,
+              updatedAt: now,
+            })
+            .where(eq(athleteDocuments.id, doc.id));
+          toDelete.push({ bucketName: doc.bucketName, fileKey: doc.fileKey });
+        }
+
+        await tx
+          .update(athleteVerifications)
+          .set({
+            imagesPurgedAt: now,
+            imagesPurgeReason: "ADMIN_BACKED_UP_AND_PURGED",
+            updatedAt: now,
+          })
+          .where(eq(athleteVerifications.id, verif.id));
+
+        purgedSubmissionIds.push(verif.id);
+      }
+
+      await tx.insert(auditLogs).values({
+        userId: params.actorUserId,
+        action: "ADMIN_FACE_VIDEOS_PURGED_AFTER_BACKUP",
+        details: {
+          purgedSubmissionCount: purgedSubmissionIds.length,
+          purgedObjectCount: toDelete.length,
+          purgedSubmissionIds,
+        },
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+      });
+    });
+
+    for (const obj of toDelete) {
+      try {
+        await StorageService.deletePrivateObject(obj.bucketName, obj.fileKey);
+      } catch (err) {
+        logger.error({ err, keyPrefix: obj.fileKey.split("/").slice(0, 3).join("/") }, "Failed to delete purged face video from storage");
+      }
+    }
+
+    return {
+      purgedSubmissionCount: purgedSubmissionIds.length,
+      purgedObjectCount: toDelete.length,
+      purgedSubmissionIds,
+      purgedAt: now.toISOString(),
+    };
+  }
+
+  // =========================================================================
   // OFFICIAL EVENT & TOURNAMENT ELIGIBILITY GATE (BACKEND AUTHORITATIVE)
   // =========================================================================
 
@@ -1989,7 +2526,7 @@ export class IdentityVerificationService {
     const phoneStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
     const identityStatus = normalizeIdentityStatus(verification?.status);
 
-    if (phoneStatus !== PhoneVerificationStatus.VERIFIED) {
+    if (isPhoneOtpRequired() && phoneStatus !== PhoneVerificationStatus.VERIFIED) {
       throw new ForbiddenError(
         "Verify your Pakistani WhatsApp number before applying to official events or tournaments.",
         {
@@ -2014,8 +2551,9 @@ export class IdentityVerificationService {
       };
 
       const messageMap: Record<IdentityVerificationStatus, string> = {
-        [IdentityVerificationStatus.UNVERIFIED]:
-          "Complete CNIC & live selfie identity verification before applying to official events or tournaments.",
+        [IdentityVerificationStatus.UNVERIFIED]: isCnicRequired()
+          ? "Complete CNIC & live selfie identity verification before applying to official events or tournaments."
+          : "Complete your quick live face video verification before applying to official events or tournaments.",
         [IdentityVerificationStatus.PENDING_REVIEW]:
           "Your identity verification is currently under Admin review. You can apply as soon as it is approved.",
         [IdentityVerificationStatus.REJECTED]:
@@ -2117,7 +2655,7 @@ export class IdentityVerificationService {
     const phoneStatus = normalizePhoneStatus((user as any).phoneVerificationStatus);
     const identityStatus = normalizeIdentityStatus(verification?.status);
 
-    if (phoneStatus !== PhoneVerificationStatus.VERIFIED) {
+    if (isPhoneOtpRequired() && phoneStatus !== PhoneVerificationStatus.VERIFIED) {
       return {
         eligible: false,
         specificCode: "PHONE_VERIFICATION_REQUIRED",
@@ -2137,8 +2675,9 @@ export class IdentityVerificationService {
         [IdentityVerificationStatus.VERIFIED]: "VERIFIED",
       };
       const messageMap: Record<IdentityVerificationStatus, string> = {
-        [IdentityVerificationStatus.UNVERIFIED]:
-          "Complete CNIC & live selfie identity verification (Tier 2) before applying for Referee certification or officiating.",
+        [IdentityVerificationStatus.UNVERIFIED]: isCnicRequired()
+          ? "Complete CNIC & live selfie identity verification (Tier 2) before applying for Referee certification or officiating."
+          : "Complete your quick live face video verification before applying for Referee certification or officiating.",
         [IdentityVerificationStatus.PENDING_REVIEW]:
           "Your identity verification is currently under Admin review. You can become a certified referee once approved.",
         [IdentityVerificationStatus.REJECTED]:
