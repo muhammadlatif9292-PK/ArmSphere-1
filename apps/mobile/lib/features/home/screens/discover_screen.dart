@@ -76,6 +76,7 @@ enum DiscoverCategory {
   /// Whether this category supports genuine server-backed Region (`province`) filtering.
   bool get supportsRegion =>
       this == DiscoverCategory.all ||
+      this == DiscoverCategory.tournaments ||
       this == DiscoverCategory.athletes ||
       this == DiscoverCategory.clubsAndVenues;
 
@@ -368,31 +369,44 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       bottomClearance,
                     ),
                     sliver: SliverToBoxAdapter(
-                      child: _activeQuery.isNotEmpty
-                          ? _buildSearchResults(
-                              context,
-                              tokens,
-                              athleteSearchResults,
-                              tournamentsAsync,
-                              venuesAsync,
-                            )
-                          : discoverAsync.when(
-                              data: (feed) => _buildFeedContent(
-                                context,
-                                tokens,
-                                feed,
-                                tournamentsAsync,
-                                venuesAsync,
-                                filterState,
-                                filteredAthletesAsync,
-                              ),
-                              loading: () => _buildLoadingState(),
-                              error: (err, stack) => _buildErrorState(
-                                tokens,
-                                err,
-                                _handleRefresh,
-                              ),
-                            ),
+                      child: AnimatedSwitcher(
+                        duration: ReducedMotion.duration(
+                          context,
+                          const Duration(milliseconds: 220),
+                        ),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey<String>(
+                            'discover_content_${_selectedCategory.name}_${_activeQuery.isNotEmpty}_${filterState.region}_${filterState.weightClass}_${filterState.verifiedOnly}',
+                          ),
+                          child: _activeQuery.isNotEmpty
+                              ? _buildSearchResults(
+                                  context,
+                                  tokens,
+                                  athleteSearchResults,
+                                  tournamentsAsync,
+                                  venuesAsync,
+                                )
+                              : discoverAsync.when(
+                                  data: (feed) => _buildFeedContent(
+                                    context,
+                                    tokens,
+                                    feed,
+                                    tournamentsAsync,
+                                    venuesAsync,
+                                    filterState,
+                                    filteredAthletesAsync,
+                                  ),
+                                  loading: () => _buildLoadingState(),
+                                  error: (err, stack) => _buildErrorState(
+                                    tokens,
+                                    err,
+                                    _handleRefresh,
+                                  ),
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -561,7 +575,20 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   ) {
     return SizedBox(
       height: 36,
-      child: ListView.separated(
+      child: ShaderMask(
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: <Color>[
+            Colors.transparent,
+            Colors.white,
+            Colors.white,
+            Colors.transparent,
+          ],
+          stops: <double>[0.0, 0.03, 0.94, 1.0],
+        ).createShader(bounds),
+        blendMode: BlendMode.dstIn,
+        child: ListView.separated(
         controller: _filterScrollController,
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppTheme.space16),
@@ -625,7 +652,46 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           );
         },
       ),
+      ),
     );
+  }
+
+  /// Normalizes common Pakistan region aliases (`KPK` <-> `Khyber Pakhtunkhwa`, etc.)
+  /// so client-side filtering on curated Discover sections matches server records cleanly.
+  static String _normalizeRegionAlias(String raw) {
+    final s = raw.trim().toLowerCase();
+    if (s == 'kpk' || s == 'kp' || s == 'khyber pakhtunkhwa') return 'kpk';
+    if (s == 'ajk' || s == 'azad kashmir' || s == 'azad jammu and kashmir') {
+      return 'ajk';
+    }
+    if (s == 'gb' || s == 'gilgit-baltistan' || s == 'gilgit baltistan') {
+      return 'gb';
+    }
+    if (s == 'ict' ||
+        s == 'islamabad' ||
+        s == 'islamabad capital territory') {
+      return 'islamabad';
+    }
+    return s;
+  }
+
+  bool _recordMatchesRegion(dynamic record, String selectedRegion) {
+    final target = _normalizeRegionAlias(selectedRegion);
+    if (target.isEmpty) return true;
+    if (record is! Map) return false;
+    final candidates = <String>[
+      (record['province'] ?? '').toString(),
+      (record['region'] ?? '').toString(),
+      (record['city'] ?? '').toString(),
+      (record['location'] ?? '').toString(),
+    ];
+    for (final c in candidates) {
+      final norm = _normalizeRegionAlias(c);
+      if (norm.isEmpty) continue;
+      if (norm == target || norm.contains(target)) return true;
+      if (target == 'kpk' && norm.contains('khyber')) return true;
+    }
+    return false;
   }
 
   /// Type-aware secondary filter strip exposing ONLY backend-supported filters
@@ -891,11 +957,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   ) {
     final query = _activeQuery.toLowerCase();
 
+    final filterState = ref.read(discoverFilterProvider);
     final allTournaments = (tournamentsAsync.value ?? []).where((t) {
       final id = (t['id'] ?? '').toString();
       if (TournamentOfflineStore.isTournamentDeleted(id)) return false;
       final status = (t['status'] ?? '').toString().toUpperCase();
-      return status != 'CANCELLED' && status != 'DELETED';
+      if (status == 'CANCELLED' || status == 'DELETED') return false;
+      if (filterState.hasRegion &&
+          !_recordMatchesRegion(t, filterState.region)) {
+        return false;
+      }
+      return true;
     }).toList();
     final matchingTournaments = allTournaments.where((t) {
       final name = (t['name'] ?? '').toString().toLowerCase();
@@ -1111,6 +1183,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               isVerifiedAthlete: isVerified ? true : null,
             ),
             semanticLabel: 'Avatar for $name',
+            enableFullScreenViewer: true,
+            fullScreenTitle: name.toString(),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1202,21 +1276,31 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final providerTournaments = tournamentsAsync.value ?? [];
     final rawTournaments =
         feedTournaments.isNotEmpty ? feedTournaments : providerTournaments;
-    final tournaments = rawTournaments.where((t) {
+    final allTournaments = rawTournaments.where((t) {
       if (t is! Map) return false;
       final id = (t['id'] ?? '').toString();
       if (TournamentOfflineStore.isTournamentDeleted(id)) return false;
       final status = (t['status'] ?? '').toString().toUpperCase();
       return status != 'CANCELLED' && status != 'DELETED';
     }).toList();
+    final tournaments = filterState.hasRegion
+        ? allTournaments
+            .where((t) => _recordMatchesRegion(t, filterState.region))
+            .toList()
+        : allTournaments;
 
     final venues = venuesAsync.value ?? [];
+    final regionFilteredVenues = filterState.hasRegion
+        ? venues
+            .where((v) => _recordMatchesRegion(v, filterState.region))
+            .toList()
+        : venues;
     final verifiedVenuesFirst = <Map<String, dynamic>>[
-      ...venues.where((v) =>
+      ...regionFilteredVenues.where((v) =>
           v['isVerified'] == true ||
           (v['verificationStatus'] ?? '').toString().toUpperCase() ==
               'VERIFIED'),
-      ...venues.where((v) =>
+      ...regionFilteredVenues.where((v) =>
           v['isVerified'] != true &&
           (v['verificationStatus'] ?? '').toString().toUpperCase() !=
               'VERIFIED'),
@@ -1308,19 +1392,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       case DiscoverCategory.all:
         final orgs = ref.watch(allOrganizationsProvider).valueOrNull ?? const [];
         final filteredOrgs = filterState.hasRegion
-            ? orgs.where((o) {
-                final prov = (o['province'] ?? o['region'] ?? '')
-                    .toString()
-                    .trim()
-                    .toLowerCase();
-                return prov.isEmpty ||
-                    prov == filterState.region.toLowerCase();
-              }).toList()
+            ? orgs
+                .where((o) => _recordMatchesRegion(o, filterState.region))
+                .toList()
             : orgs;
+        final curatedTopAthletes = filterState.hasRegion
+            ? topAthletes
+                .where((a) => _recordMatchesRegion(a, filterState.region))
+                .toList()
+            : topAthletes;
 
         final hasAnyCuratedSection = filteredOrgs.isNotEmpty ||
             liveMatches.isNotEmpty ||
-            topAthletes.isNotEmpty ||
+            curatedTopAthletes.isNotEmpty ||
             verifiedVenuesFirst.isNotEmpty ||
             tournaments.isNotEmpty ||
             announcements.isNotEmpty ||
@@ -1345,12 +1429,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ],
 
             // 4. Curated Top Ranked Athletes (only when populated)
-            if (topAthletes.isNotEmpty) ...[
+            if (curatedTopAthletes.isNotEmpty) ...[
               const SizedBox(height: AppTheme.space16),
               _buildTopAthletesSection(
                 context,
                 tokens,
-                topAthletes,
+                curatedTopAthletes,
                 showAll: false,
               ),
             ],
@@ -2392,6 +2476,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             size: 34,
             ringState: resolveAvatarRingState(profileMap: athlete),
             semanticLabel: 'Rank $rank avatar for $name',
+            enableFullScreenViewer: true,
+            fullScreenTitle: name.toString(),
           ),
           const SizedBox(width: 8),
           Expanded(

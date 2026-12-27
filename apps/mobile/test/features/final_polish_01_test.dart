@@ -369,7 +369,7 @@ void main() {
           find.byKey(const ValueKey<String>('passport_official_qr_pass_strip')),
           findsNothing,
         );
-        expect(find.text('QR Pass'), findsOneWidget);
+        expect(find.text('QR Pass'), findsNothing);
 
         await tester.scrollUntilVisible(
           find.byKey(const ValueKey<String>('passport_logout_tile')),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../utils/display_formatters.dart';
+import '../utils/reduced_motion.dart';
+import 'full_screen_media_viewer.dart';
 
 /// Shared dual-theme Organization Crest Avatar.
 ///
@@ -17,6 +19,7 @@ class OrganizationCrestAvatar extends StatelessWidget {
   final double? borderWidth;
   final bool showGlow;
   final String? semanticLabel;
+  final bool enableFullScreenViewer;
 
   const OrganizationCrestAvatar({
     super.key,
@@ -28,6 +31,7 @@ class OrganizationCrestAvatar extends StatelessWidget {
     this.borderWidth,
     this.showGlow = false,
     this.semanticLabel,
+    this.enableFullScreenViewer = false,
   });
 
   bool _hasValidNetworkLogo(String? raw) {
@@ -63,56 +67,94 @@ class OrganizationCrestAvatar extends StatelessWidget {
             : 'Organization crest');
 
     final innerSize = (size - resolvedBorderWidth * 2).clamp(12.0, double.infinity);
+    final heroTag = enableFullScreenViewer
+        ? 'org_crest_${organizationName ?? monogram}_${logoUrl ?? 'mono'}'
+        : null;
 
-    return Semantics(
-      image: true,
-      label: label,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tokens.denseCardSurface,
-          border: Border.all(
-            color: resolvedBorderColor,
-            width: resolvedBorderWidth,
-          ),
-          boxShadow: showGlow
-              ? [
-                  BoxShadow(
-                    color: tokens.primaryAccent
-                        .withValues(alpha: tokens.isLight ? 0.16 : 0.24),
-                    blurRadius: size * 0.24,
-                    spreadRadius: 1,
-                  ),
-                ]
-              : null,
+    final crestContent = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: tokens.denseCardSurface,
+        border: Border.all(
+          color: resolvedBorderColor,
+          width: resolvedBorderWidth,
         ),
-        child: ClipOval(
-          child: hasLogo
-              ? Image.network(
-                  logoUrl!.trim(),
-                  width: innerSize,
-                  height: innerSize,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, __, ___) => _MetallicMonogramFallback(
-                    monogram: monogram,
-                    size: innerSize,
-                  ),
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return _MetallicMonogramFallback(
-                      monogram: monogram,
-                      size: innerSize,
-                    );
-                  },
-                )
-              : _MetallicMonogramFallback(
+        boxShadow: showGlow
+            ? [
+                BoxShadow(
+                  color: tokens.primaryAccent
+                      .withValues(alpha: tokens.isLight ? 0.16 : 0.24),
+                  blurRadius: size * 0.24,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+      child: ClipOval(
+        child: hasLogo
+            ? Image.network(
+                logoUrl!.trim(),
+                width: innerSize,
+                height: innerSize,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                frameBuilder: (ctx, child, frame, wasSynchronouslyLoaded) {
+                  if (wasSynchronouslyLoaded || ReducedMotion.isReduced(ctx)) {
+                    return child;
+                  }
+                  return AnimatedOpacity(
+                    opacity: frame == null ? 0.0 : 1.0,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: child,
+                  );
+                },
+                errorBuilder: (_, __, ___) => _MetallicMonogramFallback(
                   monogram: monogram,
                   size: innerSize,
                 ),
-        ),
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return _MetallicMonogramFallback(
+                    monogram: monogram,
+                    size: innerSize,
+                  );
+                },
+              )
+            : _MetallicMonogramFallback(
+                monogram: monogram,
+                size: innerSize,
+              ),
+      ),
+    );
+
+    if (!enableFullScreenViewer) {
+      return Semantics(
+        image: true,
+        label: label,
+        child: crestContent,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      image: true,
+      label: '$label. Tap to view full screen',
+      child: GestureDetector(
+        onTap: () {
+          FullScreenMediaViewer.show(
+            context,
+            imageUrl: hasLogo ? logoUrl!.trim() : null,
+            title: organizationName?.trim().isNotEmpty == true
+                ? organizationName!.trim()
+                : 'Organization Crest',
+            fallbackMonogram: monogram,
+            heroTag: heroTag,
+          );
+        },
+        child: Hero(tag: heroTag!, child: crestContent),
       ),
     );
   }

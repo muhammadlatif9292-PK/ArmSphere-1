@@ -215,9 +215,8 @@ class AuthRepository extends BaseRepository {
     try {
       await hiveStorage.clearAllCaches();
     } catch (_) {}
-    try {
-      await hiveStorage.clearQueue();
-    } catch (_) {}
+    // Unsent offline queue items remain preserved under their own ownerId
+    // and are never sent under a different account.
   }
 
   Future<void> logout({CancelToken? cancelToken}) async {
@@ -453,8 +452,21 @@ class AthleteRepository extends BaseRepository {
         'queuedOffline': false,
       };
     } on OfflineException {
-      // Reuse the single established offline outbox queue; preserve original expectedVersion if coalescing.
-      final existingQueued = hiveStorage.getQueueItemsByActionType('UPDATE_BIOMETRICS');
+      // Scope offline biometrics edits strictly to the signed-in athlete so they
+      // can never be replayed or coalesced across different accounts.
+      String? ownerId;
+      try {
+        final cachedUser = hiveStorage.getCachedData('auth_session_user');
+        if (cachedUser is Map) {
+          final uid = (cachedUser['id'] ?? cachedUser['userId'])?.toString().trim();
+          if (uid != null && uid.isNotEmpty) ownerId = uid;
+        }
+      } catch (_) {}
+      final existingQueued = hiveStorage
+          .getQueueItemsByActionType('UPDATE_BIOMETRICS')
+          .where((item) =>
+              ownerId != null && item['ownerId']?.toString().trim() == ownerId)
+          .toList();
       final existingFirst = existingQueued.isNotEmpty ? existingQueued.first : null;
       final existingKey = existingFirst?['idempotencyKey']?.toString();
       final preservedVersion =
@@ -466,6 +478,7 @@ class AthleteRepository extends BaseRepository {
         endpoint: '/athletes/biometrics',
         method: 'POST',
         idempotencyKey: existingKey ?? resolvedIdemKey,
+        ownerId: ownerId,
         payload: <String, dynamic>{
           ...data,
           if (preservedVersion != null) 'expectedVersion': preservedVersion,
@@ -579,7 +592,7 @@ class AthleteRepository extends BaseRepository {
       'dominantArm': dominantArm,
       'dateOfBirth': dateOfBirthIso,
       'gender': (data['gender']?.toString() ?? 'MALE').toUpperCase(),
-      'weightClass': '${weight.toInt()}kg',
+      'weightClass': 'OPEN',
       'height': (data['heightCm'] as num?)?.toDouble() ?? 175.0,
       'weight': weight,
       'reach': (data['reachCm'] as num?)?.toDouble() ?? 175.0,

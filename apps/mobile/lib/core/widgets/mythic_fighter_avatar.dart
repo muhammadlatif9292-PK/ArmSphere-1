@@ -3,6 +3,7 @@ import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
 import '../theme/app_theme.dart';
 import 'armsphere_image.dart';
+import 'full_screen_media_viewer.dart';
 
 /// Canonical 4-state circular avatar ring tier representing athlete
 /// verification and referee credential standing.
@@ -200,6 +201,10 @@ class MythicFighterAvatar extends StatelessWidget {
   final bool showLoadingIndicator;
   final bool useDefaultSilhouetteWhenEmpty;
   final ArmSphereAvatarRingState? ringState;
+  final bool enableFullScreenViewer;
+  final String? fullScreenTitle;
+  final String? fullScreenActionLabel;
+  final VoidCallback? onFullScreenAction;
 
   const MythicFighterAvatar({
     super.key,
@@ -219,6 +224,10 @@ class MythicFighterAvatar extends StatelessWidget {
     this.showLoadingIndicator = true,
     this.useDefaultSilhouetteWhenEmpty = true,
     this.ringState,
+    this.enableFullScreenViewer = false,
+    this.fullScreenTitle,
+    this.fullScreenActionLabel,
+    this.onFullScreenAction,
   });
 
   @override
@@ -294,20 +303,48 @@ class MythicFighterAvatar extends StatelessWidget {
       );
     }
 
+    Widget wrapViewer(Widget child) {
+      if (!enableFullScreenViewer) return child;
+      final resolvedTitle = (fullScreenTitle?.trim().isNotEmpty == true)
+          ? fullScreenTitle!.trim()
+          : ((semanticLabel?.trim().isNotEmpty == true)
+              ? semanticLabel!.trim()
+              : (initial?.trim().isNotEmpty == true
+                  ? initial!.trim()
+                  : 'Athlete Photo'));
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          FullScreenMediaViewer.show(
+            context,
+            imageUrl: hasImageUrl ? trimmedUrl : null,
+            assetPath: hasImageUrl ? null : effectiveAssetPath,
+            title: resolvedTitle,
+            fallbackMonogram: initial,
+            actionLabel: fullScreenActionLabel,
+            onActionPressed: onFullScreenAction,
+          );
+        },
+        child: child,
+      );
+    }
+
     if (ringSpec == null) {
       final effectiveBorderColor = borderColor ?? tokens.primaryAccent;
-      return Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: tokens.cardSurface,
-          border: Border.all(
-            color: effectiveBorderColor,
-            width: borderWidth,
+      return wrapViewer(
+        Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: tokens.cardSurface,
+            border: Border.all(
+              color: effectiveBorderColor,
+              width: borderWidth,
+            ),
+            boxShadow: boxShadow,
           ),
-          boxShadow: boxShadow,
+          child: avatarCore,
         ),
-        child: avatarCore,
       );
     }
 
@@ -353,12 +390,12 @@ class MythicFighterAvatar extends StatelessWidget {
     }
 
     if (excludeFromSemantics) {
-      return ringed;
+      return wrapViewer(ringed);
     }
 
     return Semantics(
       label: combinedSemanticLabel,
-      child: ringed,
+      child: wrapViewer(ringed),
     );
   }
 }

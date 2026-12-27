@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,11 +7,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/organization_session_provider.dart';
-import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
-import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/organization_crest_avatar.dart';
+import '../../../core/widgets/sync_status_pill.dart';
+import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../tournament/screens/tournament_operator_dashboard_screen.dart';
 
 /// Standalone Autonomous Dockless Organization Deck Screen
@@ -27,17 +29,40 @@ class OrganizationDeckScreen extends ConsumerStatefulWidget {
 }
 
 class _OrganizationDeckScreenState
-    extends ConsumerState<OrganizationDeckScreen> {
+    extends ConsumerState<OrganizationDeckScreen> with WidgetsBindingObserver {
   bool _isSubViewActive = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
-      }
+      if (!mounted) return;
+      _ensureOfflineSyncActive();
+      ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _ensureOfflineSyncActive();
+    }
+  }
+
+  void _ensureOfflineSyncActive() {
+    try {
+      final manager = ref.read(offlineSyncManagerProvider);
+      final orgId = ref.read(organizationSessionProvider).orgId;
+      manager.startListening();
+      unawaited(manager.syncQueue(activeOrgId: orgId).catchError((_) {}));
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _confirmExitWorkstation(BuildContext context) async {
@@ -201,46 +226,60 @@ class _OrganizationDeckScreenState
       bool filled = false,
     }) {
       return Expanded(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: key,
-            borderRadius: BorderRadius.circular(10),
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-              decoration: BoxDecoration(
-                color: filled
-                    ? accent.withValues(alpha: 0.16)
-                    : tokens.denseCardSurface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: accent.withValues(alpha: filled ? 0.58 : 0.40),
-                  width: 0.9,
-                ),
+        child: Semantics(
+          button: true,
+          label: label,
+          child: FocusableActionDetector(
+            shortcuts: const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            },
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  onTap();
+                  return null;
+                },
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 14, color: accent),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: filled ? accent : tokens.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+            },
+            child: TactilePressWrapper(
+              onTap: onTap,
+              child: Container(
+            key: key,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            decoration: BoxDecoration(
+              color: filled
+                  ? accent.withValues(alpha: 0.16)
+                  : tokens.denseCardSurface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: accent.withValues(alpha: filled ? 0.58 : 0.40),
+                width: 0.9,
               ),
             ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: accent),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: filled ? accent : tokens.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ),
+        ),
         ),
       );
     }
@@ -278,6 +317,7 @@ class _OrganizationDeckScreenState
                 size: 40,
                 borderColor: tokens.primaryAccent.withValues(alpha: 0.8),
                 borderWidth: 1.35,
+                enableFullScreenViewer: true,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -310,10 +350,10 @@ class _OrganizationDeckScreenState
                         Expanded(
                           child: Text(
                             jurisdiction.isNotEmpty
-                                ? '$jurisdiction • Sanctioning Org'
+                                ? jurisdiction
                                 : (session.abbreviation?.isNotEmpty == true
-                                    ? '${session.abbreviation} • Verified Org'
-                                    : 'Verified Sanctioning Org'),
+                                    ? session.abbreviation!
+                                    : 'Verified Organization'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -351,36 +391,9 @@ class _OrganizationDeckScreenState
                 icon: Icons.verified_user_rounded,
                 label: 'Referees',
                 accent: tokens.primaryAccent,
-                filled: true,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   context.push('/organization/certifications');
-                },
-              ),
-              const SizedBox(width: 7),
-              actionPill(
-                key: const ValueKey('org_deck_refresh_button'),
-                icon: Icons.sync_rounded,
-                label: 'Sync',
-                accent: tokens.semanticEmerald,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  try {
-                    ref.read(offlineSyncManagerProvider).syncQueue();
-                  } catch (_) {}
-                  ref
-                      .read(organizationSessionProvider.notifier)
-                      .refreshSessionFromServer();
-                  ref.invalidate(organizationsProvider);
-                  ref.invalidate(allOrganizationsProvider);
-                  if (orgId.isNotEmpty) {
-                    ref.invalidate(organizationDetailProvider(orgId));
-                  }
-                  ref.invalidate(tournamentProvider);
-                  CrystalToast.info(
-                    context,
-                    'Synced federation tournament desk.',
-                  );
                 },
               ),
               const SizedBox(width: 7),
@@ -390,6 +403,13 @@ class _OrganizationDeckScreenState
                 label: 'Lock',
                 accent: tokens.combatCrimson,
                 onTap: () => _confirmExitWorkstation(context),
+              ),
+              const SizedBox(width: 7),
+              const Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SyncStatusPill(),
+                ),
               ),
             ],
           ),

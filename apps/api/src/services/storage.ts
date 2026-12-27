@@ -1,6 +1,13 @@
 import crypto from "crypto";
 import { b2Client } from "../config/b2.js";
-import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import {
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  ListObjectVersionsCommand,
+  CopyObjectCommand,
+} from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import env from "../config/env.js";
@@ -13,10 +20,12 @@ import { BadRequestError, CustomError, logger } from "@armsphere/core";
  */
 export const testStorageTracker = {
   uploadedObjects: new Map<string, { bucketName: string; fileKey: string; mimeType: string; size: number; sha256Hash: string }>(),
-  deletedObjects: [] as Array<{ bucketName: string; fileKey: string; deletedAt: Date }>,
+  deletedObjects: [] as Array<{ bucketName: string; fileKey: string; versionId?: string; deletedAt: Date }>,
+  failDeleteKeys: new Set<string>(),
   reset() {
     this.uploadedObjects.clear();
     this.deletedObjects.length = 0;
+    this.failDeleteKeys.clear();
   },
 };
 
@@ -210,7 +219,8 @@ export interface StorageProvider {
   generatePresignedDownloadUrl(
     bucketName: string,
     fileKey: string,
-    expirySeconds: number
+    expirySeconds: number,
+    downloadFilename?: string
   ): Promise<string>;
 
   generatePresignedPostPolicy(
@@ -221,7 +231,31 @@ export interface StorageProvider {
     mimeType: string
   ): Promise<{ postURL: string; formData: Record<string, string> }>;
 
+  generatePresignedPutUrl(
+    bucketName: string,
+    fileKey: string,
+    expirySeconds: number,
+    mimeType: string,
+    contentLength?: number
+  ): Promise<string>;
+
+  headObject(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ exists: boolean; contentLength: number | null; contentType: string | null }>;
+
+  copyObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void>;
+
   deleteObject(bucketName: string, fileKey: string): Promise<void>;
+
+  deleteObjectAllVersions(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ deletedCount: number }>;
 }
 
 export class B2Provider implements StorageProvider {
@@ -290,16 +324,167 @@ export class B2Provider implements StorageProvider {
   async generatePresignedDownloadUrl(
     bucketName: string,
     fileKey: string,
-    expirySeconds: number
+    expirySeconds: number,
+    downloadFilename?: string
   ): Promise<string> {
     if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
-      return `http://localhost:9000/mock-download-url/${bucketName}/${fileKey}`;
+      const qs = downloadFilename ? `?filename=${encodeURIComponent(downloadFilename)}` : "";
+      return `http://localhost:9000/mock-download-url/${bucketName}/${fileKey}${qs}`;
     }
+    const safeFilename = downloadFilename
+      ? downloadFilename.replace(/[^a-zA-Z0-9._-]/g, "_")
+      : undefined;
     const command = new GetObjectCommand({
       Bucket: bucketName,
       Key: fileKey,
+      ...(safeFilename
+        ? { ResponseContentDisposition: `attachment; filename="${safeFilename}"` }
+        : {}),
     });
     return await getSignedUrl(b2Client, command, { expiresIn: expirySeconds });
+  }
+
+  async generatePresignedPutUrl(
+    bucketName: string,
+    fileKey: string,
+    expirySeconds: number,
+    mimeType: string,
+    contentLength?: number
+  ): Promise<string> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      return `http://localhost:9000/mock-presigned-put/${bucketName}/${fileKey}`;
+    }
+    const command = new PutObjectCommand({
+      Bucket: bucketName,
+      Key: fileKey,
+      ContentType: mimeType,
+      ...(contentLength && contentLength > 0 ? { ContentLength: contentLength } : {}),
+    });
+    return await getSignedUrl(b2Client, command, { expiresIn: expirySeconds });
+  }
+
+  async headObject(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ exists: boolean; contentLength: number | null; contentType: string | null }> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      const obj = testStorageTracker.uploadedObjects.get(`${bucketName}/${fileKey}`);
+      if (!obj) return { exists: false, contentLength: null, contentType: null };
+      return { exists: true, contentLength: obj.size, contentType: obj.mimeType };
+    }
+    try {
+      const res = await b2Client.send(
+        new HeadObjectCommand({ Bucket: bucketName, Key: fileKey })
+      );
+      return {
+        exists: true,
+        contentLength: typeof res.ContentLength === "number" ? res.ContentLength : null,
+        contentType: res.ContentType ?? null,
+      };
+    } catch (err: any) {
+      const code = err?.$metadata?.httpStatusCode;
+      if (code === 404 || err?.name === "NotFound" || err?.name === "NoSuchKey") {
+        return { exists: false, contentLength: null, contentType: null };
+      }
+      throw err;
+    }
+  }
+
+  async copyObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      const existing = testStorageTracker.uploadedObjects.get(`${bucketName}/${sourceKey}`);
+      if (!existing) {
+        throw new Error(`Mock source object missing: ${sourceKey}`);
+      }
+      testStorageTracker.uploadedObjects.set(`${bucketName}/${destinationKey}`, {
+        ...existing,
+        fileKey: destinationKey,
+      });
+      return;
+    }
+    const copySource = `${bucketName}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`;
+    await b2Client.send(
+      new CopyObjectCommand({
+        Bucket: bucketName,
+        CopySource: copySource,
+        Key: destinationKey,
+      })
+    );
+  }
+
+  async deleteObjectAllVersions(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ deletedCount: number }> {
+    if (env.NODE_ENV === "test" || process.env.VITEST === "true") {
+      if (testStorageTracker.failDeleteKeys.has(fileKey)) {
+        throw new Error(`Simulated B2 delete failure for ${fileKey}`);
+      }
+      testStorageTracker.uploadedObjects.delete(`${bucketName}/${fileKey}`);
+      testStorageTracker.deletedObjects.push({
+        bucketName,
+        fileKey,
+        versionId: "mock-version-1",
+        deletedAt: new Date(),
+      });
+      return { deletedCount: 1 };
+    }
+
+    // Backblaze B2 S3 DeleteObject without VersionId only adds a delete marker.
+    // Enumerate exact key versions + delete markers and permanently delete each.
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    let deletedCount = 0;
+
+    do {
+      const listRes = await b2Client.send(
+        new ListObjectVersionsCommand({
+          Bucket: bucketName,
+          Prefix: fileKey,
+          ...(keyMarker ? { KeyMarker: keyMarker } : {}),
+          ...(versionIdMarker ? { VersionIdMarker: versionIdMarker } : {}),
+        })
+      );
+
+      const targets: Array<{ versionId?: string }> = [];
+      for (const v of listRes.Versions ?? []) {
+        if (v.Key === fileKey) targets.push({ versionId: v.VersionId });
+      }
+      for (const m of listRes.DeleteMarkers ?? []) {
+        if (m.Key === fileKey) targets.push({ versionId: m.VersionId });
+      }
+
+      for (const t of targets) {
+        await b2Client.send(
+          new DeleteObjectCommand({
+            Bucket: bucketName,
+            Key: fileKey,
+            ...(t.versionId ? { VersionId: t.versionId } : {}),
+          })
+        );
+        deletedCount += 1;
+      }
+
+      keyMarker = listRes.IsTruncated ? listRes.NextKeyMarker : undefined;
+      versionIdMarker = listRes.IsTruncated ? listRes.NextVersionIdMarker : undefined;
+    } while (keyMarker);
+
+    // If bucket versioning is disabled or no versions were returned, still perform a plain delete.
+    if (deletedCount === 0) {
+      await b2Client.send(
+        new DeleteObjectCommand({
+          Bucket: bucketName,
+          Key: fileKey,
+        })
+      );
+      deletedCount = 1;
+    }
+
+    return { deletedCount };
   }
 
   async generatePresignedPostPolicy(
@@ -706,6 +891,179 @@ export class StorageService {
     const safeExpiry = Math.max(30, Math.min(expirySeconds, 300));
     const provider = this.getProvider();
     const signedUrl = await provider.generatePresignedDownloadUrl(bucketName, fileKey, safeExpiry);
+    return {
+      signedUrl,
+      expiresInSeconds: safeExpiry,
+      expiresAt: new Date(Date.now() + safeExpiry * 1000).toISOString(),
+    };
+  }
+
+  /**
+   * Builds a deterministic, ASCII-safe, human-readable object key for private
+   * athlete face-recording verification videos so downloaded backups are easy to
+   * locate locally without exposing sensitive PII (no CNIC, phone, or email).
+   */
+  static buildReadableFaceVideoKey(params: {
+    athleteName: string;
+    userId: string;
+    documentId: string;
+    mimeType: string;
+    now?: Date;
+  }): { fileKey: string; filename: string; ext: string } {
+    const ext = params.mimeType.toLowerCase() === "video/quicktime" ? "mov" : "mp4";
+    const slug = params.athleteName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "athlete";
+    const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+    const docShort = params.documentId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "video";
+    const ts = (params.now ?? new Date())
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
+    const filename = `${slug}__${userShort}__${ts}__${docShort}.${ext}`;
+    const fileKey = `private/verification/face-video/${userShort}/${filename}`;
+    return { fileKey, filename, ext };
+  }
+
+  /**
+   * Generates a presigned direct-to-B2 POST policy strictly for short athlete
+   * face-verification videos (`video/mp4` or `video/quicktime`, max 25 MB),
+   * bypassing serverless request body limits safely.
+   */
+  /**
+   * Generates a presigned direct-to-B2 HTTP PUT URL strictly for short athlete
+   * face-verification videos (`video/mp4` or `video/quicktime`, max 25 MB).
+   *
+   * Uses S3 presigned PUT (natively supported by Backblaze B2 S3-compatible API;
+   * unlike multipart POST policies which B2 does not implement) and bypasses
+   * Vercel's 4.5 MB serverless body limit.
+   */
+  static async generatePresignedFaceVideoPostPolicy(params: {
+    athleteName: string;
+    userId: string;
+    mimeType: string;
+    sizeBytes: number;
+  }): Promise<{
+    documentId: string;
+    bucketName: string;
+    fileKey: string;
+    filename: string;
+    method: "PUT";
+    uploadUrl: string;
+    headers: Record<string, string>;
+    formData: Record<string, string>;
+    maxSizeBytes: number;
+    expiresInSeconds: number;
+  }> {
+    const normalizedMime = params.mimeType.trim().toLowerCase();
+    const allowedMimes = ["video/mp4", "video/quicktime"];
+    if (!allowedMimes.includes(normalizedMime)) {
+      throw new BadRequestError("Face verification video must be MP4 or MOV format.", {
+        code: "INVALID_FACE_VIDEO_MIME",
+      });
+    }
+    const maxSizeBytes = 25 * 1024 * 1024;
+    if (!Number.isFinite(params.sizeBytes) || params.sizeBytes <= 0) {
+      throw new BadRequestError("Recorded video file is empty.", {
+        code: "EMPTY_FACE_VIDEO",
+      });
+    }
+    if (params.sizeBytes > maxSizeBytes) {
+      throw new BadRequestError(
+        "Face verification video exceeds the 25 MB maximum size. Record a shorter clip (up to 10 seconds).",
+        { code: "FACE_VIDEO_TOO_LARGE" }
+      );
+    }
+
+    const documentId = crypto.randomUUID();
+    const { fileKey: finalFileKey, filename } = this.buildReadableFaceVideoKey({
+      athleteName: params.athleteName,
+      userId: params.userId,
+      documentId,
+      mimeType: normalizedMime,
+    });
+    // Issue the writable presigned PUT URL to a separate staging prefix so
+    // submitFaceVideoVerification can copy it to the immutable final key and
+    // delete the writable staging object (prevents post-submit overwrite).
+    const userShort = params.userId.replace(/[^a-zA-Z0-9]/g, "").toLowerCase().slice(0, 8) || "user";
+    const fileKey = `private/verification/face-video-uploads/${userShort}/${filename}`;
+    const bucketName = env.B2_BUCKET_COMPLIANCE_DOCS;
+    const expiresInSeconds = 600;
+    const provider = this.getProvider();
+    const uploadUrl = await provider.generatePresignedPutUrl(
+      bucketName,
+      fileKey,
+      expiresInSeconds,
+      normalizedMime,
+      Math.round(params.sizeBytes)
+    );
+
+    return {
+      documentId,
+      bucketName,
+      fileKey,
+      filename: finalFileKey.split("/").pop() ?? filename,
+      method: "PUT",
+      uploadUrl,
+      headers: {
+        "Content-Type": normalizedMime,
+      },
+      formData: {},
+      maxSizeBytes,
+      expiresInSeconds,
+    };
+  }
+
+  static async copyPrivateObject(
+    bucketName: string,
+    sourceKey: string,
+    destinationKey: string
+  ): Promise<void> {
+    const provider = this.getProvider();
+    await provider.copyObject(bucketName, sourceKey, destinationKey);
+  }
+
+  static async headPrivateObject(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ exists: boolean; contentLength: number | null; contentType: string | null }> {
+    const provider = this.getProvider();
+    return provider.headObject(bucketName, fileKey);
+  }
+
+  static async deletePrivateObjectAllVersions(
+    bucketName: string,
+    fileKey: string
+  ): Promise<{ deletedCount: number }> {
+    const provider = this.getProvider();
+    const result = await provider.deleteObjectAllVersions(bucketName, fileKey);
+    logger.info(
+      { bucket: bucketName, keyPrefix: fileKey.split("/").slice(0, 2).join("/"), deletedCount: result.deletedCount },
+      "Permanently purged all versions of private object from storage"
+    );
+    return result;
+  }
+
+  /**
+   * Generates a short-lived signed download URL with `Content-Disposition: attachment`
+   * so admin backups save directly with their human-readable filename.
+   */
+  static async generateShortLivedFaceVideoUrl(
+    bucketName: string,
+    fileKey: string,
+    downloadFilename?: string,
+    expirySeconds = 120
+  ): Promise<{ signedUrl: string; expiresInSeconds: number; expiresAt: string }> {
+    const safeExpiry = Math.max(30, Math.min(expirySeconds, 600));
+    const provider = this.getProvider();
+    const signedUrl = await provider.generatePresignedDownloadUrl(
+      bucketName,
+      fileKey,
+      safeExpiry,
+      downloadFilename
+    );
     return {
       signedUrl,
       expiresInSeconds: safeExpiry,

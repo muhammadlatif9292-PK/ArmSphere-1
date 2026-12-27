@@ -6,6 +6,7 @@ import '../services/sensory_feedback_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/reduced_motion.dart';
 import '../widgets/main_shell_screen.dart';
+import 'armsphere_glass_reflection.dart';
 import 'armsphere_motion.dart';
 
 /// Mechanical *Strap-Cinch* segmented toggle.
@@ -244,6 +245,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   Offset? _touchLocalPos;
   bool _isPressed = false;
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   void initState() {
@@ -317,8 +319,13 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
     });
   }
 
+  bool get _isInteractive =>
+      widget.onPressed != null &&
+      (widget.state == ActionButtonState.idle ||
+          widget.state == ActionButtonState.error);
+
   void _handleDown(TapDownDetails details) {
-    if (widget.onPressed == null || widget.state == ActionButtonState.loading) {
+    if (!_isInteractive) {
       return;
     }
     final reduced = ReducedMotion.isReduced(context);
@@ -332,14 +339,21 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   }
 
   void _handleUp(TapUpDetails details) {
+    final bool wasPressed = _isPressed;
     if (_isPressed) {
       setState(() => _isPressed = false);
       _pressController.reverse();
     }
-    if (widget.onPressed != null && widget.state != ActionButtonState.loading) {
+    if (wasPressed && _isInteractive) {
       SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.light);
       widget.onPressed!();
     }
+  }
+
+  void _activateFromKeyboard() {
+    if (!_isInteractive) return;
+    SensoryFeedbackService.instance.triggerHaptic(HapticFeedbackType.light);
+    widget.onPressed!();
   }
 
   void _handleCancel() {
@@ -353,8 +367,7 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
   Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final reduced = ReducedMotion.isReduced(context);
-    final bool isInteractive =
-        widget.onPressed != null && widget.state != ActionButtonState.loading;
+    final bool isInteractive = _isInteractive;
     final bool isError = widget.state == ActionButtonState.error;
     final bool isSuccess = widget.state == ActionButtonState.success;
 
@@ -363,13 +376,15 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
             ? (widget.useGoldMetallic ? const Color(0xFF0E0A06) : tokens.textPure)
             : tokens.textMuted);
 
-    final Color borderColor = isError
-        ? tokens.combatCrimson.withValues(alpha: 0.9)
-        : (isSuccess
-            ? tokens.semanticEmerald.withValues(alpha: 0.85)
-            : (isInteractive && widget.useGoldMetallic
-                ? const Color(0x8CF5DC93)
-                : tokens.cardBorder));
+    final Color borderColor = _isFocused && isInteractive
+        ? tokens.primaryAccentLight
+        : isError
+            ? tokens.combatCrimson.withValues(alpha: 0.9)
+            : (isSuccess
+                ? tokens.semanticEmerald.withValues(alpha: 0.85)
+                : (isInteractive && widget.useGoldMetallic
+                    ? const Color(0x8CF5DC93)
+                    : tokens.cardBorder));
 
     final Gradient? fillGradient = (isInteractive || isSuccess) &&
             widget.useGoldMetallic &&
@@ -405,9 +420,10 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
           height: 20,
           child: CircularProgressIndicator(
             strokeWidth: 2.2,
-            color: widget.useGoldMetallic
-                ? const Color(0xFF0E0A06)
-                : tokens.primaryAccent,
+            color: widget.foregroundColor ??
+                (widget.useGoldMetallic
+                    ? const Color(0xFF0E0A06)
+                    : tokens.primaryAccent),
           ),
         );
         break;
@@ -460,107 +476,143 @@ class _BiomechanicalPrimaryButtonState extends State<BiomechanicalPrimaryButton>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        return MouseRegion(
-          cursor: isInteractive
+        return FocusableActionDetector(
+          enabled: isInteractive,
+          mouseCursor: isInteractive
               ? SystemMouseCursors.click
               : SystemMouseCursors.basic,
-          onHover: (e) => _onHover(e, constraints),
-          onExit: _onExit,
-          child: Semantics(
-            button: true,
-            enabled: isInteractive,
-            label: widget.semanticLabel ?? widget.label,
-            child: AnimatedContainer(
-              duration: reduced ? Duration.zero : const Duration(milliseconds: 140),
-              curve: ArmSphereMotion.knuckleAlignCurve,
-              transform: Matrix4.translationValues(
-                _pointerOffset.dx,
-                _pointerOffset.dy,
-                0,
-              ),
-              child: AnimatedBuilder(
-                animation: Listenable.merge([
-                  _pressController,
-                  _errorNudgeController,
-                ]),
-                builder: (context, child) {
-                  final double scale = reduced
-                      ? 1.0
-                      : (1.0 - (_pressController.value * 0.03));
-                  final double errT = _errorNudgeController.value;
-                  final double errDx = (!reduced && errT > 0.0 && errT < 1.0)
-                      ? math.sin(errT * math.pi * 4) * 2.0 * (1.0 - errT)
-                      : 0.0;
-                  return Transform.translate(
-                    offset: Offset(errDx, 0),
-                    child: Transform.scale(scale: scale, child: child),
-                  );
-                },
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: _handleDown,
-                  onTapUp: _handleUp,
-                  onTapCancel: _handleCancel,
-                  child: ClipRRect(
-                    borderRadius: widget.borderRadius,
-                    child: Container(
-                      height: widget.height,
-                      decoration: BoxDecoration(
-                        color: fillGradient == null ? solidBg : null,
-                        gradient: fillGradient,
-                        borderRadius: widget.borderRadius,
-                        border: Border.all(color: borderColor, width: 1.0),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          if (_isHovered &&
-                              _hoverLocalPos != null &&
-                              !_isPressed &&
-                              !reduced &&
-                              isInteractive)
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _TouchLightWellPainter(
-                                    center: _hoverLocalPos!,
-                                    color: Colors.white.withValues(alpha: 0.22),
+          onShowFocusHighlight: (focused) {
+            if (_isFocused != focused && mounted) {
+              setState(() => _isFocused = focused);
+            }
+          },
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activateFromKeyboard();
+                return null;
+              },
+            ),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+              onInvoke: (_) {
+                _activateFromKeyboard();
+                return null;
+              },
+            ),
+          },
+          child: MouseRegion(
+            cursor: isInteractive
+                ? SystemMouseCursors.click
+                : SystemMouseCursors.basic,
+            onHover: (e) => _onHover(e, constraints),
+            onExit: _onExit,
+            child: Semantics(
+              button: true,
+              enabled: isInteractive,
+              focusable: isInteractive,
+              focused: _isFocused,
+              label: widget.semanticLabel ?? widget.label,
+              child: AnimatedContainer(
+                duration:
+                    reduced ? Duration.zero : const Duration(milliseconds: 140),
+                curve: ArmSphereMotion.knuckleAlignCurve,
+                transform: Matrix4.translationValues(
+                  _pointerOffset.dx,
+                  _pointerOffset.dy,
+                  0,
+                ),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([
+                    _pressController,
+                    _errorNudgeController,
+                  ]),
+                  builder: (context, child) {
+                    final double scale = reduced
+                        ? 1.0
+                        : (1.0 - (_pressController.value * 0.03));
+                    final double errT = _errorNudgeController.value;
+                    final double errDx = (!reduced && errT > 0.0 && errT < 1.0)
+                        ? math.sin(errT * math.pi * 4) * 2.0 * (1.0 - errT)
+                        : 0.0;
+                    return Transform.translate(
+                      offset: Offset(errDx, 0),
+                      child: Transform.scale(scale: scale, child: child),
+                    );
+                  },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: _handleDown,
+                    onTapUp: _handleUp,
+                    onTapCancel: _handleCancel,
+                    child: ClipRRect(
+                      borderRadius: widget.borderRadius,
+                      child: Container(
+                        height: widget.height,
+                        decoration: BoxDecoration(
+                          color: fillGradient == null ? solidBg : null,
+                          gradient: fillGradient,
+                          borderRadius: widget.borderRadius,
+                          border: Border.all(
+                            color: borderColor,
+                            width: _isFocused && isInteractive ? 2.0 : 1.0,
+                          ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            if (_isHovered &&
+                                _hoverLocalPos != null &&
+                                !_isPressed &&
+                                !reduced &&
+                                isInteractive)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: GlassReflectionPainter(
+                                      focalPoint: _hoverLocalPos!,
+                                      isLight: tokens.isLight,
+                                      intensity: widget.useGoldMetallic ? 1.15 : 0.95,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          if (_isPressed && _touchLocalPos != null && !reduced)
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: _TouchLightWellPainter(
-                                  center: _touchLocalPos!,
-                                  color: Colors.black.withValues(alpha: 0.16),
+                            if (_isPressed &&
+                                _touchLocalPos != null &&
+                                !reduced)
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _TouchLightWellPainter(
+                                    center: _touchLocalPos!,
+                                    color:
+                                        Colors.black.withValues(alpha: 0.16),
+                                  ),
                                 ),
                               ),
-                            ),
-                          if (widget.useGoldMetallic && isInteractive)
-                            Positioned(
-                              top: 0,
-                              left: 12,
-                              right: 12,
-                              height: 1,
-                              child: ColoredBox(
-                                color: _isPressed
-                                    ? const Color(0x40F5DC93)
-                                    : const Color(0x8CF5DC93),
+                            if (widget.useGoldMetallic && isInteractive)
+                              Positioned(
+                                top: 0,
+                                left: 12,
+                                right: 12,
+                                height: 1,
+                                child: ColoredBox(
+                                  color: _isPressed
+                                      ? const Color(0x40F5DC93)
+                                      : const Color(0x8CF5DC93),
+                                ),
+                              ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
+                              child: AnimatedSwitcher(
+                                duration: ArmSphereMotion.resolveFade(
+                                  context,
+                                  const Duration(milliseconds: 160),
+                                ),
+                                child: stateBody,
                               ),
                             ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            child: AnimatedSwitcher(
-                              duration: ArmSphereMotion.resolveFade(
-                                context,
-                                const Duration(milliseconds: 160),
-                              ),
-                              child: stateBody,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

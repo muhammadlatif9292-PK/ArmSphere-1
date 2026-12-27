@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/utils/reduced_motion.dart';
 
 /// Full Interactive Modal for Tournament Brackets
 ///
@@ -22,6 +23,57 @@ class FullInteractiveBracketModal extends StatefulWidget {
 
 class _FullInteractiveBracketModalState extends State<FullInteractiveBracketModal> {
   int _selectedBracketTab = 0; // 0: Winners, 1: Losers, 2: Finals
+  final TransformationController _transformController =
+      TransformationController();
+  Offset? _doubleTapLocalPos;
+  double _currentScale = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformController.addListener(_onTransformChanged);
+  }
+
+  @override
+  void dispose() {
+    _transformController.removeListener(_onTransformChanged);
+    _transformController.dispose();
+    super.dispose();
+  }
+
+  void _onTransformChanged() {
+    final double scale = _transformController.value.getMaxScaleOnAxis();
+    if ((scale - _currentScale).abs() > 0.02 && mounted) {
+      setState(() => _currentScale = scale);
+    }
+  }
+
+  void _resetZoom() {
+    HapticFeedback.selectionClick();
+    _transformController.value = Matrix4.identity();
+    if (mounted) setState(() => _currentScale = 1.0);
+  }
+
+  void _handleDoubleTap() {
+    HapticFeedback.selectionClick();
+    final double current = _transformController.value.getMaxScaleOnAxis();
+    if (current > 1.25) {
+      _resetZoom();
+      return;
+    }
+    const double targetScale = 1.8;
+    final Offset focal = _doubleTapLocalPos ?? Offset.zero;
+    final Matrix4 zoomed = Matrix4.identity()
+      ..translateByDouble(
+        -focal.dx * (targetScale - 1.0),
+        -focal.dy * (targetScale - 1.0),
+        0.0,
+        1.0,
+      )
+      ..scaleByDouble(targetScale, targetScale, 1.0, 1.0);
+    _transformController.value = zoomed;
+    if (mounted) setState(() => _currentScale = targetScale);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,34 +103,42 @@ class _FullInteractiveBracketModalState extends State<FullInteractiveBracketModa
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.account_tree_rounded, color: AppTheme.info, size: 22),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'FULL TOURNAMENT BRACKET',
-                        style: TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.textPrimary,
-                        ),
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.account_tree_rounded, color: AppTheme.info, size: 22),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'FULL TOURNAMENT BRACKET',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            (widget.tournament['category'] ?? widget.tournament['division'] ?? 'Official Championship Draw').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Space Grotesk',
+                              fontSize: 11,
+                              color: AppTheme.textMuted,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        (widget.tournament['category'] ?? widget.tournament['division'] ?? 'Official Championship Draw').toString(),
-                        style: const TextStyle(
-                          fontFamily: 'Space Grotesk',
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
               IconButton(
                 icon: const Icon(Icons.close_rounded, color: AppTheme.textSecondary),
@@ -113,24 +173,97 @@ class _FullInteractiveBracketModalState extends State<FullInteractiveBracketModa
               borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
               child: Container(
                 color: AppTheme.voidBackground,
-                child: InteractiveViewer(
-                  constrained: false,
-                  minScale: 0.4,
-                  maxScale: 2.5,
-                  boundaryMargin: const EdgeInsets.all(80.0),
-                  child: RepaintBoundary(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (_selectedBracketTab == 0) _buildWinnersBracketFullView(),
-                          if (_selectedBracketTab == 1) _buildLosersBracketFullView(),
-                          if (_selectedBracketTab == 2) _buildFinalsBracketFullView(),
-                        ],
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: GestureDetector(
+                        onDoubleTapDown: (details) =>
+                            _doubleTapLocalPos = details.localPosition,
+                        onDoubleTap: _handleDoubleTap,
+                        child: InteractiveViewer(
+                          transformationController: _transformController,
+                          constrained: false,
+                          minScale: 0.4,
+                          maxScale: 2.5,
+                          boundaryMargin: const EdgeInsets.all(80.0),
+                          child: RepaintBoundary(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24.0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_selectedBracketTab == 0)
+                                    _buildWinnersBracketFullView(),
+                                  if (_selectedBracketTab == 1)
+                                    _buildLosersBracketFullView(),
+                                  if (_selectedBracketTab == 2)
+                                    _buildFinalsBracketFullView(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    // Floating glass Zoom Reset / Fit pill when zoomed away from 100%
+                    if ((_currentScale - 1.0).abs() > 0.08)
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: AnimatedOpacity(
+                          opacity: 1.0,
+                          duration: ReducedMotion.duration(
+                            context,
+                            const Duration(milliseconds: 160),
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              key: const ValueKey<String>(
+                                'bracket_zoom_reset_btn',
+                              ),
+                              onTap: _resetZoom,
+                              borderRadius: BorderRadius.circular(999),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.obsidianGlassHeader,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.24),
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.fit_screen_rounded,
+                                      size: 14,
+                                      color: AppTheme.textPure,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${(_currentScale * 100).round()}% • RESET',
+                                      style: const TextStyle(
+                                        fontFamily: AppTheme.fontDisplay,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.5,
+                                        color: AppTheme.textPure,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -146,8 +279,10 @@ class _FullInteractiveBracketModalState extends State<FullInteractiveBracketModa
       child: GestureDetector(
         onTap: () {
           HapticFeedback.selectionClick();
+          _transformController.value = Matrix4.identity();
           setState(() {
             _selectedBracketTab = index;
+            _currentScale = 1.0;
           });
         },
         child: AnimatedContainer(

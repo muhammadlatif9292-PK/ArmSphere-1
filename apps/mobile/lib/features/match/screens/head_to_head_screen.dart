@@ -20,6 +20,7 @@ import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/armsphere_image.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../../core/widgets/full_screen_media_viewer.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';
 import '../../../core/widgets/mythic_swr_banner.dart';
@@ -581,8 +582,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final blueId = blue['id']?.toString().trim();
     final armLabel = _isRightArm ? 'RIGHT ARM' : 'LEFT ARM';
     final divisionLabel =
-        (red['weightClass']?.toString().trim().isNotEmpty == true)
-            ? red['weightClass'].toString().trim().toUpperCase()
+        (widget.matchId != null && widget.matchId!.trim().isNotEmpty)
+            ? 'OFFICIAL MATCH'
             : 'OPEN';
 
     final cardData = ShareableMatchupCardData(
@@ -593,8 +594,12 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       blueName: blueName,
       redPhotoUrl: red['avatarUrl']?.toString().trim(),
       bluePhotoUrl: blue['avatarUrl']?.toString().trim(),
-      redClubOrRegion: red['province']?.toString().trim(),
-      blueClubOrRegion: blue['province']?.toString().trim(),
+      redClubOrRegion: ArmSphereFormatters.formatCompactRegion(
+        red['province']?.toString(),
+      ),
+      blueClubOrRegion: ArmSphereFormatters.formatCompactRegion(
+        blue['province']?.toString(),
+      ),
       armLabel: armLabel,
       divisionLabel: divisionLabel,
       redElo: redElo,
@@ -621,6 +626,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
       copyableUrl: publicUrl,
       fallbackCopyLabel: 'Copy Link',
       fallbackCopyText: caption,
+      showCopyAction: false,
       cardBuilder: (style) => ShareableMatchupCardWidget(
         data: cardData,
         style: style,
@@ -803,7 +809,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             alignment: Alignment.center,
             child: Text(
-              '${red['weightClass']} • ${_isRightArm ? 'RIGHT ARM' : 'LEFT ARM'} DIVISION',
+              '${(widget.matchId != null && widget.matchId!.trim().isNotEmpty) ? 'OFFICIAL MATCH' : 'OPEN'} • ${_isRightArm ? 'RIGHT ARM' : 'LEFT ARM'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1182,6 +1188,33 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
         child: Stack(
           clipBehavior: Clip.none,
           children: [
+            // Symmetrical fight-night split arena background (replaces flat red/blue fills)
+            Positioned.fill(
+              child: Image.asset(
+                ArmSphereAssets.bgTaleOfTapeArenaSplit,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                excludeFromSemantics: true,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+            // Soft readability vignette leaving the crimson-vs-cobalt center table glowing
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.42),
+                      Colors.black.withValues(alpha: 0.24),
+                      tokens.canvas.withValues(alpha: 0.78),
+                    ],
+                    stops: const [0.0, 0.48, 1.0],
+                  ),
+                ),
+              ),
+            ),
             // Red Corner Panel
             Positioned.fill(
               child: AnimatedBuilder(
@@ -1191,18 +1224,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     offset: Offset(_redSlideAnim.value * screenWidth, 0),
                     child: ClipPath(
                       clipper: _LeftDiagonalClipper(),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              tokens.combatCrimson.withValues(alpha: 0.14),
-                              tokens.cardSurface.withValues(alpha: 0.72),
-                            ],
-                          ),
-                        ),
-                        child: Padding(
+                      child: Padding(
                           padding: EdgeInsets.only(
                             left: 16,
                             top: 16,
@@ -1218,18 +1240,27 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 onTap: () {
                                   final athleteId =
                                       red['id']?.toString() ?? widget.athleteId1;
-                                  if (athleteId != null &&
-                                      athleteId.isNotEmpty) {
-                                    context.push('/athlete/$athleteId');
-                                  } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: const Text(
-                                            'Athlete passport unavailable in preview mode.'),
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }
+                                  final redDisplayName =
+                                      red['name']?.toString() ?? 'Red Corner';
+                                  FullScreenMediaViewer.show(
+                                    context,
+                                    imageUrl: hasRedPhoto ? redUrl : null,
+                                    assetPath: hasRedPhoto
+                                        ? null
+                                        : defaultFighterAsset,
+                                    title: redDisplayName,
+                                    fallbackMonogram:
+                                        red['avatar']?.toString() ?? 'R',
+                                    actionLabel: (athleteId != null &&
+                                            athleteId.isNotEmpty)
+                                        ? 'View Passport'
+                                        : null,
+                                    onActionPressed: (athleteId != null &&
+                                            athleteId.isNotEmpty)
+                                        ? () =>
+                                            context.push('/athlete/$athleteId')
+                                        : null,
+                                  );
                                 },
                                 child: Tooltip(
                                   message: 'View ${red['name']} Passport',
@@ -1275,19 +1306,28 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 ),
                               ),
                               const SizedBox(height: 5),
-                              TabularMetricText(
-                                '$redElo ELO',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 17.5,
-                                  color: tokens.combatCrimson,
+                              TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  end: redElo.toDouble(),
+                                ),
+                                duration: ReducedMotion.duration(
+                                  context,
+                                  const Duration(milliseconds: 300),
+                                ),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, val, _) => TabularMetricText(
+                                  '${val.round()} ELO',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 17.5,
+                                    color: tokens.combatCrimson,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
                     ),
                   );
                 },
@@ -1303,18 +1343,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     offset: Offset(_blueSlideAnim.value * screenWidth, 0),
                     child: ClipPath(
                       clipper: _RightDiagonalClipper(),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              tokens.combatSteelBlue.withValues(alpha: 0.14),
-                              tokens.cardSurface.withValues(alpha: 0.72),
-                            ],
-                          ),
-                        ),
-                        child: Padding(
+                      child: Padding(
                           padding: EdgeInsets.only(
                             right: 16,
                             top: 16,
@@ -1330,18 +1359,27 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 onTap: () {
                                   final athleteId = blue['id']?.toString() ??
                                       widget.athleteId2;
-                                  if (athleteId != null &&
-                                      athleteId.isNotEmpty) {
-                                    context.push('/athlete/$athleteId');
-                                  } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      CrystalSnackBar(
-                                        content: const Text(
-                                            'Athlete passport unavailable in preview mode.'),
-                                        duration: const Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }
+                                  final blueDisplayName =
+                                      blue['name']?.toString() ?? 'Blue Corner';
+                                  FullScreenMediaViewer.show(
+                                    context,
+                                    imageUrl: hasBluePhoto ? blueUrl : null,
+                                    assetPath: hasBluePhoto
+                                        ? null
+                                        : defaultFighterAsset,
+                                    title: blueDisplayName,
+                                    fallbackMonogram:
+                                        blue['avatar']?.toString() ?? 'B',
+                                    actionLabel: (athleteId != null &&
+                                            athleteId.isNotEmpty)
+                                        ? 'View Passport'
+                                        : null,
+                                    onActionPressed: (athleteId != null &&
+                                            athleteId.isNotEmpty)
+                                        ? () =>
+                                            context.push('/athlete/$athleteId')
+                                        : null,
+                                  );
                                 },
                                 child: Tooltip(
                                   message: 'View ${blue['name']} Passport',
@@ -1390,19 +1428,28 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                                 ),
                               ),
                               const SizedBox(height: 5),
-                              TabularMetricText(
-                                '$blueElo ELO',
-                                style: TextStyle(
-                                  fontFamily: AppTheme.fontDisplay,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 17.5,
-                                  color: tokens.combatSteelBlue,
+                              TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  end: blueElo.toDouble(),
+                                ),
+                                duration: ReducedMotion.duration(
+                                  context,
+                                  const Duration(milliseconds: 300),
+                                ),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, val, _) => TabularMetricText(
+                                  '${val.round()} ELO',
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.fontDisplay,
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 17.5,
+                                    color: tokens.combatSteelBlue,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
                     ),
                   );
                 },
@@ -1590,9 +1637,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    favorability.isEven
-                        ? 'FEDERATION LINE:'
-                        : 'FEDERATION FAVORABILITY:',
+                    favorability.isEven ? 'LINE:' : 'FAVORED:',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1943,7 +1988,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ...competitiveMetrics,
             ];
 
-            Widget renderMetricRow(TapeMetricRow m) => Padding(
+            Widget renderMetricRow(TapeMetricRow m, int rowIndex) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _buildBilateralBar(
                     tokens: tokens,
@@ -1954,6 +1999,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     maxExpected: m.maxExpected,
                     isInteger: m.isInteger,
                     isPhysical: m.isPhysical,
+                    rowIndex: rowIndex,
                   ),
                 );
 
@@ -1990,7 +2036,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
             return <Widget>[
-              for (final m in primaryRows) renderMetricRow(m),
+              for (int i = 0; i < primaryRows.length; i++)
+                renderMetricRow(primaryRows[i], i),
               if (partitioned.unrecorded.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Container(
@@ -2257,6 +2304,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required double maxExpected,
     bool isInteger = false,
     bool isPhysical = true,
+    int rowIndex = 0,
   }) {
     final dom = resolveBilateralBarDominance(
       redVal: redVal,
@@ -2271,15 +2319,18 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final double blueRatio =
         dom.hasBlue ? (safeBlue / maxExpected).clamp(0.0, 1.0) : 0.0;
 
+    String formatUnitFor(double v) =>
+        (unit == 'wins' && v.round() == 1) ? 'win' : unit;
+
     final String redStr = !dom.hasRed
         ? 'Not set'
         : (isInteger
-            ? '${safeRed.toInt()} $unit'
+            ? '${safeRed.toInt()} ${formatUnitFor(safeRed)}'
             : '${safeRed.toStringAsFixed(1)} $unit');
     final String blueStr = !dom.hasBlue
         ? 'Not set'
         : (isInteger
-            ? '${safeBlue.toInt()} $unit'
+            ? '${safeBlue.toInt()} ${formatUnitFor(safeBlue)}'
             : '${safeBlue.toStringAsFixed(1)} $unit');
 
     final bool isFocused = _focusedTapeLabel == label;
@@ -2299,8 +2350,16 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     return AnimatedBuilder(
       animation: _barsGrowthAnim,
       builder: (context, _) {
-        final animatedRedRatio = redRatio * _barsGrowthAnim.value;
-        final animatedBlueRatio = blueRatio * _barsGrowthAnim.value;
+        final double start = (rowIndex * 0.08).clamp(0.0, 0.56);
+        final double end = (start + 0.44).clamp(0.0, 1.0);
+        final double rawT = _barsGrowthAnim.value;
+        final double staggered = ReducedMotion.isReduced(context)
+            ? rawT
+            : Curves.easeOutCubic.transform(
+                ((rawT - start) / (end - start)).clamp(0.0, 1.0),
+              );
+        final animatedRedRatio = redRatio * staggered;
+        final animatedBlueRatio = blueRatio * staggered;
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,

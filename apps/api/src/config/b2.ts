@@ -28,6 +28,10 @@ export function getB2Client(): S3Client {
         secretAccessKey: env.B2_SECRET_ACCESS_KEY || "mock-secret-key",
       },
       forcePathStyle: true,
+      // Prevent AWS SDK v3 from embedding an empty-body CRC32 checksum inside
+      // presigned PUT URLs (which breaks direct mobile video uploads to B2).
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
     });
   }
 

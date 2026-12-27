@@ -312,7 +312,14 @@ void main() {
         ProviderScope(
           overrides: [
             verificationStatusProvider.overrideWith(
-              (ref) async => VerificationStatusSummary.unverified(),
+              (ref) async => const VerificationStatusSummary(
+                phoneVerificationRequired: true,
+                cnicRequired: true,
+                verificationMode: 'LEGACY_MULTI_TIER',
+                phoneVerificationStatus: PhoneVerificationStatus.unverified,
+                identityVerificationStatus: IdentityVerificationStatus.unverified,
+                officialEventEligible: false,
+              ),
             ),
           ],
           child: MaterialApp(
@@ -336,6 +343,9 @@ void main() {
           overrides: [
             verificationStatusProvider.overrideWith(
               (ref) async => const VerificationStatusSummary(
+                phoneVerificationRequired: true,
+                cnicRequired: true,
+                verificationMode: 'LEGACY_MULTI_TIER',
                 phoneVerificationStatus: PhoneVerificationStatus.verified,
                 maskedPhoneNumber: '+92300****567',
                 identityVerificationStatus: IdentityVerificationStatus.verified,

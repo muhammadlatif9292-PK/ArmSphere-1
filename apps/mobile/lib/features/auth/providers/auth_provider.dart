@@ -124,12 +124,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final diffSync = ref.read(differentialSyncManagerProvider);
       final offlineSync = ref.read(offlineSyncManagerProvider);
+      final uid = (state.userProfile?['id'] ?? state.userProfile?['userId'])
+          ?.toString()
+          .trim();
 
       diffSync.startListening();
+      offlineSync.setActiveScope(userId: uid);
       offlineSync.startListening();
 
       diffSync.pullDelta();
-      offlineSync.syncQueue();
+      offlineSync.syncQueue(activeUserId: uid);
 
       // Initialize Push Notifications and register FCM token
       ref.read(pushNotificationManagerProvider).initialize(ref);
@@ -141,7 +145,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void _disposeSync() {
     try {
       ref.read(differentialSyncManagerProvider).dispose();
-      ref.read(offlineSyncManagerProvider).dispose();
+      // Keep the broadcast stream alive so logout -> sign-in resumes replay cleanly.
+      ref.read(offlineSyncManagerProvider).stopListening();
     } catch (_) {
       // safe fallback
     }
@@ -472,9 +477,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       await hiveStorage.clearAllCaches();
     } catch (_) {}
-    try {
-      await hiveStorage.clearQueue();
-    } catch (_) {}
+    // Unsent offline actions stay safely persisted under their own ownerId
+    // so logging out or switching accounts never silently wipes pending work.
   }
 
   /// Exchanges credentials for tokens and stores the session.

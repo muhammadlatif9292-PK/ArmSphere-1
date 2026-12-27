@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_interaction_primitives.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
@@ -27,6 +29,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  int _errorShakeCount = 0;
   int _passwordStrengthScore = 0;
 
   @override
@@ -69,6 +72,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           );
     } catch (e) {
       if (mounted) {
+        setState(() => _errorShakeCount += 1);
         final errorMsg = AppErrorFormatter.format(e);
         final isConflict = errorMsg.toLowerCase().contains('already exists') ||
             errorMsg.toLowerCase().contains('conflict');
@@ -167,9 +171,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       SizedBox(height: compact ? 16 : 22),
 
-                      Form(
-                        key: _formKey,
-                        child: ForgedSurfaceCard(
+                      ArmErrorShake(
+                        trigger: _errorShakeCount,
+                        child: Form(
+                          key: _formKey,
+                          child: ForgedSurfaceCard(
                           dense: true,
                           borderRadius: 18,
                           padding: const EdgeInsets.all(20.0),
@@ -314,72 +320,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               const SizedBox(height: 20),
 
                               // Submit Button
-                              ElevatedButton(
-                                onPressed: _isLoading
-                                    ? null
-                                    : () {
-                                        HapticFeedback.selectionClick();
-                                        _submit();
-                                      },
-                                style: ElevatedButton.styleFrom(
-                                  elevation: 0,
-                                  backgroundColor: Colors.transparent,
-                                  disabledBackgroundColor: Colors.transparent,
-                                  shadowColor: Colors.transparent,
-                                  foregroundColor: AppTheme.mythicGoldLight,
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: const Size.fromHeight(50),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                    side: const BorderSide(
-                                      color: AppTheme.mythicGold,
-                                      width: 1.25,
-                                    ),
-                                  ),
-                                ),
-                                child: Ink(
-                                  height: 50,
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        AppTheme.warmEmber,
-                                        Color(0xFF1F160E),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Center(
-                                    child: _isLoading
-                                        ? const SizedBox(
-                                            width: 20,
-                                            height: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.2,
-                                              valueColor:
-                                                  AlwaysStoppedAnimation<Color>(
-                                                AppTheme.mythicGoldLight,
-                                              ),
-                                            ),
-                                          )
-                                        : const Text(
-                                            'Create Account',
-                                            style: TextStyle(
-                                              fontFamily: AppTheme.fontDisplay,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppTheme.mythicGoldLight,
-                                              letterSpacing: 0.3,
-                                            ),
-                                          ),
-                                  ),
-                                ),
+                              BiomechanicalPrimaryButton(
+                                label: 'Create Account',
+                                state: _isLoading
+                                    ? ActionButtonState.loading
+                                    : ActionButtonState.idle,
+                                onPressed: _isLoading ? null : _submit,
                               ),
                             ],
                           ),
                         ),
                       ),
+                    ),
                       const SizedBox(height: 20),
 
                       // Login Prompt

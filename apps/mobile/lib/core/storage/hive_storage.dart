@@ -88,6 +88,7 @@ class HiveStorage {
     'UPDATE_RELEASED_TOURNAMENT',
     'UPDATE_SPECTATOR_GATE_CONFIG',
     'UPDATE_BIOMETRICS',
+    'UPDATE_ORGANIZATION_PROFILE',
   };
 
   Set<String> _loadCompletedIdempotencyKeys() {
@@ -127,6 +128,7 @@ class HiveStorage {
     required Map<String, dynamic> payload,
     required String method,
     String? idempotencyKey,
+    String? ownerId,
   }) async {
     final timestamp = DateTime.now().millisecondsSinceEpoch;
     _sequenceCounter++;
@@ -134,6 +136,7 @@ class HiveStorage {
             payload['idempotencyKey']?.toString() ??
             'idem_${actionType}_${timestamp}_$_sequenceCounter')
         .trim();
+    final trimmedOwner = ownerId?.trim() ?? '';
 
     // 1. Guard against already-completed non-coalescible idempotency keys
     if (!_coalescibleActionTypes.contains(actionType) &&
@@ -189,6 +192,8 @@ class HiveStorage {
       'timestamp': timestamp,
       'sequence': _sequenceCounter,
       'retryCount': 0,
+      'status': 'PENDING',
+      if (trimmedOwner.isNotEmpty) 'ownerId': trimmedOwner,
     };
     if (_isInitialized) {
       await _syncQueueBox.put(queueItem['id'], queueItem);
@@ -283,6 +288,64 @@ class HiveStorage {
     return getQueueItems()
         .where((item) => (item['actionType']?.toString() ?? '').toUpperCase() == target)
         .toList();
+  }
+
+  Future<void> markQueueItemFailed(
+    String id, {
+    required String errorReason,
+    int? statusCode,
+  }) async {
+    if (!_isInitialized) return;
+    final item = _syncQueueBox.get(id);
+    if (item != null) {
+      final updated = Map<String, dynamic>.from(item);
+      updated['status'] = 'FAILED_NEEDS_ATTENTION';
+      updated['lastError'] = errorReason;
+      if (statusCode != null) {
+        updated['lastStatusCode'] = statusCode;
+      }
+      updated['failedAt'] = DateTime.now().millisecondsSinceEpoch;
+      await _syncQueueBox.put(id, updated);
+    }
+  }
+
+  Future<void> resetQueueItemForRetry(String id) async {
+    if (!_isInitialized) return;
+    final item = _syncQueueBox.get(id);
+    if (item != null) {
+      final updated = Map<String, dynamic>.from(item);
+      updated['status'] = 'PENDING';
+      updated['retryCount'] = 0;
+      updated.remove('lastError');
+      updated.remove('lastStatusCode');
+      updated.remove('failedAt');
+      updated.remove('conflictPayload');
+      updated.remove('conflictDetectedAt');
+      await _syncQueueBox.put(id, updated);
+    }
+  }
+
+  List<Map<String, dynamic>> getFailedQueueItems() {
+    if (!_isInitialized) return const <Map<String, dynamic>>[];
+    return getQueueItems()
+        .where((item) => item['status']?.toString() == 'FAILED_NEEDS_ATTENTION')
+        .toList();
+  }
+
+  Future<void> clearQueueForOwner(String ownerId) async {
+    if (!_isInitialized) return;
+    final target = ownerId.trim();
+    if (target.isEmpty) return;
+    final toDelete = <dynamic>[];
+    for (final key in _syncQueueBox.keys) {
+      final item = _syncQueueBox.get(key);
+      if (item != null && item['ownerId']?.toString().trim() == target) {
+        toDelete.add(key);
+      }
+    }
+    for (final key in toDelete) {
+      await _syncQueueBox.delete(key);
+    }
   }
 
   Future<void> clearQueue() async {

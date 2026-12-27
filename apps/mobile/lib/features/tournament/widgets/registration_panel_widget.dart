@@ -122,7 +122,9 @@ class RegistrationPanelWidget extends ConsumerWidget {
                             ? 'Registered (${(reg['status'] ?? 'PENDING').toString().toUpperCase()})'
                             : (eligible
                                 ? 'Verified & eligible to apply • ${_formatTournamentFee()}'
-                                : 'Complete Tier 1 & Tier 2 verification to apply'),
+                                : (verification.isFaceVideoOnlyMode
+                                    ? 'Complete quick 10s face video verification to apply'
+                                    : 'Complete Tier 1 & Tier 2 verification to apply')),
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppTheme.textSecondary,
@@ -138,28 +140,44 @@ class RegistrationPanelWidget extends ConsumerWidget {
             const SizedBox(height: 14),
 
             // Real Verification & Registration Requirements
-            _RequirementTile(
-              title: 'Tier 1: Pakistani WhatsApp Phone',
-              subtitle: phoneVerified
-                  ? 'Verified (${verification.maskedPhoneNumber ?? 'Linked'})'
-                  : 'Required before applying to official events',
-              statusLabel: verification.phoneVerificationStatus.apiValue,
-              isComplete: phoneVerified,
-            ),
-            const SizedBox(height: 8),
-            _RequirementTile(
-              title: 'Tier 2: CNIC & Live Selfie (Admin Review)',
-              subtitle: identityVerified
-                  ? 'Approved by ArmSphere Admin (${verification.maskedCnic ?? 'On file'})'
-                  : (verification.identityVerificationStatus ==
-                          IdentityVerificationStatus.pendingReview
-                      ? 'Submitted — awaiting authorized Admin review'
-                      : (verification.rejectionReason ??
-                          'CNIC front photo + live selfie required')),
-              statusLabel: verification.identityVerificationStatus.apiValue
-                  .replaceAll('_', ' '),
-              isComplete: identityVerified,
-            ),
+            if (verification.isFaceVideoOnlyMode)
+              _RequirementTile(
+                title: 'Athlete Face Video Verification (Admin Review)',
+                subtitle: identityVerified
+                    ? 'Approved by ArmSphere Admin — eligible for official events & Referee certification'
+                    : (verification.identityVerificationStatus ==
+                            IdentityVerificationStatus.pendingReview
+                        ? 'Submitted — awaiting authorized Admin review'
+                        : (verification.rejectionReason ??
+                            'Quick 10-second front-camera video required (no CNIC or OTP needed)')),
+                statusLabel: verification.identityVerificationStatus.apiValue
+                    .replaceAll('_', ' '),
+                isComplete: identityVerified,
+              )
+            else ...[
+              _RequirementTile(
+                title: 'Tier 1: Pakistani WhatsApp Phone',
+                subtitle: phoneVerified
+                    ? 'Verified (${verification.maskedPhoneNumber ?? 'Linked'})'
+                    : 'Required before applying to official events',
+                statusLabel: verification.phoneVerificationStatus.apiValue,
+                isComplete: phoneVerified,
+              ),
+              const SizedBox(height: 8),
+              _RequirementTile(
+                title: 'Tier 2: CNIC & Live Selfie (Admin Review)',
+                subtitle: identityVerified
+                    ? 'Approved by ArmSphere Admin (${verification.maskedCnic ?? 'On file'})'
+                    : (verification.identityVerificationStatus ==
+                            IdentityVerificationStatus.pendingReview
+                        ? 'Submitted — awaiting authorized Admin review'
+                        : (verification.rejectionReason ??
+                            'CNIC front photo + live selfie required')),
+                statusLabel: verification.identityVerificationStatus.apiValue
+                    .replaceAll('_', ' '),
+                isComplete: identityVerified,
+              ),
+            ],
             if (isRegistered) ...[
               const SizedBox(height: 8),
               _RequirementTile(

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
 import '../../../core/constants/armsphere_asset_resolver.dart';
 import '../../../core/constants/asset_paths.dart';
+import '../../../core/motion/armsphere_interaction_primitives.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/storage/device_account_store.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
@@ -33,6 +35,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordFocusNode = FocusNode();
   bool _obscurePassword = true;
   bool _isLoading = false;
+  int _errorShakeCount = 0;
 
   @override
   void initState() {
@@ -78,6 +81,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
     } catch (e) {
       if (mounted) {
+        setState(() => _errorShakeCount += 1);
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(AppErrorFormatter.format(e)),
@@ -205,9 +209,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 14),
                       ],
 
-                      Form(
-                        key: _formKey,
-                        child: ForgedSurfaceCard(
+                      ArmErrorShake(
+                        trigger: _errorShakeCount,
+                        child: Form(
+                          key: _formKey,
+                          child: ForgedSurfaceCard(
                           dense: true,
                           borderRadius: 18,
                           padding: const EdgeInsets.all(20.0),
@@ -297,64 +303,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const SizedBox(height: 12),
 
                               // Submit Button
-                              Container(
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      AppTheme.warmEmber,
-                                      Color(0xFF1F160E),
-                                    ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: AppTheme.mythicGold,
-                                    width: 1.25,
-                                  ),
-                                ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(16),
-                                    onTap: _isLoading
-                                        ? null
-                                        : () {
-                                            HapticFeedback.selectionClick();
-                                            _submit();
-                                          },
-                                    child: Center(
-                                      child: _isLoading
-                                          ? const SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2.2,
-                                                valueColor:
-                                                    AlwaysStoppedAnimation<Color>(
-                                                  AppTheme.mythicGoldLight,
-                                                ),
-                                              ),
-                                            )
-                                          : const Text(
-                                              'Sign In to Account',
-                                              style: TextStyle(
-                                                fontFamily: AppTheme.fontDisplay,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w800,
-                                                color: AppTheme.mythicGoldLight,
-                                                letterSpacing: 0.3,
-                                              ),
-                                            ),
-                                    ),
-                                  ),
-                                ),
+                              BiomechanicalPrimaryButton(
+                                label: 'Sign In to Account',
+                                state: _isLoading
+                                    ? ActionButtonState.loading
+                                    : ActionButtonState.idle,
+                                onPressed: _isLoading ? null : _submit,
                               ),
                             ],
                           ),
                         ),
                       ),
+                    ),
                       const SizedBox(height: 20),
 
                       // Register Prompt

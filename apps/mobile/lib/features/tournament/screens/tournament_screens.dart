@@ -2720,6 +2720,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
                   abbreviation: orgAbbreviation,
                   size: 16,
                   borderWidth: 0.9,
+                  enableFullScreenViewer: true,
                 ),
                 const SizedBox(width: 5),
               ] else if (badgeAsset != null) ...[

@@ -54,6 +54,7 @@ TapeComparisonFavorability resolveTapeComparisonFavorability({
   final favored = ArmSphereFormatters.formatEloFavorability(
     eloDiff: diff,
     favoredName: redLeads ? redName : blueName,
+    opponentName: redLeads ? blueName : redName,
   );
   return TapeComparisonFavorability(
     isEven: favored.isEven,

@@ -281,24 +281,27 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                     ),
                     SizedBox(height: compact ? 10 : 12),
 
-                    // ── Role Selection Cards (Athlete & Referee) ─────────
-                    ..._roles.map((role) {
-                      final isSelected = _selectedRole == role.id;
-                      return Padding(
+                    // ── Role Selection Cards (Athlete & Referee) — staggered entrance ──
+                    for (int i = 0; i < _roles.length; i++)
+                      Padding(
                         padding: EdgeInsets.only(bottom: compact ? 8 : 10),
-                        child: _RoleSelectCard(
-                          data: role,
-                          compact: compact,
-                          isSelected: isSelected,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() {
-                              _selectedRole = role.id;
-                            });
-                          },
+                        child: _StaggeredRoleEntrance(
+                          index: i,
+                          animation: _contentSlideAnimation,
+                          reducedMotion: reducedMotion,
+                          child: _RoleSelectCard(
+                            data: _roles[i],
+                            compact: compact,
+                            isSelected: _selectedRole == _roles[i].id,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _selectedRole = _roles[i].id;
+                              });
+                            },
+                          ),
                         ),
-                      );
-                    }),
+                      ),
 
                     SizedBox(height: compact ? 6 : 10),
 
@@ -459,80 +462,73 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                       ),
                     ),
 
-                    SizedBox(height: compact ? 10 : 12),
+                    SizedBox(height: compact ? 18 : 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 1,
+                            color: tokens.cardBorder.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: tokens.textMuted.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            height: 1,
+                            color: tokens.cardBorder.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: compact ? 14 : 18),
 
-                    // ── Organization & Federation Portal Entry ───────────
+                    // ── Separate Organization Portal Entry ───────────────
                     ForgedSurfaceCard(
                       key: const ValueKey<String>(
                         'welcome_organization_portal_card',
                       ),
-                      backgroundColor: tokens.cardSurface,
-                      borderColor: tokens.primaryAccent,
-                      edgeAccentColor: tokens.primaryAccent,
+                      backgroundColor: tokens.recessedSurface,
+                      borderColor: tokens.cardBorder,
                       borderRadius: 16,
                       padding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: compact ? 11 : 13,
+                        horizontal: 16,
+                        vertical: compact ? 14 : 16,
                       ),
-                      semanticLabel:
-                          'Organization and Federation Portal. Sanctioning bodies, promoters, and floor staff.',
+                      semanticLabel: 'Organization portal',
                       onTap: () {
                         HapticFeedback.selectionClick();
                         context.push('/organization/portal');
                       },
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: tokens.warmEmberAccent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: tokens.primaryAccent,
+                          const SizedBox(width: 22),
+                          Expanded(
+                            child: Text(
+                              'Organization',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                letterSpacing: 0.4,
+                                color: tokens.textPure,
                               ),
                             ),
-                            child: Icon(
-                              Icons.shield_outlined,
-                              color: tokens.primaryAccentLight,
-                              size: 20,
-                            ),
                           ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'ORGANIZATION & FEDERATION PORTAL',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                    letterSpacing: 0.6,
-                                    color: AppTheme.mythicGoldLight,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Sanctioning Bodies, Promoters & Floor Staff',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontBody,
-                                    fontSize: 11.5,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(
+                          Icon(
                             Icons.chevron_right_rounded,
-                            color: AppTheme.mythicGold,
+                            color: tokens.textSecondary,
                             size: 20,
                           ),
                         ],
@@ -709,7 +705,12 @@ class _RoleSelectCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Container(
+            AnimatedContainer(
+              duration: ReducedMotion.duration(
+                context,
+                const Duration(milliseconds: 190),
+              ),
+              curve: Curves.easeOutCubic,
               width: 22,
               height: 22,
               decoration: BoxDecoration(
@@ -724,13 +725,19 @@ class _RoleSelectCard extends StatelessWidget {
                   width: 1.5,
                 ),
               ),
-              child: isSelected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      size: 14,
-                      color: AppTheme.mythicGoldLight,
-                    )
-                  : null,
+              child: AnimatedScale(
+                scale: isSelected ? 1.0 : 0.0,
+                duration: ReducedMotion.duration(
+                  context,
+                  const Duration(milliseconds: 180),
+                ),
+                curve: Curves.easeOutBack,
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 14,
+                  color: AppTheme.mythicGoldLight,
+                ),
+              ),
             ),
           ],
         ),
@@ -758,6 +765,7 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pressController;
   late final Animation<double> _scaleAnimation;
+  bool _isEntering = false;
 
   @override
   void initState() {
@@ -798,10 +806,21 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
         ),
       ),
       alignment: Alignment.center,
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
+          if (_isEntering) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.0,
+                color: AppTheme.mythicGoldLight,
+              ),
+            ),
+            const SizedBox(width: 9),
+          ],
+          const Text(
             'ENTER ARENA',
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
@@ -811,12 +830,14 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
               letterSpacing: 0.8,
             ),
           ),
-          SizedBox(width: 8),
-          Icon(
-            Icons.arrow_forward_rounded,
-            size: 18,
-            color: AppTheme.mythicGoldLight,
-          ),
+          if (!_isEntering) ...[
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              size: 18,
+              color: AppTheme.mythicGoldLight,
+            ),
+          ],
         ],
       ),
     );
@@ -830,7 +851,12 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
         },
         onTapUp: (_) {
           if (!reduced) _pressController.reverse();
+          if (_isEntering) return;
+          setState(() => _isEntering = true);
           widget.onTap();
+          Future<void>.delayed(const Duration(milliseconds: 500), () {
+            if (mounted) setState(() => _isEntering = false);
+          });
         },
         onTapCancel: () {
           if (!reduced) _pressController.reverse();
@@ -848,6 +874,40 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
                 child: buttonSurface,
               ),
       ),
+    );
+  }
+}
+
+class _StaggeredRoleEntrance extends StatelessWidget {
+  final int index;
+  final Animation<double> animation;
+  final bool reducedMotion;
+  final Widget child;
+
+  const _StaggeredRoleEntrance({
+    required this.index,
+    required this.animation,
+    required this.reducedMotion,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (reducedMotion) return child;
+    final start = (index * 0.14).clamp(0.0, 0.5);
+    final end = (start + 0.5).clamp(0.0, 1.0);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (_, child) {
+        final t = Curves.easeOutCubic.transform(
+          ((animation.value - start) / (end - start)).clamp(0.0, 1.0),
+        );
+        return Transform.translate(
+          offset: Offset(0, (1.0 - t) * 14.0),
+          child: Opacity(opacity: t, child: child),
+        );
+      },
+      child: child,
     );
   }
 }

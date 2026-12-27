@@ -227,37 +227,58 @@ class AthletePassportVerificationCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _TierStatusChip(
-                  tierLabel: 'TIER 1 • WHATSAPP',
-                  statusText: status.phoneVerificationStatus.displayLabel,
-                  subText: status.maskedPhoneNumber ?? 'Not linked',
-                  accentColor:
-                      phoneOk ? tokens.semanticEmerald : tokens.primaryAccent,
-                ),
+            const SizedBox(height: 12),
+            if (status.isFaceVideoOnlyMode)
+              _TierStatusChip(
+                tierLabel: 'ATHLETE VERIFICATION • LIVE FACE VIDEO',
+                statusText: status.identityVerificationStatus.displayLabel,
+                subText: status.officialEventEligible
+                    ? 'Tournaments & Referee eligible'
+                    : '10-second front-camera video • No CNIC/OTP needed',
+                accentColor: status.identityVerificationStatus ==
+                        IdentityVerificationStatus.verified
+                    ? tokens.semanticEmerald
+                    : (status.identityVerificationStatus ==
+                                IdentityVerificationStatus.rejected ||
+                            status.identityVerificationStatus ==
+                                IdentityVerificationStatus.needsResubmission
+                        ? tokens.combatCrimson
+                        : tokens.primaryAccent),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: _TierStatusChip(
+                      tierLabel: 'TIER 1 • WHATSAPP',
+                      statusText: status.phoneVerificationStatus.displayLabel,
+                      subText: status.maskedPhoneNumber ?? 'Not linked',
+                      accentColor: phoneOk
+                          ? tokens.semanticEmerald
+                          : tokens.primaryAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _TierStatusChip(
+                      tierLabel: 'TIER 2 • CNIC REVIEW',
+                      statusText:
+                          status.identityVerificationStatus.displayLabel,
+                      subText: status.maskedCnic ?? 'Not submitted',
+                      accentColor: status.identityVerificationStatus ==
+                              IdentityVerificationStatus.verified
+                          ? tokens.semanticEmerald
+                          : (status.identityVerificationStatus ==
+                                      IdentityVerificationStatus.rejected ||
+                                  status.identityVerificationStatus ==
+                                      IdentityVerificationStatus
+                                          .needsResubmission
+                              ? tokens.combatCrimson
+                              : tokens.primaryAccent),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _TierStatusChip(
-                  tierLabel: 'TIER 2 • CNIC REVIEW',
-                  statusText: status.identityVerificationStatus.displayLabel,
-                  subText: status.maskedCnic ?? 'Not submitted',
-                  accentColor: status.identityVerificationStatus ==
-                          IdentityVerificationStatus.verified
-                      ? tokens.semanticEmerald
-                      : (status.identityVerificationStatus ==
-                                  IdentityVerificationStatus.rejected ||
-                              status.identityVerificationStatus ==
-                                  IdentityVerificationStatus.needsResubmission
-                          ? tokens.combatCrimson
-                          : tokens.primaryAccent),
-                ),
-              ),
-            ],
-          ),
           if (status.rejectionReason != null &&
               status.rejectionReason!.trim().isNotEmpty &&
               (status.identityVerificationStatus ==
@@ -561,19 +582,26 @@ Future<void> showOfficialEventVerificationGateDialog({
   final bool isPending = status.identityVerificationStatus ==
       IdentityVerificationStatus.pendingReview;
 
+  final bool faceOnly = status.isFaceVideoOnlyMode;
   final String title = isPending
-      ? 'Identity Under Admin Review'
+      ? 'Verification Under Admin Review'
       : 'Athlete Verification Required';
   final String message = customMessage ??
       (isPending
-          ? 'Your CNIC and live selfie are waiting for an authorized ArmSphere Admin review. As soon as your verification is approved, you can return directly to complete your registration.'
-          : !phoneVerified
-              ? 'Official events and tournaments require a verified Pakistani WhatsApp number (Tier 1) and Admin-reviewed CNIC identity (Tier 2). You can continue exploring ArmSphere freely, or verify now to apply.'
-              : 'Your WhatsApp number is verified. Complete Tier 2 (CNIC front photo + live selfie for Admin review) to apply to official events.');
+          ? (faceOnly
+              ? 'Your live face video is waiting for an authorized ArmSphere Admin review. Once approved, you can return directly to complete your registration.'
+              : 'Your CNIC and live selfie are waiting for an authorized ArmSphere Admin review. As soon as your verification is approved, you can return directly to complete your registration.')
+          : faceOnly
+              ? 'Official events, tournaments, and Referee certification require a quick 10-second live face video reviewed by ArmSphere Administration. No CNIC or WhatsApp OTP is needed right now.'
+              : !phoneVerified
+                  ? 'Official events and tournaments require a verified Pakistani WhatsApp number (Tier 1) and Admin-reviewed CNIC identity (Tier 2). You can continue exploring ArmSphere freely, or verify now to apply.'
+                  : 'Your WhatsApp number is verified. Complete Tier 2 (CNIC front photo + live selfie for Admin review) to apply to official events.');
 
   final String ctaLabel = isPending
       ? 'Check Verification Status'
-      : (!phoneVerified ? 'Verify WhatsApp & Identity' : 'Verify Identity Now');
+      : (faceOnly
+          ? 'Record Face Video'
+          : (!phoneVerified ? 'Verify WhatsApp & Identity' : 'Verify Identity Now'));
 
   await showDialog<void>(
     context: context,

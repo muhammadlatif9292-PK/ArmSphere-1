@@ -244,6 +244,8 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                                   imageUrl: photo.isNotEmpty ? photo : null,
                                   initial: displayName,
                                   size: 104,
+                                  enableFullScreenViewer: true,
+                                  fullScreenTitle: displayName,
                                   ringState:
                                       resolveAvatarRingState(profileMap: p),
                                   boxShadow: [

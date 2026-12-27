@@ -225,6 +225,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                     ? resolveAvatarRingState(profileMap: athlete)
                     : ArmSphereAvatarRingState.unverifiedAthlete,
                 semanticLabel: 'Podium #$podiumSlot Avatar for $name',
+                enableFullScreenViewer: true,
+                fullScreenTitle: name,
               ),
               const SizedBox(height: 6),
               StaticSafeNameText(
@@ -1068,6 +1070,8 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
                                   ringState:
                                       resolveAvatarRingState(profileMap: athlete),
                                   semanticLabel: 'Athlete Avatar for $name',
+                                  enableFullScreenViewer: true,
+                                  fullScreenTitle: name,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(

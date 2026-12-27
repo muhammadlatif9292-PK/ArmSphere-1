@@ -12,6 +12,8 @@ import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/step_header.dart';
 import '../../../core/widgets/sticky_bottom_action_bar.dart';
+import '../../verification/providers/verification_provider.dart';
+import '../../verification/widgets/face_video_verification_card.dart';
 
 /// Resolves a truthful live ArmSphere competition weight division class label
 /// from the athlete's entered weight (kg) and gender division.
@@ -26,12 +28,13 @@ String resolveOnboardingWeightClass(double weightKg, String gender) {
   return '+${brackets.last}kg Super Heavy';
 }
 
-/// Guided 2-step athlete profile setup shown directly to every newly registered
+/// Guided 3-step athlete setup shown directly to every newly registered
 /// account (zero intermediate role-intent screen; every user begins as Athlete).
 ///
 /// Payload keys match the backend athlete contract exactly:
 ///   Step 1 — Identity & Home (displayName, dateOfBirth, gender, province, city, optional area pin)
 ///   Step 2 — Competition Specs (weightKg, heightCm, reachCm, armDominance)
+///   Step 3 — Quick Face Check (optional 10s live face video; skippable)
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -59,6 +62,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       'Competition Specs',
       'Calibrates your initial weight class and division.'
     ),
+    (
+      'Quick Face Check',
+      'Optional 10-second live face video — or skip for later.'
+    ),
   ];
 
   late final PageController _pageController;
@@ -78,8 +85,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   double? _longitude;
   String? _resolvedAddress;
 
-  // Step 2 — Competition specs
-  double _weightKg = 75.0;
+  // Step 2 — Body specs (no preset body weight — athlete enters their own)
+  double? _weightKg;
+  final _weightController = TextEditingController();
   double _heightCm = 175.0;
   double _reachCm = 175.0;
   String _armDominance = 'RIGHT';
@@ -95,6 +103,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _pageController.dispose();
     _displayNameController.dispose();
     _cityController.dispose();
+    _weightController.dispose();
     super.dispose();
   }
 
@@ -102,12 +111,21 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     if (_currentStep == 0) {
       return _identityHomeFormKey.currentState?.validate() ?? false;
     }
-    return _specsFormKey.currentState?.validate() ?? false;
+    if (_currentStep == 1) {
+      return _specsFormKey.currentState?.validate() ?? false;
+    }
+    return true;
+  }
+
+  bool _shouldShowFaceVideoStep() {
+    return ref.read(verificationStatusProvider).valueOrNull?.isFaceVideoOnlyMode ??
+        true;
   }
 
   Future<void> _next() async {
     if (!_validateCurrentStep()) return;
-    if (_currentStep < 1) {
+    final maxStep = _shouldShowFaceVideoStep() ? 2 : 1;
+    if (_currentStep < maxStep) {
       HapticFeedback.selectionClick();
       final disableAnim = MediaQuery.disableAnimationsOf(context);
       if (disableAnim) {
@@ -171,6 +189,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
     HapticFeedback.mediumImpact();
     try {
@@ -181,7 +200,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         if (_latitude != null) 'latitude': _latitude,
         if (_longitude != null) 'longitude': _longitude,
         'locationVisibility': 'AREA',
-        'weightKg': _weightKg,
+        if (_weightKg != null) 'weightKg': _weightKg,
         'heightCm': _heightCm,
         'reachCm': _reachCm,
         'armDominance': _armDominance,
@@ -211,6 +230,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final Color formGlassColor = isClassic
         ? const Color(0xFF07070A).withValues(alpha: 0.72)
         : const Color(0xFF0C0805).withValues(alpha: 0.74);
+    final bool showFaceVideoStep =
+        ref.watch(verificationStatusProvider).valueOrNull?.isFaceVideoOnlyMode ??
+            true;
+    final int totalSteps = showFaceVideoStep ? 3 : 2;
     final bool isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
 
@@ -285,7 +308,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 constraints: const BoxConstraints(maxWidth: 540),
                 child: StepHeader(
                   step: _currentStep + 1,
-                  totalSteps: 2,
+                  totalSteps: totalSteps,
                   title: _titles[_currentStep].$1,
                   subtitle: _titles[_currentStep].$2,
                 ),
@@ -309,40 +332,99 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     tokens: tokens,
                     child: _buildSpecsStep(tokens),
                   ),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 540),
+                      child: SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FaceVideoVerificationCard(
+                              showSkipButton: true,
+                              skipLabel: 'Skip for now & Finish',
+                              onSkip: _isLoading ? null : _submit,
+                              onSubmitted: _isLoading ? null : _submit,
+                            ),
+                            if (_isLoading) ...[
+                              const SizedBox(height: 12),
+                              Center(
+                                child: CircularProgressIndicator(
+                                  color: tokens.primaryAccent,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: StickyBottomActionBar(
-        primaryActionLabel: _currentStep == 1 ? 'Complete Profile' : 'Continue',
-        primaryActionIcon: _currentStep == 1
-            ? Icons.check_circle_outline_rounded
-            : Icons.arrow_forward_rounded,
-        isLoading: _isLoading,
-        onPrimaryAction: _isLoading ? null : _next,
-        secondaryAction: _currentStep > 0
-            ? OutlinedButton(
-                onPressed: _isLoading ? null : _prev,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: tokens.textPure,
-                  side: BorderSide(color: tokens.cardBorder, width: 1.2),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+      bottomNavigationBar: _currentStep == 2
+          ? SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: OutlinedButton.icon(
+                  onPressed: _isLoading ? null : _prev,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    foregroundColor: tokens.textPure,
+                    side: BorderSide(color: tokens.cardBorder, width: 1.2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+                    ),
                   ),
-                  textStyle: const TextStyle(
-                    fontFamily: AppTheme.fontDisplay,
-                    fontWeight: FontWeight.w700,
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: const Text(
+                    'Back to Competition Specs',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                child: const Text('Back'),
-              )
-            : null,
-        disclaimerText: _currentStep == 0
-            ? 'You can update stats and details anytime from your Passport.'
-            : null,
-      ),
+              ),
+            )
+          : StickyBottomActionBar(
+              primaryActionLabel: (!showFaceVideoStep && _currentStep == 1)
+                  ? 'Complete Profile'
+                  : 'Continue',
+              primaryActionIcon: (!showFaceVideoStep && _currentStep == 1)
+                  ? Icons.check_circle_outline_rounded
+                  : Icons.arrow_forward_rounded,
+              isLoading: _isLoading,
+              onPrimaryAction: _isLoading ? null : _next,
+              secondaryAction: _currentStep > 0
+                  ? OutlinedButton(
+                      onPressed: _isLoading ? null : _prev,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: tokens.textPure,
+                        side: BorderSide(color: tokens.cardBorder, width: 1.2),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusMedium),
+                        ),
+                        textStyle: const TextStyle(
+                          fontFamily: AppTheme.fontDisplay,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child: const Text('Back'),
+                    )
+                  : null,
+              disclaimerText: _currentStep == 0
+                  ? 'You can update stats and details anytime from your Passport.'
+                  : (showFaceVideoStep
+                      ? 'Next: optional 10-second face check (you can skip it).'
+                      : null),
+            ),
     );
   }
 
@@ -575,20 +657,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   // ── Step 2: Competition specs ───────────────────────────────────────
   Widget _buildSpecsStep(ArmSphereThemeTokens tokens) {
-    final divisionBadge = resolveOnboardingWeightClass(_weightKg, _gender);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SpecSlider(
-          label: 'Competition Weight',
-          value: _weightKg,
-          min: 40,
-          max: 180,
-          suffix: 'kg',
-          decimals: 0,
-          liveBadgeLabel: '${_weightKg.round()} kg → $divisionBadge',
-          onChanged: (v) => setState(() => _weightKg = v),
+        TextFormField(
+          key: const ValueKey('onboarding_weight_field'),
+          controller: _weightController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: TextStyle(
+            color: tokens.textPure,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Body Weight (kg)',
+            hint: 'Enter your current body weight (e.g. 60)',
+            icon: Icons.monitor_weight_outlined,
+          ),
+          onChanged: (raw) {
+            final parsed = double.tryParse(raw.trim());
+            setState(() {
+              _weightKg =
+                  (parsed != null && parsed >= 30 && parsed <= 260)
+                      ? parsed
+                      : null;
+            });
+          },
+          validator: (raw) {
+            final parsed = double.tryParse((raw ?? '').trim());
+            if (parsed == null || parsed < 30 || parsed > 260) {
+              return 'Please enter your body weight (30–260 kg)';
+            }
+            return null;
+          },
         ),
         const SizedBox(height: 16),
         _SpecSlider(

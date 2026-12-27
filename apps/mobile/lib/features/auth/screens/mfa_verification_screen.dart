@@ -1,13 +1,13 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
+import '../../../core/motion/armsphere_interaction_primitives.dart';
+import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/error_formatter.dart';
 import '../../../core/widgets/crystal_toast.dart';
@@ -29,6 +29,8 @@ class MfaVerificationScreen extends ConsumerStatefulWidget {
 class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
   final _codeController = TextEditingController();
   bool _isLoading = false;
+  bool _hasError = false;
+  int _errorShakeCount = 0;
 
   @override
   void dispose() {
@@ -37,13 +39,21 @@ class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
   }
 
   Future<void> _verify() async {
+    if (_isLoading) return;
     final code = _codeController.text.trim();
-    if (code.length != 6) return;
+    if (code.length != 6) {
+      setState(() {
+        _hasError = true;
+        _errorShakeCount += 1;
+      });
+      return;
+    }
 
     HapticFeedback.lightImpact();
 
     setState(() {
       _isLoading = true;
+      _hasError = false;
     });
 
     try {
@@ -52,6 +62,10 @@ class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
     } catch (e) {
       if (mounted) {
         HapticFeedback.heavyImpact();
+        setState(() {
+          _hasError = true;
+          _errorShakeCount += 1;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           CrystalSnackBar(
             content: Text(
@@ -160,81 +174,41 @@ class _MfaVerificationScreenState extends ConsumerState<MfaVerificationScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      TextFormField(
-                        controller: _codeController,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
+                      const Text(
+                        'ENTER 6-DIGIT CODE',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.fontDisplay,
-                          fontSize: 26,
+                          fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 10.0,
-                          color: AppTheme.goldPrimary,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          letterSpacing: 1.0,
+                          color: AppTheme.textMuted,
                         ),
-                        decoration: InputDecoration(
-                          labelText: 'Enter 6-Digit Code',
-                          labelStyle: const TextStyle(
-                            fontFamily: AppTheme.fontBody,
-                            color: AppTheme.textMuted,
-                            letterSpacing: 0.5,
-                          ),
-                          alignLabelWithHint: true,
-                          counterText: '',
-                          filled: true,
-                          fillColor: Colors.transparent,
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                            borderSide: const BorderSide(color: Color(0x38FFFFFF)),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                            borderSide: const BorderSide(color: AppTheme.goldPrimary, width: 1.5),
-                          ),
-                        ),
-                        onChanged: (val) {
-                          if (val.isNotEmpty) {
-                            HapticFeedback.selectionClick();
-                          }
-                          if (val.length == 6) {
-                            _verify();
+                      ),
+                      const SizedBox(height: AppTheme.space12),
+                      ArmOtpDigitInput(
+                        controller: _codeController,
+                        enabled: !_isLoading,
+                        hasError: _hasError,
+                        errorTrigger: _errorShakeCount,
+                        semanticLabel: 'Enter 6-digit authenticator code',
+                        onChanged: (_) {
+                          if (_hasError) {
+                            setState(() => _hasError = false);
                           }
                         },
+                        onCompleted: (_) => _verify(),
                       ),
                       const SizedBox(height: AppTheme.space24),
-                      TactilePressWrapper(
-                        onTap: _isLoading ? null : _verify,
-                        child: Container(
-                          width: double.infinity,
-                          height: 50,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0x73D4AF5A), width: 1.2),
-                            boxShadow: const [],
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(AppTheme.goldPrimary),
-                                  ),
-                                )
-                              : const Text(
-                                  'VERIFY & LOGIN',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                    letterSpacing: 1.0,
-                                    color: AppTheme.goldPrimary,
-                                  ),
-                                ),
-                        ),
+                      BiomechanicalPrimaryButton(
+                        label: 'VERIFY & LOGIN',
+                        icon: Icons.verified_user_outlined,
+                        state: _isLoading
+                            ? ActionButtonState.loading
+                            : (_hasError
+                                ? ActionButtonState.error
+                                : ActionButtonState.idle),
+                        onPressed: _isLoading ? null : _verify,
                       ),
                     ],
                   ),

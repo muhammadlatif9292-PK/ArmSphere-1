@@ -152,6 +152,20 @@ export const envSchema = z.object({
   SENDGRID_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z.string().optional().default("ArmSphere <no-reply@armsphere.com>"),
   APP_PUBLIC_URL: z.string().optional().default("https://armsphere.com"),
+  // Reversible verification policy flags (owner-approved Face Video pivot:
+  // WhatsApp OTP and CNIC are disconnected by default while keeping legacy code intact)
+  VERIFICATION_REQUIRE_PHONE_OTP: z.preprocess(
+    (val) => val === "true" || val === true,
+    z.boolean()
+  ).default(false),
+  VERIFICATION_REQUIRE_CNIC: z.preprocess(
+    (val) => val === "true" || val === true,
+    z.boolean()
+  ).default(false),
+  FACE_VIDEO_VERIFICATION_ENABLED: z.preprocess(
+    (val) => val === undefined || val === "" ? true : (val === "true" || val === true),
+    z.boolean()
+  ).default(true),
   IDENTITY_DOC_RETENTION_HOURS_REJECTED: z.preprocess((val) => {
     if (val === undefined || val === null || val === "") return 0;
     const parsed = Number(val);

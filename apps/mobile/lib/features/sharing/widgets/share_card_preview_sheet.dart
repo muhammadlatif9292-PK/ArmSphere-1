@@ -27,6 +27,7 @@ class ShareCardPreviewSheet extends StatefulWidget {
   final String? fallbackCopyLabel;
   final String? fallbackCopyText;
   final bool allowStyleSwitch;
+  final bool showCopyAction;
   final Widget Function(ShareCardVisualStyle style) cardBuilder;
 
   const ShareCardPreviewSheet({
@@ -39,6 +40,7 @@ class ShareCardPreviewSheet extends StatefulWidget {
     this.fallbackCopyLabel,
     this.fallbackCopyText,
     this.allowStyleSwitch = true,
+    this.showCopyAction = true,
   });
 
   static Future<void> show({
@@ -51,6 +53,7 @@ class ShareCardPreviewSheet extends StatefulWidget {
     String? fallbackCopyLabel,
     String? fallbackCopyText,
     bool allowStyleSwitch = true,
+    bool showCopyAction = true,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -65,6 +68,7 @@ class ShareCardPreviewSheet extends StatefulWidget {
         fallbackCopyLabel: fallbackCopyLabel,
         fallbackCopyText: fallbackCopyText,
         allowStyleSwitch: allowStyleSwitch,
+        showCopyAction: showCopyAction,
       ),
     );
   }
@@ -91,8 +95,15 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
     HapticFeedback.lightImpact();
     setState(() => _busy = true);
     try {
-      final capture =
+      var capture =
           await ShareCardExportService.captureBoundaryPng(_repaintBoundaryKey);
+      if (!capture.isSuccess || capture.pngBytes == null) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        capture = await ShareCardExportService.captureBoundaryPng(
+          _repaintBoundaryKey,
+        );
+      }
       if (!mounted) return;
       final tokens = ArmSphereThemeTokens.of(context);
       if (!capture.isSuccess || capture.pngBytes == null) {
@@ -156,8 +167,15 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
     HapticFeedback.lightImpact();
     setState(() => _busy = true);
     try {
-      final capture =
+      var capture =
           await ShareCardExportService.captureBoundaryPng(_repaintBoundaryKey);
+      if (!capture.isSuccess || capture.pngBytes == null) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        capture = await ShareCardExportService.captureBoundaryPng(
+          _repaintBoundaryKey,
+        );
+      }
       if (!mounted) return;
       final tokens = ArmSphereThemeTokens.of(context);
       if (!capture.isSuccess || capture.pngBytes == null) {
@@ -475,37 +493,39 @@ class _ShareCardPreviewSheetState extends State<ShareCardPreviewSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: OutlinedButton.icon(
-                      key: const ValueKey<String>('share_card_copy_action_btn'),
-                      onPressed: _busy ? null : _handleCopyAction,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: tokens.primaryAccent,
-                        side: BorderSide(
-                          color: tokens.primaryAccent.withValues(alpha: 0.55),
+                  if (widget.showCopyAction) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 4,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey<String>('share_card_copy_action_btn'),
+                        onPressed: _busy ? null : _handleCopyAction,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: tokens.primaryAccent,
+                          side: BorderSide(
+                            color: tokens.primaryAccent.withValues(alpha: 0.55),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.link_rounded, size: 17),
-                      label: Text(
-                        widget.copyableUrl != null
-                            ? 'Copy Link'
-                            : (widget.fallbackCopyLabel ?? 'Copy Handle'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontFamily: AppTheme.fontDisplay,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11.5,
+                        icon: const Icon(Icons.link_rounded, size: 17),
+                        label: Text(
+                          widget.copyableUrl != null
+                              ? 'Copy Link'
+                              : (widget.fallbackCopyLabel ?? 'Copy Handle'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ],
