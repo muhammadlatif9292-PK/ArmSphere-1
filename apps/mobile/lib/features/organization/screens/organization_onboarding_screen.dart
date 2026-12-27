@@ -576,12 +576,28 @@ class _OrganizationOnboardingScreenState
       if (widget.isEditMode && isOfflineError && orgId.isNotEmpty) {
         try {
           final hive = ref.read(hiveStorageProvider);
+          final existingPending = hive
+              .getQueueItems()
+              .where(
+                (item) =>
+                    item['actionType']?.toString() ==
+                        'UPDATE_ORGANIZATION_PROFILE' &&
+                    item['endpoint']?.toString() == '/organizations/$orgId',
+              )
+              .firstOrNull;
+          final keyToUse = existingPending?['idempotencyKey']
+                  ?.toString()
+                  .trim()
+                  .isNotEmpty ==
+              true
+              ? existingPending!['idempotencyKey'].toString()
+              : 'idem_org_profile_${orgId}_${DateTime.now().millisecondsSinceEpoch}';
           await hive.enqueueAction(
             actionType: 'UPDATE_ORGANIZATION_PROFILE',
             endpoint: '/organizations/$orgId',
             method: 'PATCH',
             payload: payload,
-            idempotencyKey: 'idem_org_profile_$orgId',
+            idempotencyKey: keyToUse,
           );
           await ref
               .read(organizationSessionProvider.notifier)

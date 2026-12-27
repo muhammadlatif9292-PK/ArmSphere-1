@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/organization_session_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
@@ -25,17 +28,39 @@ class OrganizationDeckScreen extends ConsumerStatefulWidget {
 }
 
 class _OrganizationDeckScreenState
-    extends ConsumerState<OrganizationDeckScreen> {
+    extends ConsumerState<OrganizationDeckScreen> with WidgetsBindingObserver {
   bool _isSubViewActive = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
-      }
+      if (!mounted) return;
+      _ensureOfflineSyncActive();
+      ref.read(organizationSessionProvider.notifier).refreshSessionFromServer();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _ensureOfflineSyncActive();
+    }
+  }
+
+  void _ensureOfflineSyncActive() {
+    try {
+      final manager = ref.read(offlineSyncManagerProvider);
+      manager.startListening();
+      unawaited(manager.syncQueue().catchError((_) {}));
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   Future<void> _confirmExitWorkstation(BuildContext context) async {

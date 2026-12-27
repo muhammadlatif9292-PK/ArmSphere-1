@@ -944,11 +944,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   ) {
     final query = _activeQuery.toLowerCase();
 
+    final filterState = ref.read(discoverFilterProvider);
     final allTournaments = (tournamentsAsync.value ?? []).where((t) {
       final id = (t['id'] ?? '').toString();
       if (TournamentOfflineStore.isTournamentDeleted(id)) return false;
       final status = (t['status'] ?? '').toString().toUpperCase();
-      return status != 'CANCELLED' && status != 'DELETED';
+      if (status == 'CANCELLED' || status == 'DELETED') return false;
+      if (filterState.hasRegion &&
+          !_recordMatchesRegion(t, filterState.region)) {
+        return false;
+      }
+      return true;
     }).toList();
     final matchingTournaments = allTournaments.where((t) {
       final name = (t['name'] ?? '').toString().toLowerCase();

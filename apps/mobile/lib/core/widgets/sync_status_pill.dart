@@ -26,7 +26,7 @@ class SyncStatusPill extends ConsumerStatefulWidget {
 
 enum _SyncPillMode { hidden, pending, justSynced, conflict }
 
-class _SyncStatusPillState extends State<SyncStatusPill> {
+class _SyncStatusPillState extends ConsumerState<SyncStatusPill> {
   StreamSubscription<Map<String, dynamic>>? _sub;
   Timer? _hideTimer;
   _SyncPillMode _mode = _SyncPillMode.hidden;

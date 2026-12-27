@@ -88,6 +88,7 @@ class HiveStorage {
     'UPDATE_RELEASED_TOURNAMENT',
     'UPDATE_SPECTATOR_GATE_CONFIG',
     'UPDATE_BIOMETRICS',
+    'UPDATE_ORGANIZATION_PROFILE',
   };
 
   Set<String> _loadCompletedIdempotencyKeys() {

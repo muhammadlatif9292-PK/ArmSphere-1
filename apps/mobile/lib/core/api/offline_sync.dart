@@ -24,9 +24,12 @@ class OfflineSyncManager {
 
   OfflineSyncManager({required this.dioClient, required this.hiveStorage});
 
-  /// Starts listening to connectivity changes and triggers sync when online
+  /// Starts listening to connectivity changes and triggers sync when online.
+  /// Idempotent: safely replaces any existing connectivity subscription.
   void startListening() {
-    _connectivitySubscription = dioClient.connectivity.onConnectivityChanged.listen((result) {
+    _connectivitySubscription?.cancel();
+    _connectivitySubscription =
+        dioClient.connectivity.onConnectivityChanged.listen((result) {
       if (result != ConnectivityResult.none) {
         syncQueue();
       }
