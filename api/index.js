@@ -150210,6 +150210,54 @@ var init_athlete = __esm({
           bracketArmById
         });
         const titlesCount = activeTitles.length;
+        let rightArmRank = null;
+        let leftArmRank = null;
+        const profileRightElo = Number(profile.rightArmElo ?? 1e3);
+        const profileLeftElo = Number(profile.leftArmElo ?? 1e3);
+        const hasCompetitiveActivity = wins + losses > 0 || profileRightElo !== 1e3 || profileLeftElo !== 1e3;
+        if (hasCompetitiveActivity && profile.isDeleted !== true && profile.isSearchable !== false && profile.id) {
+          const profileId = String(profile.id);
+          const [rightAheadRows, leftAheadRows] = await Promise.all([
+            Promise.resolve(
+              db.select({ count: sql`COUNT(*)::int` }).from(athleteProfiles).where(
+                and(
+                  eq(athleteProfiles.isDeleted, false),
+                  eq(athleteProfiles.isSearchable, true),
+                  or(
+                    sql`${athleteProfiles.rightArmElo} > ${profileRightElo}`,
+                    and(
+                      sql`${athleteProfiles.rightArmElo} = ${profileRightElo}`,
+                      sql`${athleteProfiles.id}::text < ${profileId}`
+                    )
+                  )
+                )
+              )
+            ).catch(() => null),
+            Promise.resolve(
+              db.select({ count: sql`COUNT(*)::int` }).from(athleteProfiles).where(
+                and(
+                  eq(athleteProfiles.isDeleted, false),
+                  eq(athleteProfiles.isSearchable, true),
+                  or(
+                    sql`${athleteProfiles.leftArmElo} > ${profileLeftElo}`,
+                    and(
+                      sql`${athleteProfiles.leftArmElo} = ${profileLeftElo}`,
+                      sql`${athleteProfiles.id}::text < ${profileId}`
+                    )
+                  )
+                )
+              )
+            ).catch(() => null)
+          ]);
+          const rightAhead = Number(rightAheadRows?.[0]?.count);
+          const leftAhead = Number(leftAheadRows?.[0]?.count);
+          if (Number.isFinite(rightAhead) && rightAhead >= 0) {
+            rightArmRank = rightAhead + 1;
+          }
+          if (Number.isFinite(leftAhead) && leftAhead >= 0) {
+            leftArmRank = leftAhead + 1;
+          }
+        }
         const isOwner = viewerUserId === ownerUserId;
         const isPrivileged = !!(viewerRole && ["SYSTEM_ADMIN", "NATIONAL_DIRECTOR", "PROVINCIAL_DIRECTOR"].includes(viewerRole.toUpperCase()));
         const safeProfile = sanitizeAthleteLocationForViewer(profile, viewerUserId);
@@ -150251,6 +150299,9 @@ var init_athlete = __esm({
           winRateLeft,
           winRate,
           titlesCount,
+          rank: rightArmRank,
+          rightArmRank,
+          leftArmRank,
           club,
           verificationStatus: verification?.status || "UNVERIFIED",
           phoneVerificationStatus,

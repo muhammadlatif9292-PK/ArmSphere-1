@@ -3,13 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/organization_session_provider.dart';
-import '../../../core/providers/tournament_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
-import '../../../core/widgets/crystal_toast.dart';
 import '../../../core/widgets/organization_crest_avatar.dart';
+import '../../../core/widgets/sync_status_pill.dart';
 import '../../tournament/screens/tournament_operator_dashboard_screen.dart';
 
 /// Standalone Autonomous Dockless Organization Deck Screen
@@ -278,6 +276,7 @@ class _OrganizationDeckScreenState
                 size: 40,
                 borderColor: tokens.primaryAccent.withValues(alpha: 0.8),
                 borderWidth: 1.35,
+                enableFullScreenViewer: true,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -310,10 +309,10 @@ class _OrganizationDeckScreenState
                         Expanded(
                           child: Text(
                             jurisdiction.isNotEmpty
-                                ? '$jurisdiction • Sanctioning Org'
+                                ? jurisdiction
                                 : (session.abbreviation?.isNotEmpty == true
-                                    ? '${session.abbreviation} • Verified Org'
-                                    : 'Verified Sanctioning Org'),
+                                    ? session.abbreviation!
+                                    : 'Verified Organization'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -351,36 +350,9 @@ class _OrganizationDeckScreenState
                 icon: Icons.verified_user_rounded,
                 label: 'Referees',
                 accent: tokens.primaryAccent,
-                filled: true,
                 onTap: () {
                   HapticFeedback.selectionClick();
                   context.push('/organization/certifications');
-                },
-              ),
-              const SizedBox(width: 7),
-              actionPill(
-                key: const ValueKey('org_deck_refresh_button'),
-                icon: Icons.sync_rounded,
-                label: 'Sync',
-                accent: tokens.semanticEmerald,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  try {
-                    ref.read(offlineSyncManagerProvider).syncQueue();
-                  } catch (_) {}
-                  ref
-                      .read(organizationSessionProvider.notifier)
-                      .refreshSessionFromServer();
-                  ref.invalidate(organizationsProvider);
-                  ref.invalidate(allOrganizationsProvider);
-                  if (orgId.isNotEmpty) {
-                    ref.invalidate(organizationDetailProvider(orgId));
-                  }
-                  ref.invalidate(tournamentProvider);
-                  CrystalToast.info(
-                    context,
-                    'Synced federation tournament desk.',
-                  );
                 },
               ),
               const SizedBox(width: 7),
@@ -390,6 +362,13 @@ class _OrganizationDeckScreenState
                 label: 'Lock',
                 accent: tokens.combatCrimson,
                 onTap: () => _confirmExitWorkstation(context),
+              ),
+              const SizedBox(width: 7),
+              const Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: SyncStatusPill(),
+                ),
               ),
             ],
           ),

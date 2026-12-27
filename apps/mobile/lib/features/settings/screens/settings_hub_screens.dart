@@ -11,7 +11,6 @@ import '../../../core/widgets/crystal_stage_scaffold.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
-import '../../../core/widgets/status_chip.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../tournament/services/tournament_offline_store.dart';
 import '../../../core/widgets/profile_qr_matrix_view.dart';
@@ -109,25 +108,17 @@ class SettingsHubScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'OFFICIAL ATHLETE QR IDENTITY',
-                                    style: TextStyle(
-                                      fontFamily: AppTheme.fontDisplay,
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 11.5,
-                                      color: tokens.primaryAccent,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
-                                ),
-                                StatusChip(
-                                  label: 'OFFLINE READY',
-                                  color: tokens.semanticEmerald,
-                                ),
-                              ],
+                            Text(
+                              'OFFICIAL ATHLETE QR IDENTITY',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11.5,
+                                color: tokens.primaryAccent,
+                                letterSpacing: 0.6,
+                              ),
                             ),
                             const SizedBox(height: 6),
                             Text(

@@ -398,4 +398,19 @@ abstract final class ArmSphereAssets {
       'assets/sounds/challenge_accepted.wav';
   static const String soundMatchWon = 'assets/sounds/match_won.mp3';
   static const String soundPRAchieved = 'assets/sounds/pr_achieved.wav';
+
+  // ---------------------------------------------------------------------------
+  // Additive Handoff v3 Visual Pack (assets/mythic/ — preserves 39 Classic + 14 Mythic)
+  // ---------------------------------------------------------------------------
+  /// Symmetrical crimson-vs-cobalt fight-night split arena backdrop for Tale of the Tape.
+  static const String bgTaleOfTapeArenaSplit =
+      'assets/mythic/bg_tale_of_tape_arena_split.webp';
+
+  /// Hero artwork for the 4th tab Coming Soon showcase (TABLE CLASH 3D & Techniques).
+  static const String heroTableClash3d =
+      'assets/mythic/hero_table_clash_3d.webp';
+
+  /// Dark photographic atmospheric backdrop for the Discover ArmSphere Radar card.
+  static const String cardArmSphereRadarBg =
+      'assets/mythic/card_armsphere_radar_bg.webp';
 }

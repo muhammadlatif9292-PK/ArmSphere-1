@@ -93,11 +93,66 @@ class ArmSphereFormatters {
     return clean.isEmpty ? fallback : clean;
   }
 
+  /// Normalizes known province/region names to consistent compact display tokens
+  /// so Tale of the Tape and share cards never mix `KPK` and `Khyber Pakhtunkhwa`.
+  static String formatCompactRegion(String? raw) {
+    if (raw == null) return '';
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    switch (trimmed.toLowerCase()) {
+      case 'khyber pakhtunkhwa':
+      case 'kp':
+      case 'kpk':
+        return 'KPK';
+      case 'islamabad capital territory':
+      case 'ict':
+        return 'Islamabad';
+      case 'azad jammu and kashmir':
+      case 'azad kashmir':
+      case 'ajk':
+        return 'AJK';
+      case 'gilgit baltistan':
+      case 'gilgit-baltistan':
+      case 'gb':
+        return 'Gilgit-Baltistan';
+      default:
+        return trimmed;
+    }
+  }
+
+  /// Resolves a concise competitor label that disambiguates shared first names
+  /// (e.g., `Muhammad Hamad Latif` vs `Muhammad Latif` -> `M. Hamad Latif` vs `M. Latif`).
+  static String formatDisambiguatedShortName({
+    required String name,
+    String? opponentName,
+  }) {
+    final cleaned = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (cleaned.isEmpty) return 'FAVORED';
+    final parts = cleaned.split(' ');
+    if (parts.length == 1) return parts.first;
+
+    final oppCleaned =
+        (opponentName ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    final oppParts = oppCleaned.isEmpty ? const <String>[] : oppCleaned.split(' ');
+    final sharesFirstName = oppParts.isNotEmpty &&
+        oppParts.first.toLowerCase() == parts.first.toLowerCase();
+
+    if (!sharesFirstName) {
+      return parts.first;
+    }
+    final rest = parts.sublist(1).join(' ');
+    final initial = '${parts.first[0].toUpperCase()}.';
+    final candidate = '$initial $rest';
+    return candidate.length <= 18 ? candidate : '$initial ${parts[1]}';
+  }
+
   /// Resolves truthful ELO favorability copy so a 0-point delta displays
-  /// `EVEN MATCHUP` / `DEAD HEAT` instead of `+0 PTS FAVOR`.
+  /// `EVEN MATCHUP` / `DEAD HEAT` instead of `+0 PTS FAVOR`, and disambiguates
+  /// competitors who share the same first name when [opponentName] is provided.
   static ({bool isEven, String headline, String badgeLabel}) formatEloFavorability({
     required int eloDiff,
     required String favoredName,
+    String? opponentName,
   }) {
     final safeDiff = eloDiff.abs();
     if (safeDiff == 0) {
@@ -107,12 +162,13 @@ class ArmSphereFormatters {
         badgeLabel: 'DEAD HEAT',
       );
     }
-    final firstName = favoredName.trim().isEmpty
-        ? 'FAVORED'
-        : favoredName.trim().split(RegExp(r'\s+')).first;
+    final shortLabel = formatDisambiguatedShortName(
+      name: favoredName,
+      opponentName: opponentName,
+    );
     return (
       isEven: false,
-      headline: firstName,
+      headline: shortLabel,
       badgeLabel: '+$safeDiff PTS FAVOR',
     );
   }

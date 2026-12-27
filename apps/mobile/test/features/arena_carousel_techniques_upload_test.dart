@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/providers/athlete_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/image_upload_helper.dart';
 import 'package:mobile/features/athlete/widgets/arena_upcoming_carousel.dart';
@@ -170,13 +172,28 @@ void main() {
     });
   });
 
-  group('TechniquesComingSoonScreen disciplines', () {
-    test('provides honest preview disciplines without fake dates or video counts', () {
-      expect(kTechniqueDisciplinePreviews.length, 6);
-      for (final d in kTechniqueDisciplinePreviews) {
-        expect(d.title.trim(), isNotEmpty);
-        expect(d.keyVectors, isNotEmpty);
-      }
+  group('TechniquesComingSoonScreen TABLE CLASH 3D showcase', () {
+    testWidgets('renders TABLE CLASH 3D & Exercises Coming Soon without discipline preview cards', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            athleteProfileProvider.overrideWith(
+              () => _StubAthleteProfileNotifier(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: TechniquesComingSoonScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey('table_clash_3d_headline')), findsOneWidget);
+      expect(find.text('TABLE CLASH 3D'), findsOneWidget);
+      expect(find.text('Exercises & Techniques'), findsOneWidget);
+      expect(find.text('COMING SOON'), findsOneWidget);
+      expect(find.text('Toproll'), findsNothing);
+      expect(find.text('Hook'), findsNothing);
     });
   });
 
@@ -254,4 +271,11 @@ void main() {
       expect(res.message, contains('Storage permission'));
     });
   });
+}
+
+class _StubAthleteProfileNotifier extends AthleteProfileNotifier {
+  @override
+  Future<Map<String, dynamic>> build() async => const <String, dynamic>{
+        'id': 'ath_stub_1',
+      };
 }

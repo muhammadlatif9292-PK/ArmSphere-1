@@ -593,6 +593,7 @@ class _OrganizationProfileScreenState
                     borderColor: tokens.primaryAccent,
                     borderWidth: 1.4,
                     showGlow: false,
+                    enableFullScreenViewer: true,
                   ),
                   const SizedBox(width: 10),
                 ],

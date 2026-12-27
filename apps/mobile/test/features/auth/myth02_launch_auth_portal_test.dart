@@ -272,7 +272,11 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('ENTER ARENA'), findsOneWidget);
-        expect(find.text('ORGANIZATION & FEDERATION PORTAL'), findsOneWidget);
+        expect(find.text('Organization'), findsOneWidget);
+        expect(
+          find.text('Sanctioning Bodies, Promoters & Floor Staff'),
+          findsNothing,
+        );
       },
     );
   });

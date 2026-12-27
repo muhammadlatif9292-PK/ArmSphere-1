@@ -691,6 +691,70 @@ export class AthleteService {
 
     const titlesCount = (activeTitles as any[]).length;
 
+    // Compute real leaderboard rank matching RankingsService.getLeaderboard() ordering
+    // (isDeleted = false, isSearchable = true, ELO DESC, id ASC).
+    // Brand-new 0-match athletes sitting at default 1000/1000 stay unranked (null) until rated.
+    let rightArmRank: number | null = null;
+    let leftArmRank: number | null = null;
+    const profileRightElo = Number((profile as any).rightArmElo ?? 1000);
+    const profileLeftElo = Number((profile as any).leftArmElo ?? 1000);
+    const hasCompetitiveActivity =
+      wins + losses > 0 || profileRightElo !== 1000 || profileLeftElo !== 1000;
+    if (
+      hasCompetitiveActivity &&
+      (profile as any).isDeleted !== true &&
+      (profile as any).isSearchable !== false &&
+      (profile as any).id
+    ) {
+      const profileId = String((profile as any).id);
+      const [rightAheadRows, leftAheadRows] = await Promise.all([
+        Promise.resolve(
+          db
+            .select({ count: sql<number>`COUNT(*)::int` })
+            .from(athleteProfiles)
+            .where(
+              and(
+                eq(athleteProfiles.isDeleted, false),
+                eq(athleteProfiles.isSearchable, true),
+                or(
+                  sql`${athleteProfiles.rightArmElo} > ${profileRightElo}`,
+                  and(
+                    sql`${athleteProfiles.rightArmElo} = ${profileRightElo}`,
+                    sql`${athleteProfiles.id}::text < ${profileId}`
+                  )
+                )
+              )
+            )
+        ).catch(() => null),
+        Promise.resolve(
+          db
+            .select({ count: sql<number>`COUNT(*)::int` })
+            .from(athleteProfiles)
+            .where(
+              and(
+                eq(athleteProfiles.isDeleted, false),
+                eq(athleteProfiles.isSearchable, true),
+                or(
+                  sql`${athleteProfiles.leftArmElo} > ${profileLeftElo}`,
+                  and(
+                    sql`${athleteProfiles.leftArmElo} = ${profileLeftElo}`,
+                    sql`${athleteProfiles.id}::text < ${profileId}`
+                  )
+                )
+              )
+            )
+        ).catch(() => null),
+      ]);
+      const rightAhead = Number(rightAheadRows?.[0]?.count);
+      const leftAhead = Number(leftAheadRows?.[0]?.count);
+      if (Number.isFinite(rightAhead) && rightAhead >= 0) {
+        rightArmRank = rightAhead + 1;
+      }
+      if (Number.isFinite(leftAhead) && leftAhead >= 0) {
+        leftArmRank = leftAhead + 1;
+      }
+    }
+
     const isOwner = viewerUserId === ownerUserId;
     const isPrivileged = !!(viewerRole && ["SYSTEM_ADMIN", "NATIONAL_DIRECTOR", "PROVINCIAL_DIRECTOR"].includes(viewerRole.toUpperCase()));
 
@@ -748,6 +812,9 @@ export class AthleteService {
       winRateLeft,
       winRate,
       titlesCount,
+      rank: rightArmRank,
+      rightArmRank,
+      leftArmRank,
       club,
       verificationStatus: verification?.status || "UNVERIFIED",
       phoneVerificationStatus,

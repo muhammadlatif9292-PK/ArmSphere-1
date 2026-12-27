@@ -26,6 +26,7 @@ import '../../../core/widgets/main_shell_screen.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/skeleton_placeholder.dart';
 import '../../../core/widgets/status_chip.dart';
+import '../../../core/widgets/sync_status_pill.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../services/tournament_offline_store.dart';
 import '../widgets/pkr_payment_widgets.dart';
@@ -2352,25 +2353,11 @@ class _TournamentOperatorDashboardScreenState
                 ],
               ),
       ),
-      actions: [
-        CrystalIconPillButton(
-          icon: Icons.sync_rounded,
-          iconColor: tokens.semanticEmerald,
-          tooltip: 'Sync Offline Outbox & Refresh',
-          onPressed: () {
-            try {
-              ref.read(offlineSyncManagerProvider).syncQueue();
-            } catch (_) {}
-            ref.invalidate(tournamentProvider);
-          },
+      actions: const [
+        SyncStatusPill(
+          margin: EdgeInsets.only(right: 8),
         ),
-        CrystalIconPillButton(
-          icon: Icons.shield_outlined,
-          iconColor: tokens.textSecondary,
-          tooltip: 'Account Roles',
-          onPressed: () => context.push('/settings/roles'),
-        ),
-        const SizedBox(width: 6),
+        SizedBox(width: 4),
       ],
     );
   }
@@ -3108,46 +3095,31 @@ class _TournamentOperatorDashboardScreenState
                 const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
+                    horizontal: 15,
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: isCompleted
-                          ? [
-                              tokens.cardSurface,
-                              tokens.recessedSurface,
-                            ]
-                          : [
-                              tokens.primaryAccentLight,
-                              tokens.primaryAccent,
-                            ],
-                    ),
+                    color: isCompleted
+                        ? tokens.cardSurface
+                        : tokens.primaryAccent,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isCompleted
                           ? tokens.cardBorder
-                          : tokens.primaryAccentLight.withValues(alpha: 0.75),
+                          : tokens.primaryAccentLight.withValues(alpha: 0.65),
+                      width: 1.0,
                     ),
-                    boxShadow: isCompleted
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: tokens.primaryAccent.withValues(alpha: 0.25),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
                   ),
                   child: Text(
                     'Manage Hub →',
                     style: TextStyle(
                       fontFamily: AppTheme.fontDisplay,
                       fontSize: 12,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.25,
                       color: isCompleted
                           ? tokens.textPrimary
-                          : const Color(0xFF14110B),
+                          : const Color(0xFF0E0B07),
                     ),
                   ),
                 ),

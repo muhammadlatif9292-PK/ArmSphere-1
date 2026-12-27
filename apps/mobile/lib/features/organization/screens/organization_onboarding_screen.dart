@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/dependency_providers.dart';
 import '../../../core/providers/organization_session_provider.dart';
 import '../../../core/providers/state_providers.dart';
 import '../../../core/providers/tournament_provider.dart';
@@ -566,6 +567,52 @@ class _OrganizationOnboardingScreenState
       } else {
         CrystalToast.success(context, 'Organization setup complete!');
         context.go('/organization/deck');
+      }
+    } on DioException catch (e) {
+      final isOfflineError = e.type == DioExceptionType.connectionError ||
+          e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout;
+      if (widget.isEditMode && isOfflineError && orgId.isNotEmpty) {
+        try {
+          final hive = ref.read(hiveStorageProvider);
+          await hive.enqueueAction(
+            actionType: 'UPDATE_ORGANIZATION_PROFILE',
+            endpoint: '/organizations/$orgId',
+            method: 'PATCH',
+            payload: payload,
+            idempotencyKey: 'idem_org_profile_$orgId',
+          );
+          await ref
+              .read(organizationSessionProvider.notifier)
+              .applyOrganizationUpdate(
+                payload,
+                preserveLogoIfMissing: true,
+              );
+          _invalidateOrgCaches(orgId);
+          if (!mounted) return;
+          CrystalToast.info(
+            context,
+            'Saved offline — will sync automatically when online.',
+          );
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go('/organization/deck');
+          }
+          return;
+        } catch (_) {}
+      }
+      if (mounted) {
+        CrystalToast.error(
+          context,
+          _extractFriendlyError(
+            e,
+            widget.isEditMode
+                ? 'Failed to save organization profile.'
+                : 'Failed to complete onboarding.',
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {

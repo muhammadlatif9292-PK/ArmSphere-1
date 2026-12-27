@@ -20,6 +20,7 @@ import '../../../core/widgets/armsphere_location_picker.dart';
 import '../../../core/widgets/certification_issuer_card.dart';
 import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/forged_surface_card.dart';
+import '../../../core/widgets/full_screen_media_viewer.dart';
 import '../../../core/widgets/mythic_asset_image.dart';
 import '../../../core/widgets/mythic_backdrop_scaffold.dart';
 import '../../../core/widgets/mythic_fighter_avatar.dart';
@@ -1562,10 +1563,6 @@ class _AthleteDashboardScreenState
                             child: _buildBioStat(
                               'WEIGHT',
                               weightDisplay,
-                              subtitle: summary.weightKgLabel != null &&
-                                      summary.divisionLabel != null
-                                  ? summary.divisionLabel
-                                  : null,
                             ),
                           ),
                           const SizedBox(width: 6),
@@ -3659,27 +3656,13 @@ class AthleteProfileScreen extends ConsumerWidget {
         toolbarHeight: compactAppBarHeight,
         showBottomBorder: false,
         title: null,
-        leadingWidth: insideRootShell ? 148.0 : 188.0,
-        leading: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!insideRootShell) ...[
-                const SizedBox(width: 4),
-                const CrystalBackButton(),
-              ] else
-                const SizedBox(width: 14),
-              CrystalHeaderActionPill(
-                key: const ValueKey<String>('passport_qr_pass_pill'),
-                label: 'QR Pass',
-                icon: Icons.qr_code_2_rounded,
-                accentColor: tokens.primaryAccent,
-                onTap: () => OfficialQrPassSheet.show(context: context, ref: ref),
+        leadingWidth: insideRootShell ? 0.0 : 56.0,
+        leading: insideRootShell
+            ? null
+            : const Padding(
+                padding: EdgeInsets.only(left: 4),
+                child: CrystalBackButton(),
               ),
-            ],
-          ),
-        ),
         actions: [
           CrystalIconPillButton(
             key: const ValueKey<String>('passport_share_fighter_card_btn'),
@@ -3796,28 +3779,38 @@ class AthleteProfileScreen extends ConsumerWidget {
                                     ? true
                                     : null,
                           );
-                          return Hero(
-                            tag: 'athlete_portrait_${myProfileId ?? 'self'}',
-                            child: MythicFighterAvatar(
-                              key: const ValueKey<String>('passport_halo_avatar'),
-                              imageUrl: activeAvatarUrl,
-                              initial: displayName,
-                              size: 112,
-                              ringState: passportRingState,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.65),
-                                  blurRadius: 20,
-                                  spreadRadius: 2,
-                                ),
-                                BoxShadow(
-                                  color: tokens.primaryAccent
-                                      .withValues(alpha: 0.18),
-                                  blurRadius: 18,
-                                  spreadRadius: 1,
-                                ),
-                              ],
-                              semanticLabel: 'Athlete Avatar for $displayName',
+                          return GestureDetector(
+                            onTap: () {
+                              FullScreenMediaViewer.show(
+                                context,
+                                imageUrl: activeAvatarUrl,
+                                title: displayName,
+                                heroTag: 'athlete_portrait_${myProfileId ?? 'self'}',
+                              );
+                            },
+                            child: Hero(
+                              tag: 'athlete_portrait_${myProfileId ?? 'self'}',
+                              child: MythicFighterAvatar(
+                                key: const ValueKey<String>('passport_halo_avatar'),
+                                imageUrl: activeAvatarUrl,
+                                initial: displayName,
+                                size: 112,
+                                ringState: passportRingState,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    blurRadius: 20,
+                                    spreadRadius: 2,
+                                  ),
+                                  BoxShadow(
+                                    color: tokens.primaryAccent
+                                        .withValues(alpha: 0.18),
+                                    blurRadius: 18,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                                semanticLabel: 'Athlete Avatar for $displayName',
+                              ),
                             ),
                           );
                         },

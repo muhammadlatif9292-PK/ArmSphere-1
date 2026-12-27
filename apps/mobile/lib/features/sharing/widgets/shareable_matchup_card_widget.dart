@@ -93,18 +93,45 @@ class ShareableMatchupCardWidget extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Subtle dual-corner rift backdrop
+                  // Fight-night symmetrical split arena backdrop
+                  Positioned.fill(
+                    child: Opacity(
+                      opacity: isNoir ? 0.36 : (isTitanium ? 0.55 : 0.72),
+                      child: isNoir
+                          ? ColorFiltered(
+                              colorFilter:
+                                  const ColorFilter.matrix(_kMatchupNoirMatrix),
+                              child: Image.asset(
+                                ArmSphereAssets.bgTaleOfTapeArenaSplit,
+                                fit: BoxFit.cover,
+                                alignment: Alignment.center,
+                                excludeFromSemantics: true,
+                                errorBuilder: (_, __, ___) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            )
+                          : Image.asset(
+                              ArmSphereAssets.bgTaleOfTapeArenaSplit,
+                              fit: BoxFit.cover,
+                              alignment: Alignment.center,
+                              excludeFromSemantics: true,
+                              errorBuilder: (_, __, ___) =>
+                                  const SizedBox.shrink(),
+                            ),
+                    ),
+                  ),
                   Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
                           colors: [
-                            redAccent.withValues(alpha: isNoir ? 0.08 : 0.16),
-                            baseCanvas,
-                            blueAccent.withValues(alpha: isNoir ? 0.08 : 0.16),
+                            baseCanvas.withValues(alpha: 0.45),
+                            baseCanvas.withValues(alpha: 0.32),
+                            baseCanvas.withValues(alpha: 0.88),
                           ],
+                          stops: const [0.0, 0.42, 1.0],
                         ),
                       ),
                     ),

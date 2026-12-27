@@ -7,6 +7,7 @@ import '../../features/auth/providers/auth_provider.dart';
 import '../../features/verification/widgets/verification_session_prompt.dart';
 import '../constants/armsphere_asset_resolver.dart';
 import '../constants/asset_paths.dart';
+import '../providers/dependency_providers.dart';
 import '../security/admin_permissions.dart';
 import '../theme/app_theme.dart';
 import '../widgets/crystal_slash_painter.dart';
@@ -343,7 +344,8 @@ class MainShellScreen extends ConsumerStatefulWidget {
   ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+class _MainShellScreenState extends ConsumerState<MainShellScreen>
+    with WidgetsBindingObserver {
   bool _isDockVisible = true;
   double _scrollDeltaAccumulator = 0.0;
   RouteInformationProvider? _routeInfoProvider;
@@ -458,7 +460,26 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _lastRecordedTabIndex = widget.navigationShell.currentIndex;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    bool hasScope = false;
+    try {
+      ProviderScope.containerOf(context, listen: false);
+      hasScope = true;
+    } catch (_) {
+      hasScope = false;
+    }
+    if (!hasScope) return;
+    try {
+      unawaited(
+        ref.read(offlineSyncManagerProvider).syncQueue().catchError((_) {}),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -500,6 +521,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _routeInfoProvider?.removeListener(_onRouteChanged);
     _routerDelegate?.removeListener(_onRouteChanged);
     for (final controller in _tabScrollControllers) {

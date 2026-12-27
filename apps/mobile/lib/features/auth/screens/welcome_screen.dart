@@ -459,80 +459,73 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                       ),
                     ),
 
-                    SizedBox(height: compact ? 10 : 12),
+                    SizedBox(height: compact ? 18 : 24),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 1,
+                            color: tokens.cardBorder.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: tokens.textMuted.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Container(
+                            height: 1,
+                            color: tokens.cardBorder.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: compact ? 14 : 18),
 
-                    // ── Organization & Federation Portal Entry ───────────
+                    // ── Separate Organization Portal Entry ───────────────
                     ForgedSurfaceCard(
                       key: const ValueKey<String>(
                         'welcome_organization_portal_card',
                       ),
-                      backgroundColor: tokens.cardSurface,
-                      borderColor: tokens.primaryAccent,
-                      edgeAccentColor: tokens.primaryAccent,
+                      backgroundColor: tokens.recessedSurface,
+                      borderColor: tokens.cardBorder,
                       borderRadius: 16,
                       padding: EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: compact ? 11 : 13,
+                        horizontal: 16,
+                        vertical: compact ? 14 : 16,
                       ),
-                      semanticLabel:
-                          'Organization and Federation Portal. Sanctioning bodies, promoters, and floor staff.',
+                      semanticLabel: 'Organization portal',
                       onTap: () {
                         HapticFeedback.selectionClick();
                         context.push('/organization/portal');
                       },
                       child: Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: tokens.warmEmberAccent,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: tokens.primaryAccent,
+                          const SizedBox(width: 22),
+                          Expanded(
+                            child: Text(
+                              'Organization',
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontDisplay,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                                letterSpacing: 0.4,
+                                color: tokens.textPure,
                               ),
                             ),
-                            child: Icon(
-                              Icons.shield_outlined,
-                              color: tokens.primaryAccentLight,
-                              size: 20,
-                            ),
                           ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'ORGANIZATION & FEDERATION PORTAL',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
-                                    letterSpacing: 0.6,
-                                    color: AppTheme.mythicGoldLight,
-                                  ),
-                                ),
-                                SizedBox(height: 2),
-                                Text(
-                                  'Sanctioning Bodies, Promoters & Floor Staff',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontBody,
-                                    fontSize: 11.5,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(
+                          Icon(
                             Icons.chevron_right_rounded,
-                            color: AppTheme.mythicGold,
+                            color: tokens.textSecondary,
                             size: 20,
                           ),
                         ],
@@ -709,7 +702,12 @@ class _RoleSelectCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Container(
+            AnimatedContainer(
+              duration: ReducedMotion.duration(
+                context,
+                const Duration(milliseconds: 190),
+              ),
+              curve: Curves.easeOutCubic,
               width: 22,
               height: 22,
               decoration: BoxDecoration(
@@ -724,13 +722,19 @@ class _RoleSelectCard extends StatelessWidget {
                   width: 1.5,
                 ),
               ),
-              child: isSelected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      size: 14,
-                      color: AppTheme.mythicGoldLight,
-                    )
-                  : null,
+              child: AnimatedScale(
+                scale: isSelected ? 1.0 : 0.0,
+                duration: ReducedMotion.duration(
+                  context,
+                  const Duration(milliseconds: 180),
+                ),
+                curve: Curves.easeOutBack,
+                child: const Icon(
+                  Icons.check_rounded,
+                  size: 14,
+                  color: AppTheme.mythicGoldLight,
+                ),
+              ),
             ),
           ],
         ),

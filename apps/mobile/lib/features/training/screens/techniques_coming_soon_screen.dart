@@ -3,253 +3,157 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/constants/asset_paths.dart';
 import '../../../core/motion/armsphere_motion_primitives.dart';
 import '../../../core/providers/athlete_provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/reduced_motion.dart';
 import '../../../core/widgets/crystal_glass_nav_controls.dart';
-import '../../../core/widgets/crystal_modal_sheet.dart';
-import '../../../core/widgets/crystal_stage_scaffold.dart';
-import '../../../core/widgets/elevated_action_card.dart';
 import '../../../core/widgets/main_shell_screen.dart';
-import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../auth/providers/auth_provider.dart';
 
-@immutable
-class TechniqueDisciplinePreview {
-  final String id;
-  final String title;
-  final String subtitle;
-  final String focusSummary;
-  final List<String> keyVectors;
-  final IconData icon;
-
-  const TechniqueDisciplinePreview({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.focusSummary,
-    required this.keyVectors,
-    required this.icon,
-  });
-}
-
-const List<TechniqueDisciplinePreview> kTechniqueDisciplinePreviews =
-    <TechniqueDisciplinePreview>[
-  TechniqueDisciplinePreview(
-    id: 'toproll',
-    title: 'Toproll',
-    subtitle: 'Leverage & Hand Control',
-    focusSummary:
-        'Attack your opponent’s fingertips by combining pronation, posting height, and steady backpressure toward your own pad.',
-    keyVectors: <String>[
-      'Rising & posting height at the go',
-      'Active thumb & radial pronation',
-      'Drag backpressure across the center',
-    ],
-    icon: Icons.trending_up_rounded,
-  ),
-  TechniqueDisciplinePreview(
-    id: 'hook',
-    title: 'Hook',
-    subtitle: 'Inside Power & Cupping',
-    focusSummary:
-        'Pull the match inside by locking wrist flexion, sealing shoulder commitment, and driving side pressure through the elbow.',
-    keyVectors: <String>[
-      'Immediate wrist cup & supination',
-      'Tight shoulder-to-hand connection',
-      'Controlled lat drag off the start',
-    ],
-    icon: Icons.replay_rounded,
-  ),
-  TechniqueDisciplinePreview(
-    id: 'pronation',
-    title: 'Pronation',
-    subtitle: 'Rotational Torque',
-    focusSummary:
-        'Develop rotational thumb-to-forearm strength to resist cupping attacks and open your opponent’s hand under load.',
-    keyVectors: <String>[
-      'Belt & strap isometric holds',
-      'Dynamic rotational cable work',
-      'Neutral-wrist torque endurance',
-    ],
-    icon: Icons.rotate_right_rounded,
-  ),
-  TechniqueDisciplinePreview(
-    id: 'cupping',
-    title: 'Cupping & Wrist',
-    subtitle: 'Finger Containment',
-    focusSummary:
-        'Build deep finger and wrist flexion to secure high knuckles, absorb surges, and maintain table leverage.',
-    keyVectors: <String>[
-      'Thick-handle containment curls',
-      'Low-knuckle & riser transitions',
-      'End-range wrist stability',
-    ],
-    icon: Icons.front_hand_outlined,
-  ),
-  TechniqueDisciplinePreview(
-    id: 'backpressure',
-    title: 'Backpressure',
-    subtitle: 'Drag & Hammer Lock',
-    focusSummary:
-        'Anchor your elbow angle with hammer curls, rising drags, and static lock-offs so you never get opened on the start.',
-    keyVectors: <String>[
-      '90-degree static elbow lock',
-      'Cable hammer drag mechanics',
-      'Defensive defensive-to-attack shift',
-    ],
-    icon: Icons.fitness_center_rounded,
-  ),
-  TechniqueDisciplinePreview(
-    id: 'setup',
-    title: 'Table Setup',
-    subtitle: 'Grip, Stance & Safety',
-    focusSummary:
-        'Learn square shoulders, neutral elbow placement, and safe arm angles to maximize power while protecting tendons and joints.',
-    keyVectors: <String>[
-      'Fair webbing & knuckle height',
-      'Hip anchor & stance balance',
-      'Safe shoulder-inside-hand alignment',
-    ],
-    icon: Icons.sports_martial_arts_rounded,
-  ),
-];
-
-/// Dual-theme Exercises & Techniques hub (Coming Soon).
+/// Cinematic 4th-tab Coming Soon showcase for:
+/// 1. **TABLE CLASH 3D** — upcoming online 3D 1v1 armwrestling arena.
+/// 2. **Exercises & Techniques** — guided breakdowns and mechanics vault.
 ///
-/// Strictly honest: zero fabricated videos, launch dates, counts, or countdowns.
-class TechniquesComingSoonScreen extends ConsumerWidget {
+/// Strictly honest: zero fabricated dates, player counts, countdowns, or fake
+/// previews. Reuses ArmSphere's `core/motion` tokens and honors `ReducedMotion`
+/// and test bindings cleanly.
+class TechniquesComingSoonScreen extends ConsumerStatefulWidget {
   const TechniquesComingSoonScreen({super.key});
 
-  void _openDisciplineSheet(
-    BuildContext context,
-    TechniqueDisciplinePreview discipline,
-    ArmSphereThemeTokens tokens,
-  ) {
-    HapticFeedback.selectionClick();
-    CrystalModalSheet.show<void>(
-      context: context,
-      title: discipline.title,
-      subtitle: discipline.subtitle,
-      icon: discipline.icon,
-      accentColor: tokens.primaryAccent,
-      builder: (sheetCtx) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              discipline.focusSummary,
-              style: TextStyle(
-                fontFamily: AppTheme.fontBody,
-                fontSize: 13.5,
-                height: 1.48,
-                color: tokens.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'PLANNED BREAKDOWNS',
-              style: TextStyle(
-                fontFamily: AppTheme.fontDisplay,
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.9,
-                color: tokens.textMuted,
-              ),
-            ),
-            const SizedBox(height: 8),
-            for (final vector in discipline.keyVectors)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: tokens.primaryAccent,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Text(
-                        vector,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontBody,
-                          fontSize: 13,
-                          color: tokens.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 14),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: tokens.recessedSurface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: tokens.primaryAccent.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.hourglass_top_rounded,
-                    size: 15,
-                    color: tokens.primaryAccentLight,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Guided drills and form breakdowns are in preparation.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        );
-      },
+  @override
+  ConsumerState<TechniquesComingSoonScreen> createState() =>
+      _TechniquesComingSoonScreenState();
+}
+
+class _TechniquesComingSoonScreenState
+    extends ConsumerState<TechniquesComingSoonScreen>
+    with TickerProviderStateMixin {
+  late final AnimationController _entranceCtrl;
+  late final AnimationController _glowCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entranceCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+    );
+    _glowCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3400),
     );
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isTest =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    final reduced = ReducedMotion.isReduced(context);
+    final tickerEnabled = TickerMode.of(context);
+    if (isTest || reduced) {
+      _entranceCtrl.value = 1.0;
+      if (_glowCtrl.isAnimating) _glowCtrl.stop();
+      _glowCtrl.value = 0.5;
+    } else {
+      if (_entranceCtrl.status == AnimationStatus.dismissed) {
+        _entranceCtrl.forward();
+      }
+      if (tickerEnabled && !_glowCtrl.isAnimating) {
+        _glowCtrl.repeat(reverse: true);
+      } else if (!tickerEnabled && _glowCtrl.isAnimating) {
+        _glowCtrl.stop();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _entranceCtrl.dispose();
+    _glowCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tokens = ArmSphereThemeTokens.of(context);
     final authState = ref.watch(authProvider);
     final profileAsync = ref.watch(athleteProfileProvider);
     final myProfileId = profileAsync.valueOrNull?['id']?.toString() ??
         authState.userProfile?['id']?.toString();
+    final reduced = ReducedMotion.isReduced(context);
     final double scrollBottomPadding =
         MainShellScope.dockedScrollBottomPadding(context);
 
+    final titleOpacity = CurvedAnimation(
+      parent: _entranceCtrl,
+      curve: const Interval(0.10, 0.72, curve: Curves.easeOutCubic),
+    );
+    final subOpacity = CurvedAnimation(
+      parent: _entranceCtrl,
+      curve: const Interval(0.32, 0.96, curve: Curves.easeOutCubic),
+    );
+
     return Scaffold(
       key: const ValueKey('techniques_coming_soon_screen'),
-      backgroundColor: tokens.canvas,
+      backgroundColor: const Color(0xFF070606),
       extendBody: true,
       body: Stack(
         fit: StackFit.expand,
         children: [
+          // Full-bleed hero artwork locked forearms over dark obsidian arena
+          Positioned.fill(
+            child: Image.asset(
+              ArmSphereAssets.heroTableClash3d,
+              fit: BoxFit.cover,
+              alignment: const Alignment(0.0, -0.15),
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) => const ColoredBox(
+                color: Color(0xFF090707),
+              ),
+            ),
+          ),
+          // Breathing subtle warm ember / crimson rim glow behind the locked table
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _glowCtrl,
+              builder: (_, __) {
+                final alpha = reduced ? 0.14 : (0.09 + 0.11 * _glowCtrl.value);
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0.0, 0.12),
+                      radius: 0.78,
+                      colors: [
+                        tokens.primaryAccent.withValues(alpha: alpha),
+                        tokens.combatCrimson.withValues(alpha: alpha * 0.45),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.48, 1.0],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          // Cinematic dark vignette top & bottom for ultra-crisp typography
           const Positioned.fill(
-            child: CrystalStageBackdrop(
-              domain: ArmSphereStageDomain.discover,
-              scrimOpacity: 0.72,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xD9060506),
+                    Color(0x45060506),
+                    Color(0x9E060506),
+                    Color(0xF5060506),
+                  ],
+                  stops: [0.0, 0.34, 0.62, 1.0],
+                ),
+              ),
             ),
           ),
           SafeArea(
@@ -261,289 +165,240 @@ class TechniquesComingSoonScreen extends ConsumerWidget {
                   parent: BouncingScrollPhysics(),
                 ),
                 padding: EdgeInsets.fromLTRB(
-                  16,
-                  10,
-                  16,
+                  20,
+                  22,
+                  20,
                   MainShellScope.dockTopBoundary(context) + scrollBottomPadding,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Hero Coming Soon Showcase Card
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: tokens.denseCardSurface,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            tokens.primaryAccent.withValues(alpha: 0.14),
-                            tokens.denseCardSurface,
-                            tokens.recessedSurface,
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: tokens.primaryAccent.withValues(alpha: 0.36),
-                          width: 1.15,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: MediaQuery.sizeOf(context).height * 0.74,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      // Top Header: Coming Soon sheen badge + TABLE CLASH 3D title
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color:
-                                  tokens.primaryAccent.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: tokens.primaryAccent
-                                    .withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 13,
-                                  color: tokens.primaryAccentLight,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  'TRAINING LAB • COMING SOON',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.0,
-                                    color: tokens.primaryAccentLight,
+                          _ComingSoonSheenPill(
+                            label: 'COMING SOON',
+                            accent: tokens.primaryAccentLight,
+                            glowController: _glowCtrl,
+                            reduced: reduced,
+                          ),
+                          const SizedBox(height: 18),
+                          FadeTransition(
+                            opacity: titleOpacity,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.14),
+                                end: Offset.zero,
+                              ).animate(titleOpacity),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'TABLE CLASH 3D',
+                                    key: const ValueKey(
+                                      'table_clash_3d_headline',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontDisplay,
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 2.0,
+                                      height: 1.05,
+                                      color: tokens.primaryAccentLight,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.85),
+                                          blurRadius: 18,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            'Exercises & Techniques',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontDisplay,
-                              fontSize: 25,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.3,
-                              color: tokens.textPure,
-                              height: 1.12,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'A dedicated library for armwrestling mechanics, table drills, and strength progressions is on the way. Tap any discipline below to preview the core focus areas.',
-                            style: TextStyle(
-                              fontFamily: AppTheme.fontBody,
-                              fontSize: 13,
-                              height: 1.48,
-                              color: tokens.textSecondary,
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Online 3D 1v1 armwrestling duels on the regulation table.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontBody,
+                                      fontSize: 13.5,
+                                      height: 1.38,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.84),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'CORE DISCIPLINES PREVIEW',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontDisplay,
-                            letterSpacing: 0.8,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10.5,
-                            color: tokens.textMuted,
-                          ),
+
+                      SizedBox(
+                        height:
+                            (MediaQuery.sizeOf(context).height * 0.24).clamp(
+                          110.0,
+                          240.0,
                         ),
-                        Text(
-                          'TAP TO PREVIEW',
-                          style: TextStyle(
-                            fontFamily: AppTheme.fontMono,
-                            letterSpacing: 0.6,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 9.5,
-                            color: tokens.primaryAccent,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: kTechniqueDisciplinePreviews.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
-                        childAspectRatio: 1.06,
                       ),
-                      itemBuilder: (context, index) {
-                        final discipline = kTechniqueDisciplinePreviews[index];
-                        return TactilePressWrapper(
-                          onTap: () => _openDisciplineSheet(
-                            context,
-                            discipline,
-                            tokens,
-                          ),
-                          child: Container(
-                            key: ValueKey('technique_card_${discipline.id}'),
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: tokens.cardSurface,
-                              gradient: tokens.cardGlassGradient,
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: tokens.cardBorder,
-                                width: 1.0,
+
+                      // Bottom Cinematic Section: Exercises & Techniques + Training Log CTA
+                      FadeTransition(
+                        opacity: subOpacity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: const Color(0xCC110D0A),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: tokens.primaryAccent
+                                      .withValues(alpha: 0.34),
+                                  width: 1.0,
+                                ),
                               ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: tokens.primaryAccent
-                                            .withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(11),
-                                        border: Border.all(
-                                          color: tokens.primaryAccent
-                                              .withValues(alpha: 0.35),
-                                        ),
-                                      ),
-                                      child: Icon(
-                                        discipline.icon,
-                                        size: 19,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.auto_awesome_rounded,
+                                        size: 16,
                                         color: tokens.primaryAccentLight,
                                       ),
-                                    ),
-                                    Icon(
-                                      Icons.arrow_outward_rounded,
-                                      size: 15,
-                                      color: tokens.textMuted,
-                                    ),
-                                  ],
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      discipline.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontDisplay,
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: tokens.textPrimary,
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          'Exercises & Techniques',
+                                          style: TextStyle(
+                                            fontFamily: AppTheme.fontDisplay,
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      discipline.subtitle,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: AppTheme.fontBody,
-                                        fontSize: 11,
-                                        height: 1.25,
-                                        color: tokens.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 18),
-                    ElevatedActionCard(
-                      padding: const EdgeInsets.all(16),
-                      enableSlashes: false,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.timeline_rounded,
-                                size: 18,
-                                color: tokens.semanticEmerald,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Already Tracking Your Lifts?',
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.fontDisplay,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: tokens.textPrimary,
+                                    ],
                                   ),
-                                ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Guided armwrestling mechanics, table setup drills, and online 1v1 arena play are in development. Keep logging your working lifts and PRs while we forge the next release.',
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.fontBody,
+                                      fontSize: 12.5,
+                                      height: 1.44,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.78),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                  CrystalActionButton(
+                                    key: const ValueKey(
+                                      'techniques_open_training_log_btn',
+                                    ),
+                                    label: 'OPEN TRAINING LOG & PRS',
+                                    icon: Icons.fitness_center_rounded,
+                                    accentColor: tokens.primaryAccent,
+                                    expand: true,
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      if (myProfileId != null &&
+                                          myProfileId.isNotEmpty) {
+                                        context.push(
+                                          '/athlete/$myProfileId/training-log',
+                                        );
+                                      } else {
+                                        context.push('/athlete/profile');
+                                      }
+                                    },
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Use the 9-Lift Training Log to record working sets and personal records while technique modules are prepared.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              height: 1.4,
-                              color: tokens.textSecondary,
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          CrystalActionButton(
-                            label: 'OPEN TRAINING LOG & PRS',
-                            icon: Icons.fitness_center_rounded,
-                            accentColor: tokens.primaryAccent,
-                            expand: true,
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              if (myProfileId != null &&
-                                  myProfileId.isNotEmpty) {
-                                context.push(
-                                    '/athlete/$myProfileId/training-log');
-                              } else {
-                                context.push('/athlete/profile');
-                              }
-                            },
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ComingSoonSheenPill extends StatelessWidget {
+  final String label;
+  final Color accent;
+  final AnimationController glowController;
+  final bool reduced;
+
+  const _ComingSoonSheenPill({
+    required this.label,
+    required this.accent,
+    required this.glowController,
+    required this.reduced,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: glowController,
+      builder: (_, __) {
+        final sheenPos = reduced ? 0.5 : (glowController.value * 2.0 - 0.5);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xCC120D0A),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.62),
+              width: 1.0,
+            ),
+            gradient: reduced
+                ? null
+                : LinearGradient(
+                    begin: Alignment(sheenPos - 0.45, -1.0),
+                    end: Alignment(sheenPos + 0.45, 1.0),
+                    colors: [
+                      const Color(0xCC120D0A),
+                      accent.withValues(alpha: 0.22),
+                      const Color(0xCC120D0A),
+                    ],
+                  ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sports_esports_rounded, size: 13, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontFamily: AppTheme.fontDisplay,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.4,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
