@@ -452,8 +452,21 @@ class AthleteRepository extends BaseRepository {
         'queuedOffline': false,
       };
     } on OfflineException {
-      // Reuse the single established offline outbox queue; preserve original expectedVersion if coalescing.
-      final existingQueued = hiveStorage.getQueueItemsByActionType('UPDATE_BIOMETRICS');
+      // Scope offline biometrics edits strictly to the signed-in athlete so they
+      // can never be replayed or coalesced across different accounts.
+      String? ownerId;
+      try {
+        final cachedUser = hiveStorage.getCachedData('auth_session_user');
+        if (cachedUser is Map) {
+          final uid = (cachedUser['id'] ?? cachedUser['userId'])?.toString().trim();
+          if (uid != null && uid.isNotEmpty) ownerId = uid;
+        }
+      } catch (_) {}
+      final existingQueued = hiveStorage
+          .getQueueItemsByActionType('UPDATE_BIOMETRICS')
+          .where((item) =>
+              ownerId != null && item['ownerId']?.toString().trim() == ownerId)
+          .toList();
       final existingFirst = existingQueued.isNotEmpty ? existingQueued.first : null;
       final existingKey = existingFirst?['idempotencyKey']?.toString();
       final preservedVersion =
@@ -465,6 +478,7 @@ class AthleteRepository extends BaseRepository {
         endpoint: '/athletes/biometrics',
         method: 'POST',
         idempotencyKey: existingKey ?? resolvedIdemKey,
+        ownerId: ownerId,
         payload: <String, dynamic>{
           ...data,
           if (preservedVersion != null) 'expectedVersion': preservedVersion,

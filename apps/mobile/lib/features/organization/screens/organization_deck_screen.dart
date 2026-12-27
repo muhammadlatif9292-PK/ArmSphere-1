@@ -226,9 +226,25 @@ class _OrganizationDeckScreenState
       bool filled = false,
     }) {
       return Expanded(
-        child: TactilePressWrapper(
-          onTap: onTap,
-          child: Container(
+        child: Semantics(
+          button: true,
+          label: label,
+          child: FocusableActionDetector(
+            shortcuts: const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+            },
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  onTap();
+                  return null;
+                },
+              ),
+            },
+            child: TactilePressWrapper(
+              onTap: onTap,
+              child: Container(
             key: key,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             decoration: BoxDecoration(
@@ -262,6 +278,8 @@ class _OrganizationDeckScreenState
               ],
             ),
           ),
+        ),
+        ),
         ),
       );
     }

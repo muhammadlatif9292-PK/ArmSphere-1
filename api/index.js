@@ -150496,7 +150496,19 @@ var init_athlete = __esm({
           queryConditions.push(eq(athleteProfiles.clubId, filters.clubId));
         }
         if (filters.weightClass) {
-          queryConditions.push(eq(athleteProfiles.weightClass, filters.weightClass));
+          const targetWc = filters.weightClass.trim();
+          const targetLower = targetWc.toLowerCase();
+          const weightRangeSql = targetLower === "65kg" ? sql`(${athleteProfiles.weight} IS NOT NULL AND ${athleteProfiles.weight} > 0 AND ${athleteProfiles.weight} <= 65)` : targetLower === "75kg" ? sql`(${athleteProfiles.weight} > 65 AND ${athleteProfiles.weight} <= 75)` : targetLower === "85kg" ? sql`(${athleteProfiles.weight} > 75 AND ${athleteProfiles.weight} <= 85)` : targetLower === "95kg" ? sql`(${athleteProfiles.weight} > 85 AND ${athleteProfiles.weight} <= 95)` : targetLower === "105kg" ? sql`(${athleteProfiles.weight} > 95 AND ${athleteProfiles.weight} <= 105)` : targetLower === "105kg+" ? sql`(${athleteProfiles.weight} > 105)` : null;
+          if (weightRangeSql) {
+            queryConditions.push(
+              or(
+                eq(athleteProfiles.weightClass, targetWc),
+                and(eq(athleteProfiles.weightClass, "OPEN"), weightRangeSql)
+              )
+            );
+          } else {
+            queryConditions.push(eq(athleteProfiles.weightClass, targetWc));
+          }
         }
         if (filters.gender) {
           queryConditions.push(eq(athleteProfiles.gender, filters.gender));

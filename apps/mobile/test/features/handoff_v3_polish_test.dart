@@ -243,10 +243,17 @@ void main() {
         statusCode: 422,
       );
 
+      final fakeDio = _MockDioClient();
+      final fakeManager = OfflineSyncManager(
+        dioClient: fakeDio,
+        hiveStorage: fakeHive,
+      )..setActiveScope(orgId: 'org_1');
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             hiveStorageProvider.overrideWithValue(fakeHive),
+            offlineSyncManagerProvider.overrideWithValue(fakeManager),
           ],
           child: MaterialApp(
             theme: AppTheme.themeFor(ArmSphereVisualTheme.forgedMythic),
@@ -266,6 +273,7 @@ void main() {
       expect(find.text('Validation error on city.'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('Discard'), findsOneWidget);
+      fakeManager.dispose();
     });
   });
 

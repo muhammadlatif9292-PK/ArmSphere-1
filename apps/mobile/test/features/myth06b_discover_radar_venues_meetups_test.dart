@@ -78,6 +78,7 @@ class _FakeHiveStorage extends HiveStorage {
     required String method,
     required Map<String, dynamic> payload,
     String? idempotencyKey,
+    String? ownerId,
   }) async {
     final entry = <String, dynamic>{
       'id': 'queued_${queuedActions.length + 1}',
@@ -86,6 +87,7 @@ class _FakeHiveStorage extends HiveStorage {
       'method': method,
       'payload': payload,
       if (idempotencyKey != null) 'idempotencyKey': idempotencyKey,
+      if (ownerId != null && ownerId.isNotEmpty) 'ownerId': ownerId,
     };
     queuedActions.add(entry);
     return entry;

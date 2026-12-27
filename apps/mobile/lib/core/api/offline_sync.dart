@@ -54,15 +54,54 @@ class OfflineSyncManager {
     });
   }
 
-  void dispose() {
-    _connectivitySubscription?.cancel();
-    _syncEventController.close();
+  void _emitEvent(Map<String, dynamic> event) {
+    if (!_syncEventController.isClosed) {
+      _syncEventController.add(event);
+    }
   }
 
-  /// Resets a failed/conflicted item back to PENDING and immediately replays.
+  /// Stops connectivity listening and clears the active account scope without
+  /// closing the broadcast stream (safe across logout -> sign-in lifecycles).
+  void stopListening() {
+    _connectivitySubscription?.cancel();
+    _connectivitySubscription = null;
+    clearActiveScope();
+  }
+
+  void dispose() {
+    stopListening();
+    if (!_syncEventController.isClosed) {
+      _syncEventController.close();
+    }
+  }
+
+  /// Returns only queue items belonging to the currently active user/org scope.
+  List<Map<String, dynamic>> visibleQueueItems({
+    String? activeUserId,
+    String? activeOrgId,
+  }) {
+    final effectiveUserId = (activeUserId ?? _activeUserId)?.trim() ?? '';
+    final effectiveOrgId = (activeOrgId ?? _activeOrgId)?.trim() ?? '';
+    return hiveStorage
+        .getQueueItems()
+        .where(
+          (item) => _belongsToActiveScope(
+            item,
+            effectiveUserId: effectiveUserId,
+            effectiveOrgId: effectiveOrgId,
+          ),
+        )
+        .toList();
+  }
+
+  /// Resets a failed/conflicted item owned by the active scope back to PENDING and replays.
   Future<void> retryItem(String itemId) async {
+    final target = visibleQueueItems()
+        .where((e) => e['id']?.toString() == itemId)
+        .firstOrNull;
+    if (target == null) return;
     await hiveStorage.resetQueueItemForRetry(itemId);
-    _syncEventController.add(<String, dynamic>{
+    _emitEvent(<String, dynamic>{
       'event': 'QUEUED',
       'itemId': itemId,
     });
@@ -71,7 +110,8 @@ class OfflineSyncManager {
 
   /// Resets all failed items belonging to the current scope and replays.
   Future<void> retryAllFailed() async {
-    for (final item in hiveStorage.getFailedQueueItems()) {
+    for (final item in visibleQueueItems()) {
+      if (item['status']?.toString() != 'FAILED_NEEDS_ATTENTION') continue;
       final id = item['id']?.toString() ?? '';
       if (id.isNotEmpty) {
         await hiveStorage.resetQueueItemForRetry(id);
@@ -80,10 +120,14 @@ class OfflineSyncManager {
     await syncQueue();
   }
 
-  /// Explicitly discards a queued item at the user's request.
+  /// Explicitly discards a queued item belonging to the active scope only.
   Future<void> discardItem(String itemId) async {
+    final target = visibleQueueItems()
+        .where((e) => e['id']?.toString() == itemId)
+        .firstOrNull;
+    if (target == null) return;
     await hiveStorage.removeQueueItem(itemId);
-    _syncEventController.add(<String, dynamic>{
+    _emitEvent(<String, dynamic>{
       'event': 'DISCARDED',
       'itemId': itemId,
     });
@@ -103,6 +147,11 @@ class OfflineSyncManager {
       if (effectiveOrgId.isEmpty) return false;
       return itemEndpoint == '/organizations/$effectiveOrgId';
     }
+    // Never allow unowned biometric mutations to cross between athlete accounts.
+    if (actionTypeUpper == 'UPDATE_BIOMETRICS') {
+      if (itemOwner.isEmpty || effectiveUserId.isEmpty) return false;
+      return itemOwner == effectiveUserId;
+    }
     if (itemOwner.isNotEmpty) {
       if (effectiveUserId.isEmpty && effectiveOrgId.isEmpty) return false;
       return itemOwner == effectiveUserId || itemOwner == effectiveOrgId;
@@ -119,123 +168,119 @@ class OfflineSyncManager {
     if (_isSyncing) return;
     _isSyncing = true;
 
-    final effectiveUserId = (activeUserId ?? _activeUserId)?.trim() ?? '';
-    final effectiveOrgId = (activeOrgId ?? _activeOrgId)?.trim() ?? '';
-    if (activeUserId != null) {
-      _activeUserId = effectiveUserId.isEmpty ? null : effectiveUserId;
-    }
-    if (activeOrgId != null) {
-      _activeOrgId = effectiveOrgId.isEmpty ? null : effectiveOrgId;
-    }
-
-    final queue = hiveStorage.getQueueItems();
-    if (queue.isEmpty) {
-      _isSyncing = false;
-      return;
-    }
-
-    // Do not burn retry budgets when the device is genuinely offline.
     try {
-      final conn = await dioClient.connectivity.checkConnectivity();
-      if (conn == ConnectivityResult.none) {
-        _isSyncing = false;
-        return;
+      final effectiveUserId = (activeUserId ?? _activeUserId)?.trim() ?? '';
+      final effectiveOrgId = (activeOrgId ?? _activeOrgId)?.trim() ?? '';
+      if (activeUserId != null) {
+        _activeUserId = effectiveUserId.isEmpty ? null : effectiveUserId;
       }
-    } catch (_) {}
-
-    for (final item in queue) {
-      final itemId = item['id']?.toString() ?? '';
-      final itemStatus = item['status']?.toString() ?? 'PENDING';
-      if (itemStatus == 'CONFLICT_NEEDS_REVIEW' ||
-          itemStatus == 'FAILED_NEEDS_ATTENTION') {
-        // Paused awaiting explicit user decision (Retry / Resolve / Discard).
-        continue;
+      if (activeOrgId != null) {
+        _activeOrgId = effectiveOrgId.isEmpty ? null : effectiveOrgId;
       }
 
-      if (!_belongsToActiveScope(
-        item,
-        effectiveUserId: effectiveUserId,
-        effectiveOrgId: effectiveOrgId,
-      )) {
-        // Belongs to a different user or organization — keep safely queued.
-        continue;
-      }
+      final queue = hiveStorage.getQueueItems();
+      if (queue.isEmpty) return;
 
-      final retryCount = (item['retryCount'] as num?)?.toInt() ?? 0;
+      // Do not burn retry budgets when the device is genuinely offline.
+      try {
+        final conn = await dioClient.connectivity.checkConnectivity();
+        if (conn == ConnectivityResult.none) return;
+      } catch (_) {}
 
-      // Never discard silently: pause for visible user review after 10 failures.
-      if (retryCount >= 10) {
-        await hiveStorage.markQueueItemFailed(
-          itemId,
-          errorReason:
-              'Paused after 10 unsuccessful attempts. Tap Retry when connected.',
-        );
-        _syncEventController.add(<String, dynamic>{
-          'event': 'FAILED',
-          'actionType': item['actionType'],
-          'itemId': itemId,
-        });
-        continue;
-      }
+      for (final item in queue) {
+        final itemId = item['id']?.toString() ?? '';
+        final itemStatus = item['status']?.toString() ?? 'PENDING';
+        if (itemStatus == 'CONFLICT_NEEDS_REVIEW' ||
+            itemStatus == 'FAILED_NEEDS_ATTENTION') {
+          // Paused awaiting explicit user decision (Retry / Resolve / Discard).
+          continue;
+        }
 
-      // Implement Exponential Backoff: delay retry if item failed previously
-      if (retryCount > 0) {
-        final backoffMs = min(1000 * pow(2, retryCount).toInt(), 30000); // max 30s
-        final itemAgeMs = DateTime.now().millisecondsSinceEpoch - (item['timestamp'] as num).toInt();
-        if (itemAgeMs < backoffMs) {
-          continue; // skip this run, retry next connection tick
+        if (!_belongsToActiveScope(
+          item,
+          effectiveUserId: effectiveUserId,
+          effectiveOrgId: effectiveOrgId,
+        )) {
+          // Belongs to a different user or organization — keep safely queued.
+          continue;
+        }
+
+        final retryCount = (item['retryCount'] as num?)?.toInt() ?? 0;
+
+        // Never discard silently: pause for visible user review after 10 failures.
+        if (retryCount >= 10) {
+          await hiveStorage.markQueueItemFailed(
+            itemId,
+            errorReason:
+                'Paused after 10 unsuccessful attempts. Tap Retry when connected.',
+          );
+          _emitEvent(<String, dynamic>{
+            'event': 'FAILED',
+            'actionType': item['actionType'],
+            'itemId': itemId,
+          });
+          continue;
+        }
+
+        // Implement Exponential Backoff: delay retry if item failed previously
+        if (retryCount > 0) {
+          final backoffMs = min(1000 * pow(2, retryCount).toInt(), 30000); // max 30s
+          final itemAgeMs = DateTime.now().millisecondsSinceEpoch - (item['timestamp'] as num).toInt();
+          if (itemAgeMs < backoffMs) {
+            continue; // skip this run, retry next connection tick
+          }
+        }
+
+        final idempotencyKey = item['idempotencyKey']?.toString() ?? itemId;
+        if (idempotencyKey.isNotEmpty &&
+            hiveStorage.isIdempotencyKeyCompleted(idempotencyKey)) {
+          await hiveStorage.removeQueueItem(itemId);
+          continue;
+        }
+
+        final outcome = await _processQueueItem(itemId, item);
+        if (outcome == _ProcessOutcome.synced) {
+          if (idempotencyKey.isNotEmpty) {
+            await hiveStorage.markIdempotencyKeyCompleted(idempotencyKey);
+          }
+          await hiveStorage.removeQueueItem(itemId);
+          _emitEvent(<String, dynamic>{
+            'event': 'SYNCED',
+            'actionType': item['actionType'],
+            'itemId': itemId,
+            'idempotencyKey': idempotencyKey,
+          });
+        } else if (outcome == _ProcessOutcome.pausedConflict) {
+          final refreshed = hiveStorage
+              .getQueueItems()
+              .where((e) => e['id']?.toString() == itemId)
+              .firstOrNull;
+          _emitEvent(<String, dynamic>{
+            'event': 'CONFLICT',
+            'actionType': item['actionType'],
+            'itemId': itemId,
+            'conflictPayload': refreshed?['conflictPayload'],
+          });
+          continue;
+        } else if (outcome == _ProcessOutcome.pausedRejected) {
+          _emitEvent(<String, dynamic>{
+            'event': 'FAILED',
+            'actionType': item['actionType'],
+            'itemId': itemId,
+          });
+          continue;
+        } else if (outcome == _ProcessOutcome.offlineDeferred) {
+          // Pure network/timeout outage — pause flush without burning a retry count.
+          break;
+        } else {
+          await hiveStorage.incrementRetryCount(itemId);
+          // STRICT FIFO ORDERING: Stop flushing on temporary server/rate-limit failure
+          break;
         }
       }
-
-      final idempotencyKey = item['idempotencyKey']?.toString() ?? itemId;
-      if (idempotencyKey.isNotEmpty &&
-          hiveStorage.isIdempotencyKeyCompleted(idempotencyKey)) {
-        await hiveStorage.removeQueueItem(itemId);
-        continue;
-      }
-
-      final outcome = await _processQueueItem(itemId, item);
-      if (outcome == _ProcessOutcome.synced) {
-        if (idempotencyKey.isNotEmpty) {
-          await hiveStorage.markIdempotencyKeyCompleted(idempotencyKey);
-        }
-        await hiveStorage.removeQueueItem(itemId);
-        _syncEventController.add(<String, dynamic>{
-          'event': 'SYNCED',
-          'actionType': item['actionType'],
-          'itemId': itemId,
-          'idempotencyKey': idempotencyKey,
-        });
-      } else if (outcome == _ProcessOutcome.pausedConflict) {
-        final refreshed = hiveStorage
-            .getQueueItems()
-            .where((e) => e['id']?.toString() == itemId)
-            .firstOrNull;
-        _syncEventController.add(<String, dynamic>{
-          'event': 'CONFLICT',
-          'actionType': item['actionType'],
-          'itemId': itemId,
-          'conflictPayload': refreshed?['conflictPayload'],
-        });
-        continue;
-      } else if (outcome == _ProcessOutcome.pausedRejected) {
-        _syncEventController.add(<String, dynamic>{
-          'event': 'FAILED',
-          'actionType': item['actionType'],
-          'itemId': itemId,
-        });
-        continue;
-      } else if (outcome == _ProcessOutcome.offlineDeferred) {
-        // Pure network/timeout outage — pause flush without burning a retry count.
-        break;
-      } else {
-        await hiveStorage.incrementRetryCount(itemId);
-        // STRICT FIFO ORDERING: Stop flushing on temporary server/rate-limit failure
-        break;
-      }
+    } finally {
+      _isSyncing = false;
     }
-
-    _isSyncing = false;
   }
 
   /// Additive helper for queueing offline spatial profile or entity mutations

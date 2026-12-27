@@ -87,7 +87,7 @@ class _SyncStatusPillState extends ConsumerState<SyncStatusPill> {
 
   List<Map<String, dynamic>> _safeQueueItems() {
     try {
-      return ref.read(hiveStorageProvider).getQueueItems();
+      return ref.read(offlineSyncManagerProvider).visibleQueueItems();
     } catch (_) {
       return const <Map<String, dynamic>>[];
     }

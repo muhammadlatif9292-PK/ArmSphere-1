@@ -145,8 +145,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void _disposeSync() {
     try {
       ref.read(differentialSyncManagerProvider).dispose();
-      ref.read(offlineSyncManagerProvider).clearActiveScope();
-      ref.read(offlineSyncManagerProvider).dispose();
+      // Keep the broadcast stream alive so logout -> sign-in resumes replay cleanly.
+      ref.read(offlineSyncManagerProvider).stopListening();
     } catch (_) {
       // safe fallback
     }
