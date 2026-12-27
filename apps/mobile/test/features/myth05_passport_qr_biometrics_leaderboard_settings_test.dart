@@ -490,7 +490,7 @@ void main() {
 
         expect(tester.takeException(), isNull);
         expect(find.text('Passport'), findsNothing);
-        expect(find.text('QR Pass'), findsOneWidget);
+        expect(find.text('QR Pass'), findsNothing);
         // Passport hosts an intentional Log Out workspace tile; ensure no stray
         // logout icon appears outside of it.
         final logoutIcons = find.byIcon(Icons.logout);

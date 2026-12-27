@@ -41,8 +41,12 @@ class OfflineSyncManager {
     _syncEventController.close();
   }
 
-  /// Iterates and replays cached offline actions securely
-  Future<void> syncQueue() async {
+  /// Iterates and replays cached offline actions securely.
+  ///
+  /// When [activeOrgId] is provided, queued `UPDATE_ORGANIZATION_PROFILE` items
+  /// belonging to a different organization are skipped without consuming retries
+  /// or blocking the current organization's queue.
+  Future<void> syncQueue({String? activeOrgId}) async {
     if (_isSyncing) return;
     _isSyncing = true;
 
@@ -52,12 +56,33 @@ class OfflineSyncManager {
       return;
     }
 
+    // Do not burn retry budgets when the device is genuinely offline.
+    try {
+      final conn = await dioClient.connectivity.checkConnectivity();
+      if (conn == ConnectivityResult.none) {
+        _isSyncing = false;
+        return;
+      }
+    } catch (_) {}
+
+    final trimmedActiveOrgId = activeOrgId?.trim() ?? '';
+
     for (final item in queue) {
       final itemId = item['id']?.toString() ?? '';
       final itemStatus = item['status']?.toString() ?? 'PENDING';
       if (itemStatus == 'CONFLICT_NEEDS_REVIEW') {
         // Paused awaiting explicit Referee review (Override / Next Round / Cancel).
         // Skip without blocking non-conflicting items or spinning in a retry loop.
+        continue;
+      }
+
+      final actionTypeUpper = item['actionType']?.toString().toUpperCase() ?? '';
+      final itemEndpoint = item['endpoint']?.toString() ?? '';
+      if (trimmedActiveOrgId.isNotEmpty &&
+          actionTypeUpper == 'UPDATE_ORGANIZATION_PROFILE' &&
+          itemEndpoint.startsWith('/organizations/') &&
+          itemEndpoint != '/organizations/$trimmedActiveOrgId') {
+        // Belongs to a different organization session — defer until that org signs in.
         continue;
       }
 
@@ -303,6 +328,21 @@ class OfflineSyncManager {
                     },
                   });
         await hiveStorage.markQueueItemConflict(itemId, conflictMap);
+        return true;
+      }
+
+      // Pause cross-org unauthorized org profile edits so they cannot block later orgs.
+      if ((statusCode == 401 || statusCode == 403) &&
+          actionType.toUpperCase() == 'UPDATE_ORGANIZATION_PROFILE') {
+        await hiveStorage.markQueueItemConflict(
+          itemId,
+          <String, dynamic>{
+            'code': 'ORGANIZATION_AUTH_REQUIRED',
+            'message':
+                'Sign back into the original organization to replay this edit.',
+            'endpoint': endpoint,
+          },
+        );
         return true;
       }
 

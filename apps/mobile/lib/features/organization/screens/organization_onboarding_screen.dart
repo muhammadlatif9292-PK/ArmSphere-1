@@ -547,6 +547,27 @@ class _OrganizationOnboardingScreenState
               data: payload,
             );
 
+      if (widget.isEditMode && orgId.isNotEmpty) {
+        try {
+          final hive = ref.read(hiveStorageProvider);
+          final staleItems = hive
+              .getQueueItems()
+              .where(
+                (item) =>
+                    item['actionType']?.toString() ==
+                        'UPDATE_ORGANIZATION_PROFILE' &&
+                    item['endpoint']?.toString() == '/organizations/$orgId',
+              )
+              .toList();
+          for (final stale in staleItems) {
+            final staleId = stale['id']?.toString() ?? '';
+            if (staleId.isNotEmpty) {
+              await hive.removeQueueItem(staleId);
+            }
+          }
+        } catch (_) {}
+      }
+
       await ref.read(organizationSessionProvider.notifier).applyOrganizationUpdate(
             {
               ...updatedOrg,

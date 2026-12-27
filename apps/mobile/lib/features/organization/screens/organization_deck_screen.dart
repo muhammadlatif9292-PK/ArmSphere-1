@@ -52,8 +52,9 @@ class _OrganizationDeckScreenState
   void _ensureOfflineSyncActive() {
     try {
       final manager = ref.read(offlineSyncManagerProvider);
+      final orgId = ref.read(organizationSessionProvider).orgId;
       manager.startListening();
-      unawaited(manager.syncQueue().catchError((_) {}));
+      unawaited(manager.syncQueue(activeOrgId: orgId).catchError((_) {}));
     } catch (_) {}
   }
 
