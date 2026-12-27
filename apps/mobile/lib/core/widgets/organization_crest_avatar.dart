@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../utils/display_formatters.dart';
+import '../utils/reduced_motion.dart';
 import 'full_screen_media_viewer.dart';
 
 /// Shared dual-theme Organization Crest Avatar.
@@ -99,6 +100,17 @@ class OrganizationCrestAvatar extends StatelessWidget {
                 height: innerSize,
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
+                frameBuilder: (ctx, child, frame, wasSynchronouslyLoaded) {
+                  if (wasSynchronouslyLoaded || ReducedMotion.isReduced(ctx)) {
+                    return child;
+                  }
+                  return AnimatedOpacity(
+                    opacity: frame == null ? 0.0 : 1.0,
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: child,
+                  );
+                },
                 errorBuilder: (_, __, ___) => _MetallicMonogramFallback(
                   monogram: monogram,
                   size: innerSize,

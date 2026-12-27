@@ -139,7 +139,7 @@ class _RadarDiscoverEntryCardState extends State<RadarDiscoverEntryCard>
                       errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                     ),
                   ),
-                  // Clean horizontal text-protection scrim
+                  // Clean horizontal text-protection scrim leaving the real table art visible
                   Positioned.fill(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -147,11 +147,11 @@ class _RadarDiscoverEntryCardState extends State<RadarDiscoverEntryCard>
                           begin: Alignment.centerLeft,
                           end: Alignment.centerRight,
                           colors: [
-                            const Color(0xFF09080A).withValues(alpha: 0.72),
-                            const Color(0xFF09080A).withValues(alpha: 0.34),
+                            const Color(0xFF09080A).withValues(alpha: 0.78),
+                            const Color(0xFF09080A).withValues(alpha: 0.28),
                             Colors.transparent,
                           ],
-                          stops: const [0.0, 0.55, 1.0],
+                          stops: const [0.0, 0.48, 1.0],
                         ),
                       ),
                     ),

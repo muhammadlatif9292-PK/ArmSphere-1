@@ -215,9 +215,8 @@ class AuthRepository extends BaseRepository {
     try {
       await hiveStorage.clearAllCaches();
     } catch (_) {}
-    try {
-      await hiveStorage.clearQueue();
-    } catch (_) {}
+    // Unsent offline queue items remain preserved under their own ownerId
+    // and are never sent under a different account.
   }
 
   Future<void> logout({CancelToken? cancelToken}) async {
@@ -579,7 +578,7 @@ class AthleteRepository extends BaseRepository {
       'dominantArm': dominantArm,
       'dateOfBirth': dateOfBirthIso,
       'gender': (data['gender']?.toString() ?? 'MALE').toUpperCase(),
-      'weightClass': '${weight.toInt()}kg',
+      'weightClass': 'OPEN',
       'height': (data['heightCm'] as num?)?.toDouble() ?? 175.0,
       'weight': weight,
       'reach': (data['reachCm'] as num?)?.toDouble() ?? 175.0,

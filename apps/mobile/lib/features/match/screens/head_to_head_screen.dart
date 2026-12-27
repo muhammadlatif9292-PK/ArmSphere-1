@@ -582,8 +582,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final blueId = blue['id']?.toString().trim();
     final armLabel = _isRightArm ? 'RIGHT ARM' : 'LEFT ARM';
     final divisionLabel =
-        (red['weightClass']?.toString().trim().isNotEmpty == true)
-            ? red['weightClass'].toString().trim().toUpperCase()
+        (widget.matchId != null && widget.matchId!.trim().isNotEmpty)
+            ? 'OFFICIAL MATCH'
             : 'OPEN';
 
     final cardData = ShareableMatchupCardData(
@@ -809,7 +809,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             alignment: Alignment.center,
             child: Text(
-              '${red['weightClass']} • ${_isRightArm ? 'RIGHT ARM' : 'LEFT ARM'} DIVISION',
+              '${(widget.matchId != null && widget.matchId!.trim().isNotEmpty) ? 'OFFICIAL MATCH' : 'OPEN'} • ${_isRightArm ? 'RIGHT ARM' : 'LEFT ARM'}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1988,7 +1988,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
               ...competitiveMetrics,
             ];
 
-            Widget renderMetricRow(TapeMetricRow m) => Padding(
+            Widget renderMetricRow(TapeMetricRow m, int rowIndex) => Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: _buildBilateralBar(
                     tokens: tokens,
@@ -1999,6 +1999,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                     maxExpected: m.maxExpected,
                     isInteger: m.isInteger,
                     isPhysical: m.isPhysical,
+                    rowIndex: rowIndex,
                   ),
                 );
 
@@ -2035,7 +2036,8 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
                 MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
             return <Widget>[
-              for (final m in primaryRows) renderMetricRow(m),
+              for (int i = 0; i < primaryRows.length; i++)
+                renderMetricRow(primaryRows[i], i),
               if (partitioned.unrecorded.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Container(
@@ -2302,6 +2304,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     required double maxExpected,
     bool isInteger = false,
     bool isPhysical = true,
+    int rowIndex = 0,
   }) {
     final dom = resolveBilateralBarDominance(
       redVal: redVal,
@@ -2347,8 +2350,16 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     return AnimatedBuilder(
       animation: _barsGrowthAnim,
       builder: (context, _) {
-        final animatedRedRatio = redRatio * _barsGrowthAnim.value;
-        final animatedBlueRatio = blueRatio * _barsGrowthAnim.value;
+        final double start = (rowIndex * 0.08).clamp(0.0, 0.56);
+        final double end = (start + 0.44).clamp(0.0, 1.0);
+        final double rawT = _barsGrowthAnim.value;
+        final double staggered = ReducedMotion.isReduced(context)
+            ? rawT
+            : Curves.easeOutCubic.transform(
+                ((rawT - start) / (end - start)).clamp(0.0, 1.0),
+              );
+        final animatedRedRatio = redRatio * staggered;
+        final animatedBlueRatio = blueRatio * staggered;
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,

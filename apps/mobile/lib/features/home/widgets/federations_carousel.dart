@@ -491,6 +491,7 @@ class _FederationCarouselCard extends StatelessWidget {
                               alpha: isActive ? 0.85 : 0.45,
                             ),
                             borderWidth: isActive ? 1.5 : 1.1,
+                            enableFullScreenViewer: true,
                           ),
                         ),
                         const SizedBox(width: 12),

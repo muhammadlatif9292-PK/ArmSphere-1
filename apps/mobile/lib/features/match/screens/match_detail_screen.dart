@@ -1215,6 +1215,8 @@ class _MatchDetailScreenState extends ConsumerState<MatchDetailScreen> {
                         ]
                       : null,
                   semanticLabel: '$cornerLabel athlete avatar for $name',
+                  enableFullScreenViewer: true,
+                  fullScreenTitle: name,
                 ),
                 if (isWinner)
                   Positioned(

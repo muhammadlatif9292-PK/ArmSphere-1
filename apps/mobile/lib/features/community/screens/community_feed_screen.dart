@@ -368,6 +368,8 @@ class _SendClipToChatSheetState extends ConsumerState<_SendClipToChatSheet> {
                             initial: otherName,
                             size: 36,
                             borderWidth: 1.2,
+                            enableFullScreenViewer: true,
+                            fullScreenTitle: otherName,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -993,6 +995,8 @@ class _VerticalClipsFeedState extends ConsumerState<_VerticalClipsFeed> {
                                     borderWidth: 1.4,
                                     semanticLabel:
                                         'Profile photo for $athleteName',
+                                    enableFullScreenViewer: true,
+                                    fullScreenTitle: athleteName,
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(

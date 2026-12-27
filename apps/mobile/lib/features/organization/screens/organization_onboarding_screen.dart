@@ -619,6 +619,7 @@ class _OrganizationOnboardingScreenState
             method: 'PATCH',
             payload: payload,
             idempotencyKey: keyToUse,
+            ownerId: orgId,
           );
           await ref
               .read(organizationSessionProvider.notifier)
@@ -751,6 +752,7 @@ class _OrganizationOnboardingScreenState
                                 borderColor: tokens.primaryAccent,
                                 borderWidth: 2.0,
                                 showGlow: true,
+                                enableFullScreenViewer: true,
                               ),
                             if (_isUploadingLogo || _isRemovingLogo)
                               Container(

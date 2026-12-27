@@ -369,31 +369,44 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       bottomClearance,
                     ),
                     sliver: SliverToBoxAdapter(
-                      child: _activeQuery.isNotEmpty
-                          ? _buildSearchResults(
-                              context,
-                              tokens,
-                              athleteSearchResults,
-                              tournamentsAsync,
-                              venuesAsync,
-                            )
-                          : discoverAsync.when(
-                              data: (feed) => _buildFeedContent(
-                                context,
-                                tokens,
-                                feed,
-                                tournamentsAsync,
-                                venuesAsync,
-                                filterState,
-                                filteredAthletesAsync,
-                              ),
-                              loading: () => _buildLoadingState(),
-                              error: (err, stack) => _buildErrorState(
-                                tokens,
-                                err,
-                                _handleRefresh,
-                              ),
-                            ),
+                      child: AnimatedSwitcher(
+                        duration: ReducedMotion.duration(
+                          context,
+                          const Duration(milliseconds: 220),
+                        ),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey<String>(
+                            'discover_content_${_selectedCategory.name}_${_activeQuery.isNotEmpty}_${filterState.region}_${filterState.weightClass}_${filterState.verifiedOnly}',
+                          ),
+                          child: _activeQuery.isNotEmpty
+                              ? _buildSearchResults(
+                                  context,
+                                  tokens,
+                                  athleteSearchResults,
+                                  tournamentsAsync,
+                                  venuesAsync,
+                                )
+                              : discoverAsync.when(
+                                  data: (feed) => _buildFeedContent(
+                                    context,
+                                    tokens,
+                                    feed,
+                                    tournamentsAsync,
+                                    venuesAsync,
+                                    filterState,
+                                    filteredAthletesAsync,
+                                  ),
+                                  loading: () => _buildLoadingState(),
+                                  error: (err, stack) => _buildErrorState(
+                                    tokens,
+                                    err,
+                                    _handleRefresh,
+                                  ),
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -1170,6 +1183,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               isVerifiedAthlete: isVerified ? true : null,
             ),
             semanticLabel: 'Avatar for $name',
+            enableFullScreenViewer: true,
+            fullScreenTitle: name.toString(),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -2461,6 +2476,8 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             size: 34,
             ringState: resolveAvatarRingState(profileMap: athlete),
             semanticLabel: 'Rank $rank avatar for $name',
+            enableFullScreenViewer: true,
+            fullScreenTitle: name.toString(),
           ),
           const SizedBox(width: 8),
           Expanded(

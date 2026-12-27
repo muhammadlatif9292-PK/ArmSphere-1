@@ -85,8 +85,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   double? _longitude;
   String? _resolvedAddress;
 
-  // Step 2 — Competition specs
-  double _weightKg = 75.0;
+  // Step 2 — Body specs (no preset body weight — athlete enters their own)
+  double? _weightKg;
+  final _weightController = TextEditingController();
   double _heightCm = 175.0;
   double _reachCm = 175.0;
   String _armDominance = 'RIGHT';
@@ -102,6 +103,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _pageController.dispose();
     _displayNameController.dispose();
     _cityController.dispose();
+    _weightController.dispose();
     super.dispose();
   }
 
@@ -198,7 +200,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         if (_latitude != null) 'latitude': _latitude,
         if (_longitude != null) 'longitude': _longitude,
         'locationVisibility': 'AREA',
-        'weightKg': _weightKg,
+        if (_weightKg != null) 'weightKg': _weightKg,
         'heightCm': _heightCm,
         'reachCm': _reachCm,
         'armDominance': _armDominance,
@@ -655,20 +657,40 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   // ── Step 2: Competition specs ───────────────────────────────────────
   Widget _buildSpecsStep(ArmSphereThemeTokens tokens) {
-    final divisionBadge = resolveOnboardingWeightClass(_weightKg, _gender);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SpecSlider(
-          label: 'Competition Weight',
-          value: _weightKg,
-          min: 40,
-          max: 180,
-          suffix: 'kg',
-          decimals: 0,
-          liveBadgeLabel: '${_weightKg.round()} kg → $divisionBadge',
-          onChanged: (v) => setState(() => _weightKg = v),
+        TextFormField(
+          key: const ValueKey('onboarding_weight_field'),
+          controller: _weightController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: TextStyle(
+            color: tokens.textPure,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+          decoration: _fieldDecoration(
+            tokens: tokens,
+            label: 'Body Weight (kg)',
+            hint: 'Enter your current body weight (e.g. 60)',
+            icon: Icons.monitor_weight_outlined,
+          ),
+          onChanged: (raw) {
+            final parsed = double.tryParse(raw.trim());
+            setState(() {
+              _weightKg =
+                  (parsed != null && parsed >= 30 && parsed <= 260)
+                      ? parsed
+                      : null;
+            });
+          },
+          validator: (raw) {
+            final parsed = double.tryParse((raw ?? '').trim());
+            if (parsed == null || parsed < 30 || parsed > 260) {
+              return 'Please enter your body weight (30–260 kg)';
+            }
+            return null;
+          },
         ),
         const SizedBox(height: 16),
         _SpecSlider(

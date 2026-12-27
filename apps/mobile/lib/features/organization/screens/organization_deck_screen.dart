@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/display_formatters.dart';
 import '../../../core/widgets/organization_crest_avatar.dart';
 import '../../../core/widgets/sync_status_pill.dart';
+import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../tournament/screens/tournament_operator_dashboard_screen.dart';
 
 /// Standalone Autonomous Dockless Organization Deck Screen
@@ -225,44 +226,40 @@ class _OrganizationDeckScreenState
       bool filled = false,
     }) {
       return Expanded(
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
+        child: TactilePressWrapper(
+          onTap: onTap,
+          child: Container(
             key: key,
-            borderRadius: BorderRadius.circular(10),
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-              decoration: BoxDecoration(
-                color: filled
-                    ? accent.withValues(alpha: 0.16)
-                    : tokens.denseCardSurface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: accent.withValues(alpha: filled ? 0.58 : 0.40),
-                  width: 0.9,
-                ),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+            decoration: BoxDecoration(
+              color: filled
+                  ? accent.withValues(alpha: 0.16)
+                  : tokens.denseCardSurface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: accent.withValues(alpha: filled ? 0.58 : 0.40),
+                width: 0.9,
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 14, color: accent),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontDisplay,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: filled ? accent : tokens.textPrimary,
-                      ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: accent),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontDisplay,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: filled ? accent : tokens.textPrimary,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

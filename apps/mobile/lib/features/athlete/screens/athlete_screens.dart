@@ -1493,9 +1493,7 @@ class _AthleteDashboardScreenState
                   ],
                 );
 
-                final String weightDisplay = summary.weightKgLabel ??
-                    summary.divisionLabel ??
-                    '--';
+                final String weightDisplay = summary.weightKgLabel ?? '--';
 
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1680,13 +1678,36 @@ class _AthleteDashboardScreenState
                           ),
                         ),
                         const SizedBox(height: 1),
-                        AnimatedSwitcher(
-                          duration: switchDuration,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(opacity: animation, child: child),
-                          child: FittedBox(
+                        if (currentElo != null)
+                          TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: currentElo.toDouble()),
+                            duration: switchDuration,
+                            curve: Curves.easeOutCubic,
+                            builder: (context, val, _) => FittedBox(
+                              key: ValueKey<String>(
+                                'hero_elo_${isRightArm ? 'R' : 'L'}_$currentElo',
+                              ),
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: TabularMetricText(
+                                'ELO ${val.round()}',
+                                style: TextStyle(
+                                  fontFamily: AppTheme.fontDisplay,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.2,
+                                  color: isPodium
+                                      ? tokens.primaryAccentLight
+                                      : tokens.textPrimary,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          FittedBox(
                             key: ValueKey<String>(
-                                'hero_elo_${isRightArm ? 'R' : 'L'}_${currentElo ?? 'unrated'}'),
+                              'hero_elo_${isRightArm ? 'R' : 'L'}_unrated',
+                            ),
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
                             child: TabularMetricText(
@@ -1702,7 +1723,6 @@ class _AthleteDashboardScreenState
                               ),
                             ),
                           ),
-                        ),
                         if (overallElo != null &&
                             currentElo != null &&
                             overallElo != currentElo) ...[
@@ -5151,33 +5171,6 @@ class AthleteProfileScreen extends ConsumerWidget {
       });
     }
 
-    String recommendDivisionForWeight(double weightKg) {
-      if (weightKg <= 65) return '65kg';
-      if (weightKg <= 75) return '75kg';
-      if (weightKg <= 85) return '85kg';
-      if (weightKg <= 95) return '95kg';
-      if (weightKg <= 105) return '105kg';
-      return '105kg+';
-    }
-
-    const weightClasses = ['65kg', '75kg', '85kg', '95kg', '105kg', '105kg+'];
-    const weightClassLabels = <String, String>{
-      '65kg': '65kg (≤ 65 kg)',
-      '75kg': '75kg (≤ 75 kg)',
-      '85kg': '85kg (≤ 85 kg)',
-      '95kg': '95kg (≤ 95 kg)',
-      '105kg': '105kg (≤ 105 kg)',
-      '105kg+': '105kg+ (> 105 kg)',
-    };
-
-    String selectedWeightClass = profile['weightClass']?.toString() ?? '85kg';
-    if (!weightClasses.contains(selectedWeightClass)) {
-      selectedWeightClass = '85kg';
-    }
-    if (initialWeightKg != null && initialWeightKg > 0) {
-      selectedWeightClass = recommendDivisionForWeight(initialWeightKg);
-    }
-
     const arms = ['RIGHT', 'LEFT', 'AMBIDEXTROUS'];
     String selectedArm =
         (profile['dominantArm']?.toString() ?? 'RIGHT').toUpperCase();
@@ -5463,7 +5456,6 @@ class AthleteProfileScreen extends ConsumerWidget {
               final profilePayload = <String, dynamic>{
                 if (nameCtrl.text.trim().length >= 2)
                   'displayName': nameCtrl.text.trim(),
-                'weightClass': selectedWeightClass,
                 'dominantArm': selectedArm,
                 'handedness': selectedArm,
                 'biography': bioCtrl.text.trim(),
@@ -5870,54 +5862,17 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 5,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: selectedWeightClass,
-                          isExpanded: true,
-                          dropdownColor: sheetTokens.modalSurface,
-                          onTap: () =>
-                              CrystalModalSheet.unfocusActiveInput(ctx),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Competition Division',
-                          ),
-                          items: weightClasses
-                              .map(
-                                (wc) => DropdownMenuItem(
-                                  value: wc,
-                                  child: Text(
-                                    weightClassLabels[wc] ?? wc,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5),
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) {
-                            CrystalModalSheet.unfocusActiveInput(ctx);
-                            if (v != null) {
-                              setSheetState(() => selectedWeightClass = v);
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 5,
-                        child: DropdownButtonFormField<String>(
-                          initialValue: selectedArm,
-                          isExpanded: true,
-                          dropdownColor: sheetTokens.modalSurface,
-                          onTap: () =>
-                              CrystalModalSheet.unfocusActiveInput(ctx),
-                          decoration: CrystalModalSheet.inputDecoration(
-                            labelText: 'Dominant Arm',
-                          ),
-                          items: arms
-                              .map(
-                                (a) => DropdownMenuItem(
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedArm,
+                    isExpanded: true,
+                    dropdownColor: sheetTokens.modalSurface,
+                    onTap: () => CrystalModalSheet.unfocusActiveInput(ctx),
+                    decoration: CrystalModalSheet.inputDecoration(
+                      labelText: 'Dominant Arm',
+                    ),
+                    items: arms
+                        .map(
+                          (a) => DropdownMenuItem(
                                   value: a,
                                   child: Text(
                                     ArmSphereFormatters.formatArmLabel(a),
@@ -5934,9 +5889,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                               setSheetState(() => selectedArm = v);
                             }
                           },
-                        ),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -5951,28 +5903,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.9,
                             color: sheetTokens.textMuted,
-                          ),
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: sheetTokens.primaryAccent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: sheetTokens.primaryAccent.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Text(
-                          'Bracket: $selectedWeightClass',
-                          style: const TextStyle(
-                            fontFamily: AppTheme.fontMono,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.goldPrimary,
                           ),
                         ),
                       ),
@@ -6039,22 +5969,6 @@ class AthleteProfileScreen extends ConsumerWidget {
                           onChanged: (val) {
                             if (fieldErrors.containsKey('weight')) {
                               setSheetState(() => fieldErrors.remove('weight'));
-                            }
-                            final parsed = double.tryParse(val.trim());
-                            final canonicalKg = parsed != null
-                                ? PhysicalUnitConverter.inputToCanonicalKg(
-                                    parsed,
-                                    activeUnit,
-                                  )
-                                : null;
-                            if (canonicalKg != null && canonicalKg > 0) {
-                              final recommended =
-                                  recommendDivisionForWeight(canonicalKg);
-                              if (recommended != selectedWeightClass) {
-                                setSheetState(
-                                  () => selectedWeightClass = recommended,
-                                );
-                              }
                             }
                           },
                           decoration: CrystalModalSheet.inputDecoration(
@@ -6358,7 +6272,10 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
     final leftElo = (p['leftArmElo'] as num?)?.toInt() ??
         (p['eloRating'] as num?)?.toInt() ??
         1000;
-    final weightClass = p['weightClass']?.toString();
+    final rawWeight = (p['weight'] ?? p['weightKg']) as num?;
+    final weightLabel = (rawWeight != null && rawWeight > 0)
+        ? '${rawWeight.toStringAsFixed(1)} kg'
+        : null;
     final division = p['division']?.toString() ?? 'Senior';
 
     final activeElo = _isRightArm ? rightElo : leftElo;
@@ -6375,7 +6292,7 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
         watermark: ForgedWatermarkType.pinPadAndPeg,
         child: Column(
           children: [
-            // Top Row: Division Chip + Tactical Arm Switch Pills
+            // Top Row: Division + Body Weight Chip + Tactical Arm Switch Pills
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -6386,9 +6303,9 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
                     decoration:
                         AppTheme.recessedObsidianWellDecoration(radius: 10),
                     child: Text(
-                      weightClass == null || weightClass.isEmpty
-                          ? '$division • Open'
-                          : '$division • $weightClass',
+                      weightLabel == null
+                          ? division
+                          : '$division • $weightLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -6508,15 +6425,23 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(
-                '$elo',
-                style: TextStyle(
-                  fontFamily: AppTheme.fontDisplay,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: accentColor,
-                  letterSpacing: -0.5,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: elo.toDouble()),
+                duration: ReducedMotion.duration(
+                  context,
+                  const Duration(milliseconds: 280),
+                ),
+                curve: Curves.easeOutCubic,
+                builder: (context, val, _) => Text(
+                  '${val.round()}',
+                  style: TextStyle(
+                    fontFamily: AppTheme.fontDisplay,
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    color: accentColor,
+                    letterSpacing: -0.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               const SizedBox(width: 6),

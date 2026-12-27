@@ -399,6 +399,7 @@ class _OrganizationDirectoryCard extends StatelessWidget {
                 size: 52,
                 borderColor: tokens.primaryAccent.withValues(alpha: 0.65),
                 borderWidth: 1.4,
+                enableFullScreenViewer: true,
               ),
               const SizedBox(width: 12),
               Expanded(

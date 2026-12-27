@@ -281,24 +281,27 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen>
                     ),
                     SizedBox(height: compact ? 10 : 12),
 
-                    // ── Role Selection Cards (Athlete & Referee) ─────────
-                    ..._roles.map((role) {
-                      final isSelected = _selectedRole == role.id;
-                      return Padding(
+                    // ── Role Selection Cards (Athlete & Referee) — staggered entrance ──
+                    for (int i = 0; i < _roles.length; i++)
+                      Padding(
                         padding: EdgeInsets.only(bottom: compact ? 8 : 10),
-                        child: _RoleSelectCard(
-                          data: role,
-                          compact: compact,
-                          isSelected: isSelected,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() {
-                              _selectedRole = role.id;
-                            });
-                          },
+                        child: _StaggeredRoleEntrance(
+                          index: i,
+                          animation: _contentSlideAnimation,
+                          reducedMotion: reducedMotion,
+                          child: _RoleSelectCard(
+                            data: _roles[i],
+                            compact: compact,
+                            isSelected: _selectedRole == _roles[i].id,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _selectedRole = _roles[i].id;
+                              });
+                            },
+                          ),
                         ),
-                      );
-                    }),
+                      ),
 
                     SizedBox(height: compact ? 6 : 10),
 
@@ -762,6 +765,7 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pressController;
   late final Animation<double> _scaleAnimation;
+  bool _isEntering = false;
 
   @override
   void initState() {
@@ -802,10 +806,21 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
         ),
       ),
       alignment: Alignment.center,
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(
+          if (_isEntering) ...[
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.0,
+                color: AppTheme.mythicGoldLight,
+              ),
+            ),
+            const SizedBox(width: 9),
+          ],
+          const Text(
             'ENTER ARENA',
             style: TextStyle(
               fontFamily: AppTheme.fontDisplay,
@@ -815,12 +830,14 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
               letterSpacing: 0.8,
             ),
           ),
-          SizedBox(width: 8),
-          Icon(
-            Icons.arrow_forward_rounded,
-            size: 18,
-            color: AppTheme.mythicGoldLight,
-          ),
+          if (!_isEntering) ...[
+            const SizedBox(width: 8),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              size: 18,
+              color: AppTheme.mythicGoldLight,
+            ),
+          ],
         ],
       ),
     );
@@ -834,7 +851,12 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
         },
         onTapUp: (_) {
           if (!reduced) _pressController.reverse();
+          if (_isEntering) return;
+          setState(() => _isEntering = true);
           widget.onTap();
+          Future<void>.delayed(const Duration(milliseconds: 500), () {
+            if (mounted) setState(() => _isEntering = false);
+          });
         },
         onTapCancel: () {
           if (!reduced) _pressController.reverse();
@@ -852,6 +874,40 @@ class _TactileEnterArenaButtonState extends State<_TactileEnterArenaButton>
                 child: buttonSurface,
               ),
       ),
+    );
+  }
+}
+
+class _StaggeredRoleEntrance extends StatelessWidget {
+  final int index;
+  final Animation<double> animation;
+  final bool reducedMotion;
+  final Widget child;
+
+  const _StaggeredRoleEntrance({
+    required this.index,
+    required this.animation,
+    required this.reducedMotion,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (reducedMotion) return child;
+    final start = (index * 0.14).clamp(0.0, 0.5);
+    final end = (start + 0.5).clamp(0.0, 1.0);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (_, child) {
+        final t = Curves.easeOutCubic.transform(
+          ((animation.value - start) / (end - start)).clamp(0.0, 1.0),
+        );
+        return Transform.translate(
+          offset: Offset(0, (1.0 - t) * 14.0),
+          child: Opacity(opacity: t, child: child),
+        );
+      },
+      child: child,
     );
   }
 }

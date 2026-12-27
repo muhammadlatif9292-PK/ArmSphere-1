@@ -145,6 +145,8 @@ class ConversationsListScreen extends ConsumerWidget {
                                     : tokens.cardBorder,
                                 borderWidth: unread > 0 ? 2.0 : 1.0,
                                 semanticLabel: 'Profile photo for $name',
+                                enableFullScreenViewer: true,
+                                fullScreenTitle: name,
                               ),
                               const SizedBox(width: AppTheme.space12),
                               Expanded(
