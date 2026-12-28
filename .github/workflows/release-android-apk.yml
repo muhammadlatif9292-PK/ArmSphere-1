@@ -368,7 +368,7 @@ jobs:
           fi
 
       - name: Download Verified Release Bundle
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: official-release-bundle
           path: release-bundle
