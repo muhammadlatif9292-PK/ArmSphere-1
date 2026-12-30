@@ -38,14 +38,47 @@ class RefereePreMatchValidationResult {
 /// - Athlete & Spectator Role (Released Tournament Discovery, Details & Matchups Tabs, Offline Apply + QR, Spectator Pass & Verification)
 class TournamentOfflineStore {
   static const String _globalReleasedKey = 'global_released_tournaments_v1';
+  static const String _localRegistrationsPrefix = 'local_my_registrations_';
   static const String _deletedTombstonesKey = 'deleted_tournament_tombstones_v1';
   static const String _submittedMatchLocksKey =
       'referee_submitted_match_locks_v1';
+  static const Set<String> _userSpecificTournamentKeys = <String>{
+    'isRegistered',
+    'userRegistered',
+    'myRegistration',
+    'userRegistration',
+  };
 
   static final Map<String, Map<String, dynamic>> _memoryReleasedTournaments =
       <String, Map<String, dynamic>>{};
   static final Set<String> _memorySubmittedMatchLocks = <String>{};
   static final Set<String> _deletedTournamentIds = <String>{};
+
+  /// Returns the user-scoped Hive key for local athlete registrations.
+  static String localRegistrationsKeyFor(String? userOrAthleteId) {
+    final clean = (userOrAthleteId ?? '').trim();
+    return '$_localRegistrationsPrefix$clean';
+  }
+
+  /// Strips viewer-specific registration fields before storing a tournament in
+  /// shared memory or `global_released_tournaments_v1` so one account's state
+  /// can never leak onto another account.
+  static Map<String, dynamic> _stripUserSpecificFields(
+    Map<String, dynamic> raw,
+  ) {
+    final copy = Map<String, dynamic>.from(raw);
+    for (final key in _userSpecificTournamentKeys) {
+      copy.remove(key);
+    }
+    return copy;
+  }
+
+  /// Clears session-scoped in-memory tournament caches on logout, login,
+  /// account switch, or deletion while preserving deletion tombstones safely.
+  static void clearUserSessionMemory() {
+    _memoryReleasedTournaments.clear();
+    _memorySubmittedMatchLocks.clear();
+  }
 
   /// Clears all in-memory caches (released tournaments, tombstones, match
   /// locks). Intended for test isolation: the static caches otherwise leak
@@ -160,7 +193,8 @@ class TournamentOfflineStore {
               final map = Map<String, dynamic>.from(item);
               final id = map['id']?.toString() ?? '';
               if (id.isNotEmpty && !isTournamentDeleted(id) && isReleasedTournament(map)) {
-                _memoryReleasedTournaments[id] = _ensureNormalizedTournament(map);
+                _memoryReleasedTournaments[id] =
+                    _ensureNormalizedTournament(_stripUserSpecificFields(map));
               }
             }
           }
@@ -844,14 +878,17 @@ class TournamentOfflineStore {
   ) async {
     if (!isReleasedTournament(tournament)) return;
     _ensureCanonicalReleasedTournamentsSeeded(hive);
-    final normalized = _ensureNormalizedTournament(tournament);
+    final normalized =
+        _ensureNormalizedTournament(_stripUserSpecificFields(tournament));
     final id = normalized['id'].toString();
     _memoryReleasedTournaments[id] = normalized;
     if (hive != null) {
       try {
         await hive.cacheData(
           _globalReleasedKey,
-          _memoryReleasedTournaments.values.toList(),
+          _memoryReleasedTournaments.values
+              .map(_stripUserSpecificFields)
+              .toList(),
         );
         // Also keep the operator's local tournament list in sync so referee result
         // submissions immediately reflect in the Tournament Operator Hub & Card 3.
@@ -1031,7 +1068,7 @@ class TournamentOfflineStore {
     HiveStorage? hive,
   }) {
     final combined = <String, dynamic>{
-      if (existingLocal != null) ...existingLocal,
+      if (existingLocal != null) ..._stripUserSpecificFields(existingLocal),
     };
     const protectedStage1Keys = <String>{
       'step1Config',
@@ -1045,6 +1082,11 @@ class TournamentOfflineStore {
       'organizationName',
     };
     incoming.forEach((key, value) {
+      if (_userSpecificTournamentKeys.contains(key)) {
+        // Never allow cached viewer state from existingLocal to override
+        // incoming viewer-scoped flags (including explicit null / false).
+        return;
+      }
       if (key == 'tables') {
         if (_hasTableReferees(value) ||
             (!_hasTableReferees(combined['tables']) && !_isEmptyOverlayValue(value))) {
@@ -1126,44 +1168,35 @@ class TournamentOfflineStore {
       }
     }
 
-    if (incoming['appliedAthletes'] is List) {
+    final hasAuthoritativeIncomingList = incoming['appliedAthletes'] is List;
+    if (hasAuthoritativeIncomingList) {
       for (final item in (incoming['appliedAthletes'] as List).whereType<Map>()) {
         upsertEntry(Map<String, dynamic>.from(item));
       }
-    }
-    if (existingLocal != null && existingLocal['appliedAthletes'] is List) {
+      if (existingLocal != null && existingLocal['appliedAthletes'] is List) {
+        for (final item
+            in (existingLocal['appliedAthletes'] as List).whereType<Map>()) {
+          if (item['offlineQueued'] == true) {
+            upsertEntry(Map<String, dynamic>.from(item));
+          }
+        }
+      }
+    } else if (existingLocal != null && existingLocal['appliedAthletes'] is List) {
       for (final item
           in (existingLocal['appliedAthletes'] as List).whereType<Map>()) {
         upsertEntry(Map<String, dynamic>.from(item));
       }
     }
-    if (incoming['myRegistration'] is Map) {
-      upsertEntry(Map<String, dynamic>.from(incoming['myRegistration'] as Map));
-    }
-    if (hive != null) {
-      try {
-        final rawLocalRegs = hive.getCachedData('local_my_registrations');
-        if (rawLocalRegs is List) {
-          for (final item in rawLocalRegs.whereType<Map>()) {
-            final map = Map<String, dynamic>.from(item);
-            if ((map['eventId'] ?? map['tournamentId'] ?? '').toString() ==
-                tournamentId) {
-              upsertEntry(map);
-            }
-          }
-        }
-      } catch (_) {}
-    }
 
     combined['appliedAthletes'] = mergedAthletes;
-    final incomingRegCount = (incoming['registeredCount'] as num?)?.toInt() ?? 0;
+    final incomingRegCount = (incoming['registeredCount'] as num?)?.toInt();
     final localRegCount =
         (existingLocal?['registeredCount'] as num?)?.toInt() ?? 0;
     combined['registeredCount'] = mergedAthletes.isNotEmpty
         ? mergedAthletes.length
-        : (incomingRegCount > localRegCount ? incomingRegCount : localRegCount);
+        : (incomingRegCount ?? localRegCount);
 
-    return _ensureNormalizedTournament(combined);
+    return _stripUserSpecificFields(_ensureNormalizedTournament(combined));
   }
 
   /// Returns all Released / Scheduled tournaments (never returning unreleased drafts).
@@ -1175,9 +1208,15 @@ class TournamentOfflineStore {
     _ensureTombstonesLoaded(hive);
     _ensureCanonicalReleasedTournamentsSeeded(hive);
     final mergedRemote = <Map<String, dynamic>>[...serverEvents, ...remoteEvents];
+    final ephemeralViewerOverlay = <String, Map<String, dynamic>>{};
     for (final r in mergedRemote) {
       final id = r['id']?.toString() ?? '';
       if (id.isEmpty || isTournamentDeleted(id) || !isReleasedTournament(r)) continue;
+      final overlay = <String, dynamic>{};
+      for (final key in _userSpecificTournamentKeys) {
+        if (r.containsKey(key)) overlay[key] = r[key];
+      }
+      if (overlay.isNotEmpty) ephemeralViewerOverlay[id] = overlay;
       _memoryReleasedTournaments[id] = _mergeTournamentWithLocalState(
         tournamentId: id,
         existingLocal: _memoryReleasedTournaments[id],
@@ -1280,7 +1319,10 @@ class TournamentOfflineStore {
       if (id.isEmpty || isTournamentDeleted(id) || !isReleasedTournament(t)) {
         continue;
       }
-      deduped[id] = t;
+      final overlay = ephemeralViewerOverlay[id];
+      deduped[id] = overlay != null
+          ? <String, dynamic>{..._stripUserSpecificFields(t), ...overlay}
+          : _stripUserSpecificFields(t);
     }
     return deduped.values.toList();
   }
@@ -1321,10 +1363,18 @@ class TournamentOfflineStore {
     _ensureTombstonesLoaded(hive);
     if (isTournamentDeleted(tournamentId)) return null;
     _ensureCanonicalReleasedTournamentsSeeded(hive);
+    Map<String, dynamic>? ephemeralOverlay;
     for (final s in serverEvents) {
       if (!isReleasedTournament(s)) continue;
       final sId = (s['id'] ?? '').toString();
       if (sId.isNotEmpty && !isTournamentDeleted(sId)) {
+        if (sId == tournamentId) {
+          final overlay = <String, dynamic>{};
+          for (final key in _userSpecificTournamentKeys) {
+            if (s.containsKey(key)) overlay[key] = s[key];
+          }
+          if (overlay.isNotEmpty) ephemeralOverlay = overlay;
+        }
         _memoryReleasedTournaments[sId] = _mergeTournamentWithLocalState(
           tournamentId: sId,
           existingLocal: _memoryReleasedTournaments[sId],
@@ -1334,6 +1384,13 @@ class TournamentOfflineStore {
       }
     }
     if (fallbackEvent != null && fallbackEvent.isNotEmpty) {
+      final overlay = <String, dynamic>{};
+      for (final key in _userSpecificTournamentKeys) {
+        if (fallbackEvent.containsKey(key)) overlay[key] = fallbackEvent[key];
+      }
+      if (overlay.isNotEmpty) {
+        ephemeralOverlay = <String, dynamic>{...?ephemeralOverlay, ...overlay};
+      }
       final merged = _mergeTournamentWithLocalState(
         tournamentId: tournamentId,
         existingLocal: _memoryReleasedTournaments[tournamentId],
@@ -1345,7 +1402,9 @@ class TournamentOfflineStore {
       );
       if (isTournamentDeleted(merged['id']?.toString())) return null;
       _memoryReleasedTournaments[tournamentId] = merged;
-      return merged;
+      return ephemeralOverlay != null
+          ? <String, dynamic>{...merged, ...ephemeralOverlay}
+          : merged;
     }
     if (_memoryReleasedTournaments.containsKey(tournamentId)) {
       final t = _memoryReleasedTournaments[tournamentId]!;
@@ -1357,7 +1416,9 @@ class TournamentOfflineStore {
         hive: hive,
       );
       _memoryReleasedTournaments[tournamentId] = merged;
-      return merged;
+      return ephemeralOverlay != null
+          ? <String, dynamic>{...merged, ...ephemeralOverlay}
+          : merged;
     }
     return null;
   }
@@ -2640,6 +2701,7 @@ class TournamentOfflineStore {
           payload: payload,
           method: 'POST',
           idempotencyKey: idempotencyKey,
+          ownerId: refereeId,
         );
         syncManager?.syncQueue();
       } catch (_) {}
@@ -2746,9 +2808,20 @@ class TournamentOfflineStore {
 
     bool matchesCurrentAthlete(Map<String, dynamic> reg) {
       final status = (reg['status'] ?? '').toString().toUpperCase();
-      if (status == 'REJECTED' || status == 'CANCELLED') return false;
+      if (status == 'REJECTED' ||
+          status == 'CANCELLED' ||
+          status == 'WITHDRAWN') {
+        return false;
+      }
+      final rEventId =
+          (reg['eventId'] ?? reg['tournamentId'] ?? '').toString().trim();
+      if (rEventId.isNotEmpty && rEventId != resolvedTournamentId) {
+        return false;
+      }
+      // Fail closed: never match a registration when the active viewer's
+      // identity is unavailable.
       if (candidateIds.isEmpty && candidateQrs.isEmpty) {
-        return true;
+        return false;
       }
       final rAthleteId = (reg['athleteId'] ?? '').toString().trim();
       final rUserId = (reg['userId'] ?? '').toString().trim();
@@ -2761,9 +2834,6 @@ class TournamentOfflineStore {
         return true;
       }
       if (rQr.isNotEmpty && candidateQrs.contains(rQr)) {
-        return true;
-      }
-      if (rAthleteId == 'athlete_me' || rUserId == 'athlete_me') {
         return true;
       }
       return false;
@@ -2826,28 +2896,32 @@ class TournamentOfflineStore {
       };
     }
 
-    // 1. Check Hive local_my_registrations first (most recent local submission/update)
-    if (hive != null) {
-      try {
-        final rawRegs = hive.getCachedData('local_my_registrations');
-        if (rawRegs is List) {
-          for (final item in rawRegs.whereType<Map>()) {
-            final map = Map<String, dynamic>.from(item);
-            final evtId =
-                (map['eventId'] ?? map['tournamentId'] ?? '').toString().trim();
-            if (evtId == resolvedTournamentId && matchesCurrentAthlete(map)) {
-              return normalizeFound(map);
+    // 1. Check user-scoped Hive local registrations first (most recent submission/update)
+    if (hive != null && candidateIds.isNotEmpty) {
+      final candidateKeys = <String>{
+        for (final cid in candidateIds) localRegistrationsKeyFor(cid),
+        'local_my_registrations',
+      };
+      for (final storageKey in candidateKeys) {
+        try {
+          final rawRegs = hive.getCachedData(storageKey);
+          if (rawRegs is List) {
+            for (final item in rawRegs.whereType<Map>()) {
+              final map = Map<String, dynamic>.from(item);
+              if (matchesCurrentAthlete(map)) {
+                return normalizeFound(map);
+              }
             }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
 
-    // 2. Check tournament['myRegistration'] from server
+    // 2. Check tournament['myRegistration'] strictly verified against current athlete
     if (resolvedTournament['myRegistration'] is Map) {
-      final myReg = Map<String, dynamic>.from(resolvedTournament['myRegistration'] as Map);
-      final status = (myReg['status'] ?? '').toString().toUpperCase();
-      if (status != 'REJECTED' && status != 'CANCELLED') {
+      final myReg =
+          Map<String, dynamic>.from(resolvedTournament['myRegistration'] as Map);
+      if (matchesCurrentAthlete(myReg)) {
         return normalizeFound(myReg);
       }
     }
@@ -2900,6 +2974,7 @@ class TournamentOfflineStore {
     int? elo,
     double? prKg,
     double? maxLiftKg,
+    bool queueOfflineSync = true,
   }) async {
     final tournament = Map<String, dynamic>.from(
       getReleasedTournamentById(hive: hive, tournamentId: tournamentId) ??
@@ -3004,7 +3079,7 @@ class TournamentOfflineStore {
       'registeredAt': previousEntry?['registeredAt'] ??
           DateTime.now().toUtc().toIso8601String(),
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
-      'offlineQueued': true,
+      'offlineQueued': queueOfflineSync,
       'idempotencyKey': idempotencyKey,
     };
 
@@ -3021,21 +3096,25 @@ class TournamentOfflineStore {
       existingAthletes.insert(0, athleteEntry);
     }
 
-    final updatedTournament = <String, dynamic>{
+    // Persist ONLY shared tournament state (never viewer-specific isRegistered/myRegistration).
+    final updatedTournament = _stripUserSpecificFields(<String, dynamic>{
       ...tournament,
       'appliedAthletes': existingAthletes,
       'registeredCount': existingAthletes.length,
-      'isRegistered': true,
-      'myRegistration': athleteEntry,
-    };
+    });
     await upsertReleasedTournament(hive, updatedTournament);
 
-    // Also cache in local_my_registrations and evict stale event_detail cache
+    // Cache personal registration strictly under a user-scoped Hive key and
+    // queue offline replay ONLY when the direct backend call did not succeed.
+    final ownerScopeId = (userId != null && userId.trim().isNotEmpty)
+        ? userId.trim()
+        : athleteId.trim();
     if (hive != null) {
       try {
         await hive.evictCache('event_detail_$tournamentId');
         await hive.evictCache('tournaments_list');
-        final rawRegs = hive.getCachedData('local_my_registrations');
+        final scopedKey = localRegistrationsKeyFor(ownerScopeId);
+        final rawRegs = hive.getCachedData(scopedKey);
         final regList = rawRegs is List
             ? rawRegs
                 .whereType<Map>()
@@ -3050,16 +3129,19 @@ class TournamentOfflineStore {
                   (r['id'] ?? r['registrationId']).toString() == stableRegId);
         });
         regList.insert(0, athleteEntry);
-        await hive.cacheData('local_my_registrations', regList);
+        await hive.cacheData(scopedKey, regList);
 
-        await hive.enqueueAction(
-          actionType: 'SUBMIT_ATHLETE_APPLICATION',
-          endpoint: '/sync/queue',
-          payload: athleteEntry,
-          method: 'POST',
-          idempotencyKey: idempotencyKey,
-        );
-        syncManager?.syncQueue();
+        if (queueOfflineSync) {
+          await hive.enqueueAction(
+            actionType: 'SUBMIT_ATHLETE_APPLICATION',
+            endpoint: '/sync/queue',
+            payload: athleteEntry,
+            method: 'POST',
+            idempotencyKey: idempotencyKey,
+            ownerId: ownerScopeId,
+          );
+          syncManager?.syncQueue();
+        }
       } catch (_) {}
     }
 

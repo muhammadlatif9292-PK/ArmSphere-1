@@ -284,9 +284,7 @@ class _AthleteDashboardScreenState
             hive: hive,
           );
         } catch (_) {
-          return t['myRegistration'] is Map
-              ? Map<String, dynamic>.from(t['myRegistration'] as Map)
-              : null;
+          return null;
         }
       },
     );

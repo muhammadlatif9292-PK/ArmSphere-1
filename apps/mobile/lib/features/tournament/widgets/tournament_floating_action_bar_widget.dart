@@ -3,8 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/dependency_providers.dart';
+import '../../../core/providers/tournament_provider.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
 import '../../../core/widgets/crystal_toast.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../services/tournament_offline_store.dart';
 import '../../verification/widgets/verification_status_widgets.dart';
 
 class TournamentFloatingActionBarWidget extends ConsumerWidget {
@@ -18,7 +23,20 @@ class TournamentFloatingActionBarWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = (tournament['status'] ?? 'UPCOMING').toString().toUpperCase();
-    final bool isRegistered = tournament['isRegistered'] == true || tournament['userRegistered'] == true;
+    final auth = ref.watch(authProvider);
+    final hive = ref.watch(hiveStorageProvider);
+    final athleteProf = ref.watch(athleteProfileProvider).valueOrNull;
+    final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
+    final activeReg =
+        TournamentOfflineStore.findAthleteRegistrationForTournament(
+      tournament: tournament,
+      tournamentIdOverride: tournament['id']?.toString(),
+      userProfile: auth.userProfile,
+      athleteProfile: athleteProf,
+      myRegistrations: myRegs,
+      hive: hive,
+    );
+    final bool isRegistered = activeReg != null;
 
     // Primary action selection logic (ONE primary action at all times)
     String buttonText = 'REGISTER FOR TOURNAMENT';

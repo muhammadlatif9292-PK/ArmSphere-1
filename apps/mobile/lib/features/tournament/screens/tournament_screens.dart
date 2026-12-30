@@ -823,6 +823,7 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
   String _selectedMatchupCategoryFilter = 'ALL';
   int _selectedMatchupRoundFilter = 0; // 0 = All Rounds
   Map<String, dynamic>? _localSubmittedApplication;
+  String? _lastAuthScope;
 
   List<String> _resolveDynamicFilterChips(Map<String, dynamic> event) {
     final realDivisions =
@@ -968,6 +969,11 @@ class _TournamentDetailScreenState extends ConsumerState<TournamentDetailScreen>
     final bool isCancelled = status == 'CANCELLED' || status == 'CANCELED';
     final bool isLive =
         status == 'ONGOING' || status == 'LIVE' || status == 'IN_PROGRESS';
+    final authScope = ref.watch(authSessionScopeProvider);
+    if (_lastAuthScope != authScope) {
+      _lastAuthScope = authScope;
+      _localSubmittedApplication = null;
+    }
     final auth = ref.watch(authProvider);
     final hive = ref.watch(hiveStorageProvider);
     final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;

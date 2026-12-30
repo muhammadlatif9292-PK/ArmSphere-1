@@ -4,7 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:mobile/core/theme/app_theme.dart';
+import '../../../core/providers/athlete_provider.dart';
+import '../../../core/providers/dependency_providers.dart';
+import '../../../core/providers/tournament_provider.dart';
 import '../../../core/widgets/tactile_press_wrapper.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../services/tournament_offline_store.dart';
 import '../../verification/models/verification_models.dart';
 import '../../verification/providers/verification_provider.dart';
 
@@ -48,14 +53,22 @@ class RegistrationPanelWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final verification = ref.watch(verificationStatusProvider).valueOrNull ??
         VerificationStatusSummary.unverified();
+    final auth = ref.watch(authProvider);
+    final hive = ref.watch(hiveStorageProvider);
+    final athleteProf = ref.watch(athleteProfileProvider).valueOrNull;
+    final myRegs = ref.watch(myRegistrationsProvider).valueOrNull;
     final Map<String, dynamic>? reg =
-        (tournament['myRegistration'] ?? tournament['userRegistration'])
-            is Map<String, dynamic>
-            ? (tournament['myRegistration'] ?? tournament['userRegistration'])
-                as Map<String, dynamic>
-            : null;
+        TournamentOfflineStore.findAthleteRegistrationForTournament(
+      tournament: tournament,
+      tournamentIdOverride: tournament['id']?.toString(),
+      userProfile: auth.userProfile,
+      athleteProfile: athleteProf,
+      myRegistrations: myRegs,
+      hive: hive,
+    );
     final bool isRegistered = reg != null &&
-        (reg['status'] ?? '').toString().toUpperCase() != 'REJECTED';
+        !const <String>{'REJECTED', 'CANCELLED', 'WITHDRAWN'}
+            .contains((reg['status'] ?? '').toString().toUpperCase());
     final String tournamentId = tournament['id']?.toString() ?? '';
     final bool phoneVerified = verification.phoneVerificationStatus ==
         PhoneVerificationStatus.verified;

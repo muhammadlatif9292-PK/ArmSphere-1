@@ -145,21 +145,24 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
       final regStatus = (response['status'] ?? 'PENDING_WEIGH_IN').toString().toUpperCase();
       final isPendingPayment = regStatus == 'PENDING_PAYMENT' ||
           response['paymentRequired'] == true;
-      await repo.cacheLocalRegistration({
-        'id': regId,
-        'registrationId': regId,
-        'eventId': eventId,
-        'athleteId': athleteId,
-        'division': division,
-        if (divisionId != null && divisionId.trim().isNotEmpty)
-          'divisionId': divisionId.trim(),
-        'weightClass': weightClass,
-        'arm': arm,
-        if (guestCount != null) 'guestCount': guestCount.clamp(0, 3),
-        'status': response['status'] ?? 'PENDING_WEIGH_IN',
-        'registeredAt': DateTime.now().toUtc().toIso8601String(),
-        ...response,
-      });
+      await repo.cacheLocalRegistration(
+        {
+          'id': regId,
+          'registrationId': regId,
+          'eventId': eventId,
+          'athleteId': athleteId,
+          'division': division,
+          if (divisionId != null && divisionId.trim().isNotEmpty)
+            'divisionId': divisionId.trim(),
+          'weightClass': weightClass,
+          'arm': arm,
+          if (guestCount != null) 'guestCount': guestCount.clamp(0, 3),
+          'status': response['status'] ?? 'PENDING_WEIGH_IN',
+          'registeredAt': DateTime.now().toUtc().toIso8601String(),
+          ...response,
+        },
+        ownerId: ref.read(authProvider).userProfile?['id']?.toString() ?? athleteId,
+      );
       if (isPendingPayment) {
         await repo.emitLifecycleNotification(
           title: 'Registration Created — Payment Required',
@@ -197,9 +200,11 @@ class TournamentNotifier extends AutoDisposeAsyncNotifier<List<Map<String, dynam
   }) async {
     try {
       final repo = ref.read(tournamentRepositoryProvider);
+      final currentUserId = ref.read(authProvider).userProfile?['id']?.toString();
       await repo.withdrawRegistration(
         eventId: eventId,
         registrationId: registrationId,
+        athleteId: currentUserId,
       );
       await repo.emitLifecycleNotification(
         title: 'Registration Withdrawn',
@@ -436,6 +441,7 @@ final myTicketsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>
 
 /// Live active arena tables for an event (IN_PROGRESS, CALLED, READY matches mapped to arena tables).
 final eventLiveArenaTablesProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>((ref, eventId) async {
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(tournamentRepositoryProvider);
 
   // Gather all brackets for this event
@@ -637,6 +643,7 @@ final organizationOfficialsProvider = FutureProvider.autoDispose.family<List<Map
 // =============================================================================
 
 final myRegistrationsProvider = FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authSessionScopeProvider);
   final repo = ref.watch(tournamentRepositoryProvider);
   final auth = ref.watch(authProvider);
   final athleteId = auth.userProfile?['id']?.toString();
