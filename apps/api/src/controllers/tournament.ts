@@ -221,7 +221,8 @@ export class TournamentController {
           organizerId: organizerId?.toString(),
           organizationId: organizationId?.toString(),
         },
-        req.user?.id
+        req.user?.id,
+        req.user?.role
       );
       res.json(eventsList);
     } catch (error) {
@@ -232,7 +233,7 @@ export class TournamentController {
   static async getEvent(req: Request, res: Response, next: NextFunction) {
     try {
       const id = eventIdParamSchema.parse(req.params.id);
-      const event = await TournamentService.getEvent(id, req.user?.id);
+      const event = await TournamentService.getEvent(id, req.user?.id, req.user?.role);
       res.json(event);
     } catch (error) {
       next(error);

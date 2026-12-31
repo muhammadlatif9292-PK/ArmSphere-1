@@ -735,7 +735,8 @@ export class TournamentService {
 
   private static async enrichEventPayload(
     event: any,
-    viewerUserId?: string
+    viewerUserId?: string,
+    viewerRole?: string
   ): Promise<any> {
     if (!event || !event.id) return event;
 
@@ -912,6 +913,9 @@ export class TournamentService {
       event.divisions = canonicalDivisions;
     }
 
+    event.isRegistered = false;
+    event.myRegistration = null;
+
     try {
       const regRows = await db
         .select()
@@ -919,7 +923,9 @@ export class TournamentService {
         .where(
           and(
             eq(eventRegistrations.eventId, event.id),
-            not(eq(eventRegistrations.status, "REJECTED"))
+            not(eq(eventRegistrations.status, "REJECTED")),
+            not(eq(eventRegistrations.status, "CANCELLED")),
+            not(eq(eventRegistrations.status, "WITHDRAWN"))
           )
         );
       if (Array.isArray(regRows)) {
@@ -964,10 +970,26 @@ export class TournamentService {
           } catch (_) {}
         }
 
+        const normalizedViewerRole = (viewerRole ?? "").trim().toUpperCase();
+        const isEventOfficial = Boolean(
+          viewerUserId &&
+            (event.organizerId === viewerUserId ||
+              normalizedViewerRole === "SYSTEM_ADMIN" ||
+              normalizedViewerRole === "NATIONAL_DIRECTOR" ||
+              (Array.isArray(event.assignedRefereeIds) &&
+                event.assignedRefereeIds.includes(viewerUserId)))
+        );
+
         const mappedRegs = regRows.map((r: any) => {
           const stats = statsByAthleteId.get(r.athleteId);
           const prof = stats?.profile ?? null;
           const ownerUserId = prof?.userId ?? r.athleteId;
+          const canViewPrivate =
+            isEventOfficial ||
+            Boolean(
+              viewerUserId &&
+                (ownerUserId === viewerUserId || r.athleteId === viewerUserId)
+            );
           const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
             weightClass: r.weightClass,
             arm: r.arm,
@@ -1004,7 +1026,7 @@ export class TournamentService {
             userId: ownerUserId,
             athleteName: fullName,
             fullName,
-            profileQrCode: qrCode,
+            profileQrCode: canViewPrivate ? qrCode : null,
             division: matchedDiv?.division ?? r.division,
             divisionId: matchedDiv?.divisionId ?? null,
             weightClass: canonicalWeightClass,
@@ -1023,14 +1045,22 @@ export class TournamentService {
             weighInStatus,
             weighedInAt: latestWeighIn?.createdAt ?? null,
             guestCount: typeof r.guestCount === "number" ? r.guestCount : 0,
-            paymentConfirmedByOrganizer: r.paymentConfirmedByOrganizer === true,
-            paymentStatus: latestPayment?.status ?? r.paymentStatus ?? null,
-            paymentAmountPkr: latestPayment?.amountPkr ?? r.paymentAmountPkr ?? null,
-            paymentMethod: latestPayment?.paymentMethod ?? null,
-            paymentSubmissionId: latestPayment?.id ?? null,
-            paymentRejectionReason: latestPayment?.rejectionReason ?? null,
+            paymentConfirmedByOrganizer: canViewPrivate
+              ? r.paymentConfirmedByOrganizer === true
+              : false,
+            paymentStatus: canViewPrivate
+              ? latestPayment?.status ?? r.paymentStatus ?? null
+              : null,
+            paymentAmountPkr: canViewPrivate
+              ? latestPayment?.amountPkr ?? r.paymentAmountPkr ?? null
+              : null,
+            paymentMethod: canViewPrivate ? latestPayment?.paymentMethod ?? null : null,
+            paymentSubmissionId: canViewPrivate ? latestPayment?.id ?? null : null,
+            paymentRejectionReason: canViewPrivate
+              ? latestPayment?.rejectionReason ?? null
+              : null,
             status: r.status,
-            notes: r.notes ?? null,
+            notes: canViewPrivate ? r.notes ?? null : null,
             createdAt: r.createdAt,
             updatedAt: r.updatedAt,
           };
@@ -1047,6 +1077,9 @@ export class TournamentService {
           );
           event.isRegistered = Boolean(myReg);
           event.myRegistration = myReg ?? null;
+        } else {
+          event.isRegistered = false;
+          event.myRegistration = null;
         }
       }
     } catch (_) {}
@@ -1065,7 +1098,8 @@ export class TournamentService {
       organizerId?: string;
       organizationId?: string;
     },
-    viewerUserId?: string
+    viewerUserId?: string,
+    viewerRole?: string
   ) {
     logger.info({ filters }, "Listing tournament events");
     let query = db.select().from(events);
@@ -1172,13 +1206,13 @@ export class TournamentService {
       (event as any).organizationAbbreviation = hostOrg?.abbreviation ?? null;
       (event as any).organizationShortCode = hostOrg?.abbreviation ?? null;
       (event as any).organizationLogoUrl = hostOrg?.logoUrl ?? null;
-      await this.enrichEventPayload(event, viewerUserId);
+      await this.enrichEventPayload(event, viewerUserId, viewerRole);
       dedupedEventsList.push(event);
     }
     return dedupedEventsList;
   }
 
-  static async getEvent(id: string, viewerUserId?: string) {
+  static async getEvent(id: string, viewerUserId?: string, viewerRole?: string) {
     logger.info({ id }, "Getting tournament event by ID");
     const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
     if (!event) {
@@ -1234,7 +1268,7 @@ export class TournamentService {
       (event as any).organizationShortCode = null;
       (event as any).organizationLogoUrl = null;
     }
-    await this.enrichEventPayload(event, viewerUserId);
+    await this.enrichEventPayload(event, viewerUserId, viewerRole);
     return event;
   }
 
@@ -1260,7 +1294,9 @@ export class TournamentService {
         and(
           eq(eventRegistrations.eventId, eventId),
           inArray(eventRegistrations.athleteId, candidateAthleteIds),
-          not(eq(eventRegistrations.status, "REJECTED"))
+          not(eq(eventRegistrations.status, "REJECTED")),
+          not(eq(eventRegistrations.status, "CANCELLED")),
+          not(eq(eventRegistrations.status, "WITHDRAWN"))
         )
       )
       .limit(1);
@@ -2208,7 +2244,7 @@ export class TournamentService {
       const athleteSnapshotName =
         athlete.displayName || (athleteUser as any)?.fullName || "ArmSphere Athlete";
 
-      // Duplicate registration check: partial unique check on (eventId, athleteId) excluding REJECTED
+      // Duplicate registration check: partial unique check on (eventId, athleteId) excluding REJECTED/CANCELLED/WITHDRAWN
       const [existingReg] = await tx
         .select()
         .from(eventRegistrations)
@@ -2216,7 +2252,9 @@ export class TournamentService {
           and(
             eq(eventRegistrations.eventId, eventId),
             eq(eventRegistrations.athleteId, canonicalAthleteId),
-            not(eq(eventRegistrations.status, "REJECTED"))
+            not(eq(eventRegistrations.status, "REJECTED")),
+            not(eq(eventRegistrations.status, "CANCELLED")),
+            not(eq(eventRegistrations.status, "WITHDRAWN"))
           )
         )
         .limit(1);
@@ -2298,7 +2336,9 @@ export class TournamentService {
         .where(
           and(
             eq(eventRegistrations.eventId, eventId),
-            not(eq(eventRegistrations.status, "REJECTED"))
+            not(eq(eventRegistrations.status, "REJECTED")),
+            not(eq(eventRegistrations.status, "CANCELLED")),
+            not(eq(eventRegistrations.status, "WITHDRAWN"))
           )
         );
 
@@ -2324,23 +2364,32 @@ export class TournamentService {
         ? "FREE"
         : (isAtCapacity ? "WAITLISTED" : "AWAITING_SUBMISSION");
 
-      const [newReg] = await tx
-        .insert(eventRegistrations)
-        .values({
-          eventId,
-          athleteId: canonicalAthleteId,
-          division: canonicalDivision,
-          weightClass: canonicalWeightClass,
-          arm: canonicalArm,
-          guestCount: normalizedGuestCount ?? 0,
-          notes: data.notes,
-          profileQrCode: canonicalProfileQr,
-          athleteFullName: athleteSnapshotName,
-          paymentStatus: initialPaymentStatus,
-          paymentAmountPkr: isPaidEvent ? resolvedEntryFeePkr : 0,
-          status
-        })
-        .returning();
+      let newReg: any;
+      try {
+        [newReg] = await tx
+          .insert(eventRegistrations)
+          .values({
+            eventId,
+            athleteId: canonicalAthleteId,
+            division: canonicalDivision,
+            weightClass: canonicalWeightClass,
+            arm: canonicalArm,
+            guestCount: normalizedGuestCount ?? 0,
+            notes: data.notes,
+            profileQrCode: canonicalProfileQr,
+            athleteFullName: athleteSnapshotName,
+            paymentStatus: initialPaymentStatus,
+            paymentAmountPkr: isPaidEvent ? resolvedEntryFeePkr : 0,
+            status
+          })
+          .returning();
+      } catch (insertErr: any) {
+        const pgCode = insertErr?.code ?? insertErr?.cause?.code;
+        if (pgCode === "23505") {
+          throw new ConflictError("Athlete is already registered in this event.");
+        }
+        throw insertErr;
+      }
 
       const enrichedNewReg = {
         ...newReg,

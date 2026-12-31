@@ -399,6 +399,7 @@ class _EventRegistrationScreenState
           guestCount: effectiveGuests,
           elo: armAwareElo,
           prKg: realPrKg,
+          queueOfflineSync: !backendSucceeded,
         );
 
     final createdRegId =

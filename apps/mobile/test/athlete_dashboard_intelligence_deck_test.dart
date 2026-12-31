@@ -9,6 +9,7 @@ import 'package:mobile/core/providers/tournament_provider.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/features/athlete/screens/athlete_screens.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
+import 'package:mobile/features/tournament/services/tournament_offline_store.dart';
 
 // ---------------------------------------------------------------------------
 // Fakes (same shape as discovery_and_home_routing_test.dart)
@@ -175,6 +176,7 @@ Future<void> _pumpDashboard(
 Future<void> _disposeDashboard(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox());
   await tester.pump();
+  TournamentOfflineStore.resetMemoryForTests();
   tester.view.resetPhysicalSize();
   tester.view.resetDevicePixelRatio();
 }

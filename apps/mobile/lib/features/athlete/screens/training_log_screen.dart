@@ -2058,7 +2058,7 @@ class _AthleteTrainingLogScreenState
     final unitSystem = ref.watch(measurementUnitProvider);
     final prsAsync = ref.watch(trainingLogPRsProvider(athleteId));
     final logsAsync = ref.watch(trainingLogProvider(athleteId));
-    final myProfile = ref.watch(athleteProfileProvider).value;
+    final myProfile = ref.watch(athleteProfileProvider).valueOrNull;
     final authState = ref.watch(authProvider);
     final isSelf = _resolveIsSelf(athleteId, myProfile, authState);
 
@@ -2086,7 +2086,7 @@ class _AthleteTrainingLogScreenState
           ),
           error: (e, _) => _errorView(context, ref, tokens, e),
           data: (allLogs) {
-            final allPrs = prsAsync.value ?? const <Map<String, dynamic>>[];
+            final allPrs = prsAsync.valueOrNull ?? const <Map<String, dynamic>>[];
             final submittedMoveCards =
                 _buildSubmittedMoveCards(allLogs, allPrs);
 

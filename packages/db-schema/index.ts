@@ -428,6 +428,10 @@ export const eventRegistrations = pgTable("event_registrations", {
   eventIdIdx: index("idx_event_registrations_event_id").on(table.eventId),
   athleteIdIdx: index("idx_event_registrations_athlete_id").on(table.athleteId),
   eventAthleteIdx: index("idx_event_registrations_event_athlete").on(table.eventId, table.athleteId),
+  // Enforces one active registration per (event, athlete) even under concurrent requests.
+  activeEventAthleteUniqueIdx: uniqueIndex("idx_event_registrations_active_event_athlete_unique")
+    .on(table.eventId, table.athleteId)
+    .where(sql`${table.status} NOT IN ('REJECTED', 'CANCELLED', 'WITHDRAWN')`),
   statusIdx: index("idx_event_registrations_status").on(table.status),
   profileQrCodeIdx: index("idx_event_registrations_profile_qr_code").on(table.profileQrCode),
 }));

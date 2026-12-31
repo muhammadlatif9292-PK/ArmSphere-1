@@ -10,6 +10,8 @@ import '../../../core/storage/hive_storage.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/notifications/push_notification_manager.dart';
 import '../../../core/widgets/official_qr_pass_sheet.dart';
+import '../../match/models/match_dossier_models.dart';
+import '../../tournament/services/tournament_offline_store.dart';
 
 /// Result of attempting to switch to a saved account on this device.
 enum AccountSwitchOutcome {
@@ -445,6 +447,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     ];
     OfflineQrPassCache.clearMemoryCache();
     MythicSwrStore.clearGlobalMemoryCache();
+    TournamentOfflineStore.clearUserSessionMemory();
+    BoutCelebrationTracker.clearMemory();
     for (final key in exactKeys) {
       try {
         await hiveStorage.evictCache(key);
@@ -459,6 +463,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       'bracket_',
       'tournament_',
       'my_event_registrations_',
+      'local_my_registrations_',
+      'local_lifecycle_notifications_',
+      'local_conversations_list_',
+      'local_created_organizations_',
+      'operator_step1_tournaments_',
+      'global_released_tournaments_',
       'my_nominations_',
       'messages_',
       'sparring_invites_',
@@ -675,6 +685,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         pendingRoleApplications: state.pendingRoleApplications,
         activeRole: state.activeRole,
       );
+      _bumpSessionScope((updatedUser['id'] ?? updatedUser['userId'])?.toString(), state.activeRole);
       _initializeSync();
     } catch (e) {
       // Graceful offline / local fallback so the user is never permanently blocked from entering the app
@@ -691,8 +702,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
         pendingRoleApplications: state.pendingRoleApplications,
         activeRole: state.activeRole,
       );
+      _bumpSessionScope((updatedUser['id'] ?? updatedUser['userId'])?.toString(), state.activeRole);
       _initializeSync();
     }
+  }
+
+  /// Reopens the 3-step onboarding wizard for users who tapped "Skip to Tour"
+  /// during signup so they can create their real athlete profile record.
+  void reopenOnboarding() {
+    state = state.copyWith(
+      status: AuthStatus.onboardingRequired,
+      errorMessage: null,
+    );
   }
 
   /// Allows the user to tour and explore the app immediately without being

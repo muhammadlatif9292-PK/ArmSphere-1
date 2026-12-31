@@ -147,8 +147,11 @@ class OfflineSyncManager {
       if (effectiveOrgId.isEmpty) return false;
       return itemEndpoint == '/organizations/$effectiveOrgId';
     }
-    // Never allow unowned biometric mutations to cross between athlete accounts.
-    if (actionTypeUpper == 'UPDATE_BIOMETRICS') {
+    // Never allow unowned personal mutations to cross between athlete accounts.
+    if (actionTypeUpper == 'UPDATE_BIOMETRICS' ||
+        actionTypeUpper == 'SUBMIT_ATHLETE_APPLICATION' ||
+        actionTypeUpper == 'REGISTER_ATHLETE' ||
+        actionTypeUpper == 'UPDATE_ATHLETE_REGISTRATION') {
       if (itemOwner.isEmpty || effectiveUserId.isEmpty) return false;
       return itemOwner == effectiveUserId;
     }

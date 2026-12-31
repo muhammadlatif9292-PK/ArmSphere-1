@@ -690,7 +690,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
             authState.userProfile?['userId'])
         ?.toString()
         .trim();
-    final selfProfile = ref.watch(athleteProfileProvider).value;
+    final selfProfile = ref.watch(athleteProfileProvider).valueOrNull;
     final effectiveId1 = _selectedAthleteId1 ??
         widget.athleteId1 ??
         selfProfile?['id']?.toString();
@@ -706,25 +706,25 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
     final comparisonAsync = comparisonArgs != null
         ? ref.watch(athleteComparisonProvider(comparisonArgs))
         : null;
-    final singleRedProfile = (comparisonAsync?.value == null &&
+    final singleRedProfile = (comparisonAsync?.valueOrNull == null &&
             effectiveId1 != null &&
             effectiveId1.isNotEmpty &&
             effectiveId1 != selfProfile?['id']?.toString())
-        ? ref.watch(publicAthleteProfileProvider(effectiveId1)).value
+        ? ref.watch(publicAthleteProfileProvider(effectiveId1)).valueOrNull
         : selfProfile;
-    final singleBlueProfile = (comparisonAsync?.value == null &&
+    final singleBlueProfile = (comparisonAsync?.valueOrNull == null &&
             effectiveId2 != null &&
             effectiveId2.isNotEmpty)
-        ? ref.watch(publicAthleteProfileProvider(effectiveId2)).value
+        ? ref.watch(publicAthleteProfileProvider(effectiveId2)).valueOrNull
         : null;
-    final red = _resolveRedAthlete(comparisonAsync?.value, singleRedProfile);
-    final blue = _resolveBlueAthlete(comparisonAsync?.value, singleBlueProfile);
+    final red = _resolveRedAthlete(comparisonAsync?.valueOrNull, singleRedProfile);
+    final blue = _resolveBlueAthlete(comparisonAsync?.valueOrNull, singleBlueProfile);
     final headToHead =
-        comparisonAsync?.value?['headToHead'] as Map<String, dynamic>?;
+        comparisonAsync?.valueOrNull?['headToHead'] as Map<String, dynamic>?;
     // Federation win-odds projection shipped with the comparison payload
     // (athlete1 = red corner, athlete2 = blue corner).
     final winProbabilityPayload =
-        comparisonAsync?.value?['winProbability'] as Map<String, dynamic>?;
+        comparisonAsync?.valueOrNull?['winProbability'] as Map<String, dynamic>?;
     final double? redWinOdds =
         (winProbabilityPayload?['athlete1'] as num?)?.toDouble();
     final double? blueWinOdds =
@@ -2982,7 +2982,7 @@ class _HeadToHeadScreenState extends ConsumerState<HeadToHeadScreen>
   Future<void> _showAthletePickerSheet({required bool isRedCorner}) async {
     HapticFeedback.selectionClick();
     final tokens = ArmSphereThemeTokens.of(context);
-    final selfId = ref.read(athleteProfileProvider).value?['id']?.toString();
+    final selfId = ref.read(athleteProfileProvider).valueOrNull?['id']?.toString();
     final oppositeCornerId = isRedCorner
         ? (_selectedAthleteId2 ?? widget.athleteId2)
         : (_selectedAthleteId1 ?? widget.athleteId1 ?? selfId);

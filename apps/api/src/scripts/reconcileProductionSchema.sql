@@ -3964,6 +3964,9 @@ CREATE INDEX IF NOT EXISTS "idx_role_applications_target_org_status" ON "role_ap
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_profile_qr_code ON users(profile_qr_code);
 CREATE INDEX IF NOT EXISTS idx_athlete_profiles_profile_qr_code ON athlete_profiles(profile_qr_code);
 CREATE INDEX IF NOT EXISTS idx_event_registrations_profile_qr_code ON event_registrations(profile_qr_code);
+CREATE UNIQUE INDEX IF NOT EXISTS "idx_event_registrations_active_event_athlete_unique"
+  ON "event_registrations" ("event_id", "athlete_id")
+  WHERE "status" NOT IN ('REJECTED', 'CANCELLED', 'WITHDRAWN');
 CREATE UNIQUE INDEX IF NOT EXISTS "idx_matches_idempotency_key_partial" ON "matches" ("idempotency_key") WHERE "idempotency_key" IS NOT NULL;
 CREATE INDEX IF NOT EXISTS "idx_matches_pair_fingerprint_created_at" ON "matches" ("pair_fingerprint", "created_at" DESC);
 CREATE INDEX IF NOT EXISTS "idx_matches_match_context" ON "matches" ("match_context");
@@ -4107,6 +4110,9 @@ CREATE INDEX IF NOT EXISTS idx_athlete_profiles_profile_qr_code ON athlete_profi
 ALTER TABLE event_registrations ADD COLUMN IF NOT EXISTS profile_qr_code VARCHAR(255), ADD COLUMN IF NOT EXISTS athlete_full_name VARCHAR(255), ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMP, ADD COLUMN IF NOT EXISTS checked_in_by UUID REFERENCES users(id);
 UPDATE event_registrations er SET profile_qr_code = COALESCE(NULLIF(btrim(er.profile_qr_code), ''), u.profile_qr_code), athlete_full_name = COALESCE(NULLIF(btrim(er.athlete_full_name), ''), ap.display_name, u.full_name) FROM athlete_profiles ap JOIN users u ON u.id = ap.user_id WHERE er.athlete_id = ap.id AND ( er.profile_qr_code IS NULL OR btrim(er.profile_qr_code) = '' OR er.athlete_full_name IS NULL OR btrim(er.athlete_full_name) = '' );
 CREATE INDEX IF NOT EXISTS idx_event_registrations_profile_qr_code ON event_registrations(profile_qr_code);
+CREATE UNIQUE INDEX IF NOT EXISTS "idx_event_registrations_active_event_athlete_unique"
+  ON "event_registrations" ("event_id", "athlete_id")
+  WHERE "status" NOT IN ('REJECTED', 'CANCELLED', 'WITHDRAWN');
 UPDATE organizations SET name = REPLACE( REPLACE( REPLACE(name, 'ARMWRESLING', 'ARMWRESTLING'), 'Armwresling', 'Armwrestling' ), 'armwresling', 'armwrestling' ) WHERE name ILIKE '%ARMWRESLING%';
 UPDATE "matches" SET "pair_fingerprint" = LEAST("challenger_id"::text, "opponent_id"::text) || ':' || GREATEST("challenger_id"::text, "opponent_id"::text) || ':' || UPPER("arm") WHERE "pair_fingerprint" IS NULL;
 -- ARM-POLISH-10X: Backward-compatible social links JSONB for organizations

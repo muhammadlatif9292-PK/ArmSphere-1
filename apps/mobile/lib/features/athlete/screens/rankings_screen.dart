@@ -675,7 +675,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
     final province = ref.watch(rankingsProvinceProvider);
     final selectedWeightClass = ref.watch(rankingsWeightClassProvider);
     final myProfileId =
-        ref.watch(athleteProfileProvider).value?['id']?.toString();
+        ref.watch(athleteProfileProvider).valueOrNull?['id']?.toString();
 
     return MythicBackdropScaffold(
       visualSlot: ArmSphereVisualSlot.leaderboardPodium,

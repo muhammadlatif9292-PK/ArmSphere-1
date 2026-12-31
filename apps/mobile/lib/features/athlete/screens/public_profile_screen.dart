@@ -48,7 +48,7 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authProvider);
 
     // Own profile id (athlete_profiles.id or userId) decides whether to hide Follow.
-    final myProfile = ref.watch(athleteProfileProvider).value;
+    final myProfile = ref.watch(athleteProfileProvider).valueOrNull;
     final myProfileId = myProfile?['id']?.toString();
     final myUserId = myProfile?['userId']?.toString() ??
         authState.userProfile?['id']?.toString();
@@ -212,10 +212,10 @@ class PublicAthleteProfileScreen extends ConsumerWidget {
                         'SYSTEM_ADMIN',
                       ]);
 
-                  final followersCount = followersAsync.value?.length ??
+                  final followersCount = followersAsync.valueOrNull?.length ??
                       (p['followersCount'] as num?)?.toInt() ??
                       0;
-                  final followingCount = followingAsync.value?.length ??
+                  final followingCount = followingAsync.valueOrNull?.length ??
                       (p['followingCount'] as num?)?.toInt() ??
                       0;
                   final resolvedProfileId = p['id']?.toString() ?? athleteId;

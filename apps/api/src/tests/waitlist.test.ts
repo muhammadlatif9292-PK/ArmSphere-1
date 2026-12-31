@@ -297,7 +297,7 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
       testDbStore.launchInterestSubmissions.push({
         id: "92000000-0000-0000-0000-000000000001",
         email: arrivalEmail,
-        createdAt: new Date("2026-12-30T00:00:00.000Z"),
+        createdAt: new Date(Date.now() + 60_000),
       });
 
       const page2 = await request(app)
@@ -322,7 +322,7 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
       expect(refreshed.body.data.items[0].email).toBe(arrivalEmail);
 
       // Equal created_at values break ties deterministically by id DESC across cursor boundary
-      const tieTime = new Date("2027-01-01T00:00:00.000Z");
+      const tieTime = new Date(Date.now() + 120_000);
       testDbStore.launchInterestSubmissions.push(
         { id: "93000000-0000-0000-0000-000000000001", email: "tie_1@armsphere.test", createdAt: tieTime },
         { id: "93000000-0000-0000-0000-000000000002", email: "tie_2@armsphere.test", createdAt: tieTime },

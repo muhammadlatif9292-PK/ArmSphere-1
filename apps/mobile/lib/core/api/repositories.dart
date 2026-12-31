@@ -8,6 +8,9 @@ import '../storage/hive_storage.dart';
 import '../utils/error_formatter.dart';
 import '../../features/athlete/models/physical_biometrics.dart';
 import '../../features/tournament/services/tournament_offline_store.dart';
+import '../../features/match/models/match_dossier_models.dart';
+import '../cache/mythic_swr_cache.dart';
+import '../widgets/official_qr_pass_sheet.dart';
 
 /// Base Repository with support for retries, cancellation, and offline fallback
 abstract class BaseRepository {
@@ -207,11 +210,21 @@ class AuthRepository extends BaseRepository {
       'disputes_list',
       'organizations_featured',
     ];
+    OfflineQrPassCache.clearMemoryCache();
+    MythicSwrStore.clearGlobalMemoryCache();
+    TournamentOfflineStore.clearUserSessionMemory();
+    BoutCelebrationTracker.clearMemory();
     for (final k in keys) {
       try {
         await hiveStorage.evictCache(k);
       } catch (_) {}
     }
+    try {
+      await hiveStorage.evictByPrefix('local_my_registrations_');
+      await hiveStorage.evictByPrefix('my_event_registrations_');
+      await hiveStorage.evictByPrefix('global_released_tournaments_');
+      await hiveStorage.evictByPrefix('operator_step1_tournaments_');
+    } catch (_) {}
     try {
       await hiveStorage.clearAllCaches();
     } catch (_) {}
@@ -2253,25 +2266,47 @@ class TournamentRepository extends BaseRepository {
     String? athleteId,
     CancelToken? cancelToken,
   }) async {
+    final cleanAthleteId = athleteId?.trim() ?? '';
     List<Map<String, dynamic>> localList = <Map<String, dynamic>>[];
-    try {
-      final localCached = hiveStorage.getCachedData('local_my_registrations');
-      if (localCached is List) {
-        localList = localCached
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .where((r) {
-              if (athleteId == null || athleteId.trim().isEmpty) return true;
-              final regAthleteId = r['athleteId']?.toString().trim();
-              return regAthleteId == null || regAthleteId.isEmpty || regAthleteId == athleteId.trim();
-            })
-            .toList();
+    if (cleanAthleteId.isNotEmpty) {
+      final candidateKeys = <String>[
+        TournamentOfflineStore.localRegistrationsKeyFor(cleanAthleteId),
+        'local_my_registrations',
+      ];
+      final seenLocalIds = <String>{};
+      for (final storageKey in candidateKeys) {
+        try {
+          final localCached = hiveStorage.getCachedData(storageKey);
+          if (localCached is List) {
+            for (final item in localCached.whereType<Map>()) {
+              final map = Map<String, dynamic>.from(item);
+              final status = (map['status'] ?? '').toString().toUpperCase();
+              if (status == 'REJECTED' ||
+                  status == 'CANCELLED' ||
+                  status == 'WITHDRAWN') {
+                continue;
+              }
+              final regAthleteId = map['athleteId']?.toString().trim() ?? '';
+              final regUserId = map['userId']?.toString().trim() ?? '';
+              // Fail closed: never expose unowned or cross-account entries.
+              final matchesOwner = regAthleteId == cleanAthleteId ||
+                  regUserId == cleanAthleteId;
+              if (!matchesOwner) continue;
+              final dedupeId =
+                  (map['id'] ?? map['registrationId'] ?? '').toString().trim();
+              if (dedupeId.isNotEmpty && !seenLocalIds.add(dedupeId)) {
+                continue;
+              }
+              localList.add(map);
+            }
+          }
+        } catch (_) {}
       }
-    } catch (_) {}
+    }
 
     try {
       final remote = await executeRequest(
-        cacheKey: 'my_event_registrations_${athleteId ?? "me"}',
+        cacheKey: 'my_event_registrations_${cleanAthleteId.isNotEmpty ? cleanAthleteId : "me"}',
         cancelToken: cancelToken,
         maxRetries: 1,
         request: (token) => dioClient.dio.get('/me/registrations', cancelToken: token),
@@ -2298,9 +2333,21 @@ class TournamentRepository extends BaseRepository {
     }
   }
 
-  Future<void> cacheLocalRegistration(Map<String, dynamic> registration) async {
+  Future<void> cacheLocalRegistration(
+    Map<String, dynamic> registration, {
+    String? ownerId,
+  }) async {
+    final resolvedOwner = (ownerId ??
+            registration['userId'] ??
+            registration['athleteId'] ??
+            '')
+        .toString()
+        .trim();
+    if (resolvedOwner.isEmpty) return;
     try {
-      final existing = hiveStorage.getCachedData('local_my_registrations');
+      final scopedKey =
+          TournamentOfflineStore.localRegistrationsKeyFor(resolvedOwner);
+      final existing = hiveStorage.getCachedData(scopedKey);
       final list = existing is List
           ? existing.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
@@ -2311,7 +2358,7 @@ class TournamentRepository extends BaseRepository {
       } else {
         list.insert(0, registration);
       }
-      await hiveStorage.cacheData('local_my_registrations', list);
+      await hiveStorage.cacheData(scopedKey, list);
     } catch (_) {}
   }
 
@@ -2319,20 +2366,34 @@ class TournamentRepository extends BaseRepository {
   Future<Map<String, dynamic>> withdrawRegistration({
     required String eventId,
     required String registrationId,
+    String? athleteId,
     CancelToken? cancelToken,
   }) async {
     try {
-      final existing = hiveStorage.getCachedData('local_my_registrations');
-      if (existing is List) {
-        final list = existing
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .where((r) => (r['id'] ?? r['registrationId'] ?? '').toString() != registrationId)
-            .toList();
-        await hiveStorage.cacheData('local_my_registrations', list);
+      final cleanOwner = athleteId?.trim() ?? '';
+      final keysToScrub = <String>{
+        'local_my_registrations',
+        if (cleanOwner.isNotEmpty)
+          TournamentOfflineStore.localRegistrationsKeyFor(cleanOwner),
+      };
+      for (final storageKey in keysToScrub) {
+        final existing = hiveStorage.getCachedData(storageKey);
+        if (existing is List) {
+          final list = existing
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((r) => (r['id'] ?? r['registrationId'] ?? '').toString() != registrationId)
+              .toList();
+          await hiveStorage.cacheData(storageKey, list);
+        }
       }
       await hiveStorage.evictCache('event_regs_$eventId');
+      await hiveStorage.evictCache('event_detail_$eventId');
+      await hiveStorage.evictCache('tournaments_list');
       await hiveStorage.evictCache('my_event_registrations_me');
+      if (cleanOwner.isNotEmpty) {
+        await hiveStorage.evictCache('my_event_registrations_$cleanOwner');
+      }
     } catch (_) {}
 
     try {

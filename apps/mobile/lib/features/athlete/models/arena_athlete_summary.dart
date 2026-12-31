@@ -269,12 +269,16 @@ ArenaAthleteSummary resolveArenaAthleteSummary({
   final int safeLosses = losses ?? 0;
   final String? recordLabel = hasRecord ? '${safeWins}W - ${safeLosses}L' : null;
 
+  final int totalMatches = safeWins + safeLosses;
   final double? explicitWinRate = _parseNullableDouble(p['winRate']);
   String? winRateLabel;
-  if (explicitWinRate != null) {
+  if (hasRecord && totalMatches == 0) {
+    // Backend sends winRate: 0 even for a brand-new 0W - 0L record; keep '--'.
+    winRateLabel = null;
+  } else if (explicitWinRate != null) {
     winRateLabel = '${explicitWinRate.toStringAsFixed(1)}%';
-  } else if (hasRecord && (safeWins + safeLosses) > 0) {
-    final computed = (safeWins / (safeWins + safeLosses)) * 100.0;
+  } else if (totalMatches > 0) {
+    final computed = (safeWins / totalMatches) * 100.0;
     winRateLabel = '${computed.toStringAsFixed(1)}%';
   }
 

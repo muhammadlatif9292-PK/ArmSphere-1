@@ -71408,6 +71408,8 @@ var init_dist2 = __esm({
       eventIdIdx: index("idx_event_registrations_event_id").on(table.eventId),
       athleteIdIdx: index("idx_event_registrations_athlete_id").on(table.athleteId),
       eventAthleteIdx: index("idx_event_registrations_event_athlete").on(table.eventId, table.athleteId),
+      // Enforces one active registration per (event, athlete) even under concurrent requests.
+      activeEventAthleteUniqueIdx: uniqueIndex("idx_event_registrations_active_event_athlete_unique").on(table.eventId, table.athleteId).where(sql2`${table.status} NOT IN ('REJECTED', 'CANCELLED', 'WITHDRAWN')`),
       statusIdx: index("idx_event_registrations_status").on(table.status),
       profileQrCodeIdx: index("idx_event_registrations_profile_qr_code").on(table.profileQrCode)
     }));
@@ -141770,7 +141772,7 @@ var init_tournament = __esm({
         }
         return refMap;
       }
-      static async enrichEventPayload(event, viewerUserId) {
+      static async enrichEventPayload(event, viewerUserId, viewerRole) {
         if (!event || !event.id) return event;
         const persistedStep1 = event.step1Config && typeof event.step1Config === "object" ? event.step1Config : void 0;
         const step1 = persistedStep1 ? buildNormalizedStep1Config(void 0, persistedStep1) : buildNormalizedStep1Config(void 0, eventStep1ConfigMap.get(event.id));
@@ -141903,11 +141905,15 @@ var init_tournament = __esm({
         if (canonicalDivisions.length > 0) {
           event.divisions = canonicalDivisions;
         }
+        event.isRegistered = false;
+        event.myRegistration = null;
         try {
           const regRows = await db.select().from(eventRegistrations).where(
             and(
               eq(eventRegistrations.eventId, event.id),
-              not(eq(eventRegistrations.status, "REJECTED"))
+              not(eq(eventRegistrations.status, "REJECTED")),
+              not(eq(eventRegistrations.status, "CANCELLED")),
+              not(eq(eventRegistrations.status, "WITHDRAWN"))
             )
           );
           if (Array.isArray(regRows)) {
@@ -141943,10 +141949,17 @@ var init_tournament = __esm({
               } catch (_) {
               }
             }
+            const normalizedViewerRole = (viewerRole ?? "").trim().toUpperCase();
+            const isEventOfficial = Boolean(
+              viewerUserId && (event.organizerId === viewerUserId || normalizedViewerRole === "SYSTEM_ADMIN" || normalizedViewerRole === "NATIONAL_DIRECTOR" || Array.isArray(event.assignedRefereeIds) && event.assignedRefereeIds.includes(viewerUserId))
+            );
             const mappedRegs = regRows.map((r5) => {
               const stats = statsByAthleteId.get(r5.athleteId);
               const prof = stats?.profile ?? null;
               const ownerUserId = prof?.userId ?? r5.athleteId;
+              const canViewPrivate = isEventOfficial || Boolean(
+                viewerUserId && (ownerUserId === viewerUserId || r5.athleteId === viewerUserId)
+              );
               const matchedDiv = resolveCanonicalDivisionForEvent(canonicalDivisions, {
                 weightClass: r5.weightClass,
                 arm: r5.arm
@@ -141970,7 +141983,7 @@ var init_tournament = __esm({
                 userId: ownerUserId,
                 athleteName: fullName,
                 fullName,
-                profileQrCode: qrCode,
+                profileQrCode: canViewPrivate ? qrCode : null,
                 division: matchedDiv?.division ?? r5.division,
                 divisionId: matchedDiv?.divisionId ?? null,
                 weightClass: canonicalWeightClass,
@@ -141989,14 +142002,14 @@ var init_tournament = __esm({
                 weighInStatus,
                 weighedInAt: latestWeighIn?.createdAt ?? null,
                 guestCount: typeof r5.guestCount === "number" ? r5.guestCount : 0,
-                paymentConfirmedByOrganizer: r5.paymentConfirmedByOrganizer === true,
-                paymentStatus: latestPayment?.status ?? r5.paymentStatus ?? null,
-                paymentAmountPkr: latestPayment?.amountPkr ?? r5.paymentAmountPkr ?? null,
-                paymentMethod: latestPayment?.paymentMethod ?? null,
-                paymentSubmissionId: latestPayment?.id ?? null,
-                paymentRejectionReason: latestPayment?.rejectionReason ?? null,
+                paymentConfirmedByOrganizer: canViewPrivate ? r5.paymentConfirmedByOrganizer === true : false,
+                paymentStatus: canViewPrivate ? latestPayment?.status ?? r5.paymentStatus ?? null : null,
+                paymentAmountPkr: canViewPrivate ? latestPayment?.amountPkr ?? r5.paymentAmountPkr ?? null : null,
+                paymentMethod: canViewPrivate ? latestPayment?.paymentMethod ?? null : null,
+                paymentSubmissionId: canViewPrivate ? latestPayment?.id ?? null : null,
+                paymentRejectionReason: canViewPrivate ? latestPayment?.rejectionReason ?? null : null,
                 status: r5.status,
-                notes: r5.notes ?? null,
+                notes: canViewPrivate ? r5.notes ?? null : null,
                 createdAt: r5.createdAt,
                 updatedAt: r5.updatedAt
               };
@@ -142011,6 +142024,9 @@ var init_tournament = __esm({
               );
               event.isRegistered = Boolean(myReg);
               event.myRegistration = myReg ?? null;
+            } else {
+              event.isRegistered = false;
+              event.myRegistration = null;
             }
           }
         } catch (_) {
@@ -142020,7 +142036,7 @@ var init_tournament = __esm({
       // ==========================================
       // 1. Event Management
       // ==========================================
-      static async listEvents(filters, viewerUserId) {
+      static async listEvents(filters, viewerUserId, viewerRole) {
         logger.info({ filters }, "Listing tournament events");
         let query = db.select().from(events);
         const conditions = [];
@@ -142106,12 +142122,12 @@ var init_tournament = __esm({
           event.organizationAbbreviation = hostOrg?.abbreviation ?? null;
           event.organizationShortCode = hostOrg?.abbreviation ?? null;
           event.organizationLogoUrl = hostOrg?.logoUrl ?? null;
-          await this.enrichEventPayload(event, viewerUserId);
+          await this.enrichEventPayload(event, viewerUserId, viewerRole);
           dedupedEventsList.push(event);
         }
         return dedupedEventsList;
       }
-      static async getEvent(id, viewerUserId) {
+      static async getEvent(id, viewerUserId, viewerRole) {
         logger.info({ id }, "Getting tournament event by ID");
         const [event] = await db.select().from(events).where(eq(events.id, id)).limit(1);
         if (!event) {
@@ -142163,7 +142179,7 @@ var init_tournament = __esm({
           event.organizationShortCode = null;
           event.organizationLogoUrl = null;
         }
-        await this.enrichEventPayload(event, viewerUserId);
+        await this.enrichEventPayload(event, viewerUserId, viewerRole);
         return event;
       }
       static async getMyEventRegistration(eventId, userId) {
@@ -142179,7 +142195,9 @@ var init_tournament = __esm({
           and(
             eq(eventRegistrations.eventId, eventId),
             inArray(eventRegistrations.athleteId, candidateAthleteIds),
-            not(eq(eventRegistrations.status, "REJECTED"))
+            not(eq(eventRegistrations.status, "REJECTED")),
+            not(eq(eventRegistrations.status, "CANCELLED")),
+            not(eq(eventRegistrations.status, "WITHDRAWN"))
           )
         ).limit(1);
         if (!reg) {
@@ -142842,7 +142860,9 @@ var init_tournament = __esm({
             and(
               eq(eventRegistrations.eventId, eventId),
               eq(eventRegistrations.athleteId, canonicalAthleteId),
-              not(eq(eventRegistrations.status, "REJECTED"))
+              not(eq(eventRegistrations.status, "REJECTED")),
+              not(eq(eventRegistrations.status, "CANCELLED")),
+              not(eq(eventRegistrations.status, "WITHDRAWN"))
             )
           ).limit(1);
           const allowedGuestsPerAthlete = resolveAllowedGuestsPerAthlete({
@@ -142891,7 +142911,9 @@ var init_tournament = __esm({
           const currentActiveRegs = await tx.select().from(eventRegistrations).where(
             and(
               eq(eventRegistrations.eventId, eventId),
-              not(eq(eventRegistrations.status, "REJECTED"))
+              not(eq(eventRegistrations.status, "REJECTED")),
+              not(eq(eventRegistrations.status, "CANCELLED")),
+              not(eq(eventRegistrations.status, "WITHDRAWN"))
             )
           );
           const resolvedEntryFeePkr = typeof event.entryFeePkr === "number" ? Math.max(0, Math.round(event.entryFeePkr)) : persistedStep1 && typeof persistedStep1.entryFeePkr === "number" ? Math.max(0, Math.round(persistedStep1.entryFeePkr)) : event.registrationFeeCents && event.registrationFeeCents > 0 ? Math.round(event.registrationFeeCents / 100) : 0;
@@ -142899,20 +142921,29 @@ var init_tournament = __esm({
           const isAtCapacity = currentActiveRegs.length >= event.capacity;
           const status = isAtCapacity ? "WAITLISTED" : isPaidEvent ? "PENDING_PAYMENT" : "PENDING";
           const initialPaymentStatus = !isPaidEvent ? "FREE" : isAtCapacity ? "WAITLISTED" : "AWAITING_SUBMISSION";
-          const [newReg] = await tx.insert(eventRegistrations).values({
-            eventId,
-            athleteId: canonicalAthleteId,
-            division: canonicalDivision,
-            weightClass: canonicalWeightClass,
-            arm: canonicalArm,
-            guestCount: normalizedGuestCount ?? 0,
-            notes: data.notes,
-            profileQrCode: canonicalProfileQr,
-            athleteFullName: athleteSnapshotName,
-            paymentStatus: initialPaymentStatus,
-            paymentAmountPkr: isPaidEvent ? resolvedEntryFeePkr : 0,
-            status
-          }).returning();
+          let newReg;
+          try {
+            [newReg] = await tx.insert(eventRegistrations).values({
+              eventId,
+              athleteId: canonicalAthleteId,
+              division: canonicalDivision,
+              weightClass: canonicalWeightClass,
+              arm: canonicalArm,
+              guestCount: normalizedGuestCount ?? 0,
+              notes: data.notes,
+              profileQrCode: canonicalProfileQr,
+              athleteFullName: athleteSnapshotName,
+              paymentStatus: initialPaymentStatus,
+              paymentAmountPkr: isPaidEvent ? resolvedEntryFeePkr : 0,
+              status
+            }).returning();
+          } catch (insertErr) {
+            const pgCode = insertErr?.code ?? insertErr?.cause?.code;
+            if (pgCode === "23505") {
+              throw new ConflictError("Athlete is already registered in this event.");
+            }
+            throw insertErr;
+          }
           const enrichedNewReg = {
             ...newReg,
             divisionId: canonicalDivisionId,
@@ -225921,7 +225952,8 @@ var TournamentController = class {
           organizerId: organizerId?.toString(),
           organizationId: organizationId?.toString()
         },
-        req.user?.id
+        req.user?.id,
+        req.user?.role
       );
       res.json(eventsList);
     } catch (error63) {
@@ -225931,7 +225963,7 @@ var TournamentController = class {
   static async getEvent(req, res, next) {
     try {
       const id = eventIdParamSchema.parse(req.params.id);
-      const event = await TournamentService.getEvent(id, req.user?.id);
+      const event = await TournamentService.getEvent(id, req.user?.id, req.user?.role);
       res.json(event);
     } catch (error63) {
       next(error63);

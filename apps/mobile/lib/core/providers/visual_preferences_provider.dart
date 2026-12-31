@@ -532,7 +532,7 @@ class VisualPreferencesNotifier extends StateNotifier<VisualPreferencesState> {
 
       // Prefer real backend upload through POST /athletes/upload -> PATCH /athletes/:id
       try {
-        final profile = _ref.read(athleteProfileProvider).value;
+        final profile = _ref.read(athleteProfileProvider).valueOrNull;
         final athleteId = profile?['id']?.toString();
         if (athleteId != null && athleteId.isNotEmpty) {
           final uploadRes = await _ref
