@@ -685,6 +685,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         pendingRoleApplications: state.pendingRoleApplications,
         activeRole: state.activeRole,
       );
+      _bumpSessionScope((updatedUser['id'] ?? updatedUser['userId'])?.toString(), state.activeRole);
       _initializeSync();
     } catch (e) {
       // Graceful offline / local fallback so the user is never permanently blocked from entering the app
@@ -701,8 +702,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
         pendingRoleApplications: state.pendingRoleApplications,
         activeRole: state.activeRole,
       );
+      _bumpSessionScope((updatedUser['id'] ?? updatedUser['userId'])?.toString(), state.activeRole);
       _initializeSync();
     }
+  }
+
+  /// Reopens the 3-step onboarding wizard for users who tapped "Skip to Tour"
+  /// during signup so they can create their real athlete profile record.
+  void reopenOnboarding() {
+    state = state.copyWith(
+      status: AuthStatus.onboardingRequired,
+      errorMessage: null,
+    );
   }
 
   /// Allows the user to tour and explore the app immediately without being

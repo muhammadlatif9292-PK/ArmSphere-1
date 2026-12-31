@@ -82,7 +82,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
   }
 
   void _seedInitialCenterFromProfile() {
-    final profile = ref.read(athleteProfileProvider).value ??
+    final profile = ref.read(athleteProfileProvider).valueOrNull ??
         ref.read(authProvider).userProfile;
     final lat = (profile?['latitude'] as num?)?.toDouble();
     final lng = (profile?['longitude'] as num?)?.toDouble();
@@ -326,7 +326,7 @@ class _RadarScreenState extends ConsumerState<RadarScreen>
 
   Future<void> _openDropBeaconSheet() async {
     HapticFeedback.mediumImpact();
-    final profile = ref.read(athleteProfileProvider).value ??
+    final profile = ref.read(athleteProfileProvider).valueOrNull ??
         ref.read(authProvider).userProfile;
     final mapCenter = _mapReady ? _mapController.camera.center : _currentCenter;
 

@@ -3601,15 +3601,34 @@ class AthleteProfileScreen extends ConsumerWidget {
     final authState = ref.watch(authProvider);
     final authProfile = authState.userProfile ?? {};
     final profileAsync = ref.watch(athleteProfileProvider);
+    final loadedAthleteProfile = profileAsync.valueOrNull;
+    final hasNoAthleteProfileYet =
+        profileAsync.hasError && !profileAsync.hasValue;
     final mergedProfile = <String, dynamic>{
       ...authProfile,
-      if (profileAsync.value != null) ...profileAsync.value!,
+      if (loadedAthleteProfile != null) ...loadedAthleteProfile,
     };
 
-    final displayName = (mergedProfile['displayName']?.toString().isNotEmpty == true)
-        ? mergedProfile['displayName'].toString()
-        : (authProfile['fullName']?.toString() ?? 'Athlete');
-    final email = authProfile['email']?.toString() ?? mergedProfile['email']?.toString() ?? '';
+    String pickNonEmpty(List<dynamic> candidates) {
+      for (final c in candidates) {
+        final s = c?.toString().trim() ?? '';
+        if (s.isNotEmpty) return s;
+      }
+      return '';
+    }
+
+    final email = pickNonEmpty([authProfile['email'], mergedProfile['email']]);
+    final emailPrefix = email.contains('@') ? email.split('@').first.trim() : '';
+    final resolvedName = pickNonEmpty([
+      mergedProfile['displayName'],
+      mergedProfile['fullName'],
+      mergedProfile['name'],
+      authProfile['displayName'],
+      authProfile['fullName'],
+      authProfile['name'],
+      emailPrefix,
+    ]);
+    final displayName = resolvedName.isNotEmpty ? resolvedName : 'Athlete';
     final role = (authProfile['role'] ?? mergedProfile['role'] ?? 'ATHLETE')
         .toString()
         .toUpperCase();
@@ -3622,7 +3641,9 @@ class AthleteProfileScreen extends ConsumerWidget {
     final isOfficial = officialRoles.contains(role);
 
     final myProfileId =
-        profileAsync.value?['id']?.toString() ?? authProfile['id']?.toString();
+        loadedAthleteProfile?['id']?.toString() ?? authProfile['id']?.toString();
+    final canEditAthleteProfile =
+        !hasNoAthleteProfileYet && myProfileId != null && myProfileId.isNotEmpty;
     final clubName = mergedProfile['club'] is Map
         ? mergedProfile['club']['name']?.toString()
         : mergedProfile['clubName']?.toString();
@@ -3713,7 +3734,7 @@ class AthleteProfileScreen extends ConsumerWidget {
               );
             },
           ),
-          if (myProfileId != null && myProfileId.isNotEmpty)
+          if (canEditAthleteProfile)
             CrystalIconPillButton(
               key: const ValueKey<String>('passport_edit_profile_btn'),
               icon: Icons.edit_outlined,
@@ -3721,7 +3742,7 @@ class AthleteProfileScreen extends ConsumerWidget {
               tooltip: 'Edit Athlete Profile',
               onPressed: () {
                 HapticFeedback.selectionClick();
-                _showEditProfileSheet(context, ref, mergedProfile, myProfileId);
+                _showEditProfileSheet(context, ref, mergedProfile, myProfileId!);
               },
             ),
           CrystalIconPillButton(
@@ -3765,14 +3786,14 @@ class AthleteProfileScreen extends ConsumerWidget {
                 // Circular Athlete Avatar (112x112) dead-center inside medal halo + camera badge
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: (myProfileId != null && myProfileId.isNotEmpty)
+                  onTap: canEditAthleteProfile
                       ? () {
                           HapticFeedback.selectionClick();
                           _showEditProfileSheet(
                             context,
                             ref,
                             mergedProfile,
-                            myProfileId,
+                            myProfileId!,
                           );
                         }
                       : null,
@@ -3833,7 +3854,7 @@ class AthleteProfileScreen extends ConsumerWidget {
                           );
                         },
                       ),
-                      if (myProfileId != null && myProfileId.isNotEmpty)
+                      if (canEditAthleteProfile)
                         Positioned(
                           right: 0,
                           bottom: 2,
@@ -4091,6 +4112,82 @@ class AthleteProfileScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 14),
+            if (!isOfficial && hasNoAthleteProfileYet) ...[
+              Container(
+                key: const ValueKey<String>('passport_complete_profile_card'),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: tokens.cardSurface.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: tokens.primaryAccent.withValues(alpha: 0.45),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.badge_outlined,
+                          size: 18,
+                          color: tokens.primaryAccent,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'FINISH YOUR ATHLETE PROFILE',
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontDisplay,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                              color: tokens.textPure,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'You skipped setup during registration. Add your ring name, city, and specs to unlock profile editing, rankings, and competitions.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey<String>('passport_complete_profile_btn'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: tokens.primaryAccent,
+                          foregroundColor: const Color(0xFF0E0A06),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          HapticFeedback.selectionClick();
+                          ref.read(authProvider.notifier).reopenOnboarding();
+                        },
+                        icon: const Icon(Icons.edit_note_rounded, size: 18),
+                        label: const Text(
+                          'Complete Athlete Profile',
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontDisplay,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+            ],
             if (!isOfficial) ...[
               const AthletePassportVerificationCard(),
               const SizedBox(height: 16),
@@ -4133,11 +4230,11 @@ class AthleteProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                if (myProfileId != null && myProfileId.isNotEmpty)
+                if (canEditAthleteProfile)
                   GestureDetector(
                     onTap: () {
                       HapticFeedback.selectionClick();
-                      _showEditProfileSheet(context, ref, mergedProfile, myProfileId);
+                      _showEditProfileSheet(context, ref, mergedProfile, myProfileId!);
                     },
                     child: Text(
                       'EDIT METRICS',
@@ -4159,25 +4256,25 @@ class AthleteProfileScreen extends ConsumerWidget {
                 context,
                 ref,
                 mergedProfile,
-                onEditTap: myProfileId != null && myProfileId.isNotEmpty
+                onEditTap: canEditAthleteProfile
                     ? () {
                         HapticFeedback.selectionClick();
                         _showEditProfileSheet(
                           context,
                           ref,
                           mergedProfile,
-                          myProfileId,
+                          myProfileId!,
                         );
                       }
                     : null,
-                onFieldTap: myProfileId != null && myProfileId.isNotEmpty
+                onFieldTap: canEditAthleteProfile
                     ? (fieldKey) {
                         HapticFeedback.selectionClick();
                         _showEditProfileSheet(
                           context,
                           ref,
                           mergedProfile,
-                          myProfileId,
+                          myProfileId!,
                           initialFocusField: fieldKey,
                         );
                       }
@@ -4187,20 +4284,20 @@ class AthleteProfileScreen extends ConsumerWidget {
                 context,
                 ref,
                 p,
-                onEditTap: myProfileId != null && myProfileId.isNotEmpty
+                onEditTap: canEditAthleteProfile
                     ? () {
                         HapticFeedback.selectionClick();
-                        _showEditProfileSheet(context, ref, p, myProfileId);
+                        _showEditProfileSheet(context, ref, p, myProfileId!);
                       }
                     : null,
-                onFieldTap: myProfileId != null && myProfileId.isNotEmpty
+                onFieldTap: canEditAthleteProfile
                     ? (fieldKey) {
                         HapticFeedback.selectionClick();
                         _showEditProfileSheet(
                           context,
                           ref,
                           p,
-                          myProfileId,
+                          myProfileId!,
                           initialFocusField: fieldKey,
                         );
                       }
@@ -5032,7 +5129,9 @@ class AthleteProfileScreen extends ConsumerWidget {
     String athleteId, {
     String? initialFocusField,
   }) async {
-    final measurements = profile['measurements'] as Map<String, dynamic>?;
+    final measurements = profile['measurements'] is Map
+        ? Map<String, dynamic>.from(profile['measurements'] as Map)
+        : null;
     final currentBioRecord = PhysicalBiometricsRecord.fromProfileMap(profile);
     MeasurementUnitSystem activeUnit = ref.read(measurementUnitProvider);
 
@@ -5208,8 +5307,12 @@ class AthleteProfileScreen extends ConsumerWidget {
     if (!provinces.contains(selectedProvince)) {
       selectedProvince = 'Punjab';
     }
-    double? selectedLat = (profile['latitude'] as num?)?.toDouble();
-    double? selectedLng = (profile['longitude'] as num?)?.toDouble();
+    double? parseCoord(dynamic raw) {
+      if (raw is num) return raw.toDouble();
+      return double.tryParse(raw?.toString().trim() ?? '');
+    }
+    double? selectedLat = parseCoord(profile['latitude']);
+    double? selectedLng = parseCoord(profile['longitude']);
     String? resolvedAddress = selectedCity.trim().isNotEmpty
         ? '$selectedCity, $selectedProvince'
         : null;
@@ -6264,13 +6367,23 @@ class _ArmSwitchEloCardState extends State<ArmSwitchEloCard>
   @override
   Widget build(BuildContext context) {
     final p = widget.profileData;
-    final rightElo = (p['rightArmElo'] as num?)?.toInt() ??
-        (p['eloRating'] as num?)?.toInt() ??
+    int? parseIntSafe(dynamic raw) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      return int.tryParse(raw?.toString().trim() ?? '');
+    }
+    double? parseDoubleSafe(dynamic raw) {
+      if (raw is double) return raw;
+      if (raw is num) return raw.toDouble();
+      return double.tryParse(raw?.toString().trim() ?? '');
+    }
+    final rightElo = parseIntSafe(p['rightArmElo']) ??
+        parseIntSafe(p['eloRating']) ??
         1000;
-    final leftElo = (p['leftArmElo'] as num?)?.toInt() ??
-        (p['eloRating'] as num?)?.toInt() ??
+    final leftElo = parseIntSafe(p['leftArmElo']) ??
+        parseIntSafe(p['eloRating']) ??
         1000;
-    final rawWeight = (p['weight'] ?? p['weightKg']) as num?;
+    final rawWeight = parseDoubleSafe(p['weight'] ?? p['weightKg']);
     final weightLabel = (rawWeight != null && rawWeight > 0)
         ? '${rawWeight.toStringAsFixed(1)} kg'
         : null;
@@ -6653,7 +6766,7 @@ class AthleteAchievementsScreen extends ConsumerWidget {
     final profileAsync = targetId != null
         ? ref.watch(publicAthleteProfileProvider(targetId))
         : ref.watch(athleteProfileProvider);
-    final athleteName = profileAsync.value?['displayName']?.toString();
+    final athleteName = profileAsync.valueOrNull?['displayName']?.toString();
 
     return Scaffold(
       backgroundColor: AppTheme.voidBackground,
@@ -6694,7 +6807,7 @@ class AthleteAchievementsScreen extends ConsumerWidget {
                 ),
                 child: Column(
                   children: [
-                    AchievementsSection(athleteData: profileAsync.value),
+                    AchievementsSection(athleteData: profileAsync.valueOrNull),
                     const SizedBox(height: 24),
                     ElevatedActionCard(
                       padding: const EdgeInsets.all(18),
