@@ -272,9 +272,14 @@ ArenaAthleteSummary resolveArenaAthleteSummary({
   final int totalMatches = safeWins + safeLosses;
   final double? explicitWinRate = _parseNullableDouble(p['winRate']);
   String? winRateLabel;
-  if (totalMatches > 0) {
+  if (hasRecord && totalMatches == 0) {
+    // Backend sends winRate: 0 even for a brand-new 0W - 0L record; keep '--'.
+    winRateLabel = null;
+  } else if (explicitWinRate != null) {
+    winRateLabel = '${explicitWinRate.toStringAsFixed(1)}%';
+  } else if (totalMatches > 0) {
     final computed = (safeWins / totalMatches) * 100.0;
-    winRateLabel = '${(explicitWinRate ?? computed).toStringAsFixed(1)}%';
+    winRateLabel = '${computed.toStringAsFixed(1)}%';
   }
 
   // Right / Left ELO (arm-specific first; generic fallback only when both are absent)

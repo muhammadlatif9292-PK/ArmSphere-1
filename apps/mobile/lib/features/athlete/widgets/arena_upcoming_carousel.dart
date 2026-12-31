@@ -834,25 +834,29 @@ class _EventCarouselCard extends StatelessWidget {
                   ),
                   if (summary.countdownLabel != null) ...[
                     const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: tokens.canvas,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: accentColor.withValues(alpha: 0.42),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2.5),
+                        decoration: BoxDecoration(
+                          color: tokens.canvas,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: accentColor.withValues(alpha: 0.42),
+                          ),
                         ),
-                      ),
-                      child: TabularMetricText(
-                        summary.countdownLabel!,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontMono,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          color: summary.isLive
-                              ? tokens.combatCrimson
-                              : tokens.primaryAccentLight,
+                        child: TabularMetricText(
+                          summary.countdownLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: AppTheme.fontMono,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: summary.isLive
+                                ? tokens.combatCrimson
+                                : tokens.primaryAccentLight,
+                          ),
                         ),
                       ),
                     ),
@@ -896,43 +900,58 @@ class _EventCarouselCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 3,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    size: 13,
-                    color: tokens.textSecondary,
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      summary.locationLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.location_on_outlined,
+                        size: 13,
                         color: tokens.textSecondary,
                       ),
-                    ),
-                  ),
-                  if (summary.eventDateLabel != null) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 12,
-                      color: tokens.textMuted,
-                    ),
-                    const SizedBox(width: 4),
-                    TabularMetricText(
-                      summary.eventDateLabel!,
-                      style: TextStyle(
-                        fontFamily: AppTheme.fontBody,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: tokens.textSecondary,
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          summary.locationLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: tokens.textSecondary,
+                          ),
+                        ),
                       ),
+                    ],
+                  ),
+                  if (summary.eventDateLabel != null)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.calendar_today_outlined,
+                          size: 12,
+                          color: tokens.textMuted,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: TabularMetricText(
+                            summary.eventDateLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: AppTheme.fontBody,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: tokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
                 ],
               ),
             ],
