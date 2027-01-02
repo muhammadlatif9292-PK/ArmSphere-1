@@ -1,10 +1,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
+const OG_IMAGE_PATH = fileURLToPath(
+  new URL('./apps/admin-web/src/assets/media/armsphere-og.jpg', import.meta.url)
+);
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'emit-og-image',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'og-image.jpg',
+          source: readFileSync(OG_IMAGE_PATH),
+        });
+      },
+    },
+  ],
   // Root public/ contains 119.94 MB of unreferenced AI Studio working artifacts;
   // all website assets are ES-imported from apps/admin-web/src/assets/.
   publicDir: false,
