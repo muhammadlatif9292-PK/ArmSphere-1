@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
-  BRAND_EMBLEM_SRC,
+  BRAND_LOCKUP_SRC,
   FILM_CHAPTERS,
   MEDIA_SLOT,
   type FilmChapter,
@@ -18,7 +18,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 function chapterOpacity(chapter: FilmChapter, progress: number): number {
-  const fade = 0.068;
+  const fade = 0.056;
   if (chapter.start === 0) {
     if (progress <= chapter.end - fade) return 1;
     return 1 - smoothstep(chapter.end - fade, chapter.end + 0.015, progress);
@@ -144,16 +144,17 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
             >
               {chapter.showEmblemReveal ? (
                 <img
-                  src={BRAND_EMBLEM_SRC}
-                  alt="ArmSphere emblem"
-                  width={96}
-                  height={96}
-                  className="mx-auto mb-6 h-20 w-20 rounded-full ring-1 ring-[#D4AF5A]/45 sm:h-24 sm:w-24"
+                  src={BRAND_LOCKUP_SRC}
+                  alt="ArmSphere — International Armwrestling Platform"
+                  width={420}
+                  height={315}
+                  className="mx-auto mb-5 h-auto w-[min(84vw,360px)] object-contain sm:w-[420px]"
                 />
-              ) : null}
-              <p className="mb-3 font-display text-[11px] font-medium uppercase tracking-[0.34em] text-[#D4AF5A]">
-                {chapter.label} — {chapter.eyebrow}
-              </p>
+              ) : (
+                <p className="mb-3 font-display text-[11px] font-medium uppercase tracking-[0.34em] text-[#D4AF5A]">
+                  {chapter.label} — {chapter.eyebrow}
+                </p>
+              )}
               <h2
                 className={
                   chapter.id === 'table'
@@ -287,7 +288,7 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
             const driftY = (0.5 - t) * 14;
 
             if (chapter.showEmblemReveal) {
-              const emblemScale = 0.92 + smoothstep(0.0, 0.55, t) * 0.08;
+              const emblemScale = 0.96 + smoothstep(0.0, 0.45, t) * 0.04;
               return (
                 <div
                   key={chapter.id}
@@ -300,23 +301,31 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   }}
                 >
                   <div
-                    className="mb-6 rounded-full p-1 ring-1 ring-[#D4AF5A]/45 shadow-[0_0_68px_rgba(212,175,90,0.24)] will-change-transform"
-                    style={{
-                      transform: `scale3d(${emblemScale.toFixed(3)}, ${emblemScale.toFixed(3)}, 1)`,
-                    }}
+                    className="relative mb-5 flex items-center justify-center sm:mb-6 [@media(max-height:700px)]:mb-3"
+                    style={
+                      emblemScale < 0.999
+                        ? { transform: `scale3d(${emblemScale.toFixed(3)}, ${emblemScale.toFixed(3)}, 1)` }
+                        : undefined
+                    }
                   >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[-18%] rounded-full"
+                      style={{
+                        background:
+                          'radial-gradient(ellipse 62% 58% at 50% 44%, rgba(212, 175, 90, 0.24) 0%, rgba(42, 24, 13, 0.14) 44%, rgba(9, 7, 5, 0) 76%)',
+                      }}
+                    />
                     <img
-                      src={BRAND_EMBLEM_SRC}
-                      alt="ArmSphere emblem"
-                      width={112}
-                      height={112}
-                      className="h-24 w-24 rounded-full object-cover sm:h-28 sm:w-28"
+                      src={BRAND_LOCKUP_SRC}
+                      alt="ArmSphere — International Armwrestling Platform"
+                      width={440}
+                      height={330}
+                      decoding="sync"
+                      className="relative h-auto w-[min(86vw,360px)] object-contain sm:w-[440px] [@media(max-height:700px)]:w-[300px]"
                     />
                   </div>
-                  <p className="mb-3 font-display text-[11px] font-medium uppercase tracking-[0.42em] text-[#D4AF5A]">
-                    ArmSphere
-                  </p>
-                  <h2 className="text-forged-gold max-w-3xl font-display text-3xl font-bold uppercase leading-[1.08] tracking-[0.06em] sm:text-5xl md:text-6xl">
+                  <h2 className="text-forged-gold max-w-3xl font-display text-2xl font-bold uppercase leading-[1.1] tracking-[0.06em] sm:text-4xl md:text-5xl [@media(max-height:700px)]:text-2xl">
                     {chapter.headline}
                   </h2>
                 </div>

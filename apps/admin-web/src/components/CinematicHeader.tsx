@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { BRAND_EMBLEM_SRC } from '@/config/launchHub';
 
@@ -17,22 +16,6 @@ export function CinematicHeader({
   onToggleSound,
   onJumpToJoin,
 }: CinematicHeaderProps) {
-  const [showAudioNote, setShowAudioNote] = useState(false);
-
-  useEffect(() => {
-    if (!showAudioNote) return;
-    const timer = window.setTimeout(() => setShowAudioNote(false), 2600);
-    return () => window.clearTimeout(timer);
-  }, [showAudioNote]);
-
-  const handleSoundClick = () => {
-    if (!audioAvailable) {
-      setShowAudioNote(true);
-      return;
-    }
-    onToggleSound();
-  };
-
   return (
     <header
       className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 px-3 pb-6 pt-3 sm:px-8 sm:pb-7 sm:pt-5"
@@ -50,9 +33,10 @@ export function CinematicHeader({
         <img
           src={BRAND_EMBLEM_SRC}
           alt=""
-          width={32}
-          height={32}
-          className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-[#D4AF5A]/40 transition-transform duration-300 group-hover:scale-105 sm:h-8 sm:w-8"
+          width={48}
+          height={36}
+          decoding="sync"
+          className="h-8 w-auto shrink-0 object-contain transition-transform duration-300 group-hover:scale-105 sm:h-9"
         />
         <span className="whitespace-nowrap font-display text-[11px] font-bold uppercase tracking-[0.14em] text-[#F7F2EA] sm:text-[15px] sm:tracking-[0.2em]">
           ArmSphere
@@ -66,7 +50,7 @@ export function CinematicHeader({
         {audioAvailable ? (
           <button
             type="button"
-            onClick={handleSoundClick}
+            onClick={onToggleSound}
             aria-pressed={soundEnabled}
             aria-label={
               soundEnabled
@@ -85,16 +69,6 @@ export function CinematicHeader({
               {soundEnabled ? 'Sound On' : 'Muted'}
             </span>
           </button>
-        ) : null}
-
-        {showAudioNote ? (
-          <span
-            role="status"
-            aria-live="polite"
-            className="absolute right-0 top-[52px] whitespace-nowrap rounded-lg border border-[#D4AF5A]/30 bg-[#140E0A]/95 px-3 py-1.5 text-[11px] text-[#D0C5B6] shadow-lg backdrop-blur-md"
-          >
-            Audio arrives with the final film
-          </span>
         ) : null}
 
         <button

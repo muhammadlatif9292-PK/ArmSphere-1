@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BRAND_EMBLEM_SRC,
   CURRENT_LAUNCH_MODE,
   MEDIA_SLOT,
 } from '@/config/launchHub';
@@ -105,7 +106,14 @@ export default function App() {
 
       <footer className="border-t border-[#D4AF5A]/15 bg-[#070504] px-6 py-8 sm:px-10">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 text-center text-xs text-[#A99D8E] sm:flex-row sm:text-left">
-          <div className="space-y-1">
+          <div className="flex items-center gap-2.5">
+            <img
+              src={BRAND_EMBLEM_SRC}
+              alt=""
+              width={32}
+              height={24}
+              className="h-6 w-auto shrink-0 object-contain"
+            />
             <p className="font-display font-bold uppercase tracking-[0.2em] text-[#D0C5B6]">
               ArmSphere
             </p>
@@ -114,8 +122,8 @@ export default function App() {
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <span className="text-[11px] text-[#A99D8E]">
               {isLaunched
-                ? 'Official Android APK · No web login'
-                : 'Android app coming soon · No web login'}
+                ? 'Official Android APK'
+                : 'Android · Coming soon'}
             </span>
             <button
               type="button"
