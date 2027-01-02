@@ -99,7 +99,7 @@ export function PrivacyNoticeDialog({ open, onClose }: PrivacyNoticeDialogProps)
             Joining the interest list does not create an ArmSphere account,
             require a password, or subscribe you to promotional newsletters. Your
             email address is never displayed publicly, never sold, and is
-            accessible only to the ArmSphere owner privately.
+            accessible only to the ArmSphere team privately.
           </p>
           <p>
             Only the aggregate count of unique expressions of interest is shown

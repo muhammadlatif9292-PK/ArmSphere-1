@@ -87,8 +87,8 @@ function DownloadCentreContent({
       </h2>
 
       <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[#D0C5B6] sm:text-lg">
-        Install the verified ArmSphere Android release directly from GitHub
-        Releases. Sign in or create your account inside the app.
+        Download the official signed ArmSphere APK directly from GitHub
+        Releases.
       </p>
 
       {/* Primary Download CTA */}
@@ -302,19 +302,19 @@ function DownloadCentreContent({
               Permanent Forged Mythic
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-[#A99D8E]">
-              Everyone who joins ArmSphere during the early launch period
-              receives permanent access to the{' '}
+              Everyone who joins during the early launch period permanently
+              unlocks{' '}
               <strong className="font-medium text-[#D0C5B6]">
                 Forged Mythic
-              </strong>{' '}
-              theme. No cap and no waitlist claim required.
+              </strong>
+              .
             </p>
           </div>
         </div>
       </div>
 
       <p className="mt-4 text-xs text-[#A99D8E]">
-        Classic Arena (Original Titanium Luxe) remains available to every member.{' '}
+        Classic Arena remains free for everyone.{' '}
         <button
           type="button"
           onClick={onOpenPrivacy}
@@ -420,9 +420,9 @@ export function InvitationPanel({
         <img
           src={BRAND_EMBLEM_SRC}
           alt="ArmSphere emblem"
-          width={68}
-          height={68}
-          className="mx-auto mb-8 h-16 w-16 rounded-full ring-1 ring-[#D4AF5A]/45 shadow-[0_0_48px_rgba(212,175,90,0.16)]"
+          width={144}
+          height={108}
+          className="mx-auto mb-7 h-20 w-auto object-contain sm:h-24"
         />
 
         {showDownloadCentre ? (
@@ -445,20 +445,17 @@ export function InvitationPanel({
         </h2>
 
         <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-[#D0C5B6] sm:text-lg">
-          A new home for armwrestling is on its way. Be among the people looking
-          forward to it.
+          The new home for competitive armwrestling.
         </p>
 
-        <p className="mx-auto mt-6 max-w-lg text-sm leading-relaxed text-[#D0C5B6]">
-          Everyone who joins ArmSphere during the early launch period receives
-          permanent access to the{' '}
+        <p className="mx-auto mt-5 max-w-lg text-sm leading-relaxed text-[#D0C5B6]">
+          Join during the early launch period to unlock{' '}
           <strong className="font-medium text-[#F2CE7E]">Forged Mythic</strong>{' '}
-          theme.
+          permanently.
         </p>
 
         <p className="mt-2 text-xs text-[#A99D8E]">
-          Classic Arena remains available to everyone. Joining this list does
-          not create an account or grant the theme.
+          No account created. Classic Arena is always free.
         </p>
 
         {/* Simple one-field pre-launch interest form */}
@@ -577,8 +574,8 @@ export function InvitationPanel({
                   (releaseUnavailableFallback
                     ? 'Android release coming soon. No official APK is published yet.'
                     : isComingSoon
-                      ? 'Interest submissions are temporarily paused. Please check back soon.'
-                      : "No account creation. No password. We'll use your email for the launch availability announcement you requested.")}
+                      ? 'Opening shortly. Check back soon.'
+                      : 'Launch alerts only. No password, no spam.')}
               </span>
             </p>
           ) : null}

@@ -1,4 +1,5 @@
 import emblemWebp from '@/assets/media/armsphere-emblem.webp';
+import lockupWebp from '@/assets/media/armsphere-lockup.webp';
 import stage01Table from '@/assets/media/stage-01-table.webp';
 import stage02Grip from '@/assets/media/stage-02-grip.webp';
 import stage03Call from '@/assets/media/stage-03-call.webp';
@@ -63,6 +64,7 @@ export interface MediaSlotConfig {
 }
 
 export const BRAND_EMBLEM_SRC = emblemWebp;
+export const BRAND_LOCKUP_SRC = lockupWebp;
 
 export const MEDIA_SLOT: MediaSlotConfig = {
   posterSrc: stage01Table,
