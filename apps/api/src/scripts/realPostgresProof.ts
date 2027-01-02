@@ -1399,8 +1399,8 @@ async function main() {
         throw new Error(`PROBE 36 FAILED: GET /api/v1/launch-interest/count returned ${beforeCountRes.status} ${JSON.stringify(beforeCountRes.body)}`);
       }
       const cacheHdr = String(beforeCountRes.headers["cache-control"] ?? "");
-      if (!cacheHdr.includes("max-age=900")) {
-        throw new Error(`PROBE 36 FAILED: Expected 15m cache header, got "${cacheHdr}"`);
+      if (!cacheHdr.includes("max-age=60")) {
+        throw new Error(`PROBE 36 FAILED: Expected 60s cache header, got "${cacheHdr}"`);
       }
 
       // Exact DB row count before burst

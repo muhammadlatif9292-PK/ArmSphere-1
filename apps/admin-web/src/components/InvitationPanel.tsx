@@ -32,6 +32,8 @@ interface InvitationPanelProps {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Hide small early-stage counts until real unique submissions cross this milestone. */
+export const PUBLIC_INTEREST_DISPLAY_MILESTONE = 25;
 
 /**
  * Final Forged Mythic pre-launch invitation section (`#join`).
@@ -591,8 +593,10 @@ export function InvitationPanel({
           </p>
         </div>
 
-        {/* Privacy-preserving approximate interest counter — hidden gracefully if unavailable */}
-        {countStatus === 'ready' && interestCount !== null ? (
+        {/* Privacy-preserving approximate interest counter — hidden below milestone or if unavailable */}
+        {countStatus === 'ready' &&
+        interestCount !== null &&
+        interestCount.count >= PUBLIC_INTEREST_DISPLAY_MILESTONE ? (
           <div
             className="mx-auto mt-8 max-w-sm border-t border-[#D4AF5A]/15 pt-6 text-center"
             data-testid="interest-counter"
@@ -602,14 +606,10 @@ export function InvitationPanel({
               Interest so far
             </p>
             <p className="mt-1.5 font-display text-3xl font-bold tabular-nums text-[#F7F2EA] sm:text-4xl">
-              {interestCount.count >= interestCount.threshold
-                ? `${interestCount.count.toLocaleString('en-US')}+`
-                : `< ${interestCount.threshold}`}
+              {interestCount.count.toLocaleString('en-US')}+
             </p>
             <p className="mt-1 text-xs text-[#A99D8E]">
-              {interestCount.count >= interestCount.threshold
-                ? 'expressions of interest'
-                : 'expressions of interest so far'}
+              expressions of interest
             </p>
           </div>
         ) : null}
