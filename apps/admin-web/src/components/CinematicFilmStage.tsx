@@ -150,11 +150,7 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   height={315}
                   className="mx-auto mb-5 h-auto w-[min(84vw,360px)] object-contain sm:w-[420px]"
                 />
-              ) : (
-                <p className="mb-3 font-display text-[11px] font-medium uppercase tracking-[0.34em] text-[#D4AF5A]">
-                  {chapter.label} — {chapter.eyebrow}
-                </p>
-              )}
+              ) : null}
               <h2
                 className={
                   chapter.id === 'table'
@@ -346,9 +342,6 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   className="absolute inset-x-0 top-[11%] flex flex-col items-center px-6 text-center sm:top-[12%] [@media(max-height:700px)]:top-[13.5%] will-change-[opacity]"
                   style={{ opacity: Number(opacity.toFixed(3)) }}
                 >
-                  <p className="mb-4 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A] sm:mb-5">
-                    {chapter.label} — {chapter.eyebrow}
-                  </p>
                   <div className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-2">
                     <span
                       className="font-display text-4xl font-bold uppercase tracking-[0.14em] text-[#F7F2EA] sm:text-6xl md:text-7xl will-change-[opacity,transform]"
@@ -391,9 +384,6 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                   transform: `translate3d(0, ${driftY.toFixed(1)}px, 0)`,
                 }}
               >
-                <p className="mb-2.5 font-display text-[11px] font-medium uppercase tracking-[0.36em] text-[#D4AF5A] drop-shadow-[0_2px_10px_rgba(7,5,4,0.95)] sm:mb-3">
-                  {chapter.label} — {chapter.eyebrow}
-                </p>
                 {isOpening ? (
                   <h1 className="text-forged-gold font-display text-4xl font-bold uppercase leading-[1.06] tracking-[0.07em] sm:text-6xl md:text-7xl [@media(max-height:700px)]:text-5xl">
                     {chapter.headline}
@@ -440,19 +430,10 @@ export function CinematicFilmStage({ soundEnabled }: CinematicFilmStageProps) {
                 key={chapter.id}
                 type="button"
                 onClick={() => scrollToChapter(chapter)}
-                aria-label={`Jump to chapter ${chapter.label}: ${chapter.eyebrow}`}
+                aria-label={`Jump to ${chapter.eyebrow}`}
                 aria-current={isActive ? 'step' : undefined}
-                className="group flex min-h-[24px] items-center gap-2.5 px-1"
+                className="group flex min-h-[24px] items-center justify-end px-1"
               >
-                <span
-                  className={`font-display text-[10px] uppercase tracking-[0.2em] transition-opacity ${
-                    isActive
-                      ? 'text-[#F2CE7E] opacity-100'
-                      : 'text-[#A99D8E] opacity-0 group-hover:opacity-90'
-                  }`}
-                >
-                  {chapter.label}
-                </span>
                 <span
                   className={`block h-[2px] rounded-full transition-all duration-300 ${
                     isActive
