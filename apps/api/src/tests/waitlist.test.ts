@@ -189,10 +189,10 @@ describe("ArmSphere — Simplified Pre-Launch Interest & Early-Launch Theme Enti
   });
 
   describe("Public aggregate counter (GET /api/v1/launch-interest/count)", () => {
-    it("rounds down in increments of 5, hides exact counts below 5, caches 15m, and leaks zero PII", async () => {
+    it("rounds down in increments of 5, hides exact counts below 5, caches 60s, and leaks zero PII", async () => {
       const empty = await request(app).get("/api/v1/launch-interest/count");
       expect(empty.status).toBe(200);
-      expect(empty.headers["cache-control"]).toContain("max-age=900");
+      expect(empty.headers["cache-control"]).toContain("max-age=60");
       expect(empty.body).toEqual({
         success: true,
         data: { count: 0, approximate: true, threshold: 5 },

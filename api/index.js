@@ -229875,11 +229875,11 @@ var WaitlistController = class {
     }
   }
   /**
-   * GET /api/v1/launch-interest/count (public, rounded-down increments of 5, 15m cache — zero PII)
+   * GET /api/v1/launch-interest/count (public, rounded-down increments of 5, 60s cache — zero PII)
    */
   static async getLaunchInterestCount(req, res, next) {
     try {
-      res.setHeader("Cache-Control", "public, max-age=900, s-maxage=900");
+      res.setHeader("Cache-Control", "public, max-age=60, s-maxage=60");
       const data = await WaitlistService.getLaunchInterestCount();
       return res.status(200).json({ success: true, data });
     } catch (error63) {

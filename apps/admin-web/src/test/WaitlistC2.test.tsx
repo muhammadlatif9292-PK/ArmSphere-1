@@ -18,11 +18,12 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
   it('rejects invalid email locally without calling POST /api/v1/launch-interest', async () => {
     const fetchSpy = vi
       .fn()
-      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 4 } }, 200));
+      .mockResolvedValue(mockJsonResponse({ success: true, data: { count: 20, approximate: true, threshold: 5 } }, 200));
     vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    await waitFor(() => expect(screen.getByTestId('interest-counter')).toBeTruthy());
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/your email address/i), {
       target: { value: 'not-an-email' },
@@ -33,11 +34,11 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     expect(fetchSpy).toHaveBeenCalledTimes(1); // count GET only
   });
 
-  it('submits email, shows simple confirmation copy, and displays rounded 5+ approximate count', async () => {
+  it('hides counter below 25 real signups and reveals rounded 25+ count once milestone is crossed', async () => {
     const fetchSpy = vi
       .fn()
       .mockResolvedValueOnce(
-        mockJsonResponse({ success: true, data: { count: 0, approximate: true, threshold: 5 } }, 200)
+        mockJsonResponse({ success: true, data: { count: 5, approximate: true, threshold: 5 } }, 200)
       )
       .mockResolvedValueOnce(
         mockJsonResponse(
@@ -52,12 +53,15 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
         )
       )
       .mockResolvedValueOnce(
-        mockJsonResponse({ success: true, data: { count: 5, approximate: true, threshold: 5 } }, 200)
+        mockJsonResponse({ success: true, data: { count: 25, approximate: true, threshold: 5 } }, 200)
       );
     vi.stubGlobal('fetch', fetchSpy);
 
     render(<InvitationPanel mode="open" onOpenPrivacy={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText('< 5')).toBeTruthy());
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('interest-counter')).toBeNull();
+    expect(screen.queryByText('< 5')).toBeNull();
+    expect(screen.queryByText('5+')).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/your email address/i), {
       target: { value: '  Athlete@Example.COM  ' },
@@ -67,7 +71,7 @@ describe('InvitationPanel — Simplified Pre-Launch Interest List & Counter', ()
     await waitFor(() => {
       expect(screen.getByText(/you're on the armsphere interest list\./i)).toBeTruthy();
       expect(screen.getByText(/we'll let you know when the app is ready\./i)).toBeTruthy();
-      expect(screen.getByText('5+')).toBeTruthy();
+      expect(screen.getByText('25+')).toBeTruthy();
       expect(screen.getByText(/^expressions of interest$/i)).toBeTruthy();
     });
 
